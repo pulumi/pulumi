@@ -31,6 +31,7 @@ import (
 	sdkproviders "github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -300,14 +301,14 @@ func TestStateMigrationWaitsForAsyncPlanning(t *testing.T) {
 	componentType := tokens.Type("example:m:Component")
 	componentURN := resource.NewURN(stack.Q(), project, "", componentType, "component")
 
-	oldProviderInputs := resource.PropertyMap{
-		"version": resource.NewProperty("1.0.0"),
-		"value":   resource.NewProperty("old"),
-	}
-	newProviderInputs := resource.PropertyMap{
-		"version": resource.NewProperty("1.0.0"),
-		"value":   resource.NewProperty("new"),
-	}
+	oldProviderInputs := property.NewMap(map[string]property.Value{
+		"version": property.New("1.0.0"),
+		"value":   property.New("old"),
+	})
+	newProviderInputs := property.NewMap(map[string]property.Value{
+		"version": property.New("1.0.0"),
+		"value":   property.New("new"),
+	})
 	providerState := &pkgresource.State{
 		Type: providerType, URN: providerURN, Custom: true, ID: providerID,
 		Inputs: oldProviderInputs, Outputs: oldProviderInputs,
@@ -317,13 +318,13 @@ func TestStateMigrationWaitsForAsyncPlanning(t *testing.T) {
 	}
 
 	newRegisterResourceEvent := func(
-		typ tokens.Type, name string, custom bool, inputs resource.PropertyMap, provider string,
+		typ tokens.Type, name string, custom bool, inputs property.Map, provider string,
 		migrations ...StateMigrationFunction,
 	) *registerResourceEvent {
 		return &registerResourceEvent{
 			goal: &pkgresource.Goal{
 				Type: typ, Name: name, Custom: custom,
-				Properties: resource.FromResourcePropertyMap(inputs), Provider: provider,
+				Properties: inputs, Provider: provider,
 			},
 			done:            make(chan *RegisterResult, 1),
 			stateMigrations: migrations,
@@ -332,7 +333,7 @@ func TestStateMigrationWaitsForAsyncPlanning(t *testing.T) {
 
 	providerEvent := newRegisterResourceEvent(providerType, "provider", true, newProviderInputs, "")
 	var migrationCalls atomic.Int32
-	migrationEvent := newRegisterResourceEvent(componentType, "component", false, nil, "",
+	migrationEvent := newRegisterResourceEvent(componentType, "component", false, property.Map{}, "",
 		func(_ context.Context, urn resource.URN, _ []byte) ([]byte, map[resource.URN]resource.URN, error) {
 			migrationCalls.Add(1)
 			assert.Equal(t, componentURN, urn)

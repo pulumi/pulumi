@@ -240,8 +240,9 @@ func TestIgnoreChanges(t *testing.T) {
 			d := &diag.MockSink{}
 			urn := resource.URN("urn:pulumi:dev::test::test:resource:Resource::my-resource")
 
-			processed := processIgnoreChanges(d, urn, news, olds, c.ignoreChanges)
-			assert.Equal(t, expected, processed)
+			processed := processIgnoreChanges(d, urn, resource.FromResourcePropertyMap(news),
+				resource.FromResourcePropertyMap(olds), c.ignoreChanges)
+			assert.Equal(t, expected, resource.ToResourcePropertyMap(processed))
 			if c.expectMessage {
 				infomsgs := d.Messages[diag.Info]
 				require.Len(t, infomsgs, 1, "Expected an info message for %q", c.name)
@@ -438,7 +439,11 @@ func TestEngineDiff(t *testing.T) {
 
 			d := &diag.MockSink{}
 			diff, err := diffResource(
-				d, urn, id, c.oldInputs, oldOutputs, c.newInputs, &provider, allowUnknowns, c.ignoreChanges,
+				d, urn, id,
+				resource.FromResourcePropertyMap(c.oldInputs),
+				resource.FromResourcePropertyMap(oldOutputs),
+				resource.FromResourcePropertyMap(c.newInputs),
+				&provider, allowUnknowns, c.ignoreChanges,
 			)
 			t.Logf("diff.ChangedKeys = %v", diff.ChangedKeys)
 			t.Logf("diff.StableKeys = %v", diff.StableKeys)
@@ -1024,7 +1029,9 @@ func TestStepGenerator(t *testing.T) {
 			Custom: true,
 			Type:   tokens.Type("pulumi:providers:k8s"),
 			ID:     "id-1",
-			Inputs: resource.PropertyMap{"version": resource.NewProperty("1.0.0")},
+			Inputs: property.NewMap(map[string]property.Value{
+				"version": property.New("1.0.0"),
+			}),
 		}, false)
 		require.NoError(t, err)
 
@@ -1097,7 +1104,7 @@ func newExtensionStepDeployment(t *testing.T, prov plugin.Provider) (*Deployment
 		Custom: true,
 		Type:   tokens.Type("pulumi:providers:k8s"),
 		ID:     "id-1",
-		Inputs: resource.PropertyMap{"version": resource.NewProperty("1.0.0")},
+		Inputs: property.NewMap(map[string]property.Value{"version": property.New("1.0.0")}),
 	}, false)
 	require.NoError(t, err)
 	providerRef, err := sdkproviders.NewReference(providerURN, "id-1")

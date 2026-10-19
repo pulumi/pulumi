@@ -139,8 +139,8 @@ func TestSingleResourceDefaultProviderUpgrade(t *testing.T) {
 			URN:     resURN,
 			Custom:  true,
 			ID:      "0",
-			Inputs:  resource.PropertyMap{},
-			Outputs: resource.PropertyMap{},
+			Inputs:  property.Map{},
+			Outputs: property.Map{},
 		}},
 	}
 
@@ -1312,9 +1312,10 @@ func TestPluginDownloadURLPassthrough(t *testing.T) {
 		for _, e := range entries {
 			r := e.Step.New()
 			if r.Type == pkgAType {
-				downloadURL := r.Inputs["__internal"].ObjectValue()["pluginDownloadURL"].StringValue()
+				rInputs := r.Inputs
+				downloadURL := rInputs.Get("__internal").AsMap().Get("pluginDownloadURL").AsString()
 				if downloadURL != pkgAPluginDownloadURL {
-					return fmt.Errorf("Found unexpected value %v", r.Inputs["pluginDownloadURL"])
+					return fmt.Errorf("Found unexpected value %v", rInputs.Get("pluginDownloadURL"))
 				}
 			}
 		}
@@ -1356,7 +1357,7 @@ func TestPluginDownloadURLDefaultProvider(t *testing.T) {
 	foundDefaultProvider := false
 	for _, r := range snapshot.Resources {
 		if providers.IsDefaultProvider(r.URN) {
-			actualURL, err := pkgproviders.GetProviderDownloadURL(resource.FromResourcePropertyMap(r.Inputs))
+			actualURL, err := pkgproviders.GetProviderDownloadURL(r.Inputs)
 			require.NoError(t, err)
 			assert.Equal(t, url, actualURL)
 			foundDefaultProvider = true
@@ -1507,8 +1508,9 @@ func TestProviderVersionAssignment(t *testing.T) {
 			},
 			validate: func(t *testing.T, r *pkgresource.State) {
 				if providers.IsProviderType(r.Type) && !providers.IsDefaultProvider(r.URN) {
-					assert.Equal(t, r.Inputs["version"].StringValue(), "1.1.0")
-					assert.Equal(t, r.Inputs["__internal"].ObjectValue()["pluginDownloadURL"].StringValue(), "example.com/default")
+					rInputs := r.Inputs
+					assert.Equal(t, rInputs.Get("version").AsString(), "1.1.0")
+					assert.Equal(t, rInputs.Get("__internal").AsMap().Get("pluginDownloadURL").AsString(), "example.com/default")
 				}
 			},
 			prog: prog(),
@@ -1525,9 +1527,10 @@ func TestProviderVersionAssignment(t *testing.T) {
 			}},
 			validate: func(t *testing.T, r *pkgresource.State) {
 				if providers.IsProviderType(r.Type) && !providers.IsDefaultProvider(r.URN) {
-					_, hasVersion := r.Inputs["version"]
+					rInputs := r.Inputs
+					_, hasVersion := rInputs.GetOk("version")
 					assert.False(t, hasVersion)
-					assert.Equal(t, r.Inputs["__internal"].ObjectValue()["pluginDownloadURL"].StringValue(), "example.com/download")
+					assert.Equal(t, rInputs.Get("__internal").AsMap().Get("pluginDownloadURL").AsString(), "example.com/download")
 				}
 			},
 			prog: prog(deploytest.ResourceOptions{PluginDownloadURL: "example.com/download"}),
@@ -1548,15 +1551,15 @@ func TestProviderVersionAssignment(t *testing.T) {
 					{
 						Type: "providers:pulumi:pkgA",
 						URN:  "this:is:a:urn::ofaei",
-						Inputs: map[resource.PropertyKey]resource.PropertyValue{
-							"version": resource.NewPropertyValue("1.3.0"),
-						},
+						Inputs: property.NewMap(map[string]property.Value{
+							"version": property.New("1.3.0"),
+						}),
 					},
 				},
 			},
 			validate: func(t *testing.T, r *pkgresource.State) {
 				if providers.IsProviderType(r.Type) && !providers.IsDefaultProvider(r.URN) {
-					assert.Equal(t, r.Inputs["version"].StringValue(), "1.1.0")
+					assert.Equal(t, r.Inputs.Get("version").AsString(), "1.1.0")
 				}
 			},
 		},
@@ -2094,10 +2097,10 @@ func TestRefreshLegacyState(t *testing.T) {
 			{
 				Type: "providers:pulumi:pkgA",
 				URN:  p.NewURN("providers:pulumi:pkgA", "prov", ""),
-				Inputs: map[resource.PropertyKey]resource.PropertyValue{
-					"version":           resource.NewPropertyValue("1.3.0"),
-					"pluginDownloadURL": resource.NewProperty("http://example.com"),
-				},
+				Inputs: property.NewMap(map[string]property.Value{
+					"version":           property.New("1.3.0"),
+					"pluginDownloadURL": property.New("http://example.com"),
+				}),
 			},
 		},
 	}
@@ -2107,8 +2110,9 @@ func TestRefreshLegacyState(t *testing.T) {
 	require.NoError(t, err)
 
 	prov := snap.Resources[0]
-	assert.Equal(t, "1.3.0", prov.Inputs["version"].StringValue())
-	assert.Equal(t, "http://example.com", prov.Inputs["pluginDownloadURL"].StringValue())
+	provInputs := prov.Inputs
+	assert.Equal(t, "1.3.0", provInputs.Get("version").AsString())
+	assert.Equal(t, "http://example.com", provInputs.Get("pluginDownloadURL").AsString())
 }
 
 // This tests that we don't send __internal through to the provider instance itself
@@ -2267,8 +2271,8 @@ func TestProviderSameStep(t *testing.T) {
 	// But we should still save the new inputs, this is odd but consistent with same steps for other resources
 	// in the presence of changed values but same_diff results.
 	prov := snap.Resources[0]
-	assert.Equal(t, "200", prov.Inputs["value"].StringValue())
-	assert.Equal(t, "100", prov.Outputs["value"].StringValue())
+	assert.Equal(t, "200", prov.Inputs.Get("value").AsString())
+	assert.Equal(t, "100", prov.Outputs.Get("value").AsString())
 }
 
 // TestMalformedProvider tests that if a malformed provider reference is sent we return an error.
@@ -2435,10 +2439,10 @@ func TestDroppedVersion(t *testing.T) {
 	// assert the provider version is set
 	require.Len(t, snap.Resources, 2)
 	prov := snap.Resources[0]
-	version, ok := prov.Inputs["version"]
+	version, ok := prov.Inputs.GetOk("version")
 	require.True(t, ok, "expected 'version' to be present in provider inputs")
 	require.True(t, version.IsString(), "expected 'version' to be a string")
-	assert.Equal(t, "1.0.0", version.StringValue())
+	assert.Equal(t, "1.0.0", version.AsString())
 }
 
 // TestChangedVersion checks that if a provider tries to change the special "version" field the engine reports an error.
@@ -2530,12 +2534,12 @@ func TestInternalKey(t *testing.T) {
 	// assert the engines __internal field is set
 	require.Len(t, snap.Resources, 2)
 	prov := snap.Resources[0]
-	internal, ok := prov.Inputs["__internal"]
+	internal, ok := prov.Inputs.GetOk("__internal")
 	require.True(t, ok, "expected '__internal' to be present in provider inputs")
-	require.True(t, internal.IsObject(), "expected '__internal' to be an object")
-	assert.Equal(t, resource.PropertyMap{
-		"pluginDownloadURL": resource.NewProperty("http://example.com"),
-	}, internal.ObjectValue())
+	require.True(t, internal.IsMap(), "expected '__internal' to be an object")
+	assert.Equal(t, property.NewMap(map[string]property.Value{
+		"pluginDownloadURL": property.New("http://example.com"),
+	}), internal.AsMap())
 	// assert we got the warning message
 	warns := sink.Messages[diag.Warning]
 	require.Len(t, warns, 1)

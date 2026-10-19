@@ -588,12 +588,13 @@ func TestStateMigrationNormalizesProgramReferences(t *testing.T) {
 	snap, err = runUpdate(t, plan, snap, nil)
 	require.NoError(t, err)
 
-	assertReference := func(properties resource.PropertyMap) {
+	assertReference := func(properties property.Map) {
 		t.Helper()
-		require.True(t, properties["ref"].IsResourceReference())
-		ref := properties["ref"].ResourceReferenceValue()
+		refValue := properties.Get("ref")
+		require.True(t, refValue.IsResourceReference())
+		ref := refValue.AsResourceReference()
 		assert.Equal(t, childBURN, ref.URN)
-		assert.Equal(t, predecessorID, resource.ID(ref.ID.StringValue()))
+		assert.Equal(t, predecessorID, resource.ID(ref.ID.AsString()))
 	}
 
 	states := make(map[resource.URN]*pkgresource.State, len(snap.Resources))
@@ -881,8 +882,9 @@ func TestStateMigrationSecrets(t *testing.T) {
 		}
 	}
 	require.NotNil(t, child)
-	assert.True(t, child.Inputs["secret"].IsSecret(), "expected the secret input to stay secret")
-	assert.Equal(t, "shh", child.Inputs["secret"].SecretValue().Element.StringValue())
+	secret := child.Inputs.Get("secret")
+	assert.True(t, secret.IsSecret(), "expected the secret input to stay secret")
+	assert.Equal(t, "shh", secret.AsString())
 }
 
 // TestStateMigrationSplit exercises this one-to-many migration:
@@ -1186,10 +1188,11 @@ func TestStateMigrationFold(t *testing.T) {
 	assert.Equal(t, []resource.URN{childCURN}, consumer.PropertyDependencies["ref"])
 	assert.Equal(t, childCURN, consumer.DeletedWith)
 	assert.Equal(t, []resource.URN{childCURN}, consumer.ReplaceWith)
-	require.True(t, consumer.Inputs["ref"].IsResourceReference())
-	ref := consumer.Inputs["ref"].ResourceReferenceValue()
+	refValue := consumer.Inputs.Get("ref")
+	require.True(t, refValue.IsResourceReference())
+	ref := refValue.AsResourceReference()
 	assert.Equal(t, childCURN, ref.URN)
-	assert.Equal(t, canonicalID, resource.ID(ref.ID.StringValue()))
+	assert.Equal(t, canonicalID, resource.ID(ref.ID.AsString()))
 }
 
 // TestStateMigrationS3BucketFold exercises a component upgrade built around the Pulumi AWS v6-to-v7 S3 bucket
@@ -1336,11 +1339,11 @@ func TestStateMigrationS3BucketFold(t *testing.T) {
 	}
 	require.NotNil(t, migratedBucket)
 	assert.Equal(t, resource.ID("bucket-name"), migratedBucket.ID)
-	for _, properties := range []resource.PropertyMap{migratedBucket.Inputs, migratedBucket.Outputs} {
-		versioning, ok := properties["versioning"]
+	for _, properties := range []property.Map{migratedBucket.Inputs, migratedBucket.Outputs} {
+		versioning, ok := properties.GetOk("versioning")
 		require.True(t, ok)
 		assert.True(t, versioning.IsBool())
-		assert.True(t, versioning.BoolValue())
+		assert.True(t, versioning.AsBool())
 	}
 }
 
