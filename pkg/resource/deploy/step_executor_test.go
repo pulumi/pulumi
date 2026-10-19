@@ -219,12 +219,11 @@ func (e *mockRegisterResourceOutputsEvent) Outputs() property.Map {
 func (e *mockRegisterResourceOutputsEvent) Done() {}
 
 type mockEvents struct {
-	OnResourceStepPreF   func(step Step) (any, error)
-	OnResourceStepPostF  func(ctx any, step Step, status resource.Status, err error) error
-	OnResourceOutputsF   func(step Step) error
-	OnStateMigrationF    func(transaction *StateMigrationTransaction) error
-	OnPolicyViolationF   func(resource.URN, plugin.AnalyzeDiagnostic, []apitype.PolicyEventException)
-	OnPolicyRemediationF func(resource.URN, plugin.Remediation, resource.PropertyMap, resource.PropertyMap)
+	OnResourceStepPreF  func(step Step) (any, error)
+	OnResourceStepPostF func(ctx any, step Step, status resource.Status, err error) error
+	OnResourceOutputsF  func(step Step) error
+	OnStateMigrationF   func(transaction *StateMigrationTransaction) error
+	OnPolicyViolationF  func(resource.URN, plugin.AnalyzeDiagnostic, []apitype.PolicyEventException)
 }
 
 func (e *mockEvents) OnResourceStepPre(step Step) (any, error) {

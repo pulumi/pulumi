@@ -1222,7 +1222,7 @@ func TestComponentRegisteredResourceOutputCanBeHydratedByProgram(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		customResRef := resource.ToResourcePropertyMap(component.Outputs)["custom"].ResourceReferenceValue()
+		customResRef := component.Outputs.Get("custom").AsResourceReference()
 
 		state, _, err := monitor.Invoke(
 			"pulumi:pulumi:getResource",
@@ -1235,23 +1235,22 @@ func TestComponentRegisteredResourceOutputCanBeHydratedByProgram(t *testing.T) {
 		)
 		require.NoError(t, err)
 
-		stateMap := resource.ToResourcePropertyMap(state)
-		stateProvider := stateMap["provider"].StringValue()
+		stateProvider := state.Get("provider").AsString()
 		stateProviderRef, err := providers.ParseReference(stateProvider)
 		require.NoError(t, err)
 		require.Equal(t, stateProviderRef.URN().Name(), "default")
 		require.Equal(t, stateProviderRef.URN().Type().String(), "pulumi:providers:pkgA")
-		delete(stateMap, "provider")
+		stateMap := state.Delete("provider")
 
 		require.Equal(
 			t,
-			resource.PropertyMap{
-				"urn": resource.NewProperty(string(customResRef.URN)),
-				"id":  resource.NewProperty(customResRef.ID.StringValue()),
-				"state": resource.NewProperty(resource.PropertyMap{
-					"foo": resource.NewProperty("bar"),
-				}),
-			},
+			property.NewMap(map[string]property.Value{
+				"urn": property.New(string(customResRef.URN)),
+				"id":  property.New(customResRef.ID.AsString()),
+				"state": property.New(property.NewMap(map[string]property.Value{
+					"foo": property.New("bar"),
+				})),
+			}),
 			stateMap,
 		)
 
@@ -1343,23 +1342,22 @@ func TestComponentRegisteredResourceOutputCanBeHydratedByComponent(t *testing.T)
 						)
 						require.NoError(t, err)
 
-						stateMap := resource.ToResourcePropertyMap(state)
-						stateProvider := stateMap["provider"].StringValue()
+						stateProvider := state.Get("provider").AsString()
 						stateProviderRef, err := providers.ParseReference(stateProvider)
 						require.NoError(t, err)
 						require.Equal(t, stateProviderRef.URN().Name(), "default")
 						require.Equal(t, stateProviderRef.URN().Type().String(), "pulumi:providers:pkgA")
-						delete(stateMap, "provider")
+						stateMap := state.Delete("provider")
 
 						require.Equal(
 							t,
-							resource.PropertyMap{
-								"urn": resource.NewProperty(string(customResRef.URN)),
-								"id":  resource.NewProperty(customResRef.ID.AsString()),
-								"state": resource.NewProperty(resource.PropertyMap{
-									"foo": resource.NewProperty("bar"),
-								}),
-							},
+							property.NewMap(map[string]property.Value{
+								"urn": property.New(string(customResRef.URN)),
+								"id":  property.New(customResRef.ID.AsString()),
+								"state": property.New(property.NewMap(map[string]property.Value{
+									"foo": property.New("bar"),
+								})),
+							}),
 							stateMap,
 						)
 
@@ -1481,7 +1479,7 @@ func TestComponentReadResourceOutputCanBeHydratedByProgram(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		customResRef := resource.ToResourcePropertyMap(component.Outputs)["custom"].ResourceReferenceValue()
+		customResRef := component.Outputs.Get("custom").AsResourceReference()
 
 		state, _, err := monitor.Invoke(
 			"pulumi:pulumi:getResource",
@@ -1494,23 +1492,22 @@ func TestComponentReadResourceOutputCanBeHydratedByProgram(t *testing.T) {
 		)
 		require.NoError(t, err)
 
-		stateMap := resource.ToResourcePropertyMap(state)
-		stateProvider := stateMap["provider"].StringValue()
+		stateProvider := state.Get("provider").AsString()
 		stateProviderRef, err := providers.ParseReference(stateProvider)
 		require.NoError(t, err)
 		require.Equal(t, stateProviderRef.URN().Name(), "default")
 		require.Equal(t, stateProviderRef.URN().Type().String(), "pulumi:providers:pkgA")
-		delete(stateMap, "provider")
+		stateMap := state.Delete("provider")
 
 		require.Equal(
 			t,
-			resource.PropertyMap{
-				"urn": resource.NewProperty(string(customResRef.URN)),
-				"id":  resource.NewProperty(customResRef.ID.StringValue()),
-				"state": resource.NewProperty(resource.PropertyMap{
-					"foo": resource.NewProperty("bar"),
-				}),
-			},
+			property.NewMap(map[string]property.Value{
+				"urn": property.New(string(customResRef.URN)),
+				"id":  property.New(customResRef.ID.AsString()),
+				"state": property.New(property.NewMap(map[string]property.Value{
+					"foo": property.New("bar"),
+				})),
+			}),
 			stateMap,
 		)
 
@@ -1614,23 +1611,22 @@ func TestComponentReadResourceOutputCanBeHydratedByComponent(t *testing.T) {
 						)
 						require.NoError(t, err)
 
-						stateMap := resource.ToResourcePropertyMap(state)
-						stateProvider := stateMap["provider"].StringValue()
+						stateProvider := state.Get("provider").AsString()
 						stateProviderRef, err := providers.ParseReference(stateProvider)
 						require.NoError(t, err)
 						require.Equal(t, stateProviderRef.URN().Name(), "default")
 						require.Equal(t, stateProviderRef.URN().Type().String(), "pulumi:providers:pkgA")
-						delete(stateMap, "provider")
+						stateMap := state.Delete("provider")
 
 						require.Equal(
 							t,
-							resource.PropertyMap{
-								"urn": resource.NewProperty(string(customResRef.URN)),
-								"id":  resource.NewProperty(customResRef.ID.AsString()),
-								"state": resource.NewProperty(resource.PropertyMap{
-									"foo": resource.NewProperty("bar"),
-								}),
-							},
+							property.NewMap(map[string]property.Value{
+								"urn": property.New(string(customResRef.URN)),
+								"id":  property.New(customResRef.ID.AsString()),
+								"state": property.New(property.NewMap(map[string]property.Value{
+									"foo": property.New("bar"),
+								})),
+							}),
 							stateMap,
 						)
 

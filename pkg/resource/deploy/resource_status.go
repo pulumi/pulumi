@@ -32,6 +32,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
+	"github.com/pulumi/pulumi/sdk/v3/go/propertyrpc"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi-internal/gsync"
 	interceptors "github.com/pulumi/pulumi/sdk/v3/go/pulumi-internal/rpcdebug"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
@@ -423,20 +424,12 @@ func (rs *resourceStatusServer) unmarshalViewStepState(
 
 	// TODO[pulumi/pulumi#19704]: Implement parenting.
 
-	inputs, err := plugin.UnmarshalProperties(state.GetInputs(), plugin.MarshalOptions{
-		KeepUnknowns:  true,
-		KeepSecrets:   true,
-		KeepResources: true,
-	})
+	inputs, err := propertyrpc.Unmarshal(state.GetInputs())
 	if err != nil {
 		return nil, fmt.Errorf("unmarshaling inputs: %w", err)
 	}
 
-	outputs, err := plugin.UnmarshalProperties(state.GetOutputs(), plugin.MarshalOptions{
-		KeepUnknowns:  true,
-		KeepSecrets:   true,
-		KeepResources: true,
-	})
+	outputs, err := propertyrpc.Unmarshal(state.GetOutputs())
 	if err != nil {
 		return nil, fmt.Errorf("unmarshaling outputs: %w", err)
 	}

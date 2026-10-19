@@ -1501,9 +1501,9 @@ func TestStackMigrate_ReencryptsStateSecret(t *testing.T) { //nolint: parallelte
 			{
 				URN:  resource.NewURN("dev", "proj", "", resource.RootStackType, "dev"),
 				Type: resource.RootStackType,
-				Outputs: resource.PropertyMap{
-					"stateSecret": resource.MakeSecret(resource.NewProperty("state-plaintext")),
-				},
+				Outputs: property.NewMap(map[string]property.Value{
+					"stateSecret": property.New("state-plaintext").WithSecret(true),
+				}),
 			},
 		},
 	}
@@ -2127,14 +2127,14 @@ func TestStackMigrate_RewritesURNsInAuxiliaryFields(t *testing.T) { //nolint: pa
 
 	// Inputs holds a ResourceReference; Outputs nests one inside an array+secret; ReplacementTrigger
 	// is a top-level ResourceReference. All must be rewritten.
-	inputs := resource.PropertyMap{
-		"ref": resource.NewProperty(resource.ResourceReference{URN: siblingURN, Type: "pkg:Sibling"}),
-	}
-	outputs := resource.PropertyMap{
-		"refs": resource.NewProperty([]resource.PropertyValue{
-			resource.MakeSecret(resource.NewProperty(resource.ResourceReference{URN: siblingURN, Type: "pkg:Sibling"})),
+	inputs := property.NewMap(map[string]property.Value{
+		"ref": property.New(property.NewResourceReference(siblingURN, property.Value{}, "")),
+	})
+	outputs := property.NewMap(map[string]property.Value{
+		"refs": property.New([]property.Value{
+			property.New(property.NewResourceReference(siblingURN, property.Value{}, "")).WithSecret(true),
 		}),
-	}
+	})
 	replacementTrigger := property.New(property.NewResourceReference(siblingURN, property.Value{}, ""))
 
 	snap := &deploy.Snapshot{

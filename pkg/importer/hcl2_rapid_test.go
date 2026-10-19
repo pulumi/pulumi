@@ -29,7 +29,6 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/testing/utils/rapidschema"
 	rapidimporter "github.com/pulumi/pulumi/pkg/v3/importer/rapid"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"golang.org/x/text/unicode/norm"
 )
@@ -49,7 +48,7 @@ func TestRapidGenerateHCL2Definition(t *testing.T) {
 		pkg := rapidschema.Package().Filter(hasSelectableResource).Draw(t, "pkg")
 		sample := rapidimporter.State(pkg).Draw(t, "sample")
 
-		if checkPropertyMap(resource.FromResourcePropertyMap(sample.State.Inputs), property.Value.IsNull) {
+		if checkPropertyMap(sample.State.Inputs, property.Value.IsNull) {
 			// generatePropertyValue (pkg/importer/hcl2.go:588) normalizes a
 			// null value for an optional property to "no attribute emitted",
 			// so an original `{b: null}` round-trips to `{}`. Skip these
@@ -58,7 +57,7 @@ func TestRapidGenerateHCL2Definition(t *testing.T) {
 			t.Skip("inputs contain an explicit null; production normalizes optional-null to absent")
 		}
 
-		if checkPropertyMap(resource.FromResourcePropertyMap(sample.State.Inputs), func(v property.Value) bool {
+		if checkPropertyMap(sample.State.Inputs, func(v property.Value) bool {
 			if v.IsString() && !norm.NFC.IsNormalString(v.AsString()) {
 				return true
 			}
@@ -89,7 +88,7 @@ func TestRapidGenerateHCL2Definition(t *testing.T) {
 			t.Skip("inputs contain a non-NFC string; HCL round-trip silently NFC-normalizes")
 		}
 
-		if checkPropertyMap(resource.FromResourcePropertyMap(sample.State.Inputs), func(p property.Value) bool {
+		if checkPropertyMap(sample.State.Inputs, func(p property.Value) bool {
 			if !p.IsMap() {
 				return false
 			}
@@ -140,8 +139,9 @@ func TestRapidGenerateHCL2Definition(t *testing.T) {
 		require.Truef(t, ok, "first node is %T, want *pcl.Resource", prog.Nodes[0])
 
 		gotInputs := renderInputs(t, res)
-		require.Truef(t, sample.State.Inputs.DeepEquals(gotInputs),
-			"inputs differ\nwant: %#v\ngot:  %#v\nblock:\n%s", sample.State.Inputs, gotInputs, text)
+		wantInputs := sample.State.Inputs
+		require.Truef(t, wantInputs.Equals(gotInputs),
+			"inputs differ\nwant: %#v\ngot:  %#v\nblock:\n%s", wantInputs, gotInputs, text)
 	})
 }
 
@@ -199,19 +199,19 @@ func checkPropertyMap(m property.Map, check func(property.Value) bool) bool {
 	return walk(property.New(m))
 }
 
-// renderInputs extracts a [resource.PropertyMap] from a bound [pcl.Resource]
+// renderInputs extracts a [property.Map] from a bound [pcl.Resource]
 // by walking each input attribute through [renderExpr]. Unlike
 // [renderResource], it does not attempt to reconstruct the envelope (URN,
 // Parent, Provider, etc.) — those reconstructions assume the test-fixture name
 // table from hcl2_test.go and crash on rapid-generated names. The driver only
 // asserts on Inputs (PLAN.md step 4 TODO covers widening once a PCL evaluator
 // is wired in).
-func renderInputs(t require.TestingT, r *pcl.Resource) resource.PropertyMap {
+func renderInputs(t require.TestingT, r *pcl.Resource) property.Map {
 	inputs := map[string]property.Value{}
 	for _, attr := range r.Inputs {
 		inputs[attr.Name] = renderExpr(t, attr.Value)
 	}
-	return resource.ToResourcePropertyMap(property.NewMap(inputs))
+	return property.NewMap(inputs)
 }
 
 // hasSelectableResource reports whether pkg declares at least one custom,

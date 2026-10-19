@@ -19,8 +19,8 @@
 // in the supplied schema package, plus a Snapshot containing all other
 // resources its envelope refers to (provider, optional satellites used as
 // parent / dependency / deletedWith / replaceWith / propertyDependencies
-// targets). The state's Inputs are drawn via the rapidresource generator and
-// converted to [resource.PropertyMap] via [resource.ToResourcePropertyMap].
+// targets). The state's Inputs are drawn via the rapidresource generator as
+// a [property.Map].
 package rapidimporter
 
 import (
@@ -101,7 +101,7 @@ func drawSample(t *rapid.T, pkg *schema.Package, pickable []*schema.Resource) *S
 		URN:                 resource.NewURN(stackName, projectName, "", typ, name),
 		Custom:              true,
 		ID:                  drawResourceID(t, "resource-id"),
-		Inputs:              resource.ToResourcePropertyMap(inputs),
+		Inputs:              inputs,
 		Provider:            providerRefString(provider),
 		Protect:             rapid.Bool().Draw(t, "protect"),
 		RetainOnDelete:      rapid.Bool().Draw(t, "retain-on-delete"),
@@ -158,7 +158,7 @@ func drawSatellite(
 		Custom:   true,
 		ID:       drawResourceID(t, fmt.Sprintf("satellite-%d-id", i)),
 		Provider: providerRefString(provider),
-		Inputs:   resource.PropertyMap{},
+		Inputs:   property.Map{},
 	}
 }
 
@@ -181,7 +181,7 @@ func drawProviderState(t *rapid.T, pkg *schema.Package) *pkgresource.State {
 		URN:    resource.NewURN(stackName, projectName, "", typ, name),
 		Custom: true,
 		ID:     id,
-		Inputs: resource.ToResourcePropertyMap(inputs),
+		Inputs: inputs,
 	}
 }
 

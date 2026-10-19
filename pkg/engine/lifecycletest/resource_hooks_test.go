@@ -169,11 +169,15 @@ func TestResourceHooksAfterCreate(t *testing.T) {
 			require.Equal(t, name, "resA")
 			require.Equal(t, typ, tokens.Type("pkgA:m:typA"))
 			require.Equal(t,
-				map[string]any{"a": "A", "c": "C"}, resource.ToResourcePropertyMap(*newInputs).Mappable(),
+				property.NewMap(map[string]property.Value{"a": property.New("A"), "c": property.New("C")}),
+				*newInputs,
 				"receives the checked inputs")
 			require.Nil(t, oldInputs, "there are no old inputs for creates")
 			require.Equal(t,
-				map[string]any{"a": "A", "b": "B", "c": "C"}, resource.ToResourcePropertyMap(*newOutputs).Mappable())
+				property.NewMap(map[string]property.Value{
+					"a": property.New("A"), "b": property.New("B"), "c": property.New("C"),
+				}),
+				*newOutputs)
 			require.Nil(t, oldOutputs, "there are no old outputs for creates")
 			return nil
 		}
@@ -396,7 +400,7 @@ func TestResourceHookBeforeCreateError(t *testing.T) {
 			require.Equal(t, urn, resource.URN("urn:pulumi:test::test::pkgA:m:typA::resA"))
 			require.Equal(t, name, "resA")
 			require.Equal(t, typ, tokens.Type("pkgA:m:typA"))
-			require.Equal(t, map[string]any{"a": "A"}, resource.ToResourcePropertyMap(*newInputs).Mappable())
+			require.Equal(t, property.NewMap(map[string]property.Value{"a": property.New("A")}), *newInputs)
 			require.Nil(t, oldInputs)
 			require.Nil(t, oldOutputs)
 			require.Nil(t, newOutputs)
@@ -486,11 +490,11 @@ func TestResourceHookAfterDelete(t *testing.T) {
 			require.Equal(t, typ, tokens.Type("pkgA:m:typA"))
 			require.Nil(t, newInputs, "deletes have no new inputs")
 			require.Equal(t,
-				map[string]any{"a": "A"}, resource.ToResourcePropertyMap(*oldInputs).Mappable(),
+				property.NewMap(map[string]property.Value{"a": property.New("A")}), *oldInputs,
 				"reveives the old inputs")
 			require.Nil(t, newOutputs, "deletes have no new outputs")
 			require.Equal(t,
-				map[string]any{"a": "A"}, resource.ToResourcePropertyMap(*oldOutputs).Mappable(),
+				property.NewMap(map[string]property.Value{"a": property.New("A")}), *oldOutputs,
 				"receives the old outputs")
 			return nil
 		}
@@ -605,11 +609,11 @@ func TestResourceHookComponentAfterDelete(t *testing.T) {
 			// In our "SDK" for this test, `ConstructF` above passes inputs through to the resource.
 			// However for example the Go SDK does not pass through inputs in RegisterComponentResource.
 			require.Equal(t,
-				map[string]any{"a": "A"}, resource.ToResourcePropertyMap(*oldInputs).Mappable(),
+				property.NewMap(map[string]property.Value{"a": property.New("A")}), *oldInputs,
 				"reveives the old inputs")
 			require.Nil(t, newOutputs, "deletes have no new outputs")
 			require.Equal(t,
-				map[string]any{"outA": "outA"}, resource.ToResourcePropertyMap(*oldOutputs).Mappable(),
+				property.NewMap(map[string]property.Value{"outA": property.New("outA")}), *oldOutputs,
 				"receives the old outputs")
 			return nil
 		}
@@ -698,10 +702,10 @@ func TestResourceHookBeforeDeleteError(t *testing.T) {
 			require.Equal(t, typ, tokens.Type("pkgA:m:typA"))
 			require.Nil(t, newInputs, "deletes have no new inputs")
 			require.Equal(t,
-				map[string]any{"a": "A"}, resource.ToResourcePropertyMap(*oldInputs).Mappable(), "receives old inputs")
+				property.NewMap(map[string]property.Value{"a": property.New("A")}), *oldInputs, "receives old inputs")
 			require.Nil(t, newOutputs, "deletes have no new outputs")
 			require.Equal(t,
-				map[string]any{"a": "A"}, resource.ToResourcePropertyMap(*oldOutputs).Mappable(),
+				property.NewMap(map[string]property.Value{"a": property.New("A")}), *oldOutputs,
 				"receives old outputs")
 			return errors.New("Oh no")
 		}
@@ -826,19 +830,19 @@ func TestResourceHookBeforeUpdate(t *testing.T) {
 			require.Equal(t, urn, resource.URN("urn:pulumi:test::test::pkgA:m:typA::resA"))
 			require.Equal(t, name, "resA")
 			require.Equal(t, typ, tokens.Type("pkgA:m:typA"))
-			require.Equal(t, map[string]any{
-				"foo":  "bar",
-				"frob": "updated",
-			}, resource.ToResourcePropertyMap(*newInputs).Mappable(), "Hook receieves the new inputs")
-			require.Equal(t, map[string]any{
-				"foo":  "bar",
-				"frob": "baz",
-			}, resource.ToResourcePropertyMap(*oldInputs).Mappable(), "Hook receieves the old inputs")
-			require.Equal(t, map[string]any{
-				"foo":  "bar",
-				"frob": "baz",
-				"baz":  float64(24),
-			}, resource.ToResourcePropertyMap(*oldOutputs).Mappable(), "Hook receieves the old outputs")
+			require.Equal(t, property.NewMap(map[string]property.Value{
+				"foo":  property.New("bar"),
+				"frob": property.New("updated"),
+			}), *newInputs, "Hook receieves the new inputs")
+			require.Equal(t, property.NewMap(map[string]property.Value{
+				"foo":  property.New("bar"),
+				"frob": property.New("baz"),
+			}), *oldInputs, "Hook receieves the old inputs")
+			require.Equal(t, property.NewMap(map[string]property.Value{
+				"foo":  property.New("bar"),
+				"frob": property.New("baz"),
+				"baz":  property.New(float64(24)),
+			}), *oldOutputs, "Hook receieves the old outputs")
 			require.Nil(t, newOutputs, "there are no new outputs for before update hooks")
 			return nil
 		}
@@ -945,13 +949,13 @@ func TestResourceHookBeforeUpdateError(t *testing.T) {
 			require.Equal(t, name, "resA")
 			require.Equal(t, typ, tokens.Type("pkgA:m:typA"))
 			require.Equal(t,
-				map[string]any{"foo": "updated"}, resource.ToResourcePropertyMap(*newInputs).Mappable(),
+				property.NewMap(map[string]property.Value{"foo": property.New("updated")}), *newInputs,
 				"receives new inputs")
 			require.Equal(t,
-				map[string]any{"foo": "bar"}, resource.ToResourcePropertyMap(*oldInputs).Mappable(),
+				property.NewMap(map[string]property.Value{"foo": property.New("bar")}), *oldInputs,
 				"receives old inputs")
 			require.Equal(t,
-				map[string]any{"foo": "bar"}, resource.ToResourcePropertyMap(*oldOutputs).Mappable(),
+				property.NewMap(map[string]property.Value{"foo": property.New("bar")}), *oldOutputs,
 				"receives old outputs")
 			require.Nil(t, newOutputs, "there are no new outputs")
 			return errors.New("this hook returns an error")
@@ -1004,9 +1008,9 @@ func TestResourceHookBeforeUpdateError(t *testing.T) {
 	require.Len(t, snap.Resources, 2)
 	require.Equal(t, snap.Resources[0].URN.Name(), "default")
 	require.Equal(t, snap.Resources[1].URN.Name(), "resA")
-	require.Equal(t, snap.Resources[1].Outputs.Mappable(), map[string]any{
-		"foo": "bar",
-	}, "the resource was not updated")
+	require.Equal(t, property.NewMap(map[string]property.Value{
+		"foo": property.New("bar"),
+	}), snap.Resources[1].Outputs, "the resource was not updated")
 }
 
 func TestResourceHookDeleteCalledOnDestroyRunProgram(t *testing.T) {
@@ -1343,9 +1347,9 @@ func TestResourceHookAfterCreateError(t *testing.T) {
 			require.Equal(t, urn, resource.URN("urn:pulumi:test::test::pkgA:m:typA::resA"))
 			require.Equal(t, name, "resA")
 			require.Equal(t, typ, tokens.Type("pkgA:m:typA"))
-			require.Equal(t, map[string]any{"a": "A"}, resource.ToResourcePropertyMap(*newInputs).Mappable())
+			require.Equal(t, property.NewMap(map[string]property.Value{"a": property.New("A")}), *newInputs)
 			require.Nil(t, oldInputs)
-			require.Equal(t, map[string]any{"a": "A"}, resource.ToResourcePropertyMap(*newOutputs).Mappable())
+			require.Equal(t, property.NewMap(map[string]property.Value{"a": property.New("A")}), *newOutputs)
 			require.Nil(t, oldOutputs)
 			return errors.New("Oh no")
 		}
@@ -1524,10 +1528,10 @@ func TestResourceHookAfterDeleteError(t *testing.T) {
 			require.Equal(t, typ, tokens.Type("pkgA:m:typA"))
 			require.Nil(t, newInputs, "deletes have no new inputs")
 			require.Equal(t,
-				map[string]any{"a": "A"}, resource.ToResourcePropertyMap(*oldInputs).Mappable(), "receives old inputs")
+				property.NewMap(map[string]property.Value{"a": property.New("A")}), *oldInputs, "receives old inputs")
 			require.Nil(t, newOutputs, "deletes have no new outputs")
 			require.Equal(t,
-				map[string]any{"a": "A"}, resource.ToResourcePropertyMap(*oldOutputs).Mappable(),
+				property.NewMap(map[string]property.Value{"a": property.New("A")}), *oldOutputs,
 				"receives old outputs")
 			return errors.New("Oh no")
 		}
@@ -1884,7 +1888,7 @@ func TestResourceHookByteString(t *testing.T) {
 
 	require.True(t, hookCalled)
 	require.Len(t, snap.Resources, 2)
-	require.Equal(t, resource.PropertyMap{
-		"foo": resource.NewProperty(rawBytes),
-	}, snap.Resources[1].Outputs)
+	require.Equal(t, property.NewMap(map[string]property.Value{
+		"foo": property.New(rawBytes),
+	}), snap.Resources[1].Outputs)
 }

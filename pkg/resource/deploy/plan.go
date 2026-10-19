@@ -390,7 +390,7 @@ func checkMissingPlan(
 	}
 
 	rp := ResourcePlan{Goal: goal}
-	return rp.checkGoal(resource.FromResourcePropertyMap(oldState.Inputs), newInputs, programGoal, showSecrets)
+	return rp.checkGoal(oldState.Inputs, newInputs, programGoal, showSecrets)
 }
 
 func checkDiff(olds, news property.Map, planDiff PlanDiff, showSecrets bool) error {

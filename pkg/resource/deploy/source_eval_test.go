@@ -113,8 +113,8 @@ func fixedProgram(steps []RegisterResourceEvent) deploytest.ProgramFunc {
 					Custom:                  g.Custom,
 					Delete:                  false,
 					ID:                      resp.ID,
-					Inputs:                  resource.ToResourcePropertyMap(g.Properties),
-					Outputs:                 resource.ToResourcePropertyMap(resp.Outputs),
+					Inputs:                  g.Properties,
+					Outputs:                 resp.Outputs,
 					Parent:                  g.Parent,
 					Protect:                 protect,
 					Taint:                   false,
@@ -461,8 +461,8 @@ func TestRegisterNoDefaultProviders(t *testing.T) {
 				Custom:                  goal.Custom,
 				Delete:                  false,
 				ID:                      id,
-				Inputs:                  resource.ToResourcePropertyMap(goal.Properties),
-				Outputs:                 resource.PropertyMap{},
+				Inputs:                  goal.Properties,
+				Outputs:                 property.Map{},
 				Parent:                  goal.Parent,
 				Protect:                 protect,
 				Taint:                   false,
@@ -733,8 +733,8 @@ func TestRegisterDefaultProviders(t *testing.T) {
 				Custom:                  goal.Custom,
 				Delete:                  false,
 				ID:                      id,
-				Inputs:                  resource.ToResourcePropertyMap(goal.Properties),
-				Outputs:                 resource.PropertyMap{},
+				Inputs:                  goal.Properties,
+				Outputs:                 property.Map{},
 				Parent:                  goal.Parent,
 				Protect:                 protect,
 				Taint:                   false,
@@ -791,7 +791,7 @@ func TestRegistrationObserverResolveOnRegisterResource(t *testing.T) {
 	expectedURN := resource.NewURN(
 		runInfo.Target.Name.Q(), runInfo.Proj.Name, "", "pkgA:index:res", "res1",
 	)
-	expectedOutputs := resource.PropertyMap{"k": resource.NewProperty("v")}
+	expectedOutputs := property.NewMap(map[string]property.Value{"k": property.New("v")})
 
 	steps := []RegisterResourceEvent{
 		// A single custom resource whose outputs we control via the iter-side reg.Done call below.
@@ -851,7 +851,7 @@ func TestRegistrationObserverResolveOnRegisterResource(t *testing.T) {
 				URN:                urn,
 				Custom:             goal.Custom,
 				ID:                 "id1",
-				Inputs:             resource.ToResourcePropertyMap(goal.Properties),
+				Inputs:             goal.Properties,
 				Outputs:            expectedOutputs,
 				ReplacementTrigger: property.Value{},
 			}.Make(),
@@ -860,7 +860,7 @@ func TestRegistrationObserverResolveOnRegisterResource(t *testing.T) {
 
 	got := <-getterDone
 	require.NoError(t, got.err)
-	require.Equal(t, resource.FromResourcePropertyMap(expectedOutputs),
+	require.Equal(t, expectedOutputs,
 		got.reg.Outputs, "observer should have received the registered outputs")
 	require.Equal(t, resource.ID("id1"), got.reg.ID, "observer should have received the registered ID")
 }
@@ -926,12 +926,15 @@ func TestRegistrationObserverNotResolvedForUnsuccessfulRegisterResource(t *testi
 				}
 				reg.Done(&RegisterResult{
 					State: pkgresource.NewState{ //nolint:requiredfield
-						Type:               goal.Type,
-						URN:                urn,
-						Custom:             goal.Custom,
-						ID:                 "id1",
-						Inputs:             resource.ToResourcePropertyMap(goal.Properties),
-						Outputs:            resource.PropertyMap{"k": resource.NewProperty("v")},
+						Type:   goal.Type,
+						URN:    urn,
+						Custom: goal.Custom,
+						ID:     "id1",
+						Inputs: goal.Properties,
+						Outputs: property.NewMap(map[string]property.Value{
+							"k": property.New("v"),
+						}),
+
 						ReplacementTrigger: property.Value{},
 					}.Make(),
 					Result: result,
@@ -1008,11 +1011,14 @@ func TestRegistrationObserverNotResolvedForLocalComponentOnRegister(t *testing.T
 		urn := resource.NewURN(runInfo.Target.Name.Q(), runInfo.Proj.Name, "", goal.Type, goal.Name)
 		reg.Done(&RegisterResult{
 			State: pkgresource.NewState{ //nolint:requiredfield
-				Type:               goal.Type,
-				URN:                urn,
-				Custom:             goal.Custom,
-				Inputs:             resource.ToResourcePropertyMap(goal.Properties),
-				Outputs:            resource.PropertyMap{"k": resource.NewProperty("v")},
+				Type:   goal.Type,
+				URN:    urn,
+				Custom: goal.Custom,
+				Inputs: goal.Properties,
+				Outputs: property.NewMap(map[string]property.Value{
+					"k": property.New("v"),
+				}),
+
 				ReplacementTrigger: property.Value{},
 			}.Make(),
 		})
@@ -1070,8 +1076,8 @@ func driveIter(t *testing.T, iter SourceIterator, runInfo *EvalRunInfo) {
 					URN:                urn,
 					Custom:             goal.Custom,
 					ID:                 id,
-					Inputs:             resource.ToResourcePropertyMap(goal.Properties),
-					Outputs:            resource.PropertyMap{},
+					Inputs:             goal.Properties,
+					Outputs:            property.Map{},
 					ReplacementTrigger: property.Value{},
 				}.Make(),
 			})
@@ -1103,14 +1109,14 @@ func TestRegistrationObserverComponentResolvedAtRegisterResourceOutputs(t *testi
 	expectedURN := resource.NewURN(
 		runInfo.Target.Name.Q(), runInfo.Proj.Name, "", "pkgA:index:Comp", "comp",
 	)
-	expectedOutputs := resource.PropertyMap{"out": resource.NewProperty("v")}
+	expectedOutputs := property.NewMap(map[string]property.Value{"out": property.New("v")})
 
 	program := func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
 		resp, err := monitor.RegisterResource("pkgA:index:Comp", "comp", false, deploytest.ResourceOptions{})
 		if err != nil {
 			return err
 		}
-		return monitor.RegisterResourceOutputs(resp.URN, resource.FromResourcePropertyMap(expectedOutputs))
+		return monitor.RegisterResourceOutputs(resp.URN, expectedOutputs)
 	}
 
 	ctx, err := newTestPluginContext(t, program)
@@ -1129,7 +1135,7 @@ func TestRegistrationObserverComponentResolvedAtRegisterResourceOutputs(t *testi
 	// After both RegisterResource and RegisterResourceOutputs have run, the observer should resolve.
 	got, err := observeRegistration(observer, expectedURN).Result(t.Context())
 	require.NoError(t, err)
-	require.Equal(t, resource.FromResourcePropertyMap(expectedOutputs), got.Outputs, "observer should publish ROC outputs")
+	require.Equal(t, expectedOutputs, got.Outputs, "observer should publish ROC outputs")
 	require.Equal(t, resource.ID(""), got.ID, "component ID should be empty")
 }
 
@@ -1227,7 +1233,7 @@ func TestRegistrationObserverCustomResourceAliasesArePublished(t *testing.T) {
 	aliasURN := resource.NewURN(
 		runInfo.Target.Name.Q(), runInfo.Proj.Name, "", "pkgA:index:res", "old-name",
 	)
-	expectedOutputs := resource.PropertyMap{"k": resource.NewProperty("v")}
+	expectedOutputs := property.NewMap(map[string]property.Value{"k": property.New("v")})
 
 	program := func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
 		_, err := monitor.RegisterResource("pkgA:index:res", "new-name", true, deploytest.ResourceOptions{
@@ -1264,7 +1270,7 @@ func TestRegistrationObserverCustomResourceAliasesArePublished(t *testing.T) {
 		urn := resource.NewURN(
 			runInfo.Target.Name.Q(), runInfo.Proj.Name, "", goal.Type, goal.Name,
 		)
-		outputs := resource.PropertyMap{}
+		outputs := property.Map{}
 		id := resource.ID("prov-id")
 		if !sdkproviders.IsProviderType(goal.Type) {
 			outputs = expectedOutputs
@@ -1276,7 +1282,7 @@ func TestRegistrationObserverCustomResourceAliasesArePublished(t *testing.T) {
 				URN:                urn,
 				Custom:             goal.Custom,
 				ID:                 id,
-				Inputs:             resource.ToResourcePropertyMap(goal.Properties),
+				Inputs:             goal.Properties,
 				Outputs:            outputs,
 				ReplacementTrigger: property.Value{},
 			}.Make(),
@@ -1286,7 +1292,7 @@ func TestRegistrationObserverCustomResourceAliasesArePublished(t *testing.T) {
 	for _, urn := range []resource.URN{canonicalURN, aliasURN} {
 		got, err := observeRegistration(observer, urn).Result(t.Context())
 		require.NoError(t, err, "observe %s", urn)
-		require.Equal(t, resource.FromResourcePropertyMap(expectedOutputs), got.Outputs, "outputs for %s", urn)
+		require.Equal(t, expectedOutputs, got.Outputs, "outputs for %s", urn)
 		require.Equal(t, resource.ID("id1"), got.ID, "id for %s", urn)
 	}
 }
@@ -1314,7 +1320,7 @@ func TestRegistrationObserverComponentAliasesArePublishedAtROC(t *testing.T) {
 	aliasURN := resource.NewURN(
 		runInfo.Target.Name.Q(), runInfo.Proj.Name, "", "pkgA:index:Comp", "old-name",
 	)
-	expectedOutputs := resource.PropertyMap{"k": resource.NewProperty("v")}
+	expectedOutputs := property.NewMap(map[string]property.Value{"k": property.New("v")})
 
 	program := func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
 		resp, err := monitor.RegisterResource("pkgA:index:Comp", "new-name", false, deploytest.ResourceOptions{
@@ -1325,7 +1331,7 @@ func TestRegistrationObserverComponentAliasesArePublishedAtROC(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return monitor.RegisterResourceOutputs(resp.URN, resource.FromResourcePropertyMap(expectedOutputs))
+		return monitor.RegisterResourceOutputs(resp.URN, expectedOutputs)
 	}
 
 	ctx, err := newTestPluginContext(t, program)
@@ -1344,7 +1350,7 @@ func TestRegistrationObserverComponentAliasesArePublishedAtROC(t *testing.T) {
 	for _, urn := range []resource.URN{canonicalURN, aliasURN} {
 		got, err := observeRegistration(observer, urn).Result(t.Context())
 		require.NoError(t, err, "observe %s", urn)
-		require.Equal(t, resource.FromResourcePropertyMap(expectedOutputs),
+		require.Equal(t, expectedOutputs,
 			got.Outputs, "outputs for %s should be the ROC outputs", urn)
 		require.Equal(t, resource.ID(""), got.ID, "component %s ID should be empty", urn)
 	}
@@ -1449,8 +1455,8 @@ func TestReadInvokeNoDefaultProviders(t *testing.T) {
 				Custom:                  true,
 				Delete:                  false,
 				ID:                      read.ID(),
-				Inputs:                  resource.ToResourcePropertyMap(read.Properties()),
-				Outputs:                 resource.PropertyMap{},
+				Inputs:                  read.Properties(),
+				Outputs:                 property.Map{},
 				Parent:                  read.Parent(),
 				Protect:                 false,
 				Taint:                   false,
@@ -1584,8 +1590,8 @@ func TestReadInvokeDefaultProviders(t *testing.T) {
 					Custom:                  goal.Custom,
 					Delete:                  false,
 					ID:                      id,
-					Inputs:                  resource.ToResourcePropertyMap(goal.Properties),
-					Outputs:                 resource.PropertyMap{},
+					Inputs:                  goal.Properties,
+					Outputs:                 property.Map{},
 					Parent:                  goal.Parent,
 					Protect:                 protect,
 					Taint:                   false,
@@ -1627,8 +1633,8 @@ func TestReadInvokeDefaultProviders(t *testing.T) {
 					Custom:                  true,
 					Delete:                  false,
 					ID:                      e.ID(),
-					Inputs:                  resource.ToResourcePropertyMap(e.Properties()),
-					Outputs:                 resource.PropertyMap{},
+					Inputs:                  e.Properties(),
+					Outputs:                 property.Map{},
 					Parent:                  e.Parent(),
 					Protect:                 false,
 					Taint:                   false,
@@ -1825,8 +1831,8 @@ func TestDisableDefaultProviders(t *testing.T) {
 							Custom:                  true,
 							Delete:                  false,
 							ID:                      event.ID(),
-							Inputs:                  resource.ToResourcePropertyMap(event.Properties()),
-							Outputs:                 resource.PropertyMap{},
+							Inputs:                  event.Properties(),
+							Outputs:                 property.Map{},
 							Parent:                  event.Parent(),
 							Protect:                 false,
 							Taint:                   false,
@@ -1867,8 +1873,8 @@ func TestDisableDefaultProviders(t *testing.T) {
 							Custom:                  true,
 							Delete:                  false,
 							ID:                      "id",
-							Inputs:                  resource.ToResourcePropertyMap(event.Goal().Properties),
-							Outputs:                 resource.PropertyMap{},
+							Inputs:                  event.Goal().Properties,
+							Outputs:                 property.Map{},
 							Parent:                  event.Goal().Parent,
 							Protect:                 false,
 							Taint:                   false,
@@ -2132,7 +2138,7 @@ func TestResouceMonitor_remoteComponentResourceOptions(t *testing.T) {
 							URN:          newURN(goal.Type, goal.Name, goal.Parent),
 							Custom:       goal.Custom,
 							ID:           id,
-							Inputs:       resource.ToResourcePropertyMap(goal.Properties),
+							Inputs:       goal.Properties,
 							Parent:       goal.Parent,
 							Dependencies: goal.Dependencies,
 							Provider:     goal.Provider,

@@ -196,11 +196,11 @@ func namedResourceURNs(snap *deploy.Snapshot, name string) []resource.URN {
 }
 
 func renderResourceStateJSON(cmd *cobra.Command, res *pkgresource.State, showSecrets bool) error {
-	inputs, err := renderProperties(cmd.Context(), resource.FromResourcePropertyMap(res.Inputs), showSecrets)
+	inputs, err := renderProperties(cmd.Context(), res.Inputs, showSecrets)
 	if err != nil {
 		return err
 	}
-	outputs, err := renderProperties(cmd.Context(), resource.FromResourcePropertyMap(res.Outputs), showSecrets)
+	outputs, err := renderProperties(cmd.Context(), res.Outputs, showSecrets)
 	if err != nil {
 		return err
 	}
@@ -230,16 +230,16 @@ func renderResourceStateText(cmd *cobra.Command, res *pkgresource.State, showSec
 	color := cmdutil.GetGlobalColorization()
 	for _, section := range []struct {
 		title string
-		props resource.PropertyMap
+		props property.Map
 	}{
 		{"Inputs", res.Inputs},
 		{"Outputs", res.Outputs},
 	} {
-		if len(section.props) == 0 {
+		if section.props.Len() == 0 {
 			continue
 		}
 		var buf bytes.Buffer
-		display.PrintObject(&buf, resource.FromResourcePropertyMap(section.props),
+		display.PrintObject(&buf, section.props,
 			false /* planning */, 1 /* indent */, deploy.OpSame,
 			false /* prefix */, false /* truncateOutput */, false /* debug */, showSecrets)
 		fmt.Fprintf(w, "%s:\n%s\n", section.title, color.Colorize(buf.String()))
@@ -258,6 +258,6 @@ func renderProperties(ctx context.Context, props property.Map, showSecrets bool)
 		}
 	}
 	return stack.SerializeProperties(ctx,
-		resource.ToResourcePropertyMap(display.MassageSecrets(property.NewMap(visible), showSecrets)),
+		display.MassageSecrets(property.NewMap(visible), showSecrets),
 		config.NewPanicCrypter(), showSecrets)
 }

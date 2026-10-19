@@ -211,7 +211,7 @@ func flattenDiff[K string | int](
 
 func propertyValueJSON(v property.Value, showSecrets bool) any {
 	serialized, err := stack.SerializePropertyValue(context.Background(),
-		resource.ToResourcePropertyValue(massagePropertyValue(v, showSecrets)), config.NewPanicCrypter(), showSecrets)
+		massagePropertyValue(v, showSecrets), config.NewPanicCrypter(), showSecrets)
 	if err != nil {
 		logging.V(7).Infof("failed to serialize property value for the summary diff: %v", err)
 		return nil

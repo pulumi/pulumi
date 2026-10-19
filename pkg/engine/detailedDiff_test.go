@@ -34,20 +34,20 @@ func TestTranslateDetailedDiff(t *testing.T) {
 	)
 
 	cases := []struct {
-		state          map[string]any
-		oldInputs      map[string]any
-		inputs         map[string]any
+		state          map[string]property.Value
+		oldInputs      map[string]property.Value
+		inputs         map[string]property.Value
 		detailedDiff   map[string]plugin.PropertyDiff
 		expected       *property.ObjectDiff
 		hideDiff       []resource.PropertyPath
 		expectedHidden []resource.PropertyPath
 	}{
 		{
-			state: map[string]any{
-				"foo": 42,
+			state: map[string]property.Value{
+				"foo": property.New(42.0),
 			},
-			inputs: map[string]any{
-				"foo": 24,
+			inputs: map[string]property.Value{
+				"foo": property.New(24.0),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo": U,
@@ -65,11 +65,11 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": 42,
+			state: map[string]property.Value{
+				"foo": property.New(42.0),
 			},
-			inputs: map[string]any{
-				"foo": 42,
+			inputs: map[string]property.Value{
+				"foo": property.New(42.0),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo": U,
@@ -87,37 +87,13 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": 42,
-				"bar": "hello",
+			state: map[string]property.Value{
+				"foo": property.New(42.0),
+				"bar": property.New("hello"),
 			},
-			inputs: map[string]any{
-				"foo": 24,
-				"bar": "hello",
-			},
-			detailedDiff: map[string]plugin.PropertyDiff{
-				"foo": U,
-			},
-			expected: &property.ObjectDiff{
-				Adds:    map[string]property.Value{},
-				Deletes: map[string]property.Value{},
-				Sames:   map[string]property.Value{},
-				Updates: map[string]property.ValueDiff{
-					"foo": {
-						Old: property.New(42.0),
-						New: property.New(24.0),
-					},
-				},
-			},
-		},
-		{
-			state: map[string]any{
-				"foo": 42,
-				"bar": "hello",
-			},
-			inputs: map[string]any{
-				"foo": 24,
-				"bar": "world",
+			inputs: map[string]property.Value{
+				"foo": property.New(24.0),
+				"bar": property.New("hello"),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo": U,
@@ -135,9 +111,33 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{},
-			inputs: map[string]any{
-				"foo": 24,
+			state: map[string]property.Value{
+				"foo": property.New(42.0),
+				"bar": property.New("hello"),
+			},
+			inputs: map[string]property.Value{
+				"foo": property.New(24.0),
+				"bar": property.New("world"),
+			},
+			detailedDiff: map[string]plugin.PropertyDiff{
+				"foo": U,
+			},
+			expected: &property.ObjectDiff{
+				Adds:    map[string]property.Value{},
+				Deletes: map[string]property.Value{},
+				Sames:   map[string]property.Value{},
+				Updates: map[string]property.ValueDiff{
+					"foo": {
+						Old: property.New(42.0),
+						New: property.New(24.0),
+					},
+				},
+			},
+		},
+		{
+			state: map[string]property.Value{},
+			inputs: map[string]property.Value{
+				"foo": property.New(24.0),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo": A,
@@ -152,10 +152,10 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": 24,
+			state: map[string]property.Value{
+				"foo": property.New(24.0),
 			},
-			inputs: map[string]any{},
+			inputs: map[string]property.Value{},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo": D,
 			},
@@ -169,13 +169,13 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": 24,
+			state: map[string]property.Value{
+				"foo": property.New(24.0),
 			},
-			oldInputs: map[string]any{
-				"foo": 42,
+			oldInputs: map[string]property.Value{
+				"foo": property.New(42.0),
 			},
-			inputs: map[string]any{},
+			inputs: map[string]property.Value{},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo": {
 					Kind:      plugin.DiffDelete,
@@ -192,17 +192,17 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": []any{
-					"bar",
-					"baz",
-				},
+			state: map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New("bar"),
+					property.New("baz"),
+				}),
 			},
-			inputs: map[string]any{
-				"foo": []any{
-					"bar",
-					"qux",
-				},
+			inputs: map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New("bar"),
+					property.New("qux"),
+				}),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo[1]": U,
@@ -229,17 +229,17 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": []any{
-					"bar",
-					"baz",
-				},
+			state: map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New("bar"),
+					property.New("baz"),
+				}),
 			},
-			inputs: map[string]any{
-				"foo": []any{
-					"bar",
-					"qux",
-				},
+			inputs: map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New("bar"),
+					property.New("qux"),
+				}),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo": U,
@@ -250,19 +250,19 @@ func TestTranslateDetailedDiff(t *testing.T) {
 				Sames:   map[string]property.Value{},
 				Updates: map[string]property.ValueDiff{
 					"foo": {
-						Old: resource.FromResourcePropertyValue(resource.NewPropertyValue([]any{
-							"bar",
-							"baz",
-						})),
-						New: resource.FromResourcePropertyValue(resource.NewPropertyValue([]any{
-							"bar",
-							"qux",
-						})),
+						Old: property.New([]property.Value{
+							property.New("bar"),
+							property.New("baz"),
+						}),
+						New: property.New([]property.Value{
+							property.New("bar"),
+							property.New("qux"),
+						}),
 						Array: &property.ArrayDiff{
 							Adds:    map[int]property.Value{},
 							Deletes: map[int]property.Value{},
 							Sames: map[int]property.Value{
-								0: resource.FromResourcePropertyValue(resource.NewPropertyValue("bar")),
+								0: property.New("bar"),
 							},
 							Updates: map[int]property.ValueDiff{
 								1: {
@@ -277,16 +277,16 @@ func TestTranslateDetailedDiff(t *testing.T) {
 		},
 
 		{
-			state: map[string]any{
-				"foo": []any{
-					"bar",
-				},
+			state: map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New("bar"),
+				}),
 			},
-			inputs: map[string]any{
-				"foo": []any{
-					"bar",
-					"baz",
-				},
+			inputs: map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New("bar"),
+					property.New("baz"),
+				}),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo[1]": A,
@@ -310,16 +310,16 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": []any{
-					"bar",
-					"baz",
-				},
+			state: map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New("bar"),
+					property.New("baz"),
+				}),
 			},
-			inputs: map[string]any{
-				"foo": []any{
-					"bar",
-				},
+			inputs: map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New("bar"),
+				}),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo[1]": D,
@@ -343,17 +343,17 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": []any{
-					"bar",
-					"baz",
-				},
+			state: map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New("bar"),
+					property.New("baz"),
+				}),
 			},
-			inputs: map[string]any{
-				"foo": []any{
-					"bar",
-					"qux",
-				},
+			inputs: map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New("bar"),
+					property.New("qux"),
+				}),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo[100]": U,
@@ -380,17 +380,17 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": []any{
-					"bar",
-					"baz",
-				},
+			state: map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New("bar"),
+					property.New("baz"),
+				}),
 			},
-			inputs: map[string]any{
-				"foo": []any{
-					"bar",
-					"qux",
-				},
+			inputs: map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New("bar"),
+					property.New("qux"),
+				}),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo[100][200]": U,
@@ -426,15 +426,15 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": []any{
-					map[string]any{
-						"baz": 42,
-					},
-				},
+			state: map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New(map[string]property.Value{
+						"baz": property.New(42.0),
+					}),
+				}),
 			},
-			inputs: map[string]any{
-				"foo": []any{},
+			inputs: map[string]property.Value{
+				"foo": property.New([]property.Value{}),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo[0].baz": D,
@@ -460,17 +460,17 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": map[string]any{
-					"bar": "baz",
-					"qux": "zed",
-				},
+			state: map[string]property.Value{
+				"foo": property.New(map[string]property.Value{
+					"bar": property.New("baz"),
+					"qux": property.New("zed"),
+				}),
 			},
-			inputs: map[string]any{
-				"foo": map[string]any{
-					"bar": "baz",
-					"qux": "alpha",
-				},
+			inputs: map[string]property.Value{
+				"foo": property.New(map[string]property.Value{
+					"bar": property.New("baz"),
+					"qux": property.New("alpha"),
+				}),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo.qux": U,
@@ -497,17 +497,17 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": map[string]any{
-					"bar": "baz",
-					"qux": "zed",
-				},
+			state: map[string]property.Value{
+				"foo": property.New(map[string]property.Value{
+					"bar": property.New("baz"),
+					"qux": property.New("zed"),
+				}),
 			},
-			inputs: map[string]any{
-				"foo": map[string]any{
-					"bar": "baz",
-					"qux": "alpha",
-				},
+			inputs: map[string]property.Value{
+				"foo": property.New(map[string]property.Value{
+					"bar": property.New("baz"),
+					"qux": property.New("alpha"),
+				}),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo": U,
@@ -518,19 +518,19 @@ func TestTranslateDetailedDiff(t *testing.T) {
 				Sames:   map[string]property.Value{},
 				Updates: map[string]property.ValueDiff{
 					"foo": {
-						Old: resource.FromResourcePropertyValue(resource.NewPropertyValue(map[string]any{
-							"bar": "baz",
-							"qux": "zed",
-						})),
-						New: resource.FromResourcePropertyValue(resource.NewPropertyValue(map[string]any{
-							"bar": "baz",
-							"qux": "alpha",
-						})),
+						Old: property.New(map[string]property.Value{
+							"bar": property.New("baz"),
+							"qux": property.New("zed"),
+						}),
+						New: property.New(map[string]property.Value{
+							"bar": property.New("baz"),
+							"qux": property.New("alpha"),
+						}),
 						Object: &property.ObjectDiff{
 							Adds:    map[string]property.Value{},
 							Deletes: map[string]property.Value{},
 							Sames: map[string]property.Value{
-								"bar": resource.FromResourcePropertyValue(resource.NewPropertyValue("baz")),
+								"bar": property.New("baz"),
 							},
 							Updates: map[string]property.ValueDiff{
 								"qux": {
@@ -544,16 +544,16 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": map[string]any{
-					"bar": "baz",
-				},
+			state: map[string]property.Value{
+				"foo": property.New(map[string]property.Value{
+					"bar": property.New("baz"),
+				}),
 			},
-			inputs: map[string]any{
-				"foo": map[string]any{
-					"bar": "baz",
-					"qux": "alpha",
-				},
+			inputs: map[string]property.Value{
+				"foo": property.New(map[string]property.Value{
+					"bar": property.New("baz"),
+					"qux": property.New("alpha"),
+				}),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo.qux": A,
@@ -577,16 +577,16 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": map[string]any{
-					"bar": "baz",
-					"qux": "zed",
-				},
+			state: map[string]property.Value{
+				"foo": property.New(map[string]property.Value{
+					"bar": property.New("baz"),
+					"qux": property.New("zed"),
+				}),
 			},
-			inputs: map[string]any{
-				"foo": map[string]any{
-					"bar": "baz",
-				},
+			inputs: map[string]property.Value{
+				"foo": property.New(map[string]property.Value{
+					"bar": property.New("baz"),
+				}),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo.qux": D,
@@ -610,17 +610,17 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": map[string]any{
-					"bar": "baz",
-					"qux": "zed",
-				},
+			state: map[string]property.Value{
+				"foo": property.New(map[string]property.Value{
+					"bar": property.New("baz"),
+					"qux": property.New("zed"),
+				}),
 			},
-			inputs: map[string]any{
-				"foo": map[string]any{
-					"bar": "baz",
-					"qux": "alpha",
-				},
+			inputs: map[string]property.Value{
+				"foo": property.New(map[string]property.Value{
+					"bar": property.New("baz"),
+					"qux": property.New("alpha"),
+				}),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo.missing": U,
@@ -647,17 +647,17 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": map[string]any{
-					"bar": "baz",
-					"qux": "zed",
-				},
+			state: map[string]property.Value{
+				"foo": property.New(map[string]property.Value{
+					"bar": property.New("baz"),
+					"qux": property.New("zed"),
+				}),
 			},
-			inputs: map[string]any{
-				"foo": map[string]any{
-					"bar": "baz",
-					"qux": "alpha",
-				},
+			inputs: map[string]property.Value{
+				"foo": property.New(map[string]property.Value{
+					"bar": property.New("baz"),
+					"qux": property.New("alpha"),
+				}),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo.nested.missing": U,
@@ -693,15 +693,15 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state: map[string]any{
-				"foo": []any{
-					map[string]any{
-						"baz": 42,
-					},
-				},
+			state: map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New(map[string]property.Value{
+						"baz": property.New(42.0),
+					}),
+				}),
 			},
-			inputs: map[string]any{
-				"foo": []any{},
+			inputs: map[string]property.Value{
+				"foo": property.New([]property.Value{}),
 			},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo[0].baz": D,
@@ -727,8 +727,8 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state:  map[string]any{},
-			inputs: map[string]any{},
+			state:  map[string]property.Value{},
+			inputs: map[string]property.Value{},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo[something.wonky]probably/miscalculated.by.provider": U,
 			},
@@ -742,8 +742,8 @@ func TestTranslateDetailedDiff(t *testing.T) {
 			},
 		},
 		{
-			state:  map[string]any{},
-			inputs: map[string]any{},
+			state:  map[string]property.Value{},
+			inputs: map[string]property.Value{},
 			detailedDiff: map[string]plugin.PropertyDiff{
 				"foo":            U, // Should be hidden by "foo"
 				"foo.bar":        U, // Should be hidden by "foo"
@@ -789,16 +789,16 @@ func TestTranslateDetailedDiff(t *testing.T) {
 	for _, c := range cases {
 		t.Run("", func(t *testing.T) {
 			t.Parallel()
-			oldInputs := resource.NewPropertyMapFromMap(c.oldInputs)
-			state := resource.NewPropertyMapFromMap(c.state)
-			inputs := resource.NewPropertyMapFromMap(c.inputs)
+			oldInputs := property.NewMap(c.oldInputs)
+			state := property.NewMap(c.state)
+			inputs := property.NewMap(c.inputs)
 			diff, hiddenProperties := TranslateDetailedDiff(&StepEventMetadata{
 				Old: &StepEventStateMetadata{
-					Inputs:  resource.FromResourcePropertyMap(oldInputs),
-					Outputs: resource.FromResourcePropertyMap(state),
+					Inputs:  oldInputs,
+					Outputs: state,
 				},
 				New: &StepEventStateMetadata{
-					Inputs:    resource.FromResourcePropertyMap(inputs),
+					Inputs:    inputs,
 					HideDiffs: c.hideDiff,
 				},
 				DetailedDiff: c.detailedDiff,

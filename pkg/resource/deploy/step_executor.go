@@ -28,6 +28,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi-internal/gsync"
 )
 
@@ -259,12 +260,12 @@ func (se *stepExecutor) executeRegisterResourceOutputs(
 
 	// Unconditionally set the resource's outputs to what was provided.  This intentionally overwrites whatever
 	// might already be there, since otherwise "deleting" outputs would have no affect.
-	outs := resource.ToResourcePropertyMap(e.Outputs())
+	outs := e.Outputs()
 	se.log(synchronousWorkerID,
-		"registered resource outputs %s: old=#%d, new=#%d", urn, len(reg.New().Outputs), len(outs))
+		"registered resource outputs %s: old=#%d, new=#%d", urn, reg.New().Outputs.Len(), outs.Len())
 
 	old := se.deployment.Olds()[urn]
-	var oldOuts resource.PropertyMap
+	var oldOuts property.Map
 	if old != nil {
 		oldOuts = old.Outputs
 	}
@@ -272,9 +273,9 @@ func (se *stepExecutor) executeRegisterResourceOutputs(
 	// If we're finalizing stack outputs and there was an error, the absence of an output can't safely be assumed to
 	// mean it was deleted, so we keep old outputs, overwriting new ones.
 	if finalizingStackOutputs && errored {
-		newOuts := oldOuts.Copy()
-		maps.Copy(newOuts, outs)
-		outs = newOuts
+		newOuts := oldOuts.AsMap()
+		maps.Insert(newOuts, outs.All())
+		outs = property.NewMap(newOuts)
 	}
 
 	// If a plan is present check that these outputs match what we recorded before
@@ -285,8 +286,8 @@ func (se *stepExecutor) executeRegisterResourceOutputs(
 		}
 
 		if err := resourcePlan.checkOutputs(
-			resource.FromResourcePropertyMap(oldOuts),
-			resource.FromResourcePropertyMap(outs),
+			oldOuts,
+			outs,
 			se.deployment.opts.ShowSecrets); err != nil {
 			return fmt.Errorf("resource violates plan: %w", err)
 		}
@@ -299,8 +300,8 @@ func (se *stepExecutor) executeRegisterResourceOutputs(
 	// If we're generating plans save these new outputs to the plan
 	if se.deployment.opts.GeneratePlan {
 		if resourcePlan, ok := se.deployment.newPlans.get(urn); ok {
-			resourcePlan.Goal.OutputDiff = NewPlanDiff(resource.FromResourceObjectDiff(oldOuts.Diff(outs)))
-			resourcePlan.Outputs = resource.FromResourcePropertyMap(outs)
+			resourcePlan.Goal.OutputDiff = NewPlanDiff(oldOuts.Diff(outs))
+			resourcePlan.Outputs = outs
 		} else {
 			return fmt.Errorf(
 				"resource should already have a plan from when we called register resources [urn=%v]", urn)
@@ -322,9 +323,9 @@ func (se *stepExecutor) executeRegisterResourceOutputs(
 				nil, /* oldOptions */
 				resourceOptionsFromState(s.new),
 				s.new.Inputs,
-				nil, /* oldInputs */
+				property.Map{}, /* oldInputs */
 				s.new.Outputs,
-				nil, /* oldOutputs */
+				property.Map{}, /* oldOutputs */
 			); err != nil {
 				// Component was registered successfully; only the after-hook failed. Surface the error and record it as
 				// a deployment-level failure, but let the step succeed.
@@ -576,8 +577,8 @@ func (se *stepExecutor) continueExecuteStep(payload any, workerID int, step Step
 					Message: "The 'id' property cannot be made secret. See pulumi/pulumi#2717 for more details.",
 				})
 			} else {
-				if v, has := newState.Outputs[k]; has && !v.IsSecret() {
-					newState.Outputs[k] = resource.MakeSecret(v)
+				if v, has := newState.Outputs.GetOk(string(k)); has && !v.IsSecret() {
+					newState.Outputs = newState.Outputs.Set(string(k), v.WithSecret(true))
 				} else if !has { //nolint:staticcheck // https://github.com/pulumi/pulumi/issues/9926
 					// TODO (https://github.com/pulumi/pulumi/issues/9926): We want to re-enable this warning
 					// but it requires that providers always return back _every_ output even in preview. We
@@ -601,14 +602,14 @@ func (se *stepExecutor) continueExecuteStep(payload any, workerID int, step Step
 		}
 
 		// If an input secret is potentially leaked as an output, preemptively mark it as secret.
-		for k, out := range newState.Outputs {
+		for k, out := range newState.Outputs.All() {
 			if !out.IsSecret() {
-				in, has := newState.Inputs[k]
+				in, has := newState.Inputs.GetOk(k)
 				if !has {
 					continue
 				}
 				if in.IsSecret() {
-					newState.Outputs[k] = resource.MakeSecret(out)
+					newState.Outputs = newState.Outputs.Set(k, out.WithSecret(true))
 				}
 			}
 		}
@@ -631,7 +632,7 @@ func (se *stepExecutor) continueExecuteStep(payload any, workerID int, step Step
 		// If we're generating plans update the resource's outputs in the generated plan.
 		if se.deployment.opts.GeneratePlan {
 			if resourcePlan, ok := se.deployment.newPlans.get(newState.URN); ok {
-				resourcePlan.Outputs = resource.FromResourcePropertyMap(newState.Outputs)
+				resourcePlan.Outputs = newState.Outputs
 			}
 		}
 	}
