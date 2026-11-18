@@ -1434,8 +1434,7 @@ func (acts *updateActions) OnResourceStepPost(
 		if !awaited {
 			diagnostic := diag.GetResourceOperationFailedError(errorURN)
 			if !isInternalStep {
-				state := step.Res()
-				diagnostic.SourceContext = deploy.NewSourceContext(state.SourcePosition, state.StackTrace)
+				diagnostic.SourceContext = deploy.RenderedStepSourceContext(step)
 			}
 			acts.Opts.Diag.Errorf(diagnostic, err)
 		}
@@ -1669,8 +1668,7 @@ func (acts *previewActions) OnResourceStepPost(ctx any,
 
 		diagnostic := diag.GetPreviewFailedError(reportedURN)
 		if !isInternalStep {
-			state := step.Res()
-			diagnostic.SourceContext = deploy.NewSourceContext(state.SourcePosition, state.StackTrace)
+			diagnostic.SourceContext = deploy.RenderedStepSourceContext(step)
 		}
 		acts.Opts.Diag.Errorf(diagnostic, err)
 	} else {
