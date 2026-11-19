@@ -66,6 +66,9 @@ const (
 
 	// Indicates that the service supports stack update coherence windows.
 	CoherenceWindows = cloudapitype.AppAPICapabilityCoherenceWindows
+
+	// Indicates that the service accepts the "awaiting" update status.
+	UpdateStatusAwaitingCapability = cloudapitype.AppAPICapabilityUpdateStatusAwaiting
 )
 
 type DeltaCheckpointUploadsConfigV2 struct {
@@ -169,6 +172,9 @@ type Capabilities struct {
 	// Indicates whether the service supports reading a stack's outputs directly.
 	StackOutputs bool
 
+	// Indicates whether the service accepts the "awaiting" update status.
+	AwaitingUpdateStatus bool
+
 	// The version of stack update coherence windows the service supports, or 0 when it has none.
 	CoherenceWindowsVersion int
 }
@@ -240,6 +246,10 @@ func (r CapabilitiesResponse) Parse() (Capabilities, error) {
 		case cloudapitype.AppAPICapabilityStackOutputs:
 			if entry.Version == 1 {
 				parsed.StackOutputs = true
+			}
+		case cloudapitype.AppAPICapabilityUpdateStatusAwaiting:
+			if entry.Version == 1 {
+				parsed.AwaitingUpdateStatus = true
 			}
 		case cloudapitype.AppAPICapabilityCoherenceWindows:
 			parsed.CoherenceWindowsVersion = entry.Version

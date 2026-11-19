@@ -261,6 +261,9 @@ const (
 	UpdateStatusFailed = cloudapitype.AppUpdateStatusFailed
 	// UpdateStatusCancelled indicates that an update completed due to cancellation.
 	UpdateStatusCancelled = cloudapitype.AppUpdateStatusCancelled
+	// UpdateStatusAwaiting indicates that an update ended with only awaiting resources. Only sent when the backend
+	// advertises the UpdateStatusAwaitingCapability capability.
+	UpdateStatusAwaiting = cloudapitype.AppUpdateStatusAwaiting
 )
 
 // CompleteUpdateRequest defines the body of a request to the update completion endpoint of the service API.
