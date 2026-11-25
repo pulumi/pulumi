@@ -3,5 +3,5 @@ runtime:
   name: python
   options:
     toolchain: uv
-    typechecker: pyright
+    typechecker: pyrefly
     virtualenv: venv
