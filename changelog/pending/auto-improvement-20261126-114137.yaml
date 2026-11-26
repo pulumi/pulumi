@@ -1,0 +1,4 @@
+component: auto
+kind: improvement
+body: Expose diagnostic source context in the Python and Node.js Automation API
+time: 2026-11-26T11:41:37.350033+01:00
