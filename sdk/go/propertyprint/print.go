@@ -36,6 +36,9 @@ func Value(writer io.Writer, value property.Value, showSecrets bool) error {
 	case value.IsNull():
 		_, err := writer.Write([]byte("null"))
 		return err
+	case value.IsComputed():
+		_, err := writer.Write([]byte("<unknown>"))
+		return err
 	case value.IsBool():
 		_, err := fmt.Fprintf(writer, "%v", value.AsBool())
 		return err

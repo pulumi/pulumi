@@ -110,15 +110,29 @@ func (m Map) Equals(other Map, opts ...EqualOption) bool {
 }
 
 func (m Map) equals(other Map, opts eqOpts) bool {
-	if m.Len() != other.Len() {
-		return false
-	}
-
 	for k, v := range m.m {
 		otherV, ok := other.m[k]
-		if !ok || !v.equals(otherV, opts) {
+		if !ok {
+			// With relaxComputed, a computed value on one side matches a missing key on the other: a planned
+			// computed input may resolve to undefined at runtime and drop out of the map.
+			if opts.relaxComputed && v.IsComputed() {
+				continue
+			}
 			return false
 		}
+		if !v.equals(otherV, opts) {
+			return false
+		}
+	}
+
+	for k, v := range other.m {
+		if _, ok := m.m[k]; ok {
+			continue
+		}
+		if opts.relaxComputed && v.IsComputed() {
+			continue
+		}
+		return false
 	}
 
 	return true
