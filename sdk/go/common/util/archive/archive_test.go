@@ -448,6 +448,46 @@ func TestExtractTGZSymlinkEscape(t *testing.T) {
 	})
 }
 
+// tarEntry describes one entry of a tarball built by buildTGZEntries: a directory when dir is set, a
+// symlink when linkname is set, and a regular file otherwise. Entries are written in order, which
+// matters when one entry is extracted relative to a path an earlier entry created.
+type tarEntry struct {
+	name     string
+	linkname string
+	dir      bool
+	contents string
+}
+
+func buildTGZEntries(t *testing.T, entries []tarEntry) io.Reader {
+	t.Helper()
+
+	buffer := &bytes.Buffer{}
+	gw := gzip.NewWriter(buffer)
+	tw := tar.NewWriter(gw)
+	for _, e := range entries {
+		hdr := &tar.Header{Name: e.name, Mode: 0o600}
+		switch {
+		case e.dir:
+			hdr.Typeflag = tar.TypeDir
+			hdr.Mode = 0o700
+		case e.linkname != "":
+			hdr.Typeflag = tar.TypeSymlink
+			hdr.Linkname = e.linkname
+		default:
+			hdr.Typeflag = tar.TypeReg
+			hdr.Size = int64(len(e.contents))
+		}
+		require.NoError(t, tw.WriteHeader(hdr))
+		if e.contents != "" {
+			_, err := tw.Write([]byte(e.contents))
+			require.NoError(t, err)
+		}
+	}
+	require.NoError(t, tw.Close())
+	require.NoError(t, gw.Close())
+	return buffer
+}
+
 func TestExtractTGZSymlinkChainEscape(t *testing.T) {
 	t.Parallel()
 
@@ -455,44 +495,16 @@ func TestExtractTGZSymlinkChainEscape(t *testing.T) {
 		t.Skip("Skipped on Windows: symlink creation requires elevated privileges")
 	}
 
-	type entry struct {
-		name     string
-		linkname string
-		contents string
-	}
-
-	build := func(t *testing.T, entries []entry) io.Reader {
-		buffer := &bytes.Buffer{}
-		gw := gzip.NewWriter(buffer)
-		tw := tar.NewWriter(gw)
-		for _, e := range entries {
-			hdr := &tar.Header{Name: e.name, Mode: 0o600}
-			if e.linkname != "" {
-				hdr.Typeflag = tar.TypeSymlink
-				hdr.Linkname = e.linkname
-			} else {
-				hdr.Typeflag = tar.TypeReg
-				hdr.Size = int64(len(e.contents))
-			}
-			require.NoError(t, tw.WriteHeader(hdr))
-			_, err := tw.Write([]byte(e.contents))
-			require.NoError(t, err)
-		}
-		require.NoError(t, tw.Close())
-		require.NoError(t, gw.Close())
-		return buffer
-	}
-
 	cases := []struct {
 		name    string
-		entries []entry
+		entries []tarEntry
 		wantErr string
 	}{
 		{
 			// Each link target is inside dir when checked lexically, but "a/b" is created through "a", so it
 			// lands at "b" and points at the parent of dir.
 			name: "write through symlinked parent",
-			entries: []entry{
+			entries: []tarEntry{
 				{name: "a", linkname: "."},
 				{name: "a/b", linkname: ".."},
 				{name: "b/escape.txt", contents: "malicious"},
@@ -502,7 +514,7 @@ func TestExtractTGZSymlinkChainEscape(t *testing.T) {
 		{
 			// "b" resolves to the parent of dir because "a" is a symlink, so "c" does too.
 			name: "write through symlinked file",
-			entries: []entry{
+			entries: []tarEntry{
 				{name: "a", linkname: "."},
 				{name: "b", linkname: "a/.."},
 				{name: "c", linkname: "b/escape.txt"},
@@ -519,13 +531,113 @@ func TestExtractTGZSymlinkChainEscape(t *testing.T) {
 			dir := filepath.Join(parent, "dest")
 			require.NoError(t, os.Mkdir(dir, 0o700))
 
-			err := ExtractTGZ(build(t, tc.entries), dir)
+			err := ExtractTGZ(buildTGZEntries(t, tc.entries), dir)
 			if tc.wantErr != "" {
 				require.ErrorContains(t, err, tc.wantErr)
 			}
 
 			_, err = os.Lstat(filepath.Join(parent, "escape.txt"))
 			assert.ErrorIs(t, err, os.ErrNotExist, "file escaped destination directory")
+		})
+	}
+}
+
+func TestExtractTGZValidSymlinks(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("Skipped on Windows: symlink creation requires elevated privileges")
+	}
+
+	cases := []struct {
+		name    string
+		entries []tarEntry
+		// links maps a path under the destination to the target it must point at.
+		links map[string]string
+		// reads maps a path under the destination to the contents a read through it must return.
+		reads map[string]string
+	}{
+		{
+			// A versioned directory with a "current" alias, and a further entry under the real
+			// directory after the alias was created.
+			name: "symlinked directory beside real entries",
+			entries: []tarEntry{
+				{name: "lib", dir: true},
+				{name: "lib/1.0.0", dir: true},
+				{name: "lib/1.0.0/mod.txt", contents: "mod"},
+				{name: "lib/current", linkname: "1.0.0"},
+				{name: "lib/1.0.0/extra.txt", contents: "extra"},
+			},
+			links: map[string]string{"lib/current": "1.0.0"},
+			reads: map[string]string{
+				"lib/current/mod.txt":   "mod",
+				"lib/current/extra.txt": "extra",
+			},
+		},
+		{
+			name: "symlink into a sibling directory",
+			entries: []tarEntry{
+				{name: "lib", dir: true},
+				{name: "lib/tool.sh", contents: "#!/bin/sh"},
+				{name: "bin", dir: true},
+				{name: "bin/tool", linkname: "../lib/tool.sh"},
+			},
+			links: map[string]string{"bin/tool": "../lib/tool.sh"},
+			reads: map[string]string{"bin/tool": "#!/bin/sh"},
+		},
+		{
+			// `npm pack` omits directory entries and can emit a node_modules/.bin link before its
+			// target, so the link dangles until the rest of the archive is extracted.
+			name: "dangling link ahead of its target",
+			entries: []tarEntry{
+				{name: "node_modules/.bin/cli", linkname: "../pkg/bin/cli.js"},
+				{name: "node_modules/pkg/bin/cli.js", contents: "cli"},
+			},
+			links: map[string]string{"node_modules/.bin/cli": "../pkg/bin/cli.js"},
+			reads: map[string]string{"node_modules/.bin/cli": "cli"},
+		},
+		{
+			name: "symlink under several real parents",
+			entries: []tarEntry{
+				{name: "a/b/c/d.txt", contents: "d"},
+				{name: "a/b/c/e.txt", linkname: "d.txt"},
+			},
+			links: map[string]string{"a/b/c/e.txt": "d.txt"},
+			reads: map[string]string{"a/b/c/e.txt": "d"},
+		},
+		{
+			// A link to the destination root is still allowed; only entries extracted *through* it
+			// are rejected.
+			name: "symlink to the destination root",
+			entries: []tarEntry{
+				{name: "self", linkname: "."},
+				{name: "file.txt", contents: "contents"},
+			},
+			links: map[string]string{"self": "."},
+			reads: map[string]string{
+				"file.txt":      "contents",
+				"self/file.txt": "contents",
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := t.TempDir()
+			require.NoError(t, ExtractTGZ(buildTGZEntries(t, tc.entries), dir))
+
+			for path, want := range tc.links {
+				target, err := os.Readlink(filepath.Join(dir, path))
+				require.NoError(t, err)
+				assert.Equal(t, want, target, "target of symlink %s", path)
+			}
+			for path, want := range tc.reads {
+				got, err := os.ReadFile(filepath.Join(dir, path))
+				require.NoError(t, err)
+				assert.Equal(t, want, string(got), "contents read through %s", path)
+			}
 		})
 	}
 }
