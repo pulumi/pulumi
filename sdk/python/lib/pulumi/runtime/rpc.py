@@ -159,7 +159,7 @@ def _get_list_element_type(typ: Optional[type]) -> Optional[type]:
             if typ in [list, typing.List, typing.Sequence, abc.Sequence]:  # noqa - want typing types here
                 return True
             origin = get_origin(typ)
-            return typ is list or origin in [
+            return origin in [
                 list,
                 typing.List,  # noqa - want typing types here
                 typing.Sequence,
