@@ -54,6 +54,7 @@ type stateMoveCmd struct {
 	Colorizer      colors.Colorization
 	Yes            bool
 	IncludeParents bool
+	Force          bool
 	// NewParent, when non-empty, is the URN of a resource already present in
 	// the destination stack to use as the parent of any moved resources whose
 	// source parent is not also being moved. If empty, such resources are
@@ -69,6 +70,7 @@ func newStateMoveCommand() *cobra.Command {
 	var yes bool
 	var includeParents bool
 	var newParent string
+	var force bool
 	stateMove := &stateMoveCmd{
 		Colorizer: cmdutil.GetGlobalColorization(),
 	}
@@ -124,6 +126,7 @@ splitting a stack into multiple stacks or when merging multiple stacks into one.
 
 			stateMove.Yes = yes
 			stateMove.IncludeParents = includeParents
+			stateMove.Force = force
 			stateMove.NewParent = urn.URN(newParent)
 
 			if includeParents && newParent != "" {
@@ -161,6 +164,9 @@ splitting a stack into multiple stacks or when merging multiple stacks into one.
 	cmd.Flags().StringVarP(&newParent, "parent", "", "",
 		"URN of a resource in the destination stack to parent moved resources under. "+
 			"Mutually exclusive with --include-parents")
+	cmd.Flags().BoolVar(&force, "force", false,
+		"Use the existing provider in the destination stack for moved resources, "+
+			"even if its inputs differ from the provider in the source stack")
 
 	return cmd
 }
@@ -379,6 +385,7 @@ func (cmd *stateMoveCmd) Run(
 	}
 
 	var brokenDestDependencies []brokenDependency
+	var forcedProviders []string
 	rewriteMap := make(map[string]string)
 	for _, res := range providers {
 		// Providers stay in the source stack, so we need a copy of the provider to be able to
@@ -413,7 +420,22 @@ func (cmd *stateMoveCmd) Run(
 				rewriteMap[fmt.Sprintf("%s::%s", res.URN, res.ID)] = fmt.Sprintf("%s::%s", destRes.URN, destRes.ID)
 				continue
 			}
-			return fmt.Errorf("provider %s already exists in destination stack", r.URN)
+			var differingKeys string
+			if keys := destRes.Inputs.Diff(r.Inputs).ChangedKeys(); len(keys) > 0 {
+				names := make([]string, len(keys))
+				for i, k := range keys {
+					names[i] = string(k)
+				}
+				differingKeys = " (" + strings.Join(names, ", ") + ")"
+			}
+			if !cmd.Force {
+				return fmt.Errorf("provider %s already exists in destination stack with different inputs%s. "+
+					"Use --force to use the destination stack's provider for the moved resources anyway",
+					r.URN, differingKeys)
+			}
+			forcedProviders = append(forcedProviders, fmt.Sprintf("%s%s", r.URN, differingKeys))
+			rewriteMap[originalProviderRef] = fmt.Sprintf("%s::%s", destRes.URN, destRes.ID)
+			continue
 		}
 
 		rewriteMap[originalProviderRef] = fmt.Sprintf("%s::%s", r.URN, r.ID)
@@ -429,6 +451,16 @@ func (cmd *stateMoveCmd) Run(
 		fmt.Fprintf(cmd.Stdout, "  - %s\n", res.URN)
 	}
 	fmt.Fprintf(cmd.Stdout, "\n")
+
+	if len(forcedProviders) > 0 {
+		fmt.Fprint(cmd.Stdout, cmd.Colorizer.Colorize(
+			colors.SpecWarning+"The following providers already exist in the destination stack with different inputs. "+
+				"Moved resources will use the destination stack's provider:\n\n"+colors.Reset))
+		for _, p := range forcedProviders {
+			fmt.Fprintf(cmd.Stdout, "  - %s\n", p)
+		}
+		fmt.Fprintf(cmd.Stdout, "\n")
+	}
 
 	for _, res := range resourcesToMoveOrdered {
 		// We need the original resources URNs later in case of errors, so make a copy here before modifying them.

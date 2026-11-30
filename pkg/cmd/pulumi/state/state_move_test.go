@@ -65,6 +65,7 @@ func createStackWithResources(
 type MoveOptions struct {
 	IncludeParents bool
 	NewParent      urn.URN
+	Force          bool
 }
 
 func runMove(
@@ -113,6 +114,7 @@ func runMoveWithOptionsAndDestResources(
 		Colorizer:      colors.Never,
 		IncludeParents: options.IncludeParents,
 		NewParent:      options.NewParent,
+		Force:          options.Force,
 	}
 	err = stateMoveCmd.Run(ctx, sourceStack, destStack, args, mp, mp)
 	require.NoError(t, err)
@@ -591,8 +593,75 @@ func TestMoveWithExistingProvider(t *testing.T) {
 		Colorizer: colors.Never,
 	}
 	err = stateMoveCmd.Run(ctx, sourceStack, destStack, []string{string(sourceResources[1].URN)}, mp, mp)
-	assert.ErrorContains(t, err, "provider urn:pulumi:destStack::test::pulumi:providers:a::default_1_0_0 "+
-		"already exists in destination stack")
+	require.ErrorContains(t, err, "provider urn:pulumi:destStack::test::pulumi:providers:a::default_1_0_0 "+
+		"already exists in destination stack with different inputs (key). "+
+		"Use --force to use the destination stack's provider for the moved resources anyway")
+}
+
+func TestMoveWithExistingProviderForce(t *testing.T) {
+	t.Parallel()
+
+	providerURN := resource.NewURN("sourceStack", "test", "", "pulumi:providers:a", "default_1_0_0")
+	sourceResources := []*pkgresource.State{
+		{
+			URN:    providerURN,
+			Type:   "pulumi:providers:a::default_1_0_0",
+			ID:     "provider_id",
+			Custom: true,
+			Inputs: resource.PropertyMap{
+				"key":   resource.NewProperty("value"),
+				"other": resource.NewProperty("same"),
+			},
+		},
+		{
+			URN:      resource.NewURN("sourceStack", "test", "", "a:b:c", "name"),
+			Type:     "a:b:c",
+			Provider: string(providerURN) + "::provider_id",
+		},
+	}
+
+	destResources := []*pkgresource.State{
+		{
+			URN:    resource.NewURN("destStack", "test", "", "pulumi:providers:a", "default_1_0_0"),
+			Type:   "pulumi:providers:a::default_1_0_0",
+			ID:     "other_provider_id",
+			Custom: true,
+			Inputs: resource.PropertyMap{
+				"key":   resource.NewProperty("different value"),
+				"other": resource.NewProperty("same"),
+				"extra": resource.NewProperty("extra"),
+			},
+		},
+	}
+
+	sourceSnapshot, destSnapshot, stdout := runMoveWithOptionsAndDestResources(
+		t, sourceResources, destResources, []string{string(sourceResources[1].URN)}, &MoveOptions{Force: true},
+	)
+
+	//nolint:lll
+	expectedStdout := `Planning to move the following resources from organization/test/sourceStack to organization/test/destStack:
+
+  - urn:pulumi:sourceStack::test::a:b:c::name
+
+The following providers already exist in the destination stack with different inputs. Moved resources will use the destination stack's provider:
+
+  - urn:pulumi:destStack::test::pulumi:providers:a::default_1_0_0 (extra, key)
+
+Successfully moved resources from organization/test/sourceStack to organization/test/destStack
+`
+	require.Equal(t, expectedStdout, stdout.String())
+
+	require.Len(t, sourceSnapshot.Resources, 1)
+	require.Equal(t, providerURN, sourceSnapshot.Resources[0].URN)
+
+	require.Len(t, destSnapshot.Resources, 3)
+	require.Equal(t, urn.URN("urn:pulumi:destStack::test::pulumi:providers:a::default_1_0_0"),
+		destSnapshot.Resources[1].URN)
+	require.Equal(t, resource.ID("other_provider_id"), destSnapshot.Resources[1].ID)
+	require.Equal(t, resource.NewProperty("different value"), destSnapshot.Resources[1].Inputs["key"])
+	require.Equal(t, urn.URN("urn:pulumi:destStack::test::a:b:c::name"), destSnapshot.Resources[2].URN)
+	require.Equal(t, "urn:pulumi:destStack::test::pulumi:providers:a::default_1_0_0::other_provider_id",
+		destSnapshot.Resources[2].Provider)
 }
 
 func TestMoveWithExistingResource(t *testing.T) {
