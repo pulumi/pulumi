@@ -1,3 +1,5 @@
 component: cli/new
 kind: feat
 body: Replace the `pulumi new` completion message with a project summary that links to the stack in Pulumi Cloud
+custom:
+  PR: "25893"
