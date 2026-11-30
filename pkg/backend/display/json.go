@@ -192,9 +192,10 @@ func ShowPreviewDigest(events <-chan engine.Event, done chan<- bool, opts Option
 			p := e.Payload().(engine.DiagEventPayload)
 			if !p.Ephemeral && p.Severity != diag.Debug {
 				digest.Diagnostics = append(digest.Diagnostics, display.PreviewDiagnostic{
-					URN:      p.URN,
-					Message:  colors.Never.Colorize(p.Prefix + p.Message),
-					Severity: p.Severity,
+					URN:           p.URN,
+					Message:       colors.Never.Colorize(p.Prefix + p.Message),
+					Severity:      p.Severity,
+					SourceContext: p.SourceContext,
 				})
 			}
 		case engine.StartDebuggingEvent:
