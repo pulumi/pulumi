@@ -10,6 +10,11 @@ export const fun: typeof import("./fun").fun = null as any;
 export const funOutput: typeof import("./fun").funOutput = null as any;
 utilities.lazyLoad(exports, ["fun","funOutput"], () => require("./fun"));
 
+export { MultiWordArgs, MultiWordResult, MultiWordOutputArgs } from "./multiWord";
+export const multiWord: typeof import("./multiWord").multiWord = null as any;
+export const multiWordOutput: typeof import("./multiWord").multiWordOutput = null as any;
+utilities.lazyLoad(exports, ["multiWord","multiWordOutput"], () => require("./multiWord"));
+
 export { ProviderArgs } from "./provider";
 export type Provider = import("./provider").Provider;
 export const Provider: typeof import("./provider").Provider = null as any;
