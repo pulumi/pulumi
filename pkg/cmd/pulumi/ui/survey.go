@@ -210,22 +210,24 @@ func PromptUserErr(
 	surveyAskOpts ...survey.AskOpt,
 ) (string, error) {
 	var response string
-	if err := askSelect(msg, options, defaultOption, colorization, &response, surveyAskOpts...); err != nil {
+	if err := askSelect(msg, nil, options, defaultOption, colorization, &response, surveyAskOpts...); err != nil {
 		return "", err
 	}
 	return response, nil
 }
 
 // PromptUserIndexErr is like PromptUserErr but identifies the selection by index rather than by
-// value, so callers need not map display labels back to what they represent.
+// value, so callers need not map display labels back to what they represent. When answerLabel
+// returns a label for the chosen option, that label and the option replace the question on one line.
 func PromptUserIndexErr(
 	msg string,
+	answerLabel func(option string) string,
 	options []string,
 	colorization colors.Colorization,
 	surveyAskOpts ...survey.AskOpt,
 ) (int, error) {
 	var response surveycore.OptionAnswer
-	if err := askSelect(msg, options, "", colorization, &response, surveyAskOpts...); err != nil {
+	if err := askSelect(msg, answerLabel, options, "", colorization, &response, surveyAskOpts...); err != nil {
 		return 0, err
 	}
 	return response.Index, nil
@@ -233,6 +235,7 @@ func PromptUserIndexErr(
 
 func askSelect(
 	msg string,
+	answerLabel func(option string) string,
 	options []string,
 	defaultOption string,
 	colorization colors.Colorization,
@@ -258,7 +261,30 @@ func askSelect(
 	if defaultOption != "" {
 		sel.Default = defaultOption
 	}
+	if answerLabel != nil {
+		return AskOne(&labeledSelect{sel, answerLabel, colorization}, response, allSurveyAskOpts...)
+	}
 	return AskOne(sel, response, allSurveyAskOpts...)
+}
+
+// labeledSelect is a select prompt that can show a label in place of the question once answered.
+type labeledSelect struct {
+	*survey.Select
+	label func(option string) string
+	color colors.Colorization
+}
+
+func (s *labeledSelect) Cleanup(config *survey.PromptConfig, val any) error {
+	answer := val.(surveycore.OptionAnswer).Value
+	label := s.label(answer)
+	if label == "" {
+		return s.Select.Cleanup(config, val)
+	}
+	if err := s.NewCursor().Restore(); err != nil {
+		return err
+	}
+	line := label + " " + s.color.Colorize(colors.SpecSubHeadline+answer+colors.Reset)
+	return s.Render(`{{ . }}{{ "\n" }}`, line)
 }
 
 // AskOne runs a Survey prompt while reporting that the terminal is waiting for user input.

@@ -1,0 +1,3 @@
+component: cli/new
+kind: feat
+body: Show the chosen provider and language on one line each in `pulumi new`

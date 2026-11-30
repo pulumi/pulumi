@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 
 	survey "github.com/AlecAivazis/survey/v2"
@@ -31,7 +32,16 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 )
 
-const optionBrowseAll = "Browse all templates"
+const (
+	optionBrowseAll    = "Browse all templates"
+	orgTemplatesSuffix = " templates"
+
+	providerQuestion = "Which provider would you like to use?"
+	languageQuestion = "Which language would you like to use?"
+)
+
+// answerLabels name the answers that replace their question once it is answered.
+var answerLabels = map[string]string{providerQuestion: "Provider", languageQuestion: "Language"}
 
 type selectFunc func(message string, options []string, opts display.Options) (int, error)
 
@@ -41,7 +51,14 @@ var (
 )
 
 func surveySelect(message string, options []string, opts display.Options) (int, error) {
-	return ui.PromptUserIndexErr("\r"+message+"\n", options, opts.Color,
+	answerLabel := func(option string) string {
+		// These rows of the provider prompt lead to a template list rather than naming a provider.
+		if option == optionBrowseAll || strings.HasSuffix(option, orgTemplatesSuffix) {
+			return ""
+		}
+		return answerLabels[message]
+	}
+	return ui.PromptUserIndexErr("\r"+message+"\n", answerLabel, options, opts.Color,
 		survey.WithPageSize(cmd.OptimalPageSize(cmd.OptimalPageSizeOpts{Nopts: len(options)})))
 }
 
@@ -154,7 +171,7 @@ func (g *guided) choose() (cmdTemplates.Template, error) {
 	rows = append(rows, g.browseAllRow())
 
 	for {
-		row, err := pick(g.selector, "Which provider would you like to use?", g.opts, rows,
+		row, err := pick(g.selector, providerQuestion, g.opts, rows,
 			func(r providerRow) string { return r.label })
 		if err != nil {
 			return nil, err
@@ -204,7 +221,7 @@ func (g *guided) choiceRows() []providerRow {
 		}})
 	}
 	for _, org := range orgs {
-		rows = append(rows, providerRow{org + " templates", func() (cmdTemplates.Template, error) {
+		rows = append(rows, providerRow{org + orgTemplatesSuffix, func() (cmdTemplates.Template, error) {
 			return g.chooseOrgTemplates(org)
 		}})
 	}
@@ -218,7 +235,7 @@ func (g *guided) browseAllRow() providerRow {
 }
 
 func (g *guided) chooseLanguage(p catalog.Provider) (cmdTemplates.Template, error) {
-	language, err := pick(g.selector, "Which language would you like to use?", g.opts,
+	language, err := pick(g.selector, languageQuestion, g.opts,
 		p.Languages, func(l catalog.Language) string { return l.DisplayName })
 	if err != nil {
 		return nil, err

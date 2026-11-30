@@ -21,6 +21,9 @@ import (
 	"strings"
 	"testing"
 
+	survey "github.com/AlecAivazis/survey/v2"
+	surveycore "github.com/AlecAivazis/survey/v2/core"
+	"github.com/AlecAivazis/survey/v2/terminal"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -102,4 +105,42 @@ func (r failingReader) Read([]byte) (int, error) {
 	r.t.Helper()
 	r.t.Fatal("stdin should not be read")
 	return 0, nil
+}
+
+type fakeTerminal struct{ bytes.Buffer }
+
+func (*fakeTerminal) Fd() uintptr { return 0 }
+
+func TestLabeledSelectCleanup(t *testing.T) {
+	t.Parallel()
+
+	label := func(option string) string {
+		if option == "Browse all templates" {
+			return ""
+		}
+		return "Provider"
+	}
+	config := &survey.PromptConfig{}
+
+	tests := []struct {
+		name, answer, want, notWant string
+	}{
+		{name: "labeled", answer: "AWS", want: "Provider AWS\n", notWant: "Which provider?"},
+		{name: "unlabeled", answer: "Browse all templates", want: "Which provider?", notWant: "Provider "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var out fakeTerminal
+			sel := &survey.Select{Message: "Which provider?"}
+			sel.WithStdio(terminal.Stdio{In: &fakeTerminal{}, Out: &out, Err: &out})
+			s := &labeledSelect{Select: sel, label: label, color: colors.Never}
+
+			require.NoError(t, s.Cleanup(config, surveycore.OptionAnswer{Value: tt.answer}))
+			assert.Contains(t, out.String(), tt.want)
+			assert.Contains(t, out.String(), tt.answer)
+			assert.NotContains(t, out.String(), tt.notWant)
+		})
+	}
 }
