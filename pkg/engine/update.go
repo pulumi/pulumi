@@ -1505,6 +1505,12 @@ func (acts *updateActions) OnResourceStepPost(
 		maps.Copy(new.Inputs, old.Inputs)
 	}
 
+	// No ID: skip End() to keep the pending create open.
+	isCreate := step.Op() == deploy.OpCreate || step.Op() == deploy.OpCreateReplacement
+	if status == resource.StatusPartialFailure && isCreate && deploy.IsCustomMissingID(step.New()) {
+		return nil
+	}
+
 	// Write out the current snapshot. Note that even if a failure has occurred, we should still have a
 	// safe checkpoint.  Note that any error that occurs when writing the checkpoint trumps the error
 	// reported above.
