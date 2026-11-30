@@ -14946,6 +14946,10 @@ func (a *API) StateMove(
 		final = append(final, "--disable-integrity-checking")
 	}
 
+	if o.Force {
+		final = append(final, "--force")
+	}
+
 	if o.FullyQualifyStackNames {
 		final = append(final, "--fully-qualify-stack-names")
 	}
@@ -15206,13 +15210,14 @@ func (a *API) StateProtect(
 
 // StateRemove corresponds to `pulumi state remove`.
 //
-// # Deletes one or more resources from a stack's state
+// # Removes one or more resources from a stack's state
 //
-// This command deletes resources from a stack's state, as long as it is safe to do so. Each resource is specified
+// This command removes resources from a stack's state, as long as it is safe to do so. The resources are
+// not deleted from the cloud provider; Pulumi simply stops managing them. Each resource is specified
 // by its Pulumi URN. If no resource is specified, this command will prompt for one.
 //
-// Resources can't be deleted if other resources depend on it or are parented to it. Protected resources
-// will not be deleted unless specifically requested using the --force flag.
+// A resource can't be removed if other resources depend on it or are parented to it. Protected resources
+// will not be removed unless specifically requested using the --force flag.
 //
 // Make sure that URNs are single-quoted to avoid having characters unexpectedly interpreted by the shell.
 //

@@ -14939,6 +14939,7 @@ class API:
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
         dest: Optional[str] = None,
+        force: bool = False,
         include_parents: bool = False,
         parent: Optional[str] = None,
         source: Optional[str] = None,
@@ -14961,6 +14962,7 @@ class API:
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
         :param dest: The name of the stack to move resources to
+        :param force: Use the existing provider in the destination stack for moved resources, even if its inputs differ from the provider in the source stack
         :param include_parents: Include all the parents of the moved resources as well
         :param parent: URN of a resource in the destination stack to parent moved resources under. Mutually exclusive with --include-parents
         :param source: The name of the stack to move resources from
@@ -14997,6 +14999,8 @@ class API:
             __flags.extend(["--verbose", str(verbose)])
         if dest is not None:
             __flags.extend(["--dest", str(dest)])
+        if force:
+            __flags.append("--force")
         if include_parents:
             __flags.append("--include-parents")
         if parent is not None:
@@ -15222,10 +15226,10 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param all: Delete all resources in the stack
-        :param force: Force deletion of protected resources
+        :param all: Remove all resources from the stack's state
+        :param force: Force removal of protected resources
         :param stack: The name of the stack to operate on. Defaults to the current stack
-        :param target_dependents: Delete the URN and all its dependents
+        :param target_dependents: Remove the URN and all its dependents
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
