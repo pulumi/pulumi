@@ -433,7 +433,8 @@ func runNew(ctx context.Context, args newArgs) (err error) {
 
 	preflightCloudCredentials(ctx, args, sink, pluginHost, proj, root, s, packages, savedConfig, opts)
 
-	fmt.Fprintln(args.stdout, opts.Color.Colorize(colors.SpecSubHeadline+"Project created"+colors.Reset))
+	fmt.Fprintln(args.stdout,
+		opts.Color.Colorize(colors.SpecSubHeadline+"Project created"+colors.Reset)+cmdutil.EmojiOr(" ✨", ""))
 	fmt.Fprintln(args.stdout)
 
 	if answers.guided {
