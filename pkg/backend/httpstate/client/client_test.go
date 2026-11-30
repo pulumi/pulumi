@@ -2235,7 +2235,7 @@ func TestClient_WithRefresh(t *testing.T) {
 					_ = json.NewEncoder(rw).Encode(apitype.ErrorResponse{Code: 401, Message: "Unauthorized"})
 					return
 				}
-				_ = json.NewEncoder(rw).Encode(serviceUser{GitHubLogin: "alice"})
+				_ = json.NewEncoder(rw).Encode(cloudapitype.User{GitHubLogin: "alice"})
 			default:
 				rw.WriteHeader(http.StatusNotFound)
 			}
