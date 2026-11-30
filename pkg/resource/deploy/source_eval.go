@@ -2193,7 +2193,14 @@ func (s *sourcePositions) parseSourcePosition(raw *pulumirpc.SourcePosition) (st
 		return "", fmt.Errorf("unrecognized scheme %q", posURL.Scheme)
 	}
 
-	file := filepath.FromSlash(posURL.Path)
+	sourcePath := posURL.Path
+	if path, ok := strings.CutPrefix(sourcePath, "/"); ok && posURL.Host == "" {
+		// A Windows drive letter follows the leading slash in a file URI.
+		if volume := filepath.VolumeName(path); len(volume) == 2 && volume[1] == ':' {
+			sourcePath = path
+		}
+	}
+	file := filepath.FromSlash(sourcePath)
 	if !filepath.IsAbs(file) {
 		return "", errors.New("source positions must include absolute paths")
 	}
