@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
@@ -82,6 +83,8 @@ func newStateMoveCommand() *cobra.Command {
 
 This command can be used to move resources from one stack to another. This can be useful when
 splitting a stack into multiple stacks or when merging multiple stacks into one.
+
+URNs may contain wildcards (*, **).
 `,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -253,20 +256,28 @@ func (cmd *stateMoveCmd) Run(
 	providersToCopy := make(map[string]bool)
 	unmatchedArgs := mapset.NewSet(args...)
 	rootStackURN := ""
+	argTargets := make(map[string]deploy.UrnTargets, len(args))
+	for _, arg := range args {
+		argTargets[arg] = deploy.NewUrnTargets([]string{arg})
+	}
 	for _, res := range sourceSnapshot.Resources {
-		matchedArg := resourceMatches(res, args)
-		if matchedArg != "" {
-			if strings.HasPrefix(string(res.Type), providerPrefix) {
+		matchedArgs := resourceMatches(res, argTargets)
+		if len(matchedArgs) == 0 {
+			continue
+		}
+		if strings.HasPrefix(string(res.Type), providerPrefix) {
+			if slices.ContainsFunc(matchedArgs, func(arg string) bool { return !isURNGlob(arg) }) {
 				//nolint:lll
 				return errors.New("cannot move providers. Only resources can be moved, and providers will be included automatically")
 			}
-			if res.Type == resource.RootStackType && res.Parent == "" {
-				rootStackURN = string(res.URN)
-			}
-			resourcesToMove[string(res.URN)] = res
-			providersToCopy[res.Provider] = true
-			unmatchedArgs.Remove(matchedArg)
+			continue
 		}
+		if res.Type == resource.RootStackType && res.Parent == "" {
+			rootStackURN = string(res.URN)
+		}
+		resourcesToMove[string(res.URN)] = res
+		providersToCopy[res.Provider] = true
+		unmatchedArgs.RemoveAll(matchedArgs...)
 	}
 
 	for _, arg := range unmatchedArgs.ToSlice() {
@@ -591,13 +602,18 @@ None of the resources have been moved.  Please fix the error and try again`, err
 	return nil
 }
 
-func resourceMatches(res *pkgresource.State, args []string) string {
-	for _, arg := range args {
-		if string(res.URN) == arg {
-			return arg
+func resourceMatches(res *pkgresource.State, argTargets map[string]deploy.UrnTargets) []string {
+	var matched []string
+	for arg, targets := range argTargets {
+		if targets.Contains(res.URN) {
+			matched = append(matched, arg)
 		}
 	}
-	return ""
+	return matched
+}
+
+func isURNGlob(arg string) bool {
+	return strings.ContainsRune(arg, '*')
 }
 
 type dependencyType int
