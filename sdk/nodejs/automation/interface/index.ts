@@ -13370,6 +13370,10 @@ export class API {
             __flags.push("--dest", "" + options.dest);
         }
 
+        if (options.force) {
+            __flags.push("--force");
+        }
+
         if (options.includeParents) {
             __flags.push("--include-parents");
         }
@@ -20264,6 +20268,8 @@ export interface PulumiStateMoveOptions extends BaseOptions {
     verbose?: number;
     /** The name of the stack to move resources to */
     dest?: string;
+    /** Use the existing provider in the destination stack for moved resources, even if its inputs differ from the provider in the source stack */
+    force?: boolean;
     /** Include all the parents of the moved resources as well */
     includeParents?: boolean;
     /** URN of a resource in the destination stack to parent moved resources under. Mutually exclusive with --include-parents */
@@ -20354,13 +20360,13 @@ export interface PulumiStateRemoveOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Delete all resources in the stack */
+    /** Remove all resources from the stack's state */
     all?: boolean;
-    /** Force deletion of protected resources */
+    /** Force removal of protected resources */
     force?: boolean;
     /** The name of the stack to operate on. Defaults to the current stack */
     stack?: string;
-    /** Delete the URN and all its dependents */
+    /** Remove the URN and all its dependents */
     targetDependents?: boolean;
 }
 
