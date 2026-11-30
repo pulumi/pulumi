@@ -66,6 +66,7 @@ type MoveOptions struct {
 	IncludeParents bool
 	NewParent      urn.URN
 	Force          bool
+	Excludes       []string
 }
 
 func runMove(
@@ -115,6 +116,7 @@ func runMoveWithOptionsAndDestResources(
 		IncludeParents: options.IncludeParents,
 		NewParent:      options.NewParent,
 		Force:          options.Force,
+		Excludes:       options.Excludes,
 	}
 	err = stateMoveCmd.Run(ctx, sourceStack, destStack, args, mp, mp)
 	require.NoError(t, err)
@@ -1892,7 +1894,7 @@ func globTestResources() []*pkgresource.State {
 }
 
 func runMoveError(
-	t *testing.T, sourceResources []*pkgresource.State, args []string,
+	t *testing.T, sourceResources []*pkgresource.State, args []string, options *MoveOptions,
 ) (*deploy.Snapshot, error) {
 	ctx := t.Context()
 	b, err := diy.New(ctx, diagtest.LogSink(t), "file://"+filepath.ToSlash(t.TempDir()), nil)
@@ -1907,6 +1909,7 @@ func runMoveError(
 
 	cmd := stateMoveCmd{
 		Yes: true, Stdout: new(bytes.Buffer), Colorizer: colors.Never,
+		Excludes: options.Excludes,
 	}
 	runErr := cmd.Run(ctx, sourceStack, destStack, args, mp, mp)
 
@@ -1962,6 +1965,67 @@ func TestMoveProviderLiteralStillErrors(t *testing.T) {
 	t.Parallel()
 
 	_, err := runMoveError(t, globTestResources(),
-		[]string{"urn:pulumi:sourceStack::test::pulumi:providers:a::default_1_0_0"})
+		[]string{"urn:pulumi:sourceStack::test::pulumi:providers:a::default_1_0_0"}, &MoveOptions{})
 	require.ErrorContains(t, err, "cannot move providers")
+}
+
+func TestMoveWithExclude(t *testing.T) {
+	t.Parallel()
+
+	sourceSnapshot, destSnapshot, _ := runMoveWithOptions(t, globTestResources(), []string{"**"}, &MoveOptions{
+		Excludes: []string{"urn:pulumi:sourceStack::test::a:b:c::two", "**component**"},
+	})
+
+	require.Equal(t, []urn.URN{
+		"urn:pulumi:sourceStack::test::pulumi:providers:a::default_1_0_0",
+		"urn:pulumi:sourceStack::test::a:b:c::two",
+		"urn:pulumi:sourceStack::test::a:b:component::comp",
+		"urn:pulumi:sourceStack::test::a:b:component$a:b:c::child",
+	}, snapshotURNs(sourceSnapshot))
+	require.Equal(t, []urn.URN{
+		"urn:pulumi:destStack::test::pulumi:pulumi:Stack::test-destStack",
+		"urn:pulumi:destStack::test::pulumi:providers:a::default_1_0_0",
+		"urn:pulumi:destStack::test::a:b:c::one",
+		"urn:pulumi:destStack::test::x:y:z::other",
+	}, snapshotURNs(destSnapshot))
+}
+
+func TestMoveWithExcludeDoesNotCopyUnusedProvider(t *testing.T) {
+	t.Parallel()
+
+	resources := globTestResources()
+	otherProviderURN := resource.NewURN("sourceStack", "test", "", "pulumi:providers:x", "default_1_0_0")
+	resources = append([]*pkgresource.State{
+		{URN: otherProviderURN, Type: "pulumi:providers:x::default_1_0_0", ID: "x_id", Custom: true},
+	}, resources...)
+	resources[4].Provider = string(otherProviderURN) + "::x_id"
+
+	_, destSnapshot, _ := runMoveWithOptions(t, resources,
+		[]string{"urn:pulumi:sourceStack::test::*:*:*::*"}, &MoveOptions{
+			Excludes: []string{"urn:pulumi:sourceStack::test::x:y:z::*"},
+		})
+
+	require.NotContains(t, snapshotURNs(destSnapshot),
+		urn.URN("urn:pulumi:destStack::test::pulumi:providers:x::default_1_0_0"))
+}
+
+func TestMoveExcludeChildOfMovedParentErrors(t *testing.T) {
+	t.Parallel()
+
+	sourceSnapshot, err := runMoveError(t, globTestResources(),
+		[]string{"urn:pulumi:sourceStack::test::a:b:component::comp"}, &MoveOptions{
+			Excludes: []string{"urn:pulumi:sourceStack::test::a:b:component$a:b:c::child"},
+		})
+	require.ErrorContains(t, err, "cannot exclude urn:pulumi:sourceStack::test::a:b:component$a:b:c::child "+
+		"because its parent urn:pulumi:sourceStack::test::a:b:component::comp is being moved")
+	require.Len(t, sourceSnapshot.Resources, 6)
+}
+
+func TestMoveExcludeEverythingErrors(t *testing.T) {
+	t.Parallel()
+
+	sourceSnapshot, err := runMoveError(t, globTestResources(),
+		[]string{"urn:pulumi:sourceStack::test::a:b:c::*"}, &MoveOptions{Excludes: []string{"**"}})
+	require.ErrorContains(t, err, "no resources left to move after applying --exclude")
+	require.Len(t, sourceSnapshot.Resources, 6)
 }
