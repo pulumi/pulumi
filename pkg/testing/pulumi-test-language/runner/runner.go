@@ -1725,9 +1725,14 @@ func runLanguageTests(
 			Decrypter: dec,
 		}
 
+		// SDKs can report paths with symlinks resolved, such as /private/var on macOS.
+		projectRoot, err := filepath.EvalSymlinks(projectDir)
+		if err != nil {
+			return nil, fmt.Errorf("resolve project root: %w", err)
+		}
 		updateOperation := backend.UpdateOperation{
 			Proj:               project,
-			Root:               projectDir,
+			Root:               projectRoot,
 			Opts:               opts,
 			M:                  &backend.UpdateMetadata{},
 			StackConfiguration: cfg,
