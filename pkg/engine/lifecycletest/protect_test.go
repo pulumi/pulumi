@@ -187,7 +187,10 @@ func TestProtectedDeleteChainsWithDuplicateDeletedResources(t *testing.T) {
 
 	// Arrange.
 
-	p := &lt.TestPlan{}
+	p := &lt.TestPlan{
+		Project: "test-project",
+		Stack:   "test-stack",
+	}
 	project := p.GetProject()
 
 	// Set up the initial snapshot. We want to end up with the following starting state:
@@ -355,7 +358,7 @@ func TestDeleteBeforeReplaceWithProtectedPendingDeleteDependent(t *testing.T) {
 	// delete-before-replace. resB stays out of the program: it is pending deletion.
 	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
 		_, err := monitor.RegisterResource("pkgA:m:typA", "resA", true, deploytest.ResourceOptions{
-			Inputs: resource.NewPropertyMapFromMap(map[string]any{"foo": "changed"}),
+			Inputs: property.NewMap(map[string]property.Value{"foo": property.New("changed")}),
 		})
 		require.NoError(t, err)
 		return nil
