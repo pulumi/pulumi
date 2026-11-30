@@ -1407,7 +1407,7 @@ func TestPulumiNewLocalTemplatePath(t *testing.T) {
 	templatePath := filepath.Join(templateDir, "python")
 	stdout, stderr := e.RunCommand("pulumi", "new", templatePath, "--generate-only", "--yes", "--force")
 	require.Empty(t, stderr)
-	require.Contains(t, stdout, "Your new project is ready to go")
+	require.Contains(t, stdout, "Project created")
 }
 
 func TestPulumiInstallInstallsPackagesIntoTheCorrectDirectory(t *testing.T) {

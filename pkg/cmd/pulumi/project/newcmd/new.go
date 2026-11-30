@@ -34,6 +34,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
 	"github.com/pulumi/pulumi/pkg/v3/backend/state"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	cmdCmd "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
@@ -430,25 +431,13 @@ func runNew(ctx context.Context, args newArgs) (err error) {
 		}
 	}
 
-	fmt.Fprintln(args.stdout,
-		opts.Color.Colorize(
-			colors.BrightGreen+colors.Bold+"Your new project is ready to go!"+colors.Reset,
-		)+
-			" "+cmdutil.EmojiOr("✨", ""))
-	fmt.Fprintln(args.stdout)
-
 	preflightCloudCredentials(ctx, args, sink, pluginHost, proj, root, s, packages, savedConfig, opts)
 
+	fmt.Fprintln(args.stdout, opts.Color.Colorize(colors.SpecSubHeadline+"Project created"+colors.Reset))
+	fmt.Fprintln(args.stdout)
+
 	if answers.guided {
-		// Any other stack announced itself as it was created, or already existed.
-		rows := []field{{"Project name", args.name}}
-		if createdStackName != "" {
-			rows = append(rows, field{"Stack name", createdStackName})
-			if managedEnv := s.ConfigLocation().ManagedEnvironment; managedEnv != "" {
-				rows = append(rows, field{"ESC environment", managedEnv})
-			}
-		}
-		printFields(args.stdout, opts.Color, "    ", rows)
+		printFields(args.stdout, opts.Color, "  ", "", summaryRows(b, s, args.name, createdStackName))
 		fmt.Fprintln(args.stdout)
 	}
 
@@ -462,6 +451,30 @@ func runNew(ctx context.Context, args newArgs) (err error) {
 	args.hints.OfferAgentSkills(cwd)
 
 	return nil
+}
+
+// summaryRows describes the created project. It names the stack only when the answers did: any
+// other stack announced itself as it was created, or already existed.
+func summaryRows(b backend.Backend, s backend.Stack, projectName, createdStackName string) []field {
+	rows := []field{{"Project", projectName}}
+	if createdStackName == "" {
+		return rows
+	}
+
+	stackName, consoleURL := createdStackName, ""
+	if cloud, ok := b.(httpstate.Backend); ok {
+		stackName = s.Ref().FullyQualifiedName().String()
+		// Best effort: the summary leaves out a URL that cannot be resolved.
+		consoleURL, _ = cloud.StackConsoleURL(s.Ref())
+	}
+	rows = append(rows, field{"Stack", stackName})
+	if consoleURL != "" {
+		rows = append(rows, field{"Cloud", consoleURL})
+	}
+	if managedEnv := s.ConfigLocation().ManagedEnvironment; managedEnv != "" {
+		rows = append(rows, field{"ESC environment", managedEnv})
+	}
+	return rows
 }
 
 // newProjectPluginContext starts a plugin host and context for proj. Close the context before the host.

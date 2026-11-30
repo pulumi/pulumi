@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"iter"
 	"os"
 	"os/exec"
@@ -33,6 +34,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	"github.com/pulumi/pulumi/pkg/v3/registry"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
@@ -75,6 +77,49 @@ func TestAskConfirmationRendersBlock(t *testing.T) {
 		out.String())
 	require.Len(t, *offered, 1)
 	assert.Equal(t, []string{confirmYes, confirmChange}, (*offered)[0])
+}
+
+func TestSummaryRows(t *testing.T) {
+	t.Parallel()
+
+	ref := &backend.MockStackReference{StringV: "dev", FullyQualifiedNameV: "my-org/my-project/dev"}
+	s := &backend.MockStack{RefF: func() backend.StackReference { return ref }}
+	cloud := func(url string, err error) backend.Backend {
+		return &httpstate.MockHTTPBackend{
+			FStackConsoleURL: func(backend.StackReference) (string, error) { return url, err },
+		}
+	}
+	const url = "https://app.pulumi.com/my-org/my-project/dev"
+
+	tests := []struct {
+		name      string
+		b         backend.Backend
+		stackName string
+		want      []field
+	}{
+		{
+			name: "cloud", b: cloud(url, nil), stackName: "my-org/dev",
+			want: []field{{"Project", "my-project"}, {"Stack", "my-org/my-project/dev"}, {"Cloud", url}},
+		},
+		{
+			name: "cloud without a console URL", b: cloud("", errors.New("no console")), stackName: "my-org/dev",
+			want: []field{{"Project", "my-project"}, {"Stack", "my-org/my-project/dev"}},
+		},
+		{
+			name: "diy", b: &backend.MockBackend{}, stackName: "dev",
+			want: []field{{"Project", "my-project"}, {"Stack", "dev"}},
+		},
+		{
+			name: "no stack named by the answers", b: cloud(url, nil),
+			want: []field{{"Project", "my-project"}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, summaryRows(tt.b, s, "my-project", tt.stackName))
+		})
+	}
 }
 
 func TestAskConfirmationOmitsEmptyConfig(t *testing.T) {
@@ -272,7 +317,9 @@ func TestGuidedNewAcceptSkipsAllPrompts(t *testing.T) {
 		"the block must not list a --config key the template doesn't declare")
 	assert.NotContains(t, out.String(), "Created project")
 	assert.Contains(t, out.String(), "Project name:  "+filepath.Base(tempdir))
-	assert.Contains(t, out.String(), "Stack name:    my-org/dev")
+	assert.Contains(t, out.String(),
+		"Project created\n\n  Project  "+filepath.Base(tempdir)+"\n  Stack    my-org/dev\n\n")
+	assert.NotContains(t, out.String(), "ready to go")
 	proj := loadProject(t, tempdir)
 	assert.Equal(t, "A guided test template", *proj.Description)
 
@@ -598,6 +645,6 @@ func TestGuidedNewExistingStackNameAsksBeforeBlock(t *testing.T) {
 	assert.Equal(t, []string{"Stack name="}, prompts,
 		"a taken stack name is asked for before the block, with no default to accept")
 	assert.Contains(t, out.String(), "Stack 'my-org/dev' already exists.")
-	assert.Contains(t, out.String(), "Stack name:    my-org/prod")
+	assert.Contains(t, out.String(), "Stack    my-org/prod")
 	require.Equal(t, []string{"my-org/prod"}, *created)
 }

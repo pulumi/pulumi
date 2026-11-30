@@ -529,10 +529,10 @@ func askConfirmation(
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, opts.Color.Colorize(colors.SpecSubHeadline+"Review your new project:"+colors.Reset))
 	fmt.Fprintln(w)
-	printFields(w, opts.Color, "  ", rows)
+	printFields(w, opts.Color, "  ", ":", rows)
 	if len(configRows) > 0 {
 		fmt.Fprintln(w, "  Config:")
-		printFields(w, opts.Color, "    ", configRows)
+		printFields(w, opts.Color, "    ", ":", configRows)
 	}
 	fmt.Fprintln(w)
 	i, err := sel("Create the project with these settings?", []string{confirmYes, confirmChange}, opts)
@@ -541,14 +541,14 @@ func askConfirmation(
 
 type field struct{ label, value string }
 
-// printFields prints fields as a table of plain labels and bold values.
-func printFields(w io.Writer, color colors.Colorization, indent string, fields []field) {
+// printFields prints fields as a table of plain labels, each followed by suffix, and bold values.
+func printFields(w io.Writer, color colors.Colorization, indent, suffix string, fields []field) {
 	width := 0
 	for _, f := range fields {
 		width = max(width, len(f.label))
 	}
 	for _, f := range fields {
-		label := f.label + ":" + strings.Repeat(" ", width-len(f.label))
+		label := f.label + suffix + strings.Repeat(" ", width-len(f.label))
 		fmt.Fprintln(w, indent+label+"  "+color.Colorize(colors.SpecSubHeadline+f.value+colors.Reset))
 	}
 }
