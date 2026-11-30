@@ -61,6 +61,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
@@ -2194,11 +2195,8 @@ func (s *sourcePositions) parseSourcePosition(raw *pulumirpc.SourcePosition) (st
 	}
 
 	sourcePath := posURL.Path
-	if path, ok := strings.CutPrefix(sourcePath, "/"); ok && posURL.Host == "" {
-		// A Windows drive letter follows the leading slash in a file URI.
-		if volume := filepath.VolumeName(path); len(volume) == 2 && volume[1] == ':' {
-			sourcePath = path
-		}
+	if posURL.Host == "" {
+		sourcePath = fsutil.NormalizeFileURLPath(sourcePath)
 	}
 	file := filepath.FromSlash(sourcePath)
 	if !filepath.IsAbs(file) {
