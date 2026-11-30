@@ -1044,7 +1044,7 @@ func (b *cloudBackend) parsePolicyPackReference(
 	}
 
 	if orgName == "" {
-		currentUserOrg, userErr := backend.GetCurrentUserOrg(ctx, b)
+		currentUserOrg, userErr := b.GetCurrentUserOrg(ctx)
 		if userErr != nil {
 			return nil, userErr
 		}
@@ -3140,6 +3140,21 @@ func (b *cloudBackend) GetDefaultOrg(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return org, nil
+}
+
+func (b *cloudBackend) GetCurrentUserOrg(ctx context.Context) (string, error) {
+	user, _, tokenInfo, err := b.currentUser(ctx)
+	if err != nil {
+		return "", err
+	}
+	if tokenInfo == nil || (tokenInfo.Team == "" && tokenInfo.ServicePrincipal == "") {
+		return user, nil
+	}
+	// tokenInfo.Organization is the organization's display name, not its login, so it cannot be used here.
+	if org, err := b.GetDefaultOrg(ctx); err == nil && org != "" {
+		return org, nil
+	}
+	return user, nil
 }
 
 type httpstateBackendClient struct {
