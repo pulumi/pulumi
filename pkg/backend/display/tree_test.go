@@ -69,14 +69,14 @@ func TestTreeFrameSize(t *testing.T) {
 
 func createRendererAndDisplay(term terminal.Terminal, initializeDisplay bool) (*treeRenderer, *ProgressDisplay) {
 	treeRenderer := newInteractiveRenderer(term, "this-is-a-fake-permalink", Options{
-		Color: colors.Always,
+		Color:               colors.Always,
+		DeterministicOutput: true,
 	}).(*treeRenderer)
 	display := &ProgressDisplay{
 		stack:                 tokens.MustParseStackName("stack"),
 		eventUrnToResourceRow: make(map[resource.URN]ResourceRow),
 		renderer:              treeRenderer,
 	}
-	treeRenderer.ticker.Stop()
 
 	if initializeDisplay {
 		treeRenderer.initializeDisplay(display)
