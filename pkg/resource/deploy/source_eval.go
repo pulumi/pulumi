@@ -61,6 +61,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
@@ -2200,7 +2201,11 @@ func (s *sourcePositions) parseSourcePosition(raw *pulumirpc.SourcePosition) (st
 		return "", fmt.Errorf("unrecognized scheme %q", posURL.Scheme)
 	}
 
-	file := filepath.FromSlash(posURL.Path)
+	sourcePath := posURL.Path
+	if posURL.Host == "" {
+		sourcePath = fsutil.NormalizeFileURLPath(sourcePath)
+	}
+	file := filepath.FromSlash(sourcePath)
 	if !filepath.IsAbs(file) {
 		return "", errors.New("source positions must include absolute paths")
 	}

@@ -21,6 +21,7 @@ import (
 	"errors"
 	"net"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -2823,6 +2824,23 @@ func TestEvalSourceIterator(t *testing.T) {
 		assert.ErrorContains(t, err, "EvalSourceIterator aborted")
 		assert.Nil(t, evt)
 	})
+}
+
+func TestParseSourcePositionAbsoluteFileURI(t *testing.T) {
+	t.Parallel()
+
+	root := "/app"
+	uri := "file:///app/my%20program.ts"
+	if runtime.GOOS == "windows" {
+		root = `C:\app`
+		uri = "file:///C:/app/my%20program.ts"
+	}
+	positions := newSourcePositions(root)
+	position, err := positions.parseSourcePosition(&pulumirpc.SourcePosition{
+		Uri: uri, Line: 12, Column: 3,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "project:///my%20program.ts#12,3", position)
 }
 
 func TestParseSourcePosition(t *testing.T) {
