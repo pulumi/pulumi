@@ -520,6 +520,81 @@ func main() {
 `, string(files["main.go"]))
 }
 
+// List and map config values are read with GetObject/RequireObject, which decode the value into a variable
+// of the config's type, as object config values already were. With a default, GetObject leaves the default in
+// place when the key is not set.
+func TestListAndMapConfig(t *testing.T) {
+	t.Parallel()
+
+	source := `
+config "subnets" "list(string)" {
+	default = ["a", "b"]
+}
+config "tags" "map(string)" {
+	default = { team = "core" }
+}
+config "zones" "list(string)" {
+}
+config "limits" "map(int)" {
+}
+output "firstSubnet" {
+	value = subnets[0]
+}
+output "tags" {
+	value = tags
+}
+output "zones" {
+	value = zones
+}
+output "limits" {
+	value = limits
+}`
+
+	program, diags, err := parseAndBindProgram(t, source, "config.pp")
+	require.NoError(t, err)
+	require.False(t, diags.HasErrors(), "%v", diags)
+
+	files, diags, err := GenerateProgram(program)
+	require.NoError(t, err)
+	require.False(t, diags.HasErrors(), "%v", diags)
+
+	assert.Equal(t, `package main
+
+import (
+	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+	"github.com/pulumi/pulumi/sdk/v3/go/pulumi/config"
+)
+
+func main() {
+	pulumi.Run(func(ctx *pulumi.Context) error {
+		cfg := config.New(ctx, "")
+		subnets := []string{
+			"a",
+			"b",
+		}
+		if err := cfg.GetObject("subnets", &subnets); err != nil {
+			return err
+		}
+		tags := map[string]string{
+			"team": "core",
+		}
+		if err := cfg.GetObject("tags", &tags); err != nil {
+			return err
+		}
+		var zones []string
+		cfg.RequireObject("zones", &zones)
+		var limits map[string]int
+		cfg.RequireObject("limits", &limits)
+		ctx.Export("firstSubnet", pulumi.String(subnets[0]))
+		ctx.Export("tags", pulumi.ToStringMap(tags))
+		ctx.Export("zones", pulumi.ToStringArray(zones))
+		ctx.Export("limits", pulumi.ToIntMap(limits))
+		return nil
+	})
+}
+`, string(files["main.go"]))
+}
+
 // A local object literal whose values are outputs must use the SDK's named map, which holds
 // outputs and is itself an Input, the same way list literals use the named array.
 func TestObjectLiteralOfOutputsUsesNamedMap(t *testing.T) {
