@@ -4,7 +4,7 @@
 import * as pulumi from "@pulumi/pulumi";
 import * as utilities from "../utilities";
 
-import {MainComponent} from "..";
+import {MainComponent} from "../index";
 import {Component2} from "./index";
 
 export class Component extends pulumi.CustomResource {
