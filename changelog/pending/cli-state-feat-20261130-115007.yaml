@@ -1,0 +1,4 @@
+component: cli/state
+kind: feat
+body: Add `--force` flag to `state move`, to allow moving resources to providers with different inputs
+time: 2026-11-30T11:50:07.573318268+01:00
