@@ -156,22 +156,10 @@ func renderWhoAmIText(
 	fmt.Fprintf(w, "User: %s\n", name)
 	fmt.Fprintf(w, "Organizations: %s\n", strings.Join(orgs, ", "))
 	fmt.Fprintf(w, "Backend URL: %s\n", b.URL())
+	fmt.Fprintf(w, "Token type: %s\n", backend.TokenTypeDescription(tokenInfo))
 	if tokenInfo == nil {
-		fmt.Fprintf(w, "Token type: personal\n")
 		return nil
 	}
-	tokenType := "unknown"
-	if tokenInfo.ServicePrincipal != "" {
-		tokenType = "service principal: " + tokenInfo.ServicePrincipal
-		if tokenInfo.Organization != "" {
-			tokenType += " (organization: " + tokenInfo.Organization + ")"
-		}
-	} else if tokenInfo.Team != "" {
-		tokenType = "team: " + tokenInfo.Team
-	} else if tokenInfo.Organization != "" {
-		tokenType = "organization: " + tokenInfo.Organization
-	}
-	fmt.Fprintf(w, "Token type: %s\n", tokenType)
 	fmt.Fprintf(w, "Token name: %s\n", tokenInfo.Name)
 	return nil
 }
