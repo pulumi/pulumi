@@ -546,8 +546,9 @@ func createOutput(ctx *Context, destType reflect.Type, v resource.PropertyValue,
 	outputType := getOutputType(destType)
 	output := ctx.newOutput(outputType, deps...)
 	outputValueDest := reflect.New(output.ElementType()).Elem()
-	// An unknown value's element is a placeholder (an unknown sent as the plain sentinel string arrives with an
-	// empty string element), so it may not match the destination type and must not be unmarshaled.
+	// Only known values have a real value to decode. An unknown carries just a type hint,
+	// and that hint can be wrong: an unknown sent as the plain sentinel string arrives as
+	// an empty string even when the field is a map.
 	if known {
 		if _, err := unmarshalOutput(ctx, v, outputValueDest); err != nil {
 			return reflect.Value{}, fmt.Errorf("unmarshaling value: %w", err)
