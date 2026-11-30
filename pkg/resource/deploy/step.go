@@ -490,6 +490,8 @@ func (s *CreateStep) Apply() (resource.Status, StepCompleteFunc, error) {
 			return resourceStatus, nil, err
 		}
 
+		// A plain failure (an error that isn't a partial failure) returns here. So below this point err is
+		// either nil (success) or the provider's error from a partial failure; there's no third case.
 		if err != nil && resp.Status != resource.StatusPartialFailure {
 			return resp.Status, nil, err
 		}
@@ -509,10 +511,8 @@ func (s *CreateStep) Apply() (resource.Status, StepCompleteFunc, error) {
 				missingID := errors.New("provider did not return an ID from Create, so it is unknown whether " +
 					"the resource was created. It has been recorded as a pending create: run `pulumi refresh` " +
 					"to import it if it exists in the cloud provider, or to clear it if it does not")
-				if err == nil {
-					return resource.StatusPartialFailure, nil, missingID
-				}
-				return resource.StatusPartialFailure, nil, fmt.Errorf("%w\n%w", err, missingID)
+				// err is nil on success, and errors.Join drops a nil error.
+				return resource.StatusPartialFailure, nil, errors.Join(err, missingID)
 			}
 		}
 	}
