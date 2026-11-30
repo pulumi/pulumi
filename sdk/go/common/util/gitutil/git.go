@@ -19,10 +19,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -39,6 +41,7 @@ import (
 	"github.com/go-git/go-git/v6/x/plugin"
 	"github.com/kevinburke/ssh_config"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
@@ -348,7 +351,7 @@ func (p *urlAuthParser) Parse(remoteURL string) (string, clientOption, error) {
 		// config defined for the host), we still treat the URL as valid
 		// and attempt to use the SSH agent for auth.
 		logging.V(10).Infof("%s: using agent auth instead", err)
-		agentAuth, err := gitssh.NewSSHAgentAuth(user)
+		agentAuth, err := getSSHAgentAuth(user, host, p.sshConfig)
 		if err != nil {
 			return "", nil, err
 		}
@@ -533,6 +536,52 @@ func getSSHPublicKeys(user string, host string, sshConfig sshUserSettings) (*git
 	}
 
 	return &gitssh.PublicKeys{User: user, Signer: signer}, nil
+}
+
+// getSSHAgentAuth returns SSH agent auth for the given host. It honors the
+// `IdentityAgent` option from the user's SSH configuration (e.g. for agents
+// like 1Password's) and falls back to `SSH_AUTH_SOCK` if the option is unset.
+func getSSHAgentAuth(user string, host string, sshConfig sshUserSettings) (*gitssh.PublicKeysCallback, error) {
+	// go-git talks to the Windows agent via named pipes; keep its default
+	// behavior there rather than assuming a Unix socket.
+	if runtime.GOOS == "windows" {
+		return gitssh.NewSSHAgentAuth(user)
+	}
+	if sshConfig == nil {
+		sshConfig = ssh_config.DefaultUserSettings
+	}
+
+	identityAgent, err := sshConfig.GetStrict(host, "IdentityAgent")
+	if err != nil {
+		logging.V(10).Infof("reading IdentityAgent for %s: %v", host, err)
+		identityAgent = ""
+	}
+	identityAgent = strings.TrimSpace(identityAgent)
+
+	switch identityAgent {
+	case "", "SSH_AUTH_SOCK":
+		return gitssh.NewSSHAgentAuth(user)
+	case "none":
+		return nil, fmt.Errorf("SSH agent disabled for host %s (IdentityAgent none)", host)
+	}
+
+	socketPath, err := expandHomeDir(os.ExpandEnv(identityAgent))
+	if err != nil {
+		return nil, fmt.Errorf("resolving IdentityAgent %q for host %s: %w", identityAgent, host, err)
+	}
+	if socketPath == "" {
+		return nil, fmt.Errorf("IdentityAgent %q for host %s resolved to an empty path", identityAgent, host)
+	}
+	logging.V(10).Infof("Using SSH agent '%s' for Git host %s", socketPath, host)
+
+	// Like go-git's NewSSHAgentAuth, the connection stays open for the lifetime
+	// of the process because signing happens after the callback returns.
+	conn, err := net.Dial("unix", socketPath)
+	if err != nil {
+		return nil, fmt.Errorf("connecting to SSH agent %q (IdentityAgent for host %s): %w", socketPath, host, err)
+	}
+
+	return &gitssh.PublicKeysCallback{User: user, Callback: agent.NewClient(conn).Signers}, nil
 }
 
 // expandHomeDir expands file paths relative to the user's home directory (~) into absolute paths.

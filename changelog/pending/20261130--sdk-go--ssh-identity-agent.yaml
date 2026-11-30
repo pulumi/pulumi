@@ -1,0 +1,4 @@
+component: sdk/go
+kind: improvement
+body: Support `IdentityAgent` from the SSH config when cloning Git packages
+time: 2026-11-30T15:10:00.000000000+01:00
