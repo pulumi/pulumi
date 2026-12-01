@@ -13,9 +13,11 @@
 // limitations under the License.
 
 import * as assert from "assert";
+import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
 import * as url from "url";
-import { getStackTrace } from "../../runtime/stackTrace";
+import { getStackTrace, marshalStackTrace } from "../../runtime/stackTrace";
 
 describe("getStackTrace", () => {
     it("omits the capture helpers and skips additional caller frames", () => {
@@ -58,12 +60,73 @@ describe("getStackTrace", () => {
                     `    at ${filename}:10:2`,
                     `    at run (${uri}:20:3)`,
                 ].join("\n");
-            assert.deepStrictEqual(getStackTrace(0), [
-                { uri, line: 10, column: 2 },
-                { uri, line: 20, column: 3 },
-            ]);
+            const frames = marshalStackTrace(getStackTrace(0))!.getFramesList();
+            assert.deepStrictEqual(
+                frames.map((frame) => {
+                    const pc = frame.getPc();
+                    return [pc?.getUri(), pc?.getLine(), pc?.getColumn()];
+                }),
+                [
+                    [uri, 10, 2],
+                    [uri, 20, 3],
+                ],
+            );
         } finally {
             Error.prepareStackTrace = prepare;
+        }
+    });
+
+    it("classifies SDK, provider, and runtime frames", () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "pulumi-stack-trace-"));
+        const prepare = Error.prepareStackTrace;
+        try {
+            const cases = [
+                ["@pulumi/pulumi", "pulumi"],
+                ["@pulumi/aws", ""],
+                ["ts-node", "runtime"],
+            ];
+            const frames = cases.map(([module]) => {
+                const directory = path.join(root, "node_modules", module);
+                fs.mkdirSync(directory, { recursive: true });
+                fs.writeFileSync(path.join(directory, "package.json"), JSON.stringify({ name: module }));
+                return `    at f (${path.join(directory, "src", "index.js")}:10:2)`;
+            });
+            const runtime = "node:internal/process/task_queues";
+            Error.prepareStackTrace = () =>
+                [
+                    "Error",
+                    "    at callsites (/capture.js:1:1)",
+                    "    at getStackTrace (/capture.js:2:1)",
+                    ...frames,
+                    `    at processTicksAndRejections (${runtime}:105:5)`,
+                ].join("\n");
+            const trace = marshalStackTrace(getStackTrace(0))!.getFramesList();
+            assert.deepStrictEqual(
+                trace.map((frame) => [frame.getModule(), frame.getOrigin()]),
+                [...cases, [runtime, "runtime"]],
+            );
+            assert.strictEqual(trace[3].getPc(), undefined);
+        } finally {
+            Error.prepareStackTrace = prepare;
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    it("uses the original module when a source map points outside its package", () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), "pulumi-stack-trace-"));
+        const prepare = Error.prepareStackTrace;
+        try {
+            fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "example-app" }));
+            const mapped = path.join(root, "resource.ts");
+            Error.prepareStackTrace = (_, sites) =>
+                ["Error", ...sites.map(() => `    at mapped (${mapped}:10:2)`)].join("\n");
+            const frame = marshalStackTrace(getStackTrace(0))!.getFramesList()[0];
+            assert.strictEqual(frame.getPc()!.getUri(), url.pathToFileURL(mapped).toString());
+            assert.strictEqual(frame.getModule(), "@pulumi/pulumi");
+            assert.strictEqual(frame.getOrigin(), "pulumi");
+        } finally {
+            Error.prepareStackTrace = prepare;
+            fs.rmSync(root, { recursive: true, force: true });
         }
     });
 });
