@@ -303,7 +303,8 @@ export class CallbackServer implements ICallbackServer {
                 response.setProperties(request.getProperties());
                 response.setOptions(request.getOptions());
             } else {
-                const mprops = await serializeProperties("props", result.props);
+                // Keep output values so that each property keeps its dependencies.
+                const mprops = await serializeProperties("props", result.props, { keepOutputValues: true });
                 response.setProperties(gstruct.Struct.fromJavaScript(mprops));
 
                 // Copy the options over.
