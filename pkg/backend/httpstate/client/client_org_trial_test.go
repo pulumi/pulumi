@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -35,17 +36,15 @@ func TestStartOrgTrial(t *testing.T) {
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			method, uri = r.Method, r.URL.RequestURI()
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(
-				`{"product":"business-enterprise","status":"trialing","trialEnd":1800000000,"interval":"year"}`))
+			_, _ = w.Write([]byte(`{"product":"business-enterprise","trialEnd":"2027-01-15T08:00:00Z"}`))
 		}))
 		defer server.Close()
 
 		got, err := newMockClient(server).StartOrgTrial(t.Context(), "acme")
 		require.NoError(t, err)
-		assert.Equal(t, apitype.OrgSubscription{
+		assert.Equal(t, apitype.StartOrgTrialResponse{
 			Product:  "business-enterprise",
-			Status:   "trialing",
-			TrialEnd: 1800000000,
+			TrialEnd: time.Date(2027, 1, 15, 8, 0, 0, 0, time.UTC),
 		}, got)
 		assert.Equal(t, http.MethodPost, method)
 		assert.Equal(t, "/api/orgs/acme/billing/subscription/trial", uri)

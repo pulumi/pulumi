@@ -14,12 +14,12 @@
 
 package apitype
 
-// OrgSubscription describes an organization's Pulumi Cloud subscription.
-type OrgSubscription struct {
-	// Product is the subscribed edition, e.g. "free" or "business-enterprise".
+import "time"
+
+// StartOrgTrialResponse is returned by the StartOrganizationTrial endpoint.
+type StartOrgTrialResponse struct {
+	// Product is the edition being trialed, e.g. "business-enterprise".
 	Product string `json:"product"`
-	// Status is the subscription status, e.g. "active" or "trialing".
-	Status string `json:"status"`
-	// TrialEnd is when the trial ends, in Unix seconds. Zero when not on a trial.
-	TrialEnd int64 `json:"trialEnd,omitempty"`
+	// TrialEnd is when the trial ends.
+	TrialEnd time.Time `json:"trialEnd"`
 }

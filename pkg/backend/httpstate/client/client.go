@@ -4051,11 +4051,11 @@ func (pc *Client) GetOrgUsageSummary(
 
 // StartOrgTrial starts a trial subscription for an organization, wrapping the
 // StartOrganizationTrial endpoint.
-func (pc *Client) StartOrgTrial(ctx context.Context, org string) (apitype.OrgSubscription, error) {
+func (pc *Client) StartOrgTrial(ctx context.Context, org string) (apitype.StartOrgTrialResponse, error) {
 	path := fmt.Sprintf("/api/orgs/%s/billing/subscription/trial", url.PathEscape(org))
-	var resp apitype.OrgSubscription
+	var resp apitype.StartOrgTrialResponse
 	if err := pc.restCall(ctx, "POST", path, nil, nil, &resp); err != nil {
-		return apitype.OrgSubscription{}, err
+		return apitype.StartOrgTrialResponse{}, err
 	}
 	return resp, nil
 }

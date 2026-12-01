@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,12 +28,12 @@ import (
 )
 
 type mockStartTrialClient struct {
-	resp apitype.OrgSubscription
+	resp apitype.StartOrgTrialResponse
 	err  error
 	org  string
 }
 
-func (m *mockStartTrialClient) StartOrgTrial(_ context.Context, org string) (apitype.OrgSubscription, error) {
+func (m *mockStartTrialClient) StartOrgTrial(_ context.Context, org string) (apitype.StartOrgTrialResponse, error) {
 	m.org = org
 	return m.resp, m.err
 }
@@ -46,8 +47,11 @@ func stubStartTrialFactory(c orgStartTrialClient, resolvedOrg string) orgStartTr
 	}
 }
 
-func trialingSubscription() apitype.OrgSubscription {
-	return apitype.OrgSubscription{Product: "business-enterprise", Status: "trialing", TrialEnd: 1800000000}
+func trialingSubscription() apitype.StartOrgTrialResponse {
+	return apitype.StartOrgTrialResponse{
+		Product:  "business-enterprise",
+		TrialEnd: time.Date(2027, 1, 15, 8, 0, 0, 0, time.UTC),
+	}
 }
 
 func TestOrgStartTrial_TextOutput(t *testing.T) {
@@ -82,7 +86,7 @@ func TestOrgStartTrial_JSONOutput(t *testing.T) {
 	err := runOrgStartTrial(t.Context(), &buf, stubStartTrialFactory(c, "acme"), "", renderStartTrialJSON)
 	require.NoError(t, err)
 	assert.JSONEq(t,
-		`{"product":"business-enterprise","status":"trialing","trialEnd":1800000000}`, buf.String())
+		`{"product":"business-enterprise","trialEnd":"2027-01-15T08:00:00Z"}`, buf.String())
 }
 
 func TestOrgStartTrial_ClientError(t *testing.T) {
