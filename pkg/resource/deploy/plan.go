@@ -379,7 +379,7 @@ func checkMissingPlan(
 func checkDiff(olds, news resource.PropertyMap, planDiff PlanDiff, showSecrets bool) error {
 	changes := []string{}
 	var diff *resource.ObjectDiff
-	if diff = olds.DiffIncludeUnknowns(news); diff != nil {
+	if diff = olds.Diff(news); diff != nil {
 		// Check that any adds are in the goal for adds
 		for k := range diff.Adds {
 			if isInternalPlanKey(k) {
