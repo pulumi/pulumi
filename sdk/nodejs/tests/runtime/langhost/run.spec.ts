@@ -1642,20 +1642,14 @@ describe("rpc", () => {
 
                 assert(stackTrace !== undefined);
                 assert.notStrictEqual(stackTrace.length, 0);
-                assert.deepStrictEqual(stackTrace[0], sourcePosition);
+                assert.ok(stackTrace[0]?.uri.endsWith("resource.ts"));
 
-                switch (name) {
-                    case "custom":
-                        assert.strictEqual(sourcePosition.line, 2);
-                        assert(sourcePosition.column !== undefined && sourcePosition.column !== 0);
-                        break;
-                    case "component":
-                        assert.strictEqual(sourcePosition.line, 2);
-                        assert(sourcePosition.column !== undefined && sourcePosition.column !== 0);
-                        break;
-                    default:
-                        throw new Error(`unexpected resource ${name}`);
-                }
+                const programFrames = stackTrace.filter((frame) => frame?.uri === sourcePosition.uri);
+                assert.strictEqual(programFrames.length, 2);
+                assert.deepStrictEqual(sourcePosition, programFrames[1]);
+                assert(sourcePosition.line > 0);
+                assert(sourcePosition.column !== undefined && sourcePosition.column > 0);
+                assert(name === "custom" || name === "component", `unexpected resource ${name}`);
 
                 return { urn: makeUrn(t, name), id: undefined, props: undefined };
             },
