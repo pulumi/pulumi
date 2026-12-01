@@ -62,9 +62,8 @@ func newOrgStartTrialCmd(factory orgStartTrialClientFactory) *cobra.Command {
 		Short: "[EXPERIMENTAL] Start a Pulumi Cloud trial for an organization",
 		Long: "[EXPERIMENTAL] Start a Pulumi Cloud trial for an organization.\n" +
 			"\n" +
-			"Starts a free trial of Pulumi Business Enterprise for an organization on\n" +
-			"the Free plan. No payment method is required. You must be an organization\n" +
-			"admin or billing manager.",
+			"Starts a free trial for an organization on the Free plan. No payment\n" +
+			"method is required. You must be an organization admin or billing manager.",
 		Example: "  # Start a trial for the default org.\n" +
 			"  pulumi org start-trial\n\n" +
 			"  # Start a trial for a specific org.\n" +
