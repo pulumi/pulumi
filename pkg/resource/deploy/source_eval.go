@@ -3102,7 +3102,8 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 				diagnostic := diag.GetResourceInvalidError(constructResult.URN)
 				if rm.sourcePositions != nil {
 					sourcePosition, stackTrace := rm.sourcePositions.getFromRequest(req)
-					diagnostic.SourceContext = NewSourceContext(sourcePosition, stackTrace)
+					diagnostic.SourceContext = renderSourceContext(
+						rm.sourcePositions.projectRoot, sourcePosition, stackTrace, true)
 				}
 				rm.diagnostics.Errorf(diagnostic, t, name, message)
 

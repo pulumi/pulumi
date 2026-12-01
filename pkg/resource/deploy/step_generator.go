@@ -3195,7 +3195,8 @@ func issueCheckErrors(deployment *Deployment, new *pkgresource.State, urn resour
 	if len(failures) == 0 {
 		return false
 	}
-	sourceContext := NewSourceContext(new.SourcePosition, new.StackTrace)
+	sourceContext := renderSourceContext(
+		deployment.sourceContextProjectRoot(), new.SourcePosition, new.StackTrace, true)
 	return issueCheckFailures(func(d *diag.Diag, args ...any) {
 		d.SourceContext = sourceContext
 		deployment.Diag().Errorf(d, args...)
