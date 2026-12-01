@@ -20,7 +20,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"time"
 
 	"github.com/spf13/cobra"
 
@@ -33,7 +32,7 @@ import (
 // orgStartTrialClient is the subset of cloud-API operations the start-trial
 // command needs.
 type orgStartTrialClient interface {
-	StartOrgTrial(ctx context.Context, org string) (apitype.OrgSubscription, error)
+	StartOrgTrial(ctx context.Context, org string) (apitype.StartOrgTrialResponse, error)
 }
 
 // orgStartTrialClientFactory resolves the cloud client and the effective org
@@ -42,7 +41,7 @@ type orgStartTrialClientFactory func(
 	ctx context.Context, orgOverride string,
 ) (orgStartTrialClient, string, error)
 
-type startTrialRender func(w io.Writer, org string, sub apitype.OrgSubscription) error
+type startTrialRender func(w io.Writer, org string, sub apitype.StartOrgTrialResponse) error
 
 // newOrgStartTrialCmd builds `pulumi org start-trial`. Pass a nil factory to
 // use the production one backed by [cloud.ResolveContext].
@@ -122,15 +121,15 @@ func defaultStartTrialClientFactory(
 	return resolved.Client, org, nil
 }
 
-func renderStartTrialText(w io.Writer, org string, sub apitype.OrgSubscription) error {
+func renderStartTrialText(w io.Writer, org string, sub apitype.StartOrgTrialResponse) error {
 	fmt.Fprintf(w, "Started a trial for organization %q.\n", org)
-	if sub.TrialEnd != 0 {
-		fmt.Fprintf(w, "The trial ends on %s.\n", time.Unix(sub.TrialEnd, 0).UTC().Format("2006-01-02"))
+	if !sub.TrialEnd.IsZero() {
+		fmt.Fprintf(w, "The trial ends on %s.\n", sub.TrialEnd.UTC().Format("2006-01-02"))
 	}
 	return nil
 }
 
-func renderStartTrialJSON(w io.Writer, _ string, sub apitype.OrgSubscription) error {
+func renderStartTrialJSON(w io.Writer, _ string, sub apitype.StartOrgTrialResponse) error {
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
