@@ -17,6 +17,7 @@ import json
 
 import grpc
 import pytest
+from google.protobuf import json_format, struct_pb2
 
 import pulumi
 from pulumi.resource import (
@@ -25,7 +26,7 @@ from pulumi.resource import (
     StateMigrationResult,
 )
 from pulumi.runtime import resource as runtime_resource
-from pulumi.runtime import settings
+from pulumi.runtime import rpc, settings
 from pulumi.runtime._callbacks import _CallbackServicer
 from pulumi.runtime.proto import resource_pb2
 from pulumi.runtime.proto.callback_pb2 import Callback, CallbackInvokeRequest
@@ -135,6 +136,74 @@ async def test_callback_servicer_transform_errors():
                 assert "lib/test/runtime/test_callbacks.py" in str(e)
                 assert "in transform_cancelled_error" in str(e)
                 assert 'CancelledError("noes")' in str(e)
+
+            await servicer.shutdown()
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(60)
+async def test_callback_servicer_transform_keeps_output_value_dependencies():
+    """
+    Tests that a transform keeps the dependencies of output values that it returns.
+
+    TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL
+    supports transforms.
+    """
+    test_settings = Settings(project="project", stack="stack", dry_run=True)
+    test_settings.monitor_features = {
+        resource_pb2.RESOURCE_MONITOR_FEATURE_OUTPUT_VALUES,
+        resource_pb2.RESOURCE_MONITOR_FEATURE_SECRETS,
+    }
+    settings.configure(test_settings)
+
+    dep = "urn:pulumi:stack::project::test:index:Resource::dep"
+    props = struct_pb2.Struct()
+    props.update(
+        {
+            "unknown": {
+                rpc._special_sig_key: rpc._special_output_value_sig,
+                "dependencies": [dep],
+            },
+            "known": {
+                rpc._special_sig_key: rpc._special_output_value_sig,
+                "value": "value",
+                "dependencies": [dep],
+            },
+        }
+    )
+    transform_request = resource_pb2.TransformRequest(
+        type="test:index:Component",
+        name="component",
+        properties=props,
+        options=resource_pb2.TransformResourceOptions(),
+    )
+
+    def identity(args: ResourceTransformArgs):
+        return pulumi.ResourceTransformResult(props=args.props, opts=args.opts)
+
+    async with monitor_servicer_stub(ResourceMonitorServicer()) as monitor_stub:
+        servicer = _untracked_callback_servicer(monitor_stub)
+        callback = servicer.register_transform(identity)
+
+        async with callback_servicer_stub(servicer) as stub:
+            result = await stub.Invoke(
+                CallbackInvokeRequest(
+                    token=callback.token,
+                    request=transform_request.SerializeToString(),
+                )
+            )
+            response = resource_pb2.TransformResponse.FromString(result.response)
+            assert json_format.MessageToDict(response.properties) == {
+                "unknown": {
+                    rpc._special_sig_key: rpc._special_output_value_sig,
+                    "dependencies": [dep],
+                },
+                "known": {
+                    rpc._special_sig_key: rpc._special_output_value_sig,
+                    "value": "value",
+                    "dependencies": [dep],
+                },
+            }
 
             await servicer.shutdown()
 
