@@ -2901,26 +2901,35 @@ func GoPath() (string, error) {
 	return gopath, nil
 }
 
-// pulumiMasterCommit returns the commit at the tip of the pulumi/pulumi master branch.
+// defaultBranchCommit returns the commit at the tip of the default branch of the Git repository at url.
 //
-// Dev releases are installed by commit instead of by `@master`. The Go module proxy must resolve a branch query
+// Dev releases are installed by commit instead of by branch. The Go module proxy must resolve a branch query
 // against GitHub, and for pulumi/pulumi that sometimes fails. Go then reports the misleading error
 // "module github.com/pulumi/pulumi@master found ..., but does not contain package github.com/pulumi/pulumi/sdk/v3".
-func pulumiMasterCommit() (string, error) {
+func defaultBranchCommit(url string) (string, error) {
 	remote := git.NewRemote(memory.NewStorage(), &config.RemoteConfig{
 		Name: "origin",
-		URLs: []string{"https://github.com/pulumi/pulumi"},
+		URLs: []string{url},
 	})
 	refs, err := remote.List(&git.ListOptions{})
 	if err != nil {
 		return "", err
 	}
+	byName := make(map[plumbing.ReferenceName]*plumbing.Reference, len(refs))
 	for _, ref := range refs {
-		if ref.Name() == plumbing.NewBranchReferenceName("master") {
-			return ref.Hash().String(), nil
+		byName[ref.Name()] = ref
+	}
+	head, ok := byName[plumbing.HEAD]
+	if !ok {
+		return "", errors.New("the remote has no HEAD")
+	}
+	if head.Type() == plumbing.SymbolicReference {
+		target := head.Target()
+		if head, ok = byName[target]; !ok {
+			return "", fmt.Errorf("the remote HEAD points to %s, which does not exist", target)
 		}
 	}
-	return "", errors.New("no master branch found")
+	return head.Hash().String(), nil
 }
 
 // prepareGoProject runs setup necessary to get a Go project ready for `pulumi` commands.
@@ -2953,9 +2962,9 @@ func (pt *ProgramTester) prepareGoProject(projinfo *engine.Projinfo) error {
 
 	// install dev dependencies if requested
 	if pt.opts.InstallDevReleases {
-		commit, err := pulumiMasterCommit()
+		commit, err := defaultBranchCommit("https://github.com/pulumi/pulumi")
 		if err != nil {
-			return fmt.Errorf("error resolving the pulumi/pulumi master commit: %w", err)
+			return fmt.Errorf("error resolving the pulumi/pulumi default branch commit: %w", err)
 		}
 		err = pt.runCommand("go-get-dev-deps", []string{
 			goBin, "get", "-u", "github.com/pulumi/pulumi/sdk/v3@" + commit,
