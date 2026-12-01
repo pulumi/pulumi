@@ -1,0 +1,3 @@
+component: cli
+kind: feat
+body: Add `pulumi agent task` commands to start and follow the tasks that agents run
