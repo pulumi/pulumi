@@ -205,7 +205,6 @@ class _CallbackServicer(callback_pb2_grpc.CallbacksServicer):
                     options=request.options,
                 )
 
-            # Keep output values so that each property keeps its dependencies.
             result_props = await serialize_properties(
                 result.props, {}, keep_output_values=True
             )
