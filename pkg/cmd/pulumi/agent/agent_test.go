@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"testing"
@@ -32,8 +33,8 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 )
 
-// mockAgentClient serves agents, the role role-1, pages of tasks in order, one task and its events, and records what
-// it's asked for.
+// mockAgentClient serves agents, the role role-1, pages of tasks and of automations in order, one task and its
+// events, and one automation, and records what it's asked for.
 type mockAgentClient struct {
 	agents    []cloudapitype.AgentDefinition
 	taskPages []cloudapitype.ListAgentTasksResponse
@@ -46,6 +47,9 @@ type mockAgentClient struct {
 	writeErr  error
 	agentsErr error
 
+	automationPages []cloudapitype.ListAgentAutomationsV2Response
+	automation      cloudapitype.AgentAutomationV2
+
 	gotOrg       string
 	gotCreated   []cloudapitype.CreateAgentDefinitionRequest
 	gotUpdated   map[string]cloudapitype.CreateAgentDefinitionRequest
@@ -55,6 +59,12 @@ type mockAgentClient struct {
 	gotEvents    []any
 	gotTaskIDs   []string
 	gotStackRef  string
+	// gotAutomations are the requests that created or updated an automation, as JSON.
+	gotAutomations        []string
+	gotAutomationLists    []string
+	gotAutomationsDeleted []string
+	// gotAutomationIDs are the IDs of the automations that were read or updated.
+	gotAutomationIDs []string
 }
 
 type startedTaskRequest struct {
@@ -97,6 +107,57 @@ func (m *mockAgentClient) GetOrgRole(_ context.Context, org, id string) (apitype
 		return apitype.Role{}, notFound()
 	}
 	return apitype.Role{ID: id, Name: "Reader"}, m.err
+}
+
+func (m *mockAgentClient) ListAgentAutomations(
+	_ context.Context, org, token string,
+) (cloudapitype.ListAgentAutomationsV2Response, error) {
+	m.gotOrg = org
+	m.gotAutomationLists = append(m.gotAutomationLists, token)
+	if m.err != nil || len(m.automationPages) < len(m.gotAutomationLists) {
+		return cloudapitype.ListAgentAutomationsV2Response{}, m.err
+	}
+	return m.automationPages[len(m.gotAutomationLists)-1], nil
+}
+
+func (m *mockAgentClient) GetAgentAutomation(
+	_ context.Context, org, id string,
+) (cloudapitype.AgentAutomationV2, error) {
+	m.gotOrg = org
+	m.gotAutomationIDs = append(m.gotAutomationIDs, id)
+	return m.automation, m.err
+}
+
+// saveAutomation records a request, and answers with the automation that the mock serves.
+func (m *mockAgentClient) saveAutomation(
+	org string, req cloudapitype.CreateAgentAutomationV2Request,
+) (cloudapitype.AgentAutomationV2, error) {
+	m.gotOrg = org
+	body, err := json.Marshal(req)
+	if err != nil {
+		return cloudapitype.AgentAutomationV2{}, err
+	}
+	m.gotAutomations = append(m.gotAutomations, string(body))
+	return m.automation, cmp.Or(m.writeErr, m.err)
+}
+
+func (m *mockAgentClient) CreateAgentAutomation(
+	_ context.Context, org string, req cloudapitype.CreateAgentAutomationV2Request,
+) (cloudapitype.AgentAutomationV2, error) {
+	return m.saveAutomation(org, req)
+}
+
+func (m *mockAgentClient) UpdateAgentAutomation(
+	_ context.Context, org, id string, req cloudapitype.CreateAgentAutomationV2Request,
+) (cloudapitype.AgentAutomationV2, error) {
+	m.gotAutomationIDs = append(m.gotAutomationIDs, id)
+	return m.saveAutomation(org, req)
+}
+
+func (m *mockAgentClient) DeleteAgentAutomation(_ context.Context, org, id string) error {
+	m.gotOrg = org
+	m.gotAutomationsDeleted = append(m.gotAutomationsDeleted, id)
+	return cmp.Or(m.writeErr, m.err)
 }
 
 func (m *mockAgentClient) CreateNeoTask(
@@ -144,6 +205,39 @@ func (m *mockAgentClient) URL() string { return "https://api.pulumi.com" }
 func (m *mockAgentClient) ParseStackReference(s string) (backend.StackReference, error) {
 	m.gotStackRef = s
 	return m.stack, nil
+}
+
+// The sample automations are the three kinds, as Pulumi Cloud returns them.
+const (
+	scheduledAutomation = `{"kind": "scheduled", "id": "auto-1", "name": "Weekly drift check",
+		"asyncTriggerType": "scheduled", "paused": false, "notificationTargets": [],
+		"task": {"message": {"type": "user_message", "timestamp": "0001-01-01T00:00:00Z",
+			"entity_diff": {"add": [{"type": "stack", "name": "prod", "project": "web"}]},
+			"content": "Check for drift"}, "approvalMode": "auto", "agentDefinitionId": "agent-1"},
+		"scheduleCron": "0 9 * * 1", "nextExecution": "2026-12-07T09:00:00Z", "lastRunStatus": "succeeded",
+		"lastExecuted": "2026-11-30T09:00:00Z"}`
+	webhookAutomation = `{"kind": "triggered", "id": "auto-2", "name": "Investigate incidents",
+		"asyncTriggerType": "external_signal", "paused": true,
+		"notificationTargets": [{"type": "slack", "channelID": "C123"}],
+		"task": {"message": {"type": "user_message", "timestamp": "0001-01-01T00:00:00Z", "entity_diff": {},
+			"content": "Investigate this incident"}, "agentDefinitionId": "agent-2"},
+		"trigger": {"type": "webhook", "quietPeriodSeconds": 60, "webhookURL": "https://api.pulumi.com/hook",
+			"webhookPreset": "pagerduty", "webhookSignatureScheme": "pagerduty_v3", "verifyWebhookSignature": true,
+			"webhookSignatureConfigured": true, "lastWebhookDeliveryStatus": "accepted",
+			"lastWebhookDeliveryAt": "2026-10-16T15:47:35Z"}}`
+	stackOperationAutomation = `{"kind": "triggered", "id": "auto-3", "name": "Explain failed updates",
+		"asyncTriggerType": "external_signal", "paused": false, "notificationTargets": [],
+		"task": {"message": {"type": "user_message", "timestamp": "0001-01-01T00:00:00Z", "entity_diff": {},
+			"content": "Explain why the update failed"}, "agentDefinitionId": "deleted-agent"},
+		"trigger": {"type": "stack_operation", "quietPeriodSeconds": 30, "operations": ["update", "refresh"],
+			"results": ["failed"], "stacks": [{"name": "prod", "routingProject": "web"}]}}`
+)
+
+func sampleAutomation(t *testing.T, automation string) cloudapitype.AgentAutomationV2 {
+	t.Helper()
+	var a cloudapitype.AgentAutomationV2
+	require.NoError(t, json.Unmarshal([]byte(automation), &a))
+	return a
 }
 
 // runAgentCmd runs an agent subcommand against the mock, in the organization acme unless --org is passed.

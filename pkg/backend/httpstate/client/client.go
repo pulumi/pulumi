@@ -3469,6 +3469,74 @@ func (pc *Client) GetAgentTask(ctx context.Context, orgName, taskID string) (clo
 	return resp, nil
 }
 
+// ListAgentAutomations returns a single page of an organization's agent automations
+// (GET /api/v2/agents/{orgName}/automations).
+func (pc *Client) ListAgentAutomations(
+	ctx context.Context, orgName, continuationToken string,
+) (cloudapitype.ListAgentAutomationsV2Response, error) {
+	queryObj := struct {
+		ContinuationToken string `url:"continuationToken,omitempty"`
+	}{ContinuationToken: continuationToken}
+
+	var resp cloudapitype.ListAgentAutomationsV2Response
+	path := fmt.Sprintf("/api/v2/agents/%s/automations", url.PathEscape(orgName))
+	if err := pc.restCall(ctx, http.MethodGet, path, queryObj, nil, &resp); err != nil {
+		return resp, fmt.Errorf("listing agent automations: %w", err)
+	}
+	return resp, nil
+}
+
+// GetAgentAutomation returns an agent automation (GET /api/v2/agents/{orgName}/automations/{automationID}).
+func (pc *Client) GetAgentAutomation(
+	ctx context.Context, orgName, automationID string,
+) (cloudapitype.AgentAutomationV2, error) {
+	path := fmt.Sprintf("/api/v2/agents/%s/automations/%s", url.PathEscape(orgName), url.PathEscape(automationID))
+
+	var resp cloudapitype.AgentAutomationV2
+	if err := pc.restCall(ctx, http.MethodGet, path, nil, nil, &resp); err != nil {
+		return cloudapitype.AgentAutomationV2{}, fmt.Errorf("getting agent automation: %w", err)
+	}
+	return resp, nil
+}
+
+// CreateAgentAutomation creates a scheduled or triggered agent automation
+// (POST /api/v2/agents/{orgName}/automations).
+func (pc *Client) CreateAgentAutomation(
+	ctx context.Context, orgName string, req cloudapitype.CreateAgentAutomationV2Request,
+) (cloudapitype.AgentAutomationV2, error) {
+	path := fmt.Sprintf("/api/v2/agents/%s/automations", url.PathEscape(orgName))
+
+	var resp cloudapitype.AgentAutomationV2
+	if err := pc.restCall(ctx, http.MethodPost, path, nil, req, &resp); err != nil {
+		return cloudapitype.AgentAutomationV2{}, fmt.Errorf("creating agent automation: %w", err)
+	}
+	return resp, nil
+}
+
+// UpdateAgentAutomation updates an agent automation, whose kind can't change
+// (PATCH /api/v2/agents/{orgName}/automations/{automationID}).
+func (pc *Client) UpdateAgentAutomation(
+	ctx context.Context, orgName, automationID string, req cloudapitype.CreateAgentAutomationV2Request,
+) (cloudapitype.AgentAutomationV2, error) {
+	path := fmt.Sprintf("/api/v2/agents/%s/automations/%s", url.PathEscape(orgName), url.PathEscape(automationID))
+
+	var resp cloudapitype.AgentAutomationV2
+	if err := pc.restCall(ctx, http.MethodPatch, path, nil, req, &resp); err != nil {
+		return cloudapitype.AgentAutomationV2{}, fmt.Errorf("updating agent automation: %w", err)
+	}
+	return resp, nil
+}
+
+// DeleteAgentAutomation deletes an agent automation, and keeps the tasks it started
+// (DELETE /api/v2/agents/{orgName}/automations/{automationID}).
+func (pc *Client) DeleteAgentAutomation(ctx context.Context, orgName, automationID string) error {
+	path := fmt.Sprintf("/api/v2/agents/%s/automations/%s", url.PathEscape(orgName), url.PathEscape(automationID))
+	if err := pc.restCall(ctx, http.MethodDelete, path, nil, nil, nil); err != nil {
+		return fmt.Errorf("deleting agent automation: %w", err)
+	}
+	return nil
+}
+
 func (pc *Client) callCopilot(ctx context.Context, requestBody any) (string, error) {
 	jsonData, err := json.Marshal(requestBody)
 	if err != nil {
