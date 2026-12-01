@@ -36,6 +36,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
@@ -1302,6 +1303,20 @@ func TestTransformKeepsReplaceWith(t *testing.T) {
 			"urn:pulumi:stack::project::test:index:Resource::a",
 			"urn:pulumi:stack::project::test:index:Resource::b",
 		},
+	}, actual)
+}
+
+// TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL supports transforms.
+func TestTransformKeepsReplacementTrigger(t *testing.T) {
+	t.Parallel()
+
+	actual := identityTransformOptions(t, &pulumirpc.TransformResourceOptions{
+		ReplacementTrigger: structpb.NewStringValue("trigger"),
+	})
+	assert.Equal(t, &pulumirpc.TransformResourceOptions{
+		Protect:            new(false),
+		RetainOnDelete:     new(false),
+		ReplacementTrigger: structpb.NewStringValue("trigger"),
 	}, actual)
 }
 
