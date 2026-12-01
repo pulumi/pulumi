@@ -404,7 +404,6 @@ func checkDiff(oldsR, newsR resource.PropertyMap, planDiff PlanDiff, showSecrets
 	changes := []string{}
 	var diff *property.ObjectDiff
 	if diff = olds.Diff(news); diff != nil {
-
 		// Check that any adds are in the goal for adds
 		for k, actual := range diff.Adds {
 			if isInternalPlanKey(k) {
