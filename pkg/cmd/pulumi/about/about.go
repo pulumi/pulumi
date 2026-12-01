@@ -398,19 +398,9 @@ func (b backendAbout) String() string {
 		{"Organizations", strings.Join(b.Organizations, ", ")},
 	}
 
+	rows = append(rows, []string{"Token type", b.TokenInformation.TypeDescription()})
 	if b.TokenInformation != nil {
-		var tokenType string
-		if b.TokenInformation.Team != "" {
-			tokenType = "team: " + b.TokenInformation.Team
-		} else if b.TokenInformation.Organization != "" {
-			tokenType = "organization: " + b.TokenInformation.Organization
-		} else {
-			tokenType = "unknown"
-		}
-		rows = append(rows, []string{"Token type", tokenType})
 		rows = append(rows, []string{"Token name", b.TokenInformation.Name})
-	} else {
-		rows = append(rows, []string{"Token type", "personal"})
 	}
 
 	return cmdutil.Table{

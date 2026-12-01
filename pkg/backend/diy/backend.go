@@ -825,6 +825,11 @@ func (b *diyBackend) GetDefaultOrg(ctx context.Context) (string, error) {
 	return "", nil
 }
 
+func (b *diyBackend) GetCurrentUserOrg(ctx context.Context) (string, error) {
+	user, _, _, err := b.CurrentUser()
+	return user, err
+}
+
 func (b *diyBackend) ParseStackReference(stackRef string) (backend.StackReference, error) {
 	return b.parseStackReference(stackRef)
 }
