@@ -1,0 +1,4 @@
+component: cli/state
+kind: feat
+body: Allow wildcards in `state move`
+time: 2026-11-30T14:45:54.654549291+01:00

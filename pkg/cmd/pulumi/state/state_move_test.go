@@ -1871,3 +1871,97 @@ func TestStateMoveExtensionBlobs(t *testing.T) {
 		})
 	}
 }
+
+func globTestResources() []*pkgresource.State {
+	providerURN := resource.NewURN("sourceStack", "test", "", "pulumi:providers:a", "default_1_0_0")
+	provider := string(providerURN) + "::provider_id"
+	componentURN := resource.NewURN("sourceStack", "test", "", "a:b:component", "comp")
+	return []*pkgresource.State{
+		{URN: providerURN, Type: "pulumi:providers:a::default_1_0_0", ID: "provider_id", Custom: true},
+		{URN: resource.NewURN("sourceStack", "test", "", "a:b:c", "one"), Type: "a:b:c", Provider: provider},
+		{URN: resource.NewURN("sourceStack", "test", "", "a:b:c", "two"), Type: "a:b:c", Provider: provider},
+		{URN: resource.NewURN("sourceStack", "test", "", "x:y:z", "other"), Type: "x:y:z", Provider: provider},
+		{URN: componentURN, Type: "a:b:component"},
+		{
+			URN:      resource.NewURN("sourceStack", "test", "a:b:component", "a:b:c", "child"),
+			Type:     "a:b:c",
+			Provider: provider,
+			Parent:   componentURN,
+		},
+	}
+}
+
+func runMoveError(
+	t *testing.T, sourceResources []*pkgresource.State, args []string,
+) (*deploy.Snapshot, error) {
+	ctx := t.Context()
+	b, err := diy.New(ctx, diagtest.LogSink(t), "file://"+filepath.ToSlash(t.TempDir()), nil)
+	require.NoError(t, err)
+
+	sourceStack := createStackWithResources(t, b, "organization/test/sourceStack", sourceResources)
+	destStack := createStackWithResources(t, b, "organization/test/destStack", nil)
+
+	mp := (&secrets.MockProvider{}).Add("b64", func(_ json.RawMessage) (secrets.Manager, error) {
+		return b64.NewBase64SecretsManager(), nil
+	})
+
+	cmd := stateMoveCmd{
+		Yes: true, Stdout: new(bytes.Buffer), Colorizer: colors.Never,
+	}
+	runErr := cmd.Run(ctx, sourceStack, destStack, args, mp, mp)
+
+	sourceSnapshot, err := sourceStack.Snapshot(ctx, mp)
+	require.NoError(t, err)
+	return sourceSnapshot, runErr
+}
+
+func TestMoveWithGlob(t *testing.T) {
+	t.Parallel()
+
+	sourceSnapshot, destSnapshot, _ := runMove(t, globTestResources(),
+		[]string{"urn:pulumi:sourceStack::test::a:b:c::*"})
+
+	require.Equal(t, []urn.URN{
+		"urn:pulumi:sourceStack::test::pulumi:providers:a::default_1_0_0",
+		"urn:pulumi:sourceStack::test::x:y:z::other",
+		"urn:pulumi:sourceStack::test::a:b:component::comp",
+		"urn:pulumi:sourceStack::test::a:b:component$a:b:c::child",
+	}, snapshotURNs(sourceSnapshot))
+	require.Equal(t, []urn.URN{
+		"urn:pulumi:destStack::test::pulumi:pulumi:Stack::test-destStack",
+		"urn:pulumi:destStack::test::pulumi:providers:a::default_1_0_0",
+		"urn:pulumi:destStack::test::a:b:c::one",
+		"urn:pulumi:destStack::test::a:b:c::two",
+	}, snapshotURNs(destSnapshot))
+}
+
+func TestMoveWithDoubleStarGlobSkipsProviders(t *testing.T) {
+	t.Parallel()
+
+	sourceSnapshot, destSnapshot, stdout := runMove(t, globTestResources(), []string{"**"})
+
+	require.NotContains(t, stdout.String(), "warning")
+	require.Equal(t, []urn.URN{
+		"urn:pulumi:sourceStack::test::pulumi:providers:a::default_1_0_0",
+	}, snapshotURNs(sourceSnapshot))
+	require.Len(t, destSnapshot.Resources, 7)
+}
+
+func TestMoveWithUnmatchedGlobWarns(t *testing.T) {
+	t.Parallel()
+
+	_, destSnapshot, stdout := runMove(t, globTestResources(),
+		[]string{"urn:pulumi:sourceStack::test::a:b:c::one", "urn:pulumi:sourceStack::test::nope:*::*"})
+
+	require.Contains(t, stdout.String(),
+		"warning: Resource urn:pulumi:sourceStack::test::nope:*::* not found in source stack")
+	require.Len(t, destSnapshot.Resources, 3)
+}
+
+func TestMoveProviderLiteralStillErrors(t *testing.T) {
+	t.Parallel()
+
+	_, err := runMoveError(t, globTestResources(),
+		[]string{"urn:pulumi:sourceStack::test::pulumi:providers:a::default_1_0_0"})
+	require.ErrorContains(t, err, "cannot move providers")
+}
