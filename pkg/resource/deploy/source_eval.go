@@ -2162,6 +2162,9 @@ type parentStackTrace struct {
 
 type sourcePositions struct {
 	projectRoot string
+	// projectRoot can contain symlinks. Cache the resolved root so we can
+	// recognize SDK source paths that already use the resolved directory.
+	resolvedProjectRoot string
 
 	stackTraces gsync.Map[string, parentStackTrace]
 }
@@ -2173,7 +2176,11 @@ func newSourcePositions(projectRoot string) *sourcePositions {
 		contract.Assertf(filepath.IsAbs(projectRoot), "projectRoot is not an absolute path")
 		projectRoot = filepath.Clean(projectRoot)
 	}
-	return &sourcePositions{projectRoot: projectRoot}
+	positions := &sourcePositions{projectRoot: projectRoot}
+	if resolved, err := filepath.EvalSymlinks(projectRoot); err == nil && resolved != projectRoot {
+		positions.resolvedProjectRoot = resolved
+	}
+	return positions
 }
 
 func (s *sourcePositions) parseSourcePosition(raw *pulumirpc.SourcePosition) (string, error) {
@@ -2210,6 +2217,12 @@ func (s *sourcePositions) parseSourcePosition(raw *pulumirpc.SourcePosition) (st
 		return "", errors.New("source positions must include absolute paths")
 	}
 	rel, err := filepath.Rel(s.projectRoot, file)
+	if s.resolvedProjectRoot != "" && (err != nil || !filepath.IsLocal(rel)) {
+		if resolvedRel, resolvedErr := filepath.Rel(s.resolvedProjectRoot, file); resolvedErr == nil &&
+			filepath.IsLocal(resolvedRel) {
+			rel, err = resolvedRel, nil
+		}
+	}
 	if err != nil {
 		return "", fmt.Errorf("making relative path: %w", err)
 	}

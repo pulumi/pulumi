@@ -1,0 +1,4 @@
+component: engine
+kind: fix
+body: Fix source positions for projects opened through a symlink
+time: 2026-12-01T10:31:33.982637+01:00

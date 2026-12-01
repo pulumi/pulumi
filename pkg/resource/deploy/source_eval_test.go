@@ -20,6 +20,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
@@ -2841,6 +2844,28 @@ func TestParseSourcePositionAbsoluteFileURI(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "project:///my%20program.ts#12,3", position)
+}
+
+func TestParseSourcePositionSymlinkedProjectRoot(t *testing.T) {
+	t.Parallel()
+
+	projectRoot, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	alias := filepath.Join(t.TempDir(), "project")
+	err = os.Symlink(projectRoot, alias)
+	if err != nil && runtime.GOOS == "windows" {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	require.NoError(t, err)
+
+	positions := newSourcePositions(alias)
+	for _, root := range []string{alias, projectRoot} {
+		filename := filepath.ToSlash(filepath.Join(root, "main.go"))
+		uri := (&url.URL{Scheme: "file", Path: "/" + strings.TrimPrefix(filename, "/")}).String()
+		position, err := positions.parseSourcePosition(&pulumirpc.SourcePosition{Uri: uri, Line: 12})
+		require.NoError(t, err)
+		assert.Equal(t, "project:///main.go#12", position, "source path %s", filename)
+	}
 }
 
 func TestParseSourcePosition(t *testing.T) {
