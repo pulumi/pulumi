@@ -26,7 +26,10 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 )
 
-const purposeColumnMax = 60
+const (
+	purposeColumnMax  = 60
+	taskNameColumnMax = 60
+)
 
 // truncate shortens s to at most max runes, ending it with "..." when it's cut.
 func truncate(s string, max int) string {

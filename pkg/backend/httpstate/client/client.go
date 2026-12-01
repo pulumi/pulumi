@@ -133,6 +133,8 @@ type NeoTaskRequest struct {
 	// nil inherits all org-enabled integrations, a non-nil empty slice sends `[]` to opt out
 	// of every integration, and a populated slice allow-lists specific ones.
 	EnabledIntegrations *[]string `json:"enabledIntegrations,omitempty"`
+	// AgentDefinitionID is the agent the task runs as. Empty means the task runs as Neo.
+	AgentDefinitionID string `json:"agentDefinitionId,omitempty"`
 }
 
 // NeoTaskMessage represents the message content for a Neo task.
@@ -3107,6 +3109,7 @@ type CreateNeoTaskOptions struct {
 	PermissionMode      NeoPermissionMode
 	PlanMode            bool
 	EnabledIntegrations *[]string
+	AgentDefinitionID   string
 }
 
 // CreateNeoTask creates a new Neo agent task via the Neo Tasks API. See
@@ -3133,6 +3136,7 @@ func (pc *Client) CreateNeoTask(
 		PermissionMode:      opts.PermissionMode,
 		PlanMode:            opts.PlanMode,
 		EnabledIntegrations: opts.EnabledIntegrations,
+		AgentDefinitionID:   opts.AgentDefinitionID,
 		Source:              NeoTaskSourceCLI,
 	}
 	// Only attach a stack entity when we actually have one — the backend rejects
@@ -3422,6 +3426,47 @@ func (pc *Client) DeleteAgentDefinition(ctx context.Context, orgName, definition
 		return fmt.Errorf("removing agent: %w", err)
 	}
 	return nil
+}
+
+// ListAgentTasksOptions are the optional parameters of ListAgentTasks.
+type ListAgentTasksOptions struct {
+	// AgentDefinitionID lists only the tasks that ran as this agent.
+	AgentDefinitionID string
+	// ContinuationToken pages through results; pass the ContinuationToken returned by a previous response to fetch
+	// the next page.
+	ContinuationToken string
+}
+
+// ListAgentTasks returns a single page of an organization's agent tasks, most recently active first
+// (GET /api/preview/agents/{orgName}/tasks).
+func (pc *Client) ListAgentTasks(
+	ctx context.Context, orgName string, opts ListAgentTasksOptions,
+) (cloudapitype.ListAgentTasksResponse, error) {
+	queryObj := struct {
+		AgentDefinitionID string `url:"agentDefinitionId,omitempty"`
+		ContinuationToken string `url:"continuationToken,omitempty"`
+	}{
+		AgentDefinitionID: opts.AgentDefinitionID,
+		ContinuationToken: opts.ContinuationToken,
+	}
+
+	var resp cloudapitype.ListAgentTasksResponse
+	path := fmt.Sprintf("/api/preview/agents/%s/tasks", url.PathEscape(orgName))
+	if err := pc.restCall(ctx, http.MethodGet, path, queryObj, nil, &resp); err != nil {
+		return resp, fmt.Errorf("listing agent tasks: %w", err)
+	}
+	return resp, nil
+}
+
+// GetAgentTask returns an agent task (GET /api/preview/agents/{orgName}/tasks/{taskID}).
+func (pc *Client) GetAgentTask(ctx context.Context, orgName, taskID string) (cloudapitype.AgentTask, error) {
+	path := fmt.Sprintf("/api/preview/agents/%s/tasks/%s", url.PathEscape(orgName), url.PathEscape(taskID))
+
+	var resp cloudapitype.AgentTask
+	if err := pc.restCall(ctx, http.MethodGet, path, nil, nil, &resp); err != nil {
+		return cloudapitype.AgentTask{}, fmt.Errorf("getting agent task: %w", err)
+	}
+	return resp, nil
 }
 
 func (pc *Client) callCopilot(ctx context.Context, requestBody any) (string, error) {
