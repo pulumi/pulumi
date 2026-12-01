@@ -124,7 +124,7 @@ func defaultStartTrialClientFactory(
 }
 
 func renderStartTrialText(w io.Writer, org string, sub apitype.OrgSubscription) error {
-	fmt.Fprintf(w, "Started a %s trial for organization %q.\n", sub.Product, org)
+	fmt.Fprintf(w, "Started a trial for organization %q.\n", org)
 	if sub.TrialEnd != 0 {
 		fmt.Fprintf(w, "The trial ends on %s.\n", time.Unix(sub.TrialEnd, 0).UTC().Format("2006-01-02"))
 	}
