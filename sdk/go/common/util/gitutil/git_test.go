@@ -560,30 +560,16 @@ func TestGetSSHAgentAuth(t *testing.T) {
 		}
 	})
 
-	t.Run("none", func(t *testing.T) {
-		t.Setenv("SSH_AUTH_SOCK", startTestSSHAgent(t, key))
-
-		auth, err := getSSHAgentAuth("git", "github.com", &mockSSHConfig{identityAgent: "none"})
-		assert.ErrorContains(t, err, "IdentityAgent none")
-		assert.Nil(t, auth)
-	})
-
 	t.Run("falls back to SSH_AUTH_SOCK", func(t *testing.T) {
 		t.Setenv("SSH_AUTH_SOCK", startTestSSHAgent(t, key))
+		missing := filepath.Join(t.TempDir(), "missing.sock")
 
-		for _, identityAgent := range []string{"", "SSH_AUTH_SOCK"} {
+		// Unset, explicit, disabled, unreachable and invalid IdentityAgent values.
+		for _, identityAgent := range []string{"", "SSH_AUTH_SOCK", "none", missing, "~user/agent.sock"} {
 			auth, err := getSSHAgentAuth("git", "github.com", &mockSSHConfig{identityAgent: identityAgent})
 			require.NoError(t, err, identityAgent)
 			requireAgentKey(t, auth)
 		}
-	})
-
-	t.Run("socket does not exist", func(t *testing.T) {
-		socketPath := filepath.Join(t.TempDir(), "missing.sock")
-
-		auth, err := getSSHAgentAuth("git", "github.com", &mockSSHConfig{identityAgent: socketPath})
-		assert.ErrorContains(t, err, "connecting to SSH agent")
-		assert.Nil(t, auth)
 	})
 
 	t.Run("used by Parse when no key file is usable", func(t *testing.T) {

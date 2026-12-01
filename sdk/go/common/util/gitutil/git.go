@@ -540,7 +540,8 @@ func getSSHPublicKeys(user string, host string, sshConfig sshUserSettings) (*git
 
 // getSSHAgentAuth returns SSH agent auth for the given host. It honors the
 // `IdentityAgent` option from the user's SSH configuration (e.g. for agents
-// like 1Password's) and falls back to `SSH_AUTH_SOCK` if the option is unset.
+// like 1Password's) and falls back to `SSH_AUTH_SOCK` if the option is unset,
+// `none`, or can't be used.
 func getSSHAgentAuth(user string, host string, sshConfig sshUserSettings) (*gitssh.PublicKeysCallback, error) {
 	// go-git talks to the Windows agent via named pipes; keep its default
 	// behavior there rather than assuming a Unix socket.
@@ -552,34 +553,25 @@ func getSSHAgentAuth(user string, host string, sshConfig sshUserSettings) (*gits
 	}
 
 	identityAgent, err := sshConfig.GetStrict(host, "IdentityAgent")
-	if err != nil {
-		logging.V(10).Infof("reading IdentityAgent for %s: %v", host, err)
-		identityAgent = ""
-	}
 	identityAgent = strings.TrimSpace(identityAgent)
-
-	switch identityAgent {
-	case "", "SSH_AUTH_SOCK":
+	if err != nil || identityAgent == "" || identityAgent == "SSH_AUTH_SOCK" || identityAgent == "none" {
 		return gitssh.NewSSHAgentAuth(user)
-	case "none":
-		return nil, fmt.Errorf("SSH agent disabled for host %s (IdentityAgent none)", host)
 	}
 
 	socketPath, err := expandHomeDir(os.ExpandEnv(identityAgent))
-	if err != nil {
-		return nil, fmt.Errorf("resolving IdentityAgent %q for host %s: %w", identityAgent, host, err)
+	if err != nil || socketPath == "" {
+		slog.Info("ignoring invalid IdentityAgent", "identityAgent", identityAgent, "host", host, "err", err)
+		return gitssh.NewSSHAgentAuth(user)
 	}
-	if socketPath == "" {
-		return nil, fmt.Errorf("IdentityAgent %q for host %s resolved to an empty path", identityAgent, host)
-	}
-	logging.V(10).Infof("Using SSH agent '%s' for Git host %s", socketPath, host)
 
 	// Like go-git's NewSSHAgentAuth, the connection stays open for the lifetime
 	// of the process because signing happens after the callback returns.
 	conn, err := net.Dial("unix", socketPath)
 	if err != nil {
-		return nil, fmt.Errorf("connecting to SSH agent %q (IdentityAgent for host %s): %w", socketPath, host, err)
+		slog.Info("ignoring unreachable IdentityAgent", "socketPath", socketPath, "host", host, "err", err)
+		return gitssh.NewSSHAgentAuth(user)
 	}
+	slog.Info("Using SSH agent for Git host", "socketPath", socketPath, "host", host)
 
 	return &gitssh.PublicKeysCallback{User: user, Callback: agent.NewClient(conn).Signers}, nil
 }
