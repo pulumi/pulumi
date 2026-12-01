@@ -243,6 +243,8 @@ func (r CapabilitiesResponse) Parse() (Capabilities, error) {
 			}
 		case cloudapitype.AppAPICapabilityCoherenceWindows:
 			parsed.CoherenceWindowsVersion = entry.Version
+		case cloudapitype.AppAPICapabilityEmailDelivery:
+			// The CLI doesn't send email, so it has no use for this capability.
 		default:
 			continue
 		}

@@ -2383,6 +2383,7 @@ func (pc *Client) PublishPolicyPack(ctx context.Context, orgName string,
 			Tags:             policy.Tags,
 			RemediationSteps: policy.RemediationSteps,
 			URL:              policy.URL,
+			ID:               policy.ID,
 		}
 	}
 
