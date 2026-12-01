@@ -499,6 +499,8 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 					KeepSecrets:    true,
 					KeepResources:  ctx.state.keepResources,
 					KeepByteString: ctx.state.keepByteString,
+					// Keep output values so that each property keeps its dependencies.
+					KeepOutputValues: ctx.state.keepOutputValues,
 				},
 			)
 			if err != nil {
