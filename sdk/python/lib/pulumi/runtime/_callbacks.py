@@ -53,6 +53,7 @@ from ._state_migration_context import _state_migration_callback
 if TYPE_CHECKING:
     from ..resource import (
         Alias,
+        Resource,
         ResourceOptions,
         ResourceTransform,
         StateMigration,
@@ -607,6 +608,12 @@ class _CallbackServicer(callback_pb2_grpc.CallbacksServicer):
 
         if opts.deleted_with:
             ropts.deleted_with = DependencyResource(opts.deleted_with)
+
+        replace_with: list[Resource] = [
+            DependencyResource(r) for r in opts.replace_with
+        ]
+        if replace_with:
+            ropts.replace_with = replace_with
 
         depends_on = [DependencyResource(d) for d in opts.depends_on]
         if depends_on:
