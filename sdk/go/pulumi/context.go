@@ -495,11 +495,10 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 			rpcRes.Properties, err = plugin.MarshalProperties(
 				properties,
 				plugin.MarshalOptions{
-					KeepUnknowns:   true,
-					KeepSecrets:    true,
-					KeepResources:  ctx.state.keepResources,
-					KeepByteString: ctx.state.keepByteString,
-					// Keep output values so that each property keeps its dependencies.
+					KeepUnknowns:     true,
+					KeepSecrets:      true,
+					KeepResources:    ctx.state.keepResources,
+					KeepByteString:   ctx.state.keepByteString,
 					KeepOutputValues: ctx.state.keepOutputValues,
 				},
 			)
