@@ -5891,6 +5891,7 @@ class API:
         draft: Optional[str] = None,
         editor: Optional[str] = None,
         file: Optional[str] = None,
+        output: Optional[str] = None,
         reason: Optional[str] = None,
         show_secrets: bool = False,
         cwd: Optional[str] = None,
@@ -5915,6 +5916,7 @@ class API:
         :param draft: set flag without a value (--draft) to create a draft rather than saving changes directly. --draft=<change-request-id> to update an existing change request.
         :param editor: the command to use to edit the environment definition
         :param file: the file that contains the updated environment, if any. Pass `-` to read from standard input.
+        :param output: output format: "text" (default) or "json"
         :param reason: the description for the change request created by --draft
         :param show_secrets: Show static secrets in plaintext rather than ciphertext
         :param cwd: Working directory to run the command in.
@@ -5955,6 +5957,8 @@ class API:
             __flags.extend(["--editor", str(editor)])
         if file is not None:
             __flags.extend(["--file", str(file)])
+        if output is not None:
+            __flags.extend(["--output", str(output)])
         if reason is not None:
             __flags.extend(["--reason", str(reason)])
         if show_secrets:
@@ -7976,6 +7980,7 @@ class API:
         env: Optional[str] = None,
         draft: Optional[str] = None,
         file: Optional[str] = None,
+        output: Optional[str] = None,
         plaintext: bool = False,
         reason: Optional[str] = None,
         secret: bool = False,
@@ -8001,6 +8006,7 @@ class API:
         :param env: The name of the environment to operate on.
         :param draft: set flag without a value (--draft) to create a draft rather than saving changes directly. --draft=<change-request-id> to update an existing change request.
         :param file: If set, the value is read from the specified file. Pass `-` to read from standard input.
+        :param output: output format: "text" (default) or "json"
         :param plaintext: true to leave the value in plaintext
         :param reason: the description for the change request created by --draft
         :param secret: true to mark the value as secret
@@ -8041,6 +8047,8 @@ class API:
             __flags.extend(["--draft", str(draft)])
         if file is not None:
             __flags.extend(["--file", str(file)])
+        if output is not None:
+            __flags.extend(["--output", str(output)])
         if plaintext:
             __flags.append("--plaintext")
         if reason is not None:
@@ -9193,6 +9201,7 @@ class API:
         env: Optional[str] = None,
         utc: bool = False,
         draft: Optional[str] = None,
+        output: Optional[str] = None,
         reason: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
@@ -9215,6 +9224,7 @@ class API:
         :param env: The name of the environment to operate on.
         :param utc: display times in UTC
         :param draft: set flag without a value (--draft) to create a draft rather than saving changes directly. --draft=<change-request-id> to update an existing change request.
+        :param output: output format: "text" (default) or "json"
         :param reason: the description for the change request created by --draft
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
@@ -9253,6 +9263,8 @@ class API:
             __flags.append("--utc")
         if draft is not None:
             __flags.extend(["--draft", str(draft)])
+        if output is not None:
+            __flags.extend(["--output", str(output)])
         if reason is not None:
             __flags.extend(["--reason", str(reason)])
         __final.extend(__flags)
@@ -14939,6 +14951,7 @@ class API:
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
         dest: Optional[str] = None,
+        exclude: Optional[list[str]] = None,
         force: bool = False,
         include_parents: bool = False,
         parent: Optional[str] = None,
@@ -14962,6 +14975,7 @@ class API:
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
         :param dest: The name of the stack to move resources to
+        :param exclude: Specify a resource URN to leave in the source stack. Multiple resources can be specified using --exclude urn1 --exclude urn2. Wildcards (*, **) are also supported
         :param force: Use the existing provider in the destination stack for moved resources, even if its inputs differ from the provider in the source stack
         :param include_parents: Include all the parents of the moved resources as well
         :param parent: URN of a resource in the destination stack to parent moved resources under. Mutually exclusive with --include-parents
@@ -14999,6 +15013,8 @@ class API:
             __flags.extend(["--verbose", str(verbose)])
         if dest is not None:
             __flags.extend(["--dest", str(dest)])
+        for __item in exclude or []:
+            __flags.extend(["--exclude", str(__item)])
         if force:
             __flags.append("--force")
         if include_parents:
