@@ -1,0 +1,3 @@
+component: pkg/testing
+kind: fix
+body: Fix intermittent `InstallDevReleases` failures for Go programs in ProgramTest

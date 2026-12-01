@@ -38,6 +38,10 @@ import (
 	"testing"
 	"time"
 
+	git "github.com/go-git/go-git/v6"
+	"github.com/go-git/go-git/v6/config"
+	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/storage/memory"
 	multierror "github.com/hashicorp/go-multierror"
 	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/module"
@@ -2897,6 +2901,28 @@ func GoPath() (string, error) {
 	return gopath, nil
 }
 
+// pulumiMasterCommit returns the commit at the tip of the pulumi/pulumi master branch.
+//
+// Dev releases are installed by commit instead of by `@master`. The Go module proxy must resolve a branch query
+// against GitHub, and for pulumi/pulumi that sometimes fails. Go then reports the misleading error
+// "module github.com/pulumi/pulumi@master found ..., but does not contain package github.com/pulumi/pulumi/sdk/v3".
+func pulumiMasterCommit() (string, error) {
+	remote := git.NewRemote(memory.NewStorage(), &config.RemoteConfig{
+		Name: "origin",
+		URLs: []string{"https://github.com/pulumi/pulumi"},
+	})
+	refs, err := remote.List(&git.ListOptions{})
+	if err != nil {
+		return "", err
+	}
+	for _, ref := range refs {
+		if ref.Name() == plumbing.NewBranchReferenceName("master") {
+			return ref.Hash().String(), nil
+		}
+	}
+	return "", errors.New("no master branch found")
+}
+
 // prepareGoProject runs setup necessary to get a Go project ready for `pulumi` commands.
 func (pt *ProgramTester) prepareGoProject(projinfo *engine.Projinfo) error {
 	// Go programs are compiled, so we will compile the project first.
@@ -2927,11 +2953,12 @@ func (pt *ProgramTester) prepareGoProject(projinfo *engine.Projinfo) error {
 
 	// install dev dependencies if requested
 	if pt.opts.InstallDevReleases {
-		// We're currently only installing pulumi/pulumi dependencies, which always have
-		// "master" as the default branch.
-		defaultBranch := "master"
+		commit, err := pulumiMasterCommit()
+		if err != nil {
+			return fmt.Errorf("error resolving the pulumi/pulumi master commit: %w", err)
+		}
 		err = pt.runCommand("go-get-dev-deps", []string{
-			goBin, "get", "-u", "github.com/pulumi/pulumi/sdk/v3@" + defaultBranch,
+			goBin, "get", "-u", "github.com/pulumi/pulumi/sdk/v3@" + commit,
 		}, cwd)
 		if err != nil {
 			return fmt.Errorf("error installing dev dependencies: %w", err)
