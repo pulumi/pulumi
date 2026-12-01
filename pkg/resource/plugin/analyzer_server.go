@@ -221,6 +221,7 @@ func (a *analyzerServer) GetAnalyzerInfo(ctx context.Context, _ *emptypb.Empty) 
 			Tags:             p.Tags,
 			RemediationSteps: p.RemediationSteps,
 			Url:              p.URL,
+			Id:               p.ID,
 		}
 	})
 
