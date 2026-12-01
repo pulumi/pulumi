@@ -32,11 +32,37 @@ export interface StdoutEngineEvent {
     color: string;
 }
 
+/** The start of a separately captured stack within a diagnostic trace. */
+export interface DiagnosticStackTraceBoundary {
+    kind: "program" | "construct" | "call";
+    callSite?: string;
+    resourceType?: string;
+    resourceName?: string;
+}
+
+/** A frame in a diagnostic's captured call stack. */
+export interface DiagnosticStackFrame {
+    sourcePosition?: string;
+    /** The language-level module or package that contains the frame. */
+    module?: string;
+    origin?: "pulumi" | "runtime";
+    boundary?: DiagnosticStackTraceBoundary;
+}
+
+/** Source locations and their human-readable presentation for a diagnostic. */
+export interface DiagnosticSourceContext {
+    sourcePosition?: string;
+    stackTrace?: DiagnosticStackFrame[];
+    /** The complete context section, using Pulumi color markup. */
+    rendered?: string;
+}
+
 /**
  * An event emitted whenever a diagnostic message is provided, for example errors from
  * a cloud resource provider while trying to create or update a resource.
  */
 export interface DiagnosticEvent {
+    sourceContext?: DiagnosticSourceContext;
     urn?: string;
     prefix?: string;
     message: string;
