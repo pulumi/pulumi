@@ -89,6 +89,7 @@ func NewOrgCmd() *cobra.Command {
 	cmd.AddCommand(newOrgMemberCmd())
 	cmd.AddCommand(newOrgAuditLogCmd())
 	cmd.AddCommand(newOrgUsageCmd())
+	cmd.AddCommand(newOrgStartTrialCmd(nil))
 
 	return cmd
 }
