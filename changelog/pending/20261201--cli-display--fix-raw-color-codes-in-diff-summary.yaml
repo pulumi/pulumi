@@ -3,4 +3,4 @@ kind: fix
 body: Fix raw color codes in the errored and awaiting counts of the `--diff` summary
 time: 2026-12-01T12:00:00.000000-08:00
 custom:
-  PR: ""
+  PR: "25954"
