@@ -15,6 +15,8 @@
 package gitutil
 
 import (
+	"crypto/ed25519"
+	crand "crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
@@ -32,8 +34,11 @@ import (
 	"github.com/go-git/go-git/v6/config"
 	"github.com/go-git/go-git/v6/plumbing"
 	"github.com/go-git/go-git/v6/plumbing/transport/http"
+	gitssh "github.com/go-git/go-git/v6/plumbing/transport/ssh"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/net/nettest"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
@@ -455,12 +460,16 @@ func TestTryGetVCSInfoFromSSHRemote(t *testing.T) {
 
 // mockSSHConfig allows tests to mock SSH key paths.
 type mockSSHConfig struct {
-	path string
-	err  error
+	path          string
+	identityAgent string
+	err           error
 }
 
 // GetKeyPath returns a canned response for SSH config.
 func (c *mockSSHConfig) GetStrict(host, key string) (string, error) {
+	if key == "IdentityAgent" {
+		return c.identityAgent, c.err
+	}
 	return c.path, c.err
 }
 
@@ -478,6 +487,108 @@ func TestApplyInsteadOf(t *testing.T) {
 		applyInsteadOf("https://github.com/pulumi/pulumi.git", rules))
 	assert.Equal(t, "https://gitlab.com/a/b.git", applyInsteadOf("https://gitlab.com/a/b.git", rules))
 	assert.Equal(t, "https://github.com/a/b.git", applyInsteadOf("https://github.com/a/b.git", nil))
+}
+
+// startTestSSHAgent serves an in-process SSH agent holding the given key on a
+// Unix socket and returns the socket path.
+func startTestSSHAgent(t *testing.T, key any) string {
+	t.Helper()
+
+	keyring := agent.NewKeyring()
+	require.NoError(t, keyring.Add(agent.AddedKey{PrivateKey: key}))
+
+	// nettest picks a short path; t.TempDir() can exceed the Unix socket path limit on macOS.
+	l, err := nettest.NewLocalListener("unix")
+	require.NoError(t, err)
+	t.Cleanup(func() { contract.IgnoreClose(l) })
+
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer contract.IgnoreClose(conn)
+				_ = agent.ServeAgent(keyring, conn)
+			}()
+		}
+	}()
+
+	return l.Addr().String()
+}
+
+//nolint:paralleltest // subtests use t.Setenv
+func TestGetSSHAgentAuth(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("IdentityAgent Unix sockets are not used on Windows")
+	}
+
+	_, key, err := ed25519.GenerateKey(crand.Reader)
+	require.NoError(t, err)
+	pub, err := ssh.NewPublicKey(key.Public())
+	require.NoError(t, err)
+
+	// Signing happens after the callback returns, so the connection must stay open.
+	requireAgentKey := func(t *testing.T, auth *gitssh.PublicKeysCallback) {
+		t.Helper()
+		require.NotNil(t, auth)
+		assert.Equal(t, "git", auth.User)
+
+		signers, err := auth.Callback()
+		require.NoError(t, err)
+		require.Len(t, signers, 1)
+		assert.Equal(t, pub.Marshal(), signers[0].PublicKey().Marshal())
+
+		data := []byte("data to sign")
+		sig, err := signers[0].Sign(crand.Reader, data)
+		require.NoError(t, err)
+		require.NoError(t, pub.Verify(data, sig))
+	}
+
+	t.Run("socket path", func(t *testing.T) {
+		socketPath := startTestSSHAgent(t, key)
+		dir, name := filepath.Split(socketPath)
+		t.Setenv("HOME", dir)
+		t.Setenv("TEST_AGENT_DIR", dir)
+
+		identityAgents := []string{socketPath, "~/" + name, "$TEST_AGENT_DIR/" + name, "${TEST_AGENT_DIR}/" + name}
+		for _, identityAgent := range identityAgents {
+			auth, err := getSSHAgentAuth("git", "github.com", &mockSSHConfig{identityAgent: identityAgent})
+			require.NoError(t, err, identityAgent)
+			requireAgentKey(t, auth)
+		}
+	})
+
+	t.Run("falls back to SSH_AUTH_SOCK", func(t *testing.T) {
+		t.Setenv("SSH_AUTH_SOCK", startTestSSHAgent(t, key))
+		missing := filepath.Join(t.TempDir(), "missing.sock")
+
+		// Unset, explicit, disabled, unreachable and invalid IdentityAgent values.
+		for _, identityAgent := range []string{"", "SSH_AUTH_SOCK", "none", missing, "~user/agent.sock"} {
+			auth, err := getSSHAgentAuth("git", "github.com", &mockSSHConfig{identityAgent: identityAgent})
+			require.NoError(t, err, identityAgent)
+			requireAgentKey(t, auth)
+		}
+	})
+
+	t.Run("used by Parse when no key file is usable", func(t *testing.T) {
+		ptesting.Unsetenv(t, "SSH_AUTH_SOCK")
+
+		parser := urlAuthParser{
+			sshConfig: &mockSSHConfig{
+				path:          filepath.Join(t.TempDir(), "missing-key"),
+				identityAgent: startTestSSHAgent(t, key),
+			},
+		}
+
+		_, auth, err := parser.Parse("git@github.com:pulumi/templates.git")
+		require.NoError(t, err)
+		callback, ok := auth.(sshAuth).auth.(*gitssh.PublicKeysCallback)
+		require.True(t, ok)
+		requireAgentKey(t, callback)
+		assert.Contains(t, parser.sshKeys, "github.com")
+	})
 }
 
 func TestParseAuthURL(t *testing.T) {
