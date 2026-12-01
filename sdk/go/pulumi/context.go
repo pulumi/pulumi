@@ -449,6 +449,9 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 				}
 			}
 			opts.ReplaceOnChanges = rpcReq.Options.ReplaceOnChanges
+			opts.ReplaceWith = slice.Map(rpcReq.Options.ReplaceWith, func(r string) Resource {
+				return ctx.newDependencyResource(URN(r))
+			})
 			opts.RetainOnDelete = flatten(rpcReq.Options.RetainOnDelete)
 			opts.Version = rpcReq.Options.Version
 
@@ -583,6 +586,10 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 				}
 			}
 			rpcRes.Options.ReplaceOnChanges = opts.ReplaceOnChanges
+			rpcRes.Options.ReplaceWith, err = slice.MapError(opts.ReplaceWith, marshalToUrn)
+			if err != nil {
+				return nil, fmt.Errorf("marshaling replaceWith: %w", err)
+			}
 			rpcRes.Options.RetainOnDelete = &opts.RetainOnDelete
 			rpcRes.Options.Version = opts.Version
 
