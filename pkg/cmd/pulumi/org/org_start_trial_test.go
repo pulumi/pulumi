@@ -60,7 +60,7 @@ func TestOrgStartTrial_TextOutput(t *testing.T) {
 
 	assert.Equal(t, "acme", c.org)
 	assert.Equal(t,
-		"Started a business-enterprise trial for organization \"acme\".\nThe trial ends on 2027-01-15.\n",
+		"Started a trial for organization \"acme\".\nThe trial ends on 2027-01-15.\n",
 		buf.String())
 }
 
