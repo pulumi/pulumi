@@ -257,6 +257,26 @@ type TokenInformation struct {
 	ExpiresAt        *time.Time `json:"expiresAt,omitempty"`        // The time when this token expires.
 }
 
+// TypeDescription describes the kind of token for display, such as "personal" or "team: <name>". A nil
+// TokenInformation is a personal token.
+func (info *TokenInformation) TypeDescription() string {
+	switch {
+	case info == nil:
+		return "personal"
+	case info.ServicePrincipal != "":
+		if info.Organization != "" {
+			return "service principal: " + info.ServicePrincipal + " (organization: " + info.Organization + ")"
+		}
+		return "service principal: " + info.ServicePrincipal
+	case info.Team != "":
+		return "team: " + info.Team
+	case info.Organization != "":
+		return "organization: " + info.Organization
+	default:
+		return "unknown"
+	}
+}
+
 // CredentialHelper configures a local command that supplies backend credentials.
 type CredentialHelper struct {
 	Path string   `json:"path"`

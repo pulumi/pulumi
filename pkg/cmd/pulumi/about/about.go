@@ -398,7 +398,7 @@ func (b backendAbout) String() string {
 		{"Organizations", strings.Join(b.Organizations, ", ")},
 	}
 
-	rows = append(rows, []string{"Token type", backend.TokenTypeDescription(b.TokenInformation)})
+	rows = append(rows, []string{"Token type", b.TokenInformation.TypeDescription()})
 	if b.TokenInformation != nil {
 		rows = append(rows, []string{"Token name", b.TokenInformation.Name})
 	}

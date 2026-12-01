@@ -12,47 +12,46 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package backend
+package workspace
 
 import (
 	"testing"
 
-	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"github.com/stretchr/testify/assert"
 )
 
-func TestTokenTypeDescription(t *testing.T) {
+func TestTokenInformationTypeDescription(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
 		name      string
-		tokenInfo *workspace.TokenInformation
+		tokenInfo *TokenInformation
 		expected  string
 	}{
 		{"personal", nil, "personal"},
-		{"organization", &workspace.TokenInformation{Name: "t", Organization: "My Org"}, "organization: My Org"},
-		{"team", &workspace.TokenInformation{Name: "t", Team: "My Team"}, "team: My Team"},
+		{"organization", &TokenInformation{Name: "t", Organization: "My Org"}, "organization: My Org"},
+		{"team", &TokenInformation{Name: "t", Team: "My Team"}, "team: My Team"},
 		{
 			"team with organization",
-			&workspace.TokenInformation{Name: "t", Organization: "My Org", Team: "My Team"},
+			&TokenInformation{Name: "t", Organization: "My Org", Team: "My Team"},
 			"team: My Team",
 		},
 		{
 			"service principal",
-			&workspace.TokenInformation{Name: "t", Organization: "My Org", ServicePrincipal: "CI Bot"},
+			&TokenInformation{Name: "t", Organization: "My Org", ServicePrincipal: "CI Bot"},
 			"service principal: CI Bot (organization: My Org)",
 		},
 		{
 			"service principal without organization",
-			&workspace.TokenInformation{Name: "t", ServicePrincipal: "CI Bot"},
+			&TokenInformation{Name: "t", ServicePrincipal: "CI Bot"},
 			"service principal: CI Bot",
 		},
-		{"unknown", &workspace.TokenInformation{Name: "t"}, "unknown"},
+		{"unknown", &TokenInformation{Name: "t"}, "unknown"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			assert.Equal(t, c.expected, TokenTypeDescription(c.tokenInfo))
+			assert.Equal(t, c.expected, c.tokenInfo.TypeDescription())
 		})
 	}
 }
