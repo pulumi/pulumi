@@ -42,7 +42,7 @@ type eqOpts struct {
 //     dependencies).
 //
 //     If [EqualRelaxComputed] is passed, then computed values are considered equal to all
-//     other values. (up to secrets and dependencies)
+//     other values or absent values. (up to secrets and dependencies)
 func (v Value) Equals(other Value, opts ...EqualOption) bool {
 	var eqOpts eqOpts
 	for _, o := range opts {
