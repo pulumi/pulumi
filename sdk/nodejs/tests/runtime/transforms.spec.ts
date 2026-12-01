@@ -75,4 +75,26 @@ describe("transforms", () => {
             server.shutdown();
         }
     });
+
+    // TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL supports transforms.
+    it("keeps hideDiffs", async () => {
+        const options = new resproto.TransformResourceOptions();
+        options.setHideDiffList(["foo", "bar"]);
+
+        const request = new resproto.TransformRequest();
+        request.setType("test:index:Resource");
+        request.setName("resource");
+        request.setCustom(true);
+        request.setProperties(new gstruct.Struct());
+        request.setOptions(options);
+
+        const server = new CallbackServer({} as any);
+        try {
+            const callback = await server.registerTransform(async (args) => ({ props: args.props, opts: args.opts }));
+            const response = await invokeTransform(callback, request);
+            assert.deepStrictEqual(response.getOptions()?.getHideDiffList(), ["foo", "bar"]);
+        } finally {
+            server.shutdown();
+        }
+    });
 });
