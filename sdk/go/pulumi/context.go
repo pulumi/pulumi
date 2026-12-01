@@ -422,6 +422,9 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 			if rpcReq.Options.DeleteBeforeReplace != nil {
 				opts.DeleteBeforeReplace = *rpcReq.Options.DeleteBeforeReplace
 			}
+			if rpcReq.Options.DeletedWith != "" {
+				opts.DeletedWith = ctx.newDependencyResource(URN(rpcReq.Options.DeletedWith))
+			}
 			opts.DependsOn = slice.Map(rpcReq.Options.DependsOn, func(d string) Resource {
 				return ctx.newDependencyResource(URN(d))
 			})
@@ -550,6 +553,13 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 					return "", err
 				}
 				return string(urn), nil
+			}
+
+			if opts.DeletedWith != nil {
+				rpcRes.Options.DeletedWith, err = marshalToUrn(opts.DeletedWith)
+				if err != nil {
+					return nil, fmt.Errorf("marshaling deletedWith: %w", err)
+				}
 			}
 
 			rpcRes.Options.DependsOn, err = slice.MapError(opts.DependsOn, marshalToUrn)
