@@ -44,6 +44,8 @@ type agentClient interface {
 	GetOrgRole(ctx context.Context, orgName, roleID string) (apitype.Role, error)
 }
 
+// agentClientFactory returns the client and the organization to use: orgFlag, else the default organization, else the
+// user's own.
 type agentClientFactory func(ctx context.Context, orgFlag string) (agentClient, string, error)
 
 // NewAgentCmd creates the `pulumi agent` command.

@@ -28,7 +28,6 @@ import (
 
 const purposeColumnMax = 60
 
-// truncate shortens s to at most max runes, ending it with "..." when it's cut.
 func truncate(s string, max int) string {
 	const ellipsis = "..."
 	runes := []rune(s)
@@ -98,7 +97,7 @@ func renderAgentText(w io.Writer, a agentDetails) error {
 	default:
 		row("Role:", fmt.Sprintf("%s (%s)", a.RoleName, *a.RoleID))
 	}
-	// The service approves an agent's tool calls automatically unless the agent sets another mode.
+	// Pulumi Cloud approves an agent's tool calls automatically unless the agent sets another mode.
 	row("Approval mode:", cmp.Or(string(a.ApprovalMode), string(cloudapitype.NeoApprovalModeAuto)))
 	row("Integrations:", agentIntegrations(a.EnabledIntegrations))
 	row("Tasks:", fmt.Sprintf("%d running, %d total", a.TaskCounts.Running, a.TaskCounts.Total))

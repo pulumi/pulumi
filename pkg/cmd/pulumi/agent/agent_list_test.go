@@ -44,7 +44,7 @@ func TestAgentList(t *testing.T) {
 	assert.Contains(t, stdout, `"name": "drift-fixer"`)
 }
 
-func TestAgentListEmpty(t *testing.T) {
+func TestAgentList_Empty(t *testing.T) {
 	t.Parallel()
 
 	stdout, stderr, err := runAgentCmd(t, newAgentListCmd, &mockAgentClient{}, nil)
@@ -58,7 +58,7 @@ func TestAgentListEmpty(t *testing.T) {
 	assert.Empty(t, stderr)
 }
 
-func TestAgentListError(t *testing.T) {
+func TestAgentList_Errors(t *testing.T) {
 	t.Parallel()
 
 	_, _, err := runAgentCmd(t, newAgentListCmd, &mockAgentClient{err: errors.New("boom")}, nil)

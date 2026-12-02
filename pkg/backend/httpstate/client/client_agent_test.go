@@ -26,7 +26,6 @@ import (
 	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 )
 
-// recordedRequest is what a test server saw of the one request it served.
 type recordedRequest struct {
 	method, path, query, body string
 }
@@ -75,7 +74,7 @@ func TestAgentDefinitions(t *testing.T) {
 		assert.Equal(t, []cloudapitype.AgentDefinition{want}, resp.Definitions)
 	})
 
-	// A request sends an empty list of integrations, which enables none, but not a missing one, which enables all.
+	// An empty list of integrations enables none, so the request has to send it as []. Leaving it out enables all.
 	t.Run("create", func(t *testing.T) {
 		t.Parallel()
 

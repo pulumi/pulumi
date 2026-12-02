@@ -49,8 +49,8 @@ func TestAgentNew(t *testing.T) {
 	assert.True(t, strings.HasPrefix(stdout, "Name:           drift-fixer\nID:             agent-new\n"), stdout)
 }
 
-// Only a name is required. The service then chooses the agent's role and gives it every integration.
-func TestAgentNewDefaults(t *testing.T) {
+// Only a name is required. Pulumi Cloud then chooses the agent's role and gives it every integration.
+func TestAgentNew_Defaults(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{}
@@ -59,7 +59,7 @@ func TestAgentNewDefaults(t *testing.T) {
 	assert.Equal(t, []cloudapitype.CreateAgentDefinitionRequest{{Name: "drift-fixer"}}, c.gotCreated)
 }
 
-func TestAgentNewInstructionsFromStdin(t *testing.T) {
+func TestAgentNew_InstructionsFromStdin(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{}
@@ -74,7 +74,7 @@ func TestAgentNewInstructionsFromStdin(t *testing.T) {
 	assert.Contains(t, stdout, `"id": "agent-new"`)
 }
 
-func TestAgentNewInvalid(t *testing.T) {
+func TestAgentNew_Invalid(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -93,16 +93,16 @@ func TestAgentNewInvalid(t *testing.T) {
 	}
 }
 
-// The service validates the request, so its 400 is an invalid invocation.
-func TestAgentNewRejected(t *testing.T) {
+// Pulumi Cloud validates the request, so its 400 is an invalid invocation.
+func TestAgentNew_Errors(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{writeErr: &apitype.ErrorResponse{Code: http.StatusBadRequest, Message: "invalid name"}}
 	_, _, err := runAgentCmd(t, newAgentNewCmd, c, nil, "Drift Fixer")
-	assert.ErrorAs(t, err, &cmdCmd.ConfigurationError{})
-	assert.ErrorContains(t, err, "invalid name")
+	assert.Equal(t, cmdCmd.ConfigurationError{Message: "[400] invalid name"}, err)
 
+	// Other errors pass through unchanged.
 	c = &mockAgentClient{writeErr: &apitype.ErrorResponse{Code: http.StatusForbidden, Message: "forbidden"}}
 	_, _, err = runAgentCmd(t, newAgentNewCmd, c, nil, "drift-fixer")
-	assert.ErrorAs(t, err, new(*apitype.ErrorResponse))
+	assert.Equal(t, c.writeErr, err)
 }
