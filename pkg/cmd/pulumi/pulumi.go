@@ -55,19 +55,23 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cancel"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/clispec"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cloud"
+	cmdCmd "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/completion"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/config"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/console"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/convert"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/delivery"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/deployment"
 	cmdDo "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/do"
 	cmdEnv "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/env"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/events"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/hints"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/insights"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/install"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/logs"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/markdown"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/neo"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/notifications"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/operations"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/org"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/packagecmd"
@@ -203,8 +207,8 @@ func parseRootPersistentFlags(rootPersistent *pflag.FlagSet, args []string) {
 	_ = pf.Parse(args)
 }
 
-// NewPulumiCmd creates a new Pulumi Cmd instance.
-func NewPulumiCmd() (*cobra.Command, func()) {
+// NewPulumiCmd creates a new Pulumi Cmd instance. Its commands offer hints to hm, which may be nil to offer none.
+func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 	helpers := cmdBackend.DefaultLoginManager.CredentialHelperSession()
 	var cwd string
 	var logFlow bool
@@ -222,6 +226,7 @@ func NewPulumiCmd() (*cobra.Command, func()) {
 	processStartTime := time.Now()
 
 	updateCheckResult := make(chan *updateCheckResult)
+	pendingNotifications := func() []notifications.Notification { return nil }
 
 	var cmd *cobra.Command
 	cleanup := func() {
@@ -298,6 +303,12 @@ func NewPulumiCmd() (*cobra.Command, func()) {
 			// skipped. Parse what we can ourselves before continuing.
 			if cmd.DisableFlagParsing {
 				parseRootPersistentFlags(cmd.Root().PersistentFlags(), args)
+			}
+
+			// Don't mix hints into machine-readable output. Commands that parse their own flags, like `pulumi do`, may
+			// write JSON without cobra knowing, so they show no hints either.
+			if cmd.DisableFlagParsing || isJSONOutput(cmd) {
+				hm.Suppress()
 			}
 
 			commandPath := strings.TrimSpace(strings.TrimPrefix(cmd.CommandPath(), "pulumi"))
@@ -383,6 +394,7 @@ func NewPulumiCmd() (*cobra.Command, func()) {
 			ctx = cmdutil.ContextWithProcessStartTime(ctx, processStartTime)
 			ctx = httpstate.ContextWithAgentCredentialUse(ctx)
 			ctx = httpstate.ContextWithCommandName(ctx, cmd.CommandPath())
+			ctx = cmdCmd.ContextWithInvokedCommand(ctx, cmd.CommandPath(), changedFlagNames(cmd))
 			cmd.SetContext(ctx)
 
 			cmdutil.InitPprofServer(ctx)
@@ -421,6 +433,11 @@ func NewPulumiCmd() (*cobra.Command, func()) {
 				}()
 			}
 
+			if !env.HideNotifications.Value() && !cmdutil.DisableInteractive &&
+				notifications.ShownAfter(cmd.CommandPath()) {
+				pendingNotifications = notifications.Start(ctx, notifications.StaticURL)
+			}
+
 			return nil
 		},
 		PersistentPostRun: func(cmd *cobra.Command, args []string) {
@@ -442,6 +459,12 @@ func NewPulumiCmd() (*cobra.Command, func()) {
 					}
 				default:
 					// The version didn't make it in time, so don't block the user
+				}
+
+				// Show at most one message besides the update check, preferring a notification, which can
+				// carry a warning or an error, over a hint.
+				if notifications.Print(cmdutil.Diag(), pendingNotifications(), version.Version) {
+					hm.Suppress()
 				}
 			}
 		},
@@ -482,12 +505,12 @@ func NewPulumiCmd() (*cobra.Command, func()) {
 		{
 			Name: "Stack Management Commands",
 			Commands: []*cobra.Command{
-				newcmd.NewNewCmd(),
+				newcmd.NewNewCmd(hm),
 				config.NewConfigCmd(pkgWorkspace.Instance),
 				cmdStack.NewStackCmd(),
 				console.NewConsoleCmd(pkgWorkspace.Instance),
-				operations.NewImportCmd(),
-				operations.NewRefreshCmd(),
+				operations.NewImportCmd(hm),
+				operations.NewRefreshCmd(hm),
 				state.NewStateCmd(),
 				install.NewInstallCmd(pkgWorkspace.Instance),
 			},
@@ -495,9 +518,9 @@ func NewPulumiCmd() (*cobra.Command, func()) {
 		{
 			Name: "Deployment Commands",
 			Commands: []*cobra.Command{
-				operations.NewUpCmd(),
-				operations.NewDestroyCmd(),
-				operations.NewPreviewCmd(),
+				operations.NewUpCmd(hm),
+				operations.NewDestroyCmd(hm),
+				operations.NewPreviewCmd(hm),
 				cancel.NewCancelCmd(pkgWorkspace.Instance),
 			},
 		},
@@ -514,8 +537,9 @@ func NewPulumiCmd() (*cobra.Command, func()) {
 				auth.NewLogoutCmd(pkgWorkspace.Instance),
 				whoami.NewWhoAmICmd(pkgWorkspace.Instance, cmdBackend.DefaultLoginManager),
 				org.NewOrgCmd(),
-				project.NewProjectCmd(),
+				project.NewProjectCmd(hm),
 				deployment.NewDeploymentCmd(pkgWorkspace.Instance),
+				delivery.NewDeliveryCmd(hm),
 				cloud.NewAPICmd(),
 				insights.NewInsightsCmd(),
 				cmdDo.NewDoCmd(cmdBackend.DefaultLoginManager, pkgWorkspace.Instance,
@@ -542,6 +566,7 @@ func NewPulumiCmd() (*cobra.Command, func()) {
 				cmdVersion.NewVersionCmd(),
 				about.NewAboutCmd(pkgWorkspace.Instance),
 				completion.NewGenCompletionCmd(cmd),
+				notifications.NewNotificationsCmd(),
 			},
 		},
 
@@ -645,6 +670,15 @@ func haveNewerDevVersion(devVersion semver.Version, curVersion semver.Version) b
 	return devCommits > curCommits
 }
 
+// isJSONOutput reports whether cmd was asked to write JSON, through `--json` or `--output json`.
+func isJSONOutput(cmd *cobra.Command) bool {
+	if f := cmd.Flags().Lookup("json"); f != nil && f.Value.String() == "true" {
+		return true
+	}
+	f := cmd.Flags().Lookup("output")
+	return f != nil && f.Value.String() == "json"
+}
+
 type updateCheckResult struct {
 	diag        *diag.Diag
 	versionInfo cachedVersionInfo
@@ -708,17 +742,7 @@ func getCLIMetadata(cmd *cobra.Command, environ []string, args []string) map[str
 
 	command := cmd.CommandPath()
 
-	var flags strings.Builder
-	i := 0
-	cmd.Flags().VisitAll(func(f *pflag.Flag) {
-		if f.Changed {
-			if i > 0 {
-				flags.WriteRune(' ')
-			}
-			flags.WriteString("--" + f.Name)
-			i++
-		}
-	})
+	flags := strings.Join(changedFlagNames(cmd), " ")
 
 	if command == "pulumi plugin run" {
 		if len(args) > 0 {
@@ -754,11 +778,21 @@ func getCLIMetadata(cmd *cobra.Command, environ []string, args []string) map[str
 
 	metadata := map[string]string{
 		"Command":     command,
-		"Flags":       flags.String(),
+		"Flags":       flags,
 		"Environment": envString,
 	}
 
 	return metadata
+}
+
+func changedFlagNames(cmd *cobra.Command) []string {
+	var flags []string
+	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+		if f.Changed {
+			flags = append(flags, "--"+f.Name)
+		}
+	})
+	return flags
 }
 
 // positionalArgs extracts positional arguments from a raw argument list,

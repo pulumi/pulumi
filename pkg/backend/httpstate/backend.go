@@ -38,6 +38,7 @@ import (
 	opentracing "github.com/opentracing/opentracing-go"
 	fxs "github.com/pgavlin/fx/v2/slices"
 	"github.com/pkg/browser"
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 
 	"github.com/pulumi/pulumi/pkg/v3/auth/credentialhelper"
 	"github.com/pulumi/pulumi/pkg/v3/backend"
@@ -551,7 +552,7 @@ func validateStoredAccount(
 			return workspace.Account{}, false, err
 		} else {
 			username, organizations = fetchedUser, fetchedOrgs
-			// /api/user reports Name/Organization/Team only; preserve the locally
+			// /api/user reports Name/Organization/Team/ServicePrincipal only; preserve the locally
 			// cached ExpiresAt set by grant responses.
 			if fetchedTokenInfo != nil {
 				if account.TokenInformation == nil {
@@ -560,6 +561,7 @@ func validateStoredAccount(
 				account.TokenInformation.Name = fetchedTokenInfo.Name
 				account.TokenInformation.Organization = fetchedTokenInfo.Organization
 				account.TokenInformation.Team = fetchedTokenInfo.Team
+				account.TokenInformation.ServicePrincipal = fetchedTokenInfo.ServicePrincipal
 			}
 			tokenInfo = account.TokenInformation
 		}
@@ -1024,7 +1026,10 @@ func (b *cloudBackend) currentUser(ctx context.Context) (string, []string, *work
 
 func (b *cloudBackend) CloudURL() string { return b.url }
 
-func (b *cloudBackend) parsePolicyPackReference(s string) (backend.PolicyPackReference, error) {
+func (b *cloudBackend) parsePolicyPackReference(
+	ctx context.Context,
+	s string,
+) (backend.PolicyPackReference, error) {
 	split := strings.Split(s, "/")
 	var orgName string
 	var policyPackName string
@@ -1039,11 +1044,11 @@ func (b *cloudBackend) parsePolicyPackReference(s string) (backend.PolicyPackRef
 	}
 
 	if orgName == "" {
-		currentUser, _, _, userErr := b.CurrentUser()
+		currentUserOrg, userErr := b.GetCurrentUserOrg(ctx)
 		if userErr != nil {
 			return nil, userErr
 		}
-		orgName = currentUser
+		orgName = currentUserOrg
 	}
 
 	return newCloudBackendPolicyPackReference(b.CloudConsoleURL(), orgName, tokens.QName(policyPackName)), nil
@@ -1052,7 +1057,7 @@ func (b *cloudBackend) parsePolicyPackReference(s string) (backend.PolicyPackRef
 func (b *cloudBackend) GetPolicyPack(ctx context.Context, policyPack string,
 	d diag.Sink,
 ) (backend.PolicyPack, error) {
-	policyPackRef, err := b.parsePolicyPackReference(policyPack)
+	policyPackRef, err := b.parsePolicyPackReference(ctx, policyPack)
 	if err != nil {
 		return nil, err
 	}
@@ -1829,6 +1834,12 @@ func (b *cloudBackend) summarizeErrorWithNeo(
 	}, nil
 }
 
+// offersNeoLink reports whether an update may offer a link to debug its diagnostics with Neo: the org must have Neo,
+// the user mustn't have suppressed the link or the permalink, and Neo's summary mustn't already show the link.
+func offersNeoLink(isNeoEnabled bool, opts display.Options) bool {
+	return isNeoEnabled && !env.SuppressNeoLink.Value() && !opts.SuppressPermalink && !opts.ShowNeoFeatures
+}
+
 // createNeoTaskOnError creates a Neo agent task to help debug errors that occurred during an operation.
 func (b *cloudBackend) createNeoTaskOnError(
 	ctx context.Context, pulumiOutput string, stackRef backend.StackReference, opts display.Options,
@@ -1982,25 +1993,19 @@ func (b *cloudBackend) createAndStartUpdate(
 	if err != nil {
 		userName = "unknown"
 	}
-	// Check if the user's org (stack's owner) has Neo enabled. If not, we don't show the link to Neo.
+	// Check if the user's org (stack's owner) has Neo enabled. If not, we don't show Neo features.
 	isNeoEnabled := isNeoIntegrationEnabled
 	b.neoEnabledForCurrentProject = &isNeoEnabled
 	neoEnabledValueString := "is"
-	continuationString := ""
-	if isNeoEnabled {
-		if env.SuppressNeoLink.Value() {
-			// Neo is enabled in user's org, but the environment variable to suppress the link to Neo is set.
-			op.Opts.Display.ShowLinkToNeo = false
-			continuationString = " but the environment variable PULUMI_SUPPRESS_NEO_LINK" +
-				" suppresses the link to Neo in diagnostics"
-		}
-	} else {
-		op.Opts.Display.ShowLinkToNeo = false
+	if !isNeoEnabled {
 		op.Opts.Display.ShowNeoFeatures = false
 		neoEnabledValueString = "is not"
 	}
-	logging.V(7).Infof("Neo in org '%s' %s enabled for user '%s'%s",
-		stackID.Owner, neoEnabledValueString, userName, continuationString)
+	if !offersNeoLink(isNeoEnabled, op.Opts.Display) {
+		op.Opts.Display.OfferNeoLink = nil
+	}
+	logging.V(7).Infof("Neo in org '%s' %s enabled for user '%s'",
+		stackID.Owner, neoEnabledValueString, userName)
 
 	return update, updateMetadata{
 		version:        version,
@@ -2405,16 +2410,16 @@ func (b *cloudBackend) runEngineAction(
 	close(displayEvents)
 
 	// Mark the update as complete.
-	status := apitype.UpdateStatusSucceeded
+	status := cloudapitype.AppUpdateStatusSucceeded
 	if updateErr != nil {
-		status = apitype.UpdateStatusFailed
+		status = cloudapitype.AppUpdateStatusFailed
 	}
 	var outputs *apitype.StackOutputsResponse
-	if status == apitype.UpdateStatusSucceeded {
+	if status == cloudapitype.AppUpdateStatusSucceeded {
 		var err error
 		if outputs, err = outputsRecorder.response(ctx, op.SecretsManager); err != nil {
 			// Fail rather than let the coherence window read this preview as having no outputs.
-			status = apitype.UpdateStatusFailed
+			status = cloudapitype.AppUpdateStatusFailed
 			updateErr = result.MergeBails(updateErr, fmt.Errorf("recording stack outputs: %w", err))
 		}
 	}
@@ -2636,7 +2641,7 @@ func (b *cloudBackend) ImportDeployment(ctx context.Context, stack backend.Stack
 		display.Options{Color: colors.Always})
 	if err != nil {
 		return fmt.Errorf("waiting for import: %w", err)
-	} else if status != apitype.StatusSucceeded {
+	} else if status != cloudapitype.AppUpdateStatusSucceeded {
 		return fmt.Errorf("import unsuccessful: status %v", status)
 	}
 	return nil
@@ -2710,7 +2715,7 @@ func (b *cloudBackend) waitForUpdate(ctx context.Context, actionLabel string, up
 			},
 		})
 		if err != nil {
-			return apitype.StatusFailed, err
+			return cloudapitype.AppUpdateStatusFailed, err
 		}
 
 		// We got a result, print it out.
@@ -3135,6 +3140,21 @@ func (b *cloudBackend) GetDefaultOrg(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return org, nil
+}
+
+func (b *cloudBackend) GetCurrentUserOrg(ctx context.Context) (string, error) {
+	user, _, tokenInfo, err := b.currentUser(ctx)
+	if err != nil {
+		return "", err
+	}
+	if tokenInfo == nil || (tokenInfo.Team == "" && tokenInfo.ServicePrincipal == "") {
+		return user, nil
+	}
+	// tokenInfo.Organization is the organization's display name, not its login, so it cannot be used here.
+	if org, err := b.GetDefaultOrg(ctx); err == nil && org != "" {
+		return org, nil
+	}
+	return user, nil
 }
 
 type httpstateBackendClient struct {

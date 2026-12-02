@@ -593,32 +593,23 @@ func completeTemplatePublishPath(source, publisher, name string, version semver.
 	return fmt.Sprintf("/api/registry/templates/%s/%s/%s/versions/%s/complete", source, publisher, name, version)
 }
 
-// Copied from https://github.com/pulumi/pulumi-service/blob/master/pkg/apitype/users.go#L7-L16
-type serviceUserInfo struct {
-	Name        string `json:"name"`
-	GitHubLogin string `json:"githubLogin"`
-	AvatarURL   string `json:"avatarUrl"`
-	Email       string `json:"email,omitempty"`
-}
-
-// Copied from https://github.com/pulumi/pulumi-service/blob/master/pkg/apitype/users.go#L20-L37
-type serviceUser struct {
-	ID            string            `json:"id"`
-	GitHubLogin   string            `json:"githubLogin"`
-	Name          string            `json:"name"`
-	Email         string            `json:"email"`
-	AvatarURL     string            `json:"avatarUrl"`
-	Organizations []serviceUserInfo `json:"organizations"`
-	Identities    []string          `json:"identities"`
-	SiteAdmin     *bool             `json:"siteAdmin,omitempty"`
-	TokenInfo     *serviceTokenInfo `json:"tokenInfo,omitempty"`
-}
-
-// Copied from https://github.com/pulumi/pulumi-service/blob/master/pkg/apitype/users.go#L39-L43
-type serviceTokenInfo struct {
-	Name         string `json:"name"`
-	Organization string `json:"organization,omitempty"`
-	Team         string `json:"team,omitempty"`
+// tokenInformationFromAPI converts the token information from `GET /api/user`, turning null values into empty strings.
+func tokenInformationFromAPI(info *cloudapitype.TokenInfo) *workspace.TokenInformation {
+	if info == nil {
+		return nil
+	}
+	deref := func(s *string) string {
+		if s == nil {
+			return ""
+		}
+		return *s
+	}
+	return &workspace.TokenInformation{
+		Name:             info.Name,
+		Organization:     deref(info.Organization),
+		Team:             deref(info.Team),
+		ServicePrincipal: deref(info.ServicePrincipal),
+	}
 }
 
 //nolint:gosec
@@ -736,7 +727,7 @@ func (pc *Client) GetPulumiAccountDetails(ctx context.Context) (string, []string
 	defer pc.userInfoMu.Unlock()
 
 	if pc.apiUser == "" {
-		resp := serviceUser{}
+		resp := cloudapitype.User{}
 		if err := pc.restCall(ctx, "GET", "/api/user", nil, nil, &resp); err != nil {
 			return "", nil, nil, err
 		}
@@ -754,13 +745,7 @@ func (pc *Client) GetPulumiAccountDetails(ctx context.Context) (string, []string
 
 			pc.apiOrgs[i] = org.GitHubLogin
 		}
-		if resp.TokenInfo != nil {
-			pc.tokenInfo = &workspace.TokenInformation{
-				Name:         resp.TokenInfo.Name,
-				Organization: resp.TokenInfo.Organization,
-				Team:         resp.TokenInfo.Team,
-			}
-		}
+		pc.tokenInfo = tokenInformationFromAPI(resp.TokenInfo)
 	}
 
 	return pc.apiUser, pc.apiOrgs, pc.tokenInfo, nil
@@ -2169,26 +2154,17 @@ func (pc *Client) ListPolicyExceptions(
 	return resp, nil
 }
 
-// CreatePolicyException creates a policy exception (POST /api/orgs/{orgName}/policy/exceptions), and returns whether
-// it already existed.
+// CreatePolicyException creates a policy exception (POST /api/orgs/{orgName}/policy/exceptions).
 func (pc *Client) CreatePolicyException(
 	ctx context.Context, orgName string, req cloudapitype.CreatePolicyExceptionRequest,
-) (cloudapitype.PolicyException, bool, error) {
+) (cloudapitype.PolicyException, error) {
 	path := fmt.Sprintf("/api/orgs/%s/policy/exceptions", url.PathEscape(orgName))
 
-	var httpResp *http.Response
-	if err := pc.restCall(ctx, http.MethodPost, path, nil, req, &httpResp); err != nil {
-		return cloudapitype.PolicyException{}, false, fmt.Errorf("creating policy exception: %w", err)
-	}
-	body, err := readBody(httpResp)
-	if err != nil {
-		return cloudapitype.PolicyException{}, false, fmt.Errorf("reading the created policy exception: %w", err)
-	}
 	var resp cloudapitype.PolicyException
-	if err := json.Unmarshal(body, &resp); err != nil {
-		return cloudapitype.PolicyException{}, false, fmt.Errorf("reading the created policy exception: %w", err)
+	if err := pc.restCall(ctx, http.MethodPost, path, nil, req, &resp); err != nil {
+		return cloudapitype.PolicyException{}, fmt.Errorf("creating policy exception: %w", err)
 	}
-	return resp, httpResp.StatusCode == http.StatusOK, nil
+	return resp, nil
 }
 
 // PolicyExceptionDraft is a policy exception requested in a change request, which creates it once approved. It isn't
@@ -2212,6 +2188,21 @@ func (pc *Client) CreatePolicyExceptionDraft(
 	var resp PolicyExceptionDraft
 	if err := pc.restCall(ctx, http.MethodPost, path, nil, req, &resp); err != nil {
 		return PolicyExceptionDraft{}, fmt.Errorf("creating policy exception draft: %w", err)
+	}
+	return resp, nil
+}
+
+// GetPolicyExceptionDraft returns the policy exception a change request creates, at its latest revision
+// (GET /api/orgs/{orgName}/policy/exceptions/drafts/{changeRequestID}).
+func (pc *Client) GetPolicyExceptionDraft(
+	ctx context.Context, orgName, changeRequestID string,
+) (PolicyExceptionDraft, error) {
+	path := fmt.Sprintf("/api/orgs/%s/policy/exceptions/drafts/%s",
+		url.PathEscape(orgName), url.PathEscape(changeRequestID))
+
+	var resp PolicyExceptionDraft
+	if err := pc.restCall(ctx, http.MethodGet, path, nil, nil, &resp); err != nil {
+		return PolicyExceptionDraft{}, err
 	}
 	return resp, nil
 }

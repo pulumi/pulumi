@@ -219,7 +219,20 @@ type CheckConfigRequest struct {
 
 type CheckConfigResponse struct {
 	Properties property.Map
-	Failures   []CheckFailure
+	Failures   []CheckConfigFailure
+}
+
+// CheckConfigFailure indicates that a call to CheckConfig failed; it contains the property and reason for the
+// failure.
+type CheckConfigFailure struct {
+	Property resource.PropertyKey // the provider configuration property that failed checking.
+	Reason   string               // the reason the property failed to check.
+
+	// Remediations are commands that resolve the failure. Only CheckConfig2 carries them.
+	Remediations []CommandRemediation
+
+	// Hint is a product hint relevant to the failure, or nil if there is none. Only CheckConfig2 carries it.
+	Hint *Hint
 }
 
 type DiffConfigRequest struct {
@@ -905,6 +918,18 @@ func DiffUnavailable(reason string) DiffUnavailableError {
 func (e DiffUnavailableError) Error() string {
 	return e.reason
 }
+
+// ErrorAlreadyReportedTrailer marks an RPC error whose diagnostic has already been emitted.
+const ErrorAlreadyReportedTrailer = "pulumi-error-already-reported"
+
+// ErrorAlreadyReported wraps a provider RPC failure whose diagnostic has already been emitted.
+type ErrorAlreadyReported struct {
+	Err error
+}
+
+func (e *ErrorAlreadyReported) Error() string { return e.Err.Error() }
+
+func (e *ErrorAlreadyReported) Unwrap() error { return e.Err }
 
 // ReadResult is the result of a call to Read.
 type ReadResult struct {

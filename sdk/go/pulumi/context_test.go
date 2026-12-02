@@ -18,7 +18,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,9 +34,11 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 )
@@ -562,9 +567,9 @@ type resmonClientWithFeatures struct {
 	notFeatures map[string]struct{}
 }
 
-// resourceMonitorClientWithOutFeatures builds a ResourceMonitorClient
+// resourceMonitorClientWithoutFeatures builds a ResourceMonitorClient
 // that reports the provided feature names as not supported
-// even if it is supported in the client
+// even if they are supported by the client.
 func resourceMonitorClientWithoutFeatures(
 	cl pulumirpc.ResourceMonitorClient,
 	features ...string,
@@ -602,6 +607,85 @@ func (c *resmonClientWithFeatures) SupportsFeature(
 	return c.ResourceMonitorClient.SupportsFeature(ctx, req, opts...)
 }
 
+func TestStackTraceModuleSourceFile(t *testing.T) {
+	t.Parallel()
+	const modulePath = "example.com/infra"
+	root := t.TempDir()
+	programDir := filepath.Join(root, "cmd", "deploy")
+	require.NoError(t, os.MkdirAll(programDir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "go.mod"), []byte("module "+modulePath+"\n"), 0o600))
+
+	module := findStackTraceModule(programDir, modulePath)
+	assert.Equal(t, filepath.Join(programDir, "main.go"), module.sourceFile(modulePath+"/cmd/deploy/main.go"))
+	for _, file := range []string{
+		filepath.Join(programDir, "main.go"),
+		"example.com/infra-extra/main.go",
+		"example.com/infra@v1.2.3/main.go",
+		"example.com/infra/../main.go",
+	} {
+		assert.Equal(t, file, module.sourceFile(file))
+	}
+
+	otherModule := findStackTraceModule(programDir, "example.com/other")
+	assert.Equal(t, "example.com/other/main.go", otherModule.sourceFile("example.com/other/main.go"))
+}
+
+func TestGetStackTraceAndSourcePosition(t *testing.T) {
+	t.Parallel()
+
+	// Stack captured from a run of this test before applying skip
+	//   runtime.Callers                                    always skipped
+	//   (*Context).getStackTrace                           always skipped
+	//   TestGetStackTraceAndSourcePosition.func1 (capture) skip=0 starts here
+	//   TestGetStackTraceAndSourcePosition.func2 (middle)  skip=1 starts here
+	//   TestGetStackTraceAndSourcePosition.func3 (outer)   skip=2 starts here
+	//   TestGetStackTraceAndSourcePosition
+	//   testing.tRunner
+	//   runtime.goexit
+	ctx := &Context{}
+	var stackCaptureLine, positionCaptureLine, middleLine, outerLine int
+	capture := func(skip int) (*pulumirpc.StackTrace, *pulumirpc.SourcePosition) {
+		_, _, line, _ := runtime.Caller(0)
+		stackCaptureLine, positionCaptureLine = line+2, line+3 // 2 and 3 lines below the call to runtime.Caller(0)
+		stack := ctx.getStackTrace(skip)
+		position := ctx.getSourcePosition(skip)
+		return stack, position
+	}
+	middle := func(skip int) (*pulumirpc.StackTrace, *pulumirpc.SourcePosition) {
+		_, _, line, _ := runtime.Caller(0)
+		middleLine = line + 2
+		return capture(skip)
+	}
+	outer := func(skip int) (*pulumirpc.StackTrace, *pulumirpc.SourcePosition) {
+		_, _, line, _ := runtime.Caller(0)
+		outerLine = line + 2
+		return middle(skip)
+	}
+
+	noSkip, positionNoSkip := outer(0)
+	require.GreaterOrEqual(t, len(noSkip.Frames), 3)
+	assert.True(t, strings.HasSuffix(noSkip.Frames[0].GetPc().GetUri(), "/context_test.go"))
+	assert.Equal(t, int32(stackCaptureLine), noSkip.Frames[0].GetPc().GetLine())
+	assert.Equal(t, int32(middleLine), noSkip.Frames[1].GetPc().GetLine())
+	assert.Equal(t, int32(outerLine), noSkip.Frames[2].GetPc().GetLine())
+	require.NotNil(t, positionNoSkip)
+	assert.Equal(t, noSkip.Frames[0].GetPc().GetUri(), positionNoSkip.Uri)
+	assert.Equal(t, int32(positionCaptureLine), positionNoSkip.Line)
+
+	skipOne, positionSkipOne := outer(1)
+	require.NotEmpty(t, skipOne.Frames)
+	assert.Equal(t, int32(middleLine), skipOne.Frames[0].GetPc().GetLine())
+	assert.Equal(t, skipOne.Frames[0].GetPc(), positionSkipOne)
+
+	skipTwo, positionSkipTwo := outer(2)
+	require.NotEmpty(t, skipTwo.Frames)
+	assert.Equal(t, int32(outerLine), skipTwo.Frames[0].GetPc().GetLine())
+	assert.Equal(t, skipTwo.Frames[0].GetPc(), positionSkipTwo)
+
+	assert.Empty(t, ctx.getStackTrace(1000).Frames)
+	assert.Nil(t, ctx.getSourcePosition(1000))
+}
+
 func TestSourcePosition(t *testing.T) {
 	t.Parallel()
 
@@ -622,10 +706,14 @@ func TestSourcePosition(t *testing.T) {
 
 			require.NotNil(t, stackTrace)
 			require.True(t, len(stackTrace.Frames) > 1)
-			require.Equal(t, stackTrace.Frames[0].Pc, sourcePosition)
+			assert.Equal(t, pulumiSDKModule, stackTrace.Frames[0].Module)
+			assert.Equal(t, "pulumi", stackTrace.Frames[0].Origin)
+			assert.Contains(t, slice.Map(stackTrace.Frames, func(f *pulumirpc.StackFrame) *pulumirpc.SourcePosition {
+				return f.Pc
+			}), sourcePosition)
 
 			t.Log(strings.Join(slice.Map(stackTrace.Frames, func(f *pulumirpc.StackFrame) string {
-				return fmt.Sprintf("%v:%v", f.Pc.Uri, f.Pc.Line)
+				return fmt.Sprintf("%v:%v", f.GetPc().GetUri(), f.GetPc().GetLine())
 			}), "\n"))
 
 			return "myID", resource.PropertyMap{"foo": resource.NewProperty("qux")}, nil
@@ -1088,6 +1176,56 @@ func TestMockTransformsExposed(t *testing.T) {
 	}, gotProps)
 }
 
+// TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL supports transforms.
+func TestTransformKeepsOutputValueDependencies(t *testing.T) {
+	t.Parallel()
+
+	dep := resource.URN("urn:pulumi:stack::project::test:index:Resource::dep")
+	props := resource.PropertyMap{
+		"unknown": resource.NewProperty(resource.Output{Dependencies: []resource.URN{dep}}),
+		"known": resource.NewProperty(resource.Output{
+			Element:      resource.NewProperty("value"),
+			Known:        true,
+			Dependencies: []resource.URN{dep},
+		}),
+	}
+	marshalOptions := plugin.MarshalOptions{
+		KeepUnknowns:     true,
+		KeepSecrets:      true,
+		KeepResources:    true,
+		KeepOutputValues: true,
+	}
+	rpcProps, err := plugin.MarshalProperties(props, marshalOptions)
+	require.NoError(t, err)
+	request, err := proto.Marshal(&pulumirpc.TransformRequest{
+		Type:       "test:index:Component",
+		Name:       "component",
+		Properties: rpcProps,
+		Options:    &pulumirpc.TransformResourceOptions{},
+	})
+	require.NoError(t, err)
+
+	err = RunErr(func(ctx *Context) error {
+		ctx.state.supportsTransforms = true
+		ctx.state.keepOutputValues = true
+		callback, err := ctx.registerTransform(
+			func(_ context.Context, args *ResourceTransformArgs) *ResourceTransformResult {
+				return &ResourceTransformResult{Props: args.Props, Opts: args.Opts}
+			})
+		require.NoError(t, err)
+
+		response, err := ctx.state.callbacks.functions[callback.Token](t.Context(), request)
+		require.NoError(t, err)
+
+		actual, err := plugin.UnmarshalProperties(
+			response.(*pulumirpc.TransformResponse).Properties, marshalOptions)
+		require.NoError(t, err)
+		assert.Equal(t, props, actual)
+		return nil
+	}, WithMocks("project", "stack", &testMonitor{}))
+	require.NoError(t, err)
+}
+
 func TestMockInvokeTransformExposed(t *testing.T) {
 	t.Parallel()
 
@@ -1291,4 +1429,71 @@ func TestExistsResource(t *testing.T) {
 		return nil
 	}, WithMocks("project", "stack", &testMonitor{}))
 	require.NoError(t, err)
+}
+
+type invokeSourceMonitor struct {
+	pulumirpc.ResourceMonitorClient
+	requests chan *pulumirpc.ResourceInvokeRequest
+}
+
+func (m *invokeSourceMonitor) Invoke(_ context.Context, req *pulumirpc.ResourceInvokeRequest,
+	_ ...grpc.CallOption,
+) (*pulumirpc.ResourceInvokeResponse, error) {
+	m.requests <- req
+	return &pulumirpc.ResourceInvokeResponse{}, nil
+}
+
+func TestInvokeSourceContext(t *testing.T) {
+	t.Parallel()
+	variants := map[string]func(*Context) error{
+		"Invoke": func(ctx *Context) error {
+			var result map[string]any
+			return ctx.Invoke("test:index:lookup", nil, &result)
+		},
+		"InvokePackage": func(ctx *Context) error {
+			var result map[string]any
+			return ctx.InvokePackage("test:index:lookup", nil, &result, "")
+		},
+		"InvokePackageRaw": func(ctx *Context) error {
+			var result map[string]any
+			_, err := ctx.InvokePackageRaw("test:index:lookup", nil, &result, "")
+			return err
+		},
+		"InvokeOutput": func(ctx *Context) error {
+			output := ctx.InvokeOutput("test:index:lookup", nil, AnyOutput{}, InvokeOutputOptions{})
+			_, _, _, _, err := await(output)
+			return err
+		},
+	}
+	for name, invoke := range variants {
+		for _, handle := range []string{"", "caller-stack"} {
+			t.Run(name+"/"+handle, func(t *testing.T) {
+				t.Parallel()
+				requests := make(chan *pulumirpc.ResourceInvokeRequest, 1)
+				var sourceLine int
+				err := RunErr(func(ctx *Context) error {
+					_, _, _, _, err := await(ctx.state.stack.URN())
+					require.NoError(t, err)
+					ctx.state.monitor = &invokeSourceMonitor{ctx.state.monitor, requests}
+					ctx.state.parentStackTraceHandle = handle
+					_, _, line, _ := runtime.Caller(0)
+					sourceLine = line + 2 // The invoke call below is two lines below runtime.Caller
+					return invoke(ctx)
+				}, WithMocks("project", "stack", &testMonitor{}))
+				require.NoError(t, err)
+				require.Len(t, requests, 1)
+				req := <-requests
+				require.NotNil(t, req.SourcePosition)
+				assert.True(t, strings.HasSuffix(req.SourcePosition.Uri, "/context_test.go"), req.SourcePosition.Uri)
+				assert.Equal(t, int32(sourceLine), req.SourcePosition.Line)
+				require.NotEmpty(t, req.GetStackTrace().GetFrames())
+				assert.True(t, strings.HasSuffix(req.StackTrace.Frames[0].GetPc().GetUri(), "/context.go"))
+				assert.Equal(t, "pulumi", req.StackTrace.Frames[0].Origin)
+				assert.Contains(t, slice.Map(req.StackTrace.Frames, func(f *pulumirpc.StackFrame) *pulumirpc.SourcePosition {
+					return f.Pc
+				}), req.SourcePosition)
+				assert.Equal(t, handle, req.ParentStackTraceHandle)
+			})
+		}
+	}
 }

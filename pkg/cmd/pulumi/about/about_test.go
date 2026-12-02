@@ -18,6 +18,7 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"github.com/shirou/gopsutil/v3/host"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -44,4 +45,21 @@ func TestBackend(t *testing.T) {
 	assert.Contains(t, display, stats.Platform)
 	assert.Contains(t, display, stats.PlatformVersion)
 	assert.Contains(t, display, stats.KernelArch)
+}
+
+func TestBackendAboutTokenType(t *testing.T) {
+	t.Parallel()
+
+	display := backendAbout{
+		Name: "pulumi.com",
+		URL:  "https://pulumi.example.com",
+		User: "service-principal:abc123",
+		TokenInformation: &workspace.TokenInformation{
+			Name:             "sp-token",
+			Organization:     "My Org",
+			ServicePrincipal: "CI Bot",
+		},
+	}.String()
+	assert.Regexp(t, `Token type\s+service principal: CI Bot \(organization: My Org\) *\n`, display)
+	assert.Regexp(t, `Token name\s+sp-token *\n`, display)
 }

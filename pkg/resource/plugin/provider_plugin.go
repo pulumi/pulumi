@@ -22,17 +22,18 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/blang/semver"
 	"github.com/grpc-ecosystem/grpc-opentracing/go/otgrpc"
-	multierror "github.com/hashicorp/go-multierror"
 	"github.com/opentracing/opentracing-go"
 	"go.opentelemetry.io/otel"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -702,7 +703,18 @@ func (p *provider) GetSchema(ctx context.Context, req GetSchemaRequest) (GetSche
 	return GetSchemaResponse{schema}, nil
 }
 
+// checkConfigFailureFromRPC converts a CheckConfig2 failure received from a provider.
+func checkConfigFailureFromRPC(failure *pulumirpc.CheckConfigFailure) CheckConfigFailure {
+	return CheckConfigFailure{
+		Property:     resource.PropertyKey(failure.GetProperty()),
+		Reason:       failure.GetReason(),
+		Remediations: remediationsFromRPC(failure.GetRemediations()),
+		Hint:         hintFromRPC(failure.GetHint()),
+	}
+}
+
 // CheckConfig validates the configuration for this resource provider.
+// It calls the provider's CheckConfig2 method, and falls back to CheckConfig for providers that predate it.
 func (p *provider) CheckConfig(ctx context.Context, req CheckConfigRequest) (CheckConfigResponse, error) {
 	// We either leave Name&Type empty and fill them in from the URN, or they must match the URN.
 	contract.Assertf(req.Name == "" || req.Name == req.URN.Name(),
@@ -729,21 +741,56 @@ func (p *provider) CheckConfig(ctx context.Context, req CheckConfigRequest) (Che
 	}
 	mnews := propertyrpc.Marshal(filteredNews)
 
-	resp, err := p.clientRaw.CheckConfig(p.requestContext(), &pulumirpc.CheckRequest{
-		Urn:  string(req.URN),
-		Name: req.URN.Name(),
-		Type: req.URN.Type().String(),
-		Olds: molds,
-		News: mnews,
+	var rpcInputs *structpb.Struct
+	var failures []CheckConfigFailure
+	resp2, err := p.clientRaw.CheckConfig2(p.requestContext(), &pulumirpc.CheckConfigRequest{
+		Urn:       string(req.URN),
+		Name:      req.URN.Name(),
+		Type:      req.URN.Type().String(),
+		OldInputs: molds,
+		NewInputs: mnews,
 	})
-	if err != nil {
-		rpcError := rpcerror.Convert(err)
-		code := rpcError.Code()
-		if code == codes.Unimplemented || isDiffCheckConfigLogicallyUnimplemented(rpcError, req.URN.Type()) {
-			// For backwards compatibility, just return the news as if the provider was okay with them.
-			logging.V(7).Infof("%s unimplemented rpc: returning news as is", label)
-			return CheckConfigResponse{Properties: req.News}, nil
+	switch {
+	case err == nil:
+		rpcInputs = resp2.GetInputs()
+		failures = slice.Prealloc[CheckConfigFailure](len(resp2.GetFailures()))
+		for _, rpcFailure := range resp2.GetFailures() {
+			failure := checkConfigFailureFromRPC(rpcFailure)
+			if failure.Hint != nil && p.ctx != nil && p.ctx.HintRecorder != nil {
+				p.ctx.HintRecorder(*failure.Hint)
+			}
+			failures = append(failures, failure)
 		}
+	case rpcerror.Convert(err).Code() == codes.Unimplemented:
+		logging.V(7).Infof("%s CheckConfig2 is unimplemented: falling back to CheckConfig", label)
+		resp, err := p.clientRaw.CheckConfig(p.requestContext(), &pulumirpc.CheckRequest{
+			Urn:  string(req.URN),
+			Name: req.URN.Name(),
+			Type: req.URN.Type().String(),
+			Olds: molds,
+			News: mnews,
+		})
+		if err != nil {
+			rpcError := rpcerror.Convert(err)
+			code := rpcError.Code()
+			if code == codes.Unimplemented || isDiffCheckConfigLogicallyUnimplemented(rpcError, req.URN.Type()) {
+				// For backwards compatibility, just return the news as if the provider was okay with them.
+				logging.V(7).Infof("%s unimplemented rpc: returning news as is", label)
+				return CheckConfigResponse{Properties: req.News}, nil
+			}
+			logging.V(8).Infof("%s provider received rpc error `%s`: `%s`", label, rpcError.Code(),
+				rpcError.Message())
+			return CheckConfigResponse{}, err
+		}
+		rpcInputs = resp.GetInputs()
+		failures = slice.Prealloc[CheckConfigFailure](len(resp.GetFailures()))
+		for _, failure := range resp.GetFailures() {
+			failures = append(failures, CheckConfigFailure{
+				Property: resource.PropertyKey(failure.Property), Reason: failure.Reason,
+			})
+		}
+	default:
+		rpcError := rpcerror.Convert(err)
 		logging.V(8).Infof("%s provider received rpc error `%s`: `%s`", label, rpcError.Code(),
 			rpcError.Message())
 		return CheckConfigResponse{}, err
@@ -751,7 +798,7 @@ func (p *provider) CheckConfig(ctx context.Context, req CheckConfigRequest) (Che
 
 	// Unmarshal the provider inputs.
 	var inputs property.Map
-	if ins := resp.GetInputs(); ins != nil {
+	if ins := rpcInputs; ins != nil {
 		raw, err := propertyrpc.Unmarshal(ins)
 		if err != nil {
 			return CheckConfigResponse{}, err
@@ -765,12 +812,6 @@ func (p *provider) CheckConfig(ctx context.Context, req CheckConfigRequest) (Che
 		if err != nil {
 			return CheckConfigResponse{}, err
 		}
-	}
-
-	// And now any properties that failed verification.
-	failures := slice.Prealloc[CheckFailure](len(resp.GetFailures()))
-	for _, failure := range resp.GetFailures() {
-		failures = append(failures, CheckFailure{resource.PropertyKey(failure.Property), failure.Reason})
 	}
 
 	// Copy over any secret annotations, since we could not pass any to the provider, and return.
@@ -893,18 +934,9 @@ func (p *provider) DiffConfig(ctx context.Context, req DiffConfigRequest) (DiffC
 		return DiffResult{}, err
 	}
 
-	replaces := slice.Prealloc[resource.PropertyKey](len(resp.GetReplaces()))
-	for _, replace := range resp.GetReplaces() {
-		replaces = append(replaces, resource.PropertyKey(replace))
-	}
-	stables := slice.Prealloc[resource.PropertyKey](len(resp.GetStables()))
-	for _, stable := range resp.GetStables() {
-		stables = append(stables, resource.PropertyKey(stable))
-	}
-	diffs := slice.Prealloc[resource.PropertyKey](len(resp.GetDiffs()))
-	for _, diff := range resp.GetDiffs() {
-		diffs = append(diffs, resource.PropertyKey(diff))
-	}
+	replaces := slice.Cast[resource.PropertyKey](resp.GetReplaces())
+	stables := slice.Cast[resource.PropertyKey](resp.GetStables())
+	diffs := slice.Cast[resource.PropertyKey](resp.GetDiffs())
 
 	changes := resp.GetChanges()
 	deleteBeforeReplace := resp.GetDeleteBeforeReplace()
@@ -936,14 +968,14 @@ func (p *provider) DiffConfig(ctx context.Context, req DiffConfigRequest) (DiffC
 // but that's better than accidentally leaking a value which just moved to a different location.
 func annotateSecrets(outs, ins property.Map) property.Map {
 	result := outs.AsMap()
-	for key, inValue := range ins.All {
+	for key, inValue := range ins.All() {
 		outValue, has := result[key]
 		if !has {
 			continue
 		}
-		if outValue.IsMap() && inValue.IsMap() && !inValue.Secret() {
+		if outValue.IsMap() && inValue.IsMap() && !inValue.IsSecret() {
 			result[key] = property.New(annotateSecrets(outValue.AsMap(), inValue.AsMap()))
-		} else if !outValue.Secret() && inValue.HasSecrets() {
+		} else if !outValue.IsSecret() && inValue.HasSecrets() {
 			result[key] = outValue.WithSecret(true)
 		}
 	}
@@ -962,7 +994,7 @@ func removeSecrets(v property.Value) any {
 		return v.AsString()
 	case v.IsArray():
 		arr := []any{}
-		for _, v := range v.AsArray().All {
+		for _, v := range v.AsArray().All() {
 			arr = append(arr, removeSecrets(v))
 		}
 		return arr
@@ -975,7 +1007,7 @@ func removeSecrets(v property.Value) any {
 	default:
 		contract.Assertf(v.IsMap(), "v is not Object '%v' instead", v)
 		obj := map[string]any{}
-		for k, v := range v.AsMap().All {
+		for k, v := range v.AsMap().All() {
 			obj[k] = removeSecrets(v)
 		}
 		return obj
@@ -1009,16 +1041,16 @@ func restoreElidedAssetContents(original property.Map, transformed property.Map)
 			a := v.AsArchive()
 			originalArchives[a.Hash] = a
 		case v.IsArray():
-			for _, e := range v.AsArray().All {
+			for _, e := range v.AsArray().All() {
 				collect(e)
 			}
 		case v.IsMap():
-			for _, e := range v.AsMap().All {
+			for _, e := range v.AsMap().All() {
 				collect(e)
 			}
 		}
 	}
-	for _, v := range original.All {
+	for _, v := range original.All() {
 		collect(v)
 	}
 
@@ -1047,7 +1079,7 @@ func restoreElidedAssetContents(original property.Map, transformed property.Map)
 		case v.IsMap():
 			inner := v.AsMap()
 			out := make(map[string]property.Value, inner.Len())
-			for k, e := range inner.All {
+			for k, e := range inner.All() {
 				out[k] = rebuild(e)
 			}
 			return property.WithGoValue(v, property.NewMap(out))
@@ -1057,7 +1089,7 @@ func restoreElidedAssetContents(original property.Map, transformed property.Map)
 	}
 
 	out := make(map[string]property.Value, transformed.Len())
-	for k, v := range transformed.All {
+	for k, v := range transformed.All() {
 		out[k] = rebuild(v)
 	}
 	return property.NewMap(out)
@@ -1077,7 +1109,7 @@ func (p *provider) Configure(ctx context.Context, req ConfigureRequest) (Configu
 	// Convert the inputs to a variables map. If any are unknown, do not configure the underlying plugin: instead, leave
 	// the cfgknown bit unset and carry on.
 	variables := make(map[string]string)
-	for k, v := range req.Inputs.All {
+	for k, v := range req.Inputs.All() {
 		if k == "version" {
 			continue
 		}
@@ -1386,18 +1418,9 @@ func (p *provider) Diff(ctx context.Context, req DiffRequest) (DiffResponse, err
 	}
 
 	// nil is semantically important to a lot of the pulumi system so we only pre-allocate if we have non-zero length.
-	replaces := slice.Prealloc[resource.PropertyKey](len(resp.GetReplaces()))
-	for _, replace := range resp.GetReplaces() {
-		replaces = append(replaces, resource.PropertyKey(replace))
-	}
-	stables := slice.Prealloc[resource.PropertyKey](len(resp.GetStables()))
-	for _, stable := range resp.GetStables() {
-		stables = append(stables, resource.PropertyKey(stable))
-	}
-	diffs := slice.Prealloc[resource.PropertyKey](len(resp.GetDiffs()))
-	for _, diff := range resp.GetDiffs() {
-		diffs = append(diffs, resource.PropertyKey(diff))
-	}
+	replaces := slice.Cast[resource.PropertyKey](resp.GetReplaces())
+	stables := slice.Cast[resource.PropertyKey](resp.GetStables())
+	diffs := slice.Cast[resource.PropertyKey](resp.GetDiffs())
 
 	changes := resp.GetChanges()
 	deleteBeforeReplace := resp.GetDeleteBeforeReplace()
@@ -2088,18 +2111,12 @@ func (p *provider) Construct(ctx context.Context, req ConstructRequest) (Constru
 	}
 
 	// Marshal the dependencies.
-	dependencies := make([]string, len(req.Options.Dependencies))
-	for i, dep := range req.Options.Dependencies {
-		dependencies[i] = string(dep)
-	}
+	dependencies := slice.Cast[string](req.Options.Dependencies)
 
 	// Marshal the property dependencies.
 	inputDependencies := map[string]*pulumirpc.ConstructRequest_PropertyDependencies{}
 	for name, dependencies := range req.Options.PropertyDependencies {
-		urns := make([]string, len(dependencies))
-		for i, urn := range dependencies {
-			urns[i] = string(urn)
-		}
+		urns := slice.Cast[string](dependencies)
 		inputDependencies[string(name)] = &pulumirpc.ConstructRequest_PropertyDependencies{Urns: urns}
 	}
 
@@ -2114,10 +2131,7 @@ func (p *provider) Construct(ctx context.Context, req ConstructRequest) (Constru
 	}
 
 	// Marshal the replace with.
-	replaceWithURNs := make([]string, len(req.Options.ReplaceWith))
-	for i, urn := range req.Options.ReplaceWith {
-		replaceWithURNs[i] = string(urn)
-	}
+	replaceWithURNs := slice.Cast[string](req.Options.ReplaceWith)
 
 	// Marshal the replacement trigger.
 	var replacementTrigger *structpb.Value
@@ -2213,8 +2227,12 @@ func (p *provider) Construct(ctx context.Context, req ConstructRequest) (Constru
 		}
 	}
 
-	resp, err := client.Construct(p.requestContext(), rpcReq)
+	var trailers metadata.MD
+	resp, err := client.Construct(p.requestContext(), rpcReq, grpc.Trailer(&trailers))
 	if err != nil {
+		if slices.Contains(trailers.Get(ErrorAlreadyReportedTrailer), "true") {
+			return ConstructResult{}, &ErrorAlreadyReported{Err: err}
+		}
 		return ConstructResult{}, err
 	}
 
@@ -2234,10 +2252,7 @@ func (p *provider) Construct(ctx context.Context, req ConstructRequest) (Constru
 
 	outputDependencies := map[resource.PropertyKey][]resource.URN{}
 	for k, rpcDeps := range resp.GetStateDependencies() {
-		urns := make([]resource.URN, len(rpcDeps.Urns))
-		for i, d := range rpcDeps.Urns {
-			urns[i] = resource.URN(d)
-		}
+		urns := slice.Cast[resource.URN](rpcDeps.Urns)
 		outputDependencies[resource.PropertyKey(k)] = urns
 	}
 
@@ -2258,17 +2273,17 @@ func collectArgDependencies(args property.Map) []resource.URN {
 	walk = func(v property.Value) {
 		switch {
 		case v.IsMap():
-			for _, e := range v.AsMap().All {
+			for _, e := range v.AsMap().All() {
 				walk(e)
 			}
 		case v.IsArray():
-			for _, e := range v.AsArray().All {
+			for _, e := range v.AsArray().All() {
 				walk(e)
 			}
 		}
 		out = append(out, v.Dependencies()...)
 	}
-	for _, v := range args.All {
+	for _, v := range args.All() {
 		walk(v)
 	}
 	return out
@@ -2410,10 +2425,7 @@ func (p *provider) Call(_ context.Context, req CallRequest) (CallResponse, error
 	// Marshal the arg dependencies.
 	argDependencies := map[string]*pulumirpc.CallRequest_ArgumentDependencies{}
 	for name, dependencies := range req.Options.ArgDependencies {
-		urns := make([]string, len(dependencies))
-		for i, urn := range dependencies {
-			urns[i] = string(urn)
-		}
+		urns := slice.Cast[string](dependencies)
 		argDependencies[string(name)] = &pulumirpc.CallRequest_ArgumentDependencies{Urns: urns}
 	}
 
@@ -2459,10 +2471,7 @@ func (p *provider) Call(_ context.Context, req CallRequest) (CallResponse, error
 
 	returnDependencies := map[resource.PropertyKey][]resource.URN{}
 	for k, rpcDeps := range resp.GetReturnDependencies() {
-		urns := make([]resource.URN, len(rpcDeps.Urns))
-		for i, d := range rpcDeps.Urns {
-			urns[i] = resource.URN(d)
-		}
+		urns := slice.Cast[resource.URN](rpcDeps.Urns)
 		returnDependencies[resource.PropertyKey(k)] = urns
 	}
 
@@ -2581,20 +2590,20 @@ func (p *provider) Close() error {
 // variables, resource providers will respond with a list of missing variables and their descriptions.
 // If that is what occurred, we'll use that information here to construct a nice error message.
 func createConfigureError(rpcerr *rpcerror.Error) error {
-	var err error
+	var errs []error
 	for _, detail := range rpcerr.Details() {
 		if missingKeys, ok := detail.(*pulumirpc.ConfigureErrorMissingKeys); ok {
 			for _, missingKey := range missingKeys.MissingKeys {
 				singleError := fmt.Errorf("missing required configuration key \"%s\": %s\n"+
 					"Set a value using the command `pulumi config set %s <value>`.",
 					missingKey.Name, missingKey.Description, missingKey.Name)
-				err = multierror.Append(err, singleError)
+				errs = append(errs, singleError)
 			}
 		}
 	}
 
-	if err != nil {
-		return err
+	if len(errs) != 0 {
+		return errors.Join(errs...)
 	}
 
 	return rpcerr
@@ -2674,14 +2683,10 @@ type InitError struct {
 var _ error = (*InitError)(nil)
 
 func (ie *InitError) Error() string {
-	var err error
-	for _, reason := range ie.Reasons {
-		err = multierror.Append(err, errors.New(reason))
-	}
-	if err == nil {
+	if len(ie.Reasons) == 0 {
 		return "resource init failed"
 	}
-	return err.Error()
+	return strings.Join(ie.Reasons, "\n")
 }
 
 // AwaitError indicates the provider had to await the operation. Unlike InitError, no resource state was written

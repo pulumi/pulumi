@@ -18,10 +18,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -35,8 +38,10 @@ import (
 	"github.com/go-git/go-git/v6/plumbing/transport/http"
 	gitssh "github.com/go-git/go-git/v6/plumbing/transport/ssh"
 	"github.com/go-git/go-git/v6/storage/memory"
+	"github.com/go-git/go-git/v6/x/plugin"
 	"github.com/kevinburke/ssh_config"
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
@@ -346,7 +351,7 @@ func (p *urlAuthParser) Parse(remoteURL string) (string, clientOption, error) {
 		// config defined for the host), we still treat the URL as valid
 		// and attempt to use the SSH agent for auth.
 		logging.V(10).Infof("%s: using agent auth instead", err)
-		agentAuth, err := gitssh.NewSSHAgentAuth(user)
+		agentAuth, err := getSSHAgentAuth(user, host, p.sshConfig)
 		if err != nil {
 			return "", nil, err
 		}
@@ -383,11 +388,49 @@ func passwordOrEmpty(u *url.Userinfo) string {
 	return pw
 }
 
+var globalInsteadOfRules = sync.OnceValue(func() []*config.URL {
+	src, err := plugin.Get(plugin.ConfigLoader())
+	if err != nil {
+		slog.Info("ignoring git config url rewrite rules", "err", err)
+		return nil
+	}
+
+	var rules []*config.URL
+	for _, scope := range []config.Scope{config.SystemScope, config.GlobalScope} {
+		storer, err := src.Load(scope)
+		if err != nil {
+			slog.Info("ignoring git config url rewrite rules", "err", err)
+			continue
+		}
+		cfg, err := storer.Config()
+		if err != nil {
+			slog.Info("ignoring git config url rewrite rules", "err", err)
+			continue
+		}
+		rules = append(rules, cfg.URLs...)
+	}
+	return rules
+})
+
+// applyInsteadOf rewrites rawurl using the longest matching `url.<base>.insteadOf` rule, like git does.
+func applyInsteadOf(rawurl string, rules []*config.URL) string {
+	best, bestLen := rawurl, 0
+	for _, rule := range rules {
+		for _, prefix := range rule.InsteadOfs {
+			if len(prefix) > bestLen && strings.HasPrefix(rawurl, prefix) {
+				best, bestLen = rule.Name+rawurl[len(prefix):], len(prefix)
+			}
+		}
+	}
+	return best
+}
+
 // getAuthForURL extracts HTTP basic auth parameters if provided in the URL.
 //
 // If the URL uses SSH, the user's SSH configuration is parsed and relevant
 // public keys are returned for authentication.
 func getAuthForURL(url string) (string, clientOption, error) {
+	url = applyInsteadOf(url, globalInsteadOfRules())
 	endpoint, auth, err := defaultURLAuthParser.Parse(url)
 	if err != nil {
 		return "", nil, err
@@ -493,6 +536,44 @@ func getSSHPublicKeys(user string, host string, sshConfig sshUserSettings) (*git
 	}
 
 	return &gitssh.PublicKeys{User: user, Signer: signer}, nil
+}
+
+// getSSHAgentAuth returns SSH agent auth for the given host. It honors the
+// `IdentityAgent` option from the user's SSH configuration (e.g. for agents
+// like 1Password's) and falls back to `SSH_AUTH_SOCK` if the option is unset,
+// `none`, or can't be used.
+func getSSHAgentAuth(user string, host string, sshConfig sshUserSettings) (*gitssh.PublicKeysCallback, error) {
+	// go-git talks to the Windows agent via named pipes; keep its default
+	// behavior there rather than assuming a Unix socket.
+	if runtime.GOOS == "windows" {
+		return gitssh.NewSSHAgentAuth(user)
+	}
+	if sshConfig == nil {
+		sshConfig = ssh_config.DefaultUserSettings
+	}
+
+	identityAgent, err := sshConfig.GetStrict(host, "IdentityAgent")
+	identityAgent = strings.TrimSpace(identityAgent)
+	if err != nil || identityAgent == "" || identityAgent == "SSH_AUTH_SOCK" || identityAgent == "none" {
+		return gitssh.NewSSHAgentAuth(user)
+	}
+
+	socketPath, err := expandHomeDir(os.ExpandEnv(identityAgent))
+	if err != nil || socketPath == "" {
+		slog.Info("ignoring invalid IdentityAgent", "identityAgent", identityAgent, "host", host, "err", err)
+		return gitssh.NewSSHAgentAuth(user)
+	}
+
+	// Like go-git's NewSSHAgentAuth, the connection stays open for the lifetime
+	// of the process because signing happens after the callback returns.
+	conn, err := net.Dial("unix", socketPath)
+	if err != nil {
+		slog.Info("ignoring unreachable IdentityAgent", "socketPath", socketPath, "host", host, "err", err)
+		return gitssh.NewSSHAgentAuth(user)
+	}
+	slog.Info("Using SSH agent for Git host", "socketPath", socketPath, "host", host)
+
+	return &gitssh.PublicKeysCallback{User: user, Callback: agent.NewClient(conn).Signers}, nil
 }
 
 // expandHomeDir expands file paths relative to the user's home directory (~) into absolute paths.

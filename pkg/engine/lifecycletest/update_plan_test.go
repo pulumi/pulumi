@@ -106,7 +106,7 @@ func TestPlannedUpdate(t *testing.T) {
 	p.Options.Plan = plan.Clone()
 	validate := ExpectDiagMessage(t, regexp.QuoteMeta(
 		"<{%reset%}>resource urn:pulumi:test::test::pkgA:m:typA::resA violates plan: "+
-			"properties changed: +-baz[{map[a:{42} b:output<string>{}]}], +-foo[{bar}]<{%reset%}>\n"))
+			`properties changed: +-baz[{"a": 42, "b": <unknown>}], +-foo["bar"]<{%reset%}>`+"\n"))
 	snap, err := lt.TestOp(Update).RunStep(project, p.GetTarget(t, nil), p.Options, false, p.BackendClient, validate, "0")
 	require.NoError(t, err)
 
@@ -219,13 +219,13 @@ func TestPlanViolationSecrets(t *testing.T) {
 	t.Run("redacted by default", func(t *testing.T) {
 		t.Parallel()
 		violate(t, false, "<{%reset%}>resource urn:pulumi:test::test::pkgA:m:typA::resA violates plan: "+
-			"properties changed: ++password[{[secret]}!={[secret]}]<{%reset%}>\n")
+			"properties changed: ++password[<secret>!=<secret>]<{%reset%}>\n")
 	})
 
 	t.Run("shown with --show-secrets", func(t *testing.T) {
 		t.Parallel()
 		violate(t, true, "<{%reset%}>resource urn:pulumi:test::test::pkgA:m:typA::resA violates plan: "+
-			"properties changed: ++password[{&{{planned-secret}}}!={&{{actual-secret}}}]<{%reset%}>\n")
+			`properties changed: ++password["planned-secret"!="actual-secret"]<{%reset%}>`+"\n")
 	})
 }
 
@@ -577,7 +577,7 @@ func TestPropertySetChange(t *testing.T) {
 	p.Options.Plan = plan.Clone()
 	validate := ExpectDiagMessage(t, regexp.QuoteMeta(
 		"<{%reset%}>resource urn:pulumi:test::test::pkgA:m:typA::resA violates plan: "+
-			"properties changed: +-frob[{baz}]<{%reset%}>\n"))
+			`properties changed: +-frob["baz"]<{%reset%}>`+"\n"))
 	snap, err := lt.TestOp(Update).RunStep(project, p.GetTarget(t, nil), p.Options, false, p.BackendClient, validate, "1")
 	require.NotNil(t, snap)
 	require.NoError(t, err)
@@ -890,7 +890,7 @@ func TestPlannedPreviews(t *testing.T) {
 	p.Options.Plan = plan.Clone()
 	validate := ExpectDiagMessage(t, regexp.QuoteMeta(
 		"<{%reset%}>resource urn:pulumi:test::test::pkgA:m:typA::resA violates plan: properties changed: "+
-			"+-baz[{map[a:{42} b:output<string>{}]}], +-foo[{bar}]<{%reset%}>\n"))
+			`+-baz[{"a": 42, "b": <unknown>}], +-foo["bar"]<{%reset%}>`+"\n"))
 	_, err = lt.TestOp(Update).Plan(project, p.GetTarget(t, nil), p.Options, p.BackendClient, validate)
 	require.NoError(t, err)
 
@@ -990,7 +990,7 @@ func TestPlannedUpdateChangedStack(t *testing.T) {
 	p.Options.Plan = plan.Clone()
 	validate := ExpectDiagMessage(t, regexp.QuoteMeta(
 		"<{%reset%}>resource urn:pulumi:test::test::pkgA:m:typA::resA violates plan: "+
-			"properties changed: =~zed[{24}]<{%reset%}>\n"))
+			"properties changed: =~zed[24]<{%reset%}>\n"))
 	snap, err = lt.TestOp(Update).RunStep(project, p.GetTarget(t, snap), p.Options, false, p.BackendClient, validate, "2")
 	require.NoError(t, err)
 
@@ -1056,7 +1056,7 @@ func TestPlannedOutputChanges(t *testing.T) {
 	})
 	p.Options.Plan = plan.Clone()
 	validate := ExpectDiagMessage(t, regexp.QuoteMeta(
-		"<{%reset%}>resource violates plan: properties changed: +-frob[{baz}]<{%reset%}>\n"))
+		"<{%reset%}>resource violates plan: properties changed: "+`+-frob["baz"]<{%reset%}>`+"\n"))
 	snap, err := lt.TestOp(Update).RunStep(project, p.GetTarget(t, nil), p.Options, false, p.BackendClient, validate, "1")
 	require.NotNil(t, snap)
 	require.NoError(t, err)
@@ -1157,7 +1157,7 @@ func TestPlannedInputOutputDifferences(t *testing.T) {
 	p.Options.Plan = plan.Clone()
 	validate := ExpectDiagMessage(t, regexp.QuoteMeta(
 		"<{%reset%}>resource urn:pulumi:test::test::pkgA:m:typA::resA violates plan: "+
-			"properties changed: ~~frob[{newBazzer}!={differentBazzer}]<{%reset%}>\n"))
+			`properties changed: ~~frob["newBazzer"!="differentBazzer"]<{%reset%}>`+"\n"))
 	snap, err = lt.TestOp(Update).RunStep(project, p.GetTarget(t, snap), p.Options, false, p.BackendClient, validate, "1")
 	require.NotNil(t, snap)
 	require.NoError(t, err)
@@ -1461,7 +1461,7 @@ func TestPlannedUpdateWithNondeterministicCheck(t *testing.T) {
 
 	validate := ExpectDiagMessage(t,
 		"<{%reset%}>resource urn:pulumi:test::test::pkgA:m:typA::resA violates plan: "+
-			"properties changed: \\+\\+name\\[{res[\\d\\w]{9}}!={res[\\d\\w]{9}}\\]<{%reset%}>\\n")
+			"properties changed: \\+\\+name\\[\"res[\\d\\w]{9}\"!=\"res[\\d\\w]{9}\"\\]<{%reset%}>\\n")
 	snap, err := lt.TestOp(Update).RunStep(project, p.GetTarget(t, nil), p.Options, false, p.BackendClient, validate, "4")
 	require.NoError(t, err)
 
@@ -1946,6 +1946,67 @@ func TestStackOutputsWithTargetedPlan(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// TestPlannedUpdateStackOutputViolationIsReported checks that a plan violation found while finalizing the stack
+// outputs is reported as an error diagnostic rather than failing the update silently.
+func TestPlannedUpdateStackOutputViolationIsReported(t *testing.T) {
+	t.Parallel()
+
+	loaders := []*deploytest.ProviderLoader{
+		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
+			return &deploytest.Provider{}, nil
+		}),
+	}
+
+	outputValue := "foo"
+	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
+		stack, err := monitor.RegisterResource("pulumi:pulumi:Stack", "test-test", false)
+		require.NoError(t, err)
+
+		_, err = monitor.RegisterResource("pkgA:m:typA", "resA", true)
+		require.NoError(t, err)
+
+		err = monitor.RegisterResourceOutputs(stack.URN, property.NewMap(map[string]property.Value{
+			"out": property.New(outputValue),
+		}))
+		require.NoError(t, err)
+		return nil
+	})
+	hostF := deploytest.NewPluginHostF(nil, nil, programF, nil, nil, loaders...)
+
+	p := &lt.TestPlan{
+		Options: lt.TestUpdateOptions{
+			T:             t,
+			HostF:         hostF,
+			UpdateOptions: UpdateOptions{GeneratePlan: true, Experimental: true},
+		},
+	}
+	project := p.GetProject()
+
+	plan, err := lt.TestOp(Update).Plan(project, p.GetTarget(t, nil), p.Options, p.BackendClient, nil)
+	require.NoError(t, err)
+
+	// Change the stack output so that it no longer matches the plan.
+	outputValue = "bar"
+	p.Options.Plan = plan.Clone()
+	validate := func(
+		project workspace.Project, target deploy.Target, entries JournalEntries, events []Event, err error,
+	) error {
+		sawViolation := false
+		for _, e := range events {
+			if e.Type == DiagEvent {
+				payload := e.Payload().(DiagEventPayload)
+				if payload.Severity == "error" && strings.Contains(payload.Message, "resource violates plan") {
+					sawViolation = true
+				}
+			}
+		}
+		assert.True(t, sawViolation, "expected the stack output plan violation to be reported")
+		return err
+	}
+	_, err = lt.TestOp(Update).RunStep(project, p.GetTarget(t, nil), p.Options, false, p.BackendClient, validate, "0")
+	require.ErrorContains(t, err, `resource violates plan: properties changed: ++out["foo"!="bar"]`)
+}
+
 // TestPlannedUpdateWithInternalKeys ensures that internal property keys (those starting with "__", such as "__defaults"
 // that providers inject during Check) are not treated as plan constraints. Differences in these internal keys between
 // preview and update must not raise plan violations.
@@ -1997,9 +2058,11 @@ func TestPlannedUpdateWithInternalKeys(t *testing.T) {
 	resURN := resource.URN("urn:pulumi:test::test::pkgA:m:typA::resA")
 	resPlan, ok := plan.ResourcePlans[resURN]
 	require.True(t, ok, "expected a plan entry for %s", resURN)
-	require.NotContains(t, resPlan.Goal.InputDiff.Adds, resource.PropertyKey("__defaults"))
-	require.NotContains(t, resPlan.Goal.InputDiff.Updates, resource.PropertyKey("__defaults"))
-	require.NotContains(t, resPlan.Goal.InputDiff.Deletes, resource.PropertyKey("__defaults"))
+	_, hasAdd := resPlan.Goal.InputDiff.Adds.GetOk("__defaults")
+	require.False(t, hasAdd)
+	_, hasUpdate := resPlan.Goal.InputDiff.Updates.GetOk("__defaults")
+	require.False(t, hasUpdate)
+	require.NotContains(t, resPlan.Goal.InputDiff.Deletes, "__defaults")
 
 	// Run the update with a different __defaults value. This must not be considered a plan
 	// violation because internal ("__"-prefixed) keys should be ignored by plan checks.

@@ -19,6 +19,12 @@
             "flags": {}
         },
         {
+            "path": ["notifications"],
+            "propagate": true,
+            "exclude": true,
+            "flags": {}
+        },
+        {
             "path": ["about"],
             "propagate": false,
             "flags": {
@@ -266,8 +272,10 @@
         {
             "path": ["preview"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" },
+                "json": { "omit": true }
+            }
         },
         {
             "path": ["project", "list"],

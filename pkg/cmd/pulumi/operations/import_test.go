@@ -48,7 +48,6 @@ func TestParseImportFile_errors(t *testing.T) {
 			desc: "missing everything",
 			give: importFile{Resources: []importSpec{{}}},
 			wantErrs: []string{
-				"3 errors occurred",
 				"resource 0 has no type",
 				"resource 0 has no name",
 				"resource 0 has no ID",
@@ -62,7 +61,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"2 errors occurred",
 				"resource 'thing' has no type",
 				"resource 'thing' has no name",
 			},
@@ -75,7 +73,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"2 errors occurred",
 				"resource 'foo' has no type",
 				"resource 'foo' has no ID",
 			},
@@ -91,7 +88,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"resource 'foo' has no type",
 			},
 		},
@@ -106,7 +102,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"resource 'bar' of type 'foo:bar:baz' has no name",
 			},
 		},
@@ -121,7 +116,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"resource 'foo' of type 'foo:bar:baz' has no ID",
 			},
 		},
@@ -138,7 +132,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"the parent 'unknown' for resource 'thing' of type 'foo:bar:baz' has no entry in 'nameTable'",
 			},
 		},
@@ -155,7 +148,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"the provider 'unknown' for resource 'thing' of type 'foo:bar:baz' has no entry in 'nameTable' or 'resources'",
 			},
 		},
@@ -171,7 +163,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"resource 'prov' of type 'pulumi:providers:aws' has an ID, but is a provider, which is created rather than read",
 			},
 		},
@@ -193,7 +184,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"the provider 'bucket' for resource 'thing' of type 'aws:s3/bucket:Bucket' is not a provider",
 			},
 		},
@@ -210,7 +200,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"could not parse version 'not-a-semver' for resource 'thing' of type 'foo:bar:baz'",
 			},
 		},
@@ -230,7 +219,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"could not parse parameterization version 'not-a-semver' for resource 'thing' of type 'foo:bar:baz'",
 			},
 		},
@@ -254,7 +242,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"resource 'thing' of type 'foo:bar:baz' has both a parameterization and an extension",
 			},
 		},
@@ -327,7 +314,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				Outputs: map[string]any{"foo": "bar"},
 			}}},
 			wantErrs: []string{
-				"1 error occurred",
 				"resource 'prov' of type 'pulumi:providers:aws' is a provider and may not have outputs",
 			},
 		},
@@ -340,7 +326,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				Component: true,
 			}}},
 			wantErrs: []string{
-				"1 error occurred",
 				"resource 'comp' of type 'foo:bar:baz' has an ID, but is marked as a component",
 			},
 		},
@@ -976,7 +961,7 @@ func TestImportFileMarshal(t *testing.T) {
 // just check the flag is plumbed.
 func TestImportCmd_OutputFlagRegistered(t *testing.T) {
 	t.Parallel()
-	cmd := NewImportCmd()
+	cmd := NewImportCmd(nil)
 	flag := cmd.Flags().Lookup("output")
 	require.NotNil(t, flag, "expected --output flag on `pulumi import`")
 	assert.Equal(t, "default", flag.DefValue, "--output default value")
@@ -988,7 +973,7 @@ func TestImportCmd_OutputFlagRegistered(t *testing.T) {
 // RunE is invoked, so the command never starts a real import.
 func TestImportCmd_OutputAndJSONMutuallyExclusive(t *testing.T) {
 	t.Parallel()
-	cmd := NewImportCmd()
+	cmd := NewImportCmd(nil)
 	cmd.SetArgs([]string{"--json", "--output", "json"})
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
@@ -1012,7 +997,7 @@ func TestImportCmd_TerraformConverterRejectedInHclProject(t *testing.T) {
 	require.NoError(t, err)
 	t.Chdir(dir)
 
-	cmd := NewImportCmd()
+	cmd := NewImportCmd(nil)
 	cmd.SetArgs([]string{"--from", "terraform", "--yes"})
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)

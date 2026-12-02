@@ -23,11 +23,13 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
@@ -120,7 +122,7 @@ type policyExceptionNewResult struct {
 	ChangeRequestID string `json:"changeRequestId,omitempty"`
 	// ChangeRequestStatus is the change request's status after it was submitted; `applied` once the exception exists.
 	ChangeRequestStatus string `json:"changeRequestStatus,omitempty"`
-	// Updated is set when Pulumi Cloud returned an existing exception or change request for the same request.
+	// Updated is set when an active exception or an open change request already covers the request.
 	Updated bool `json:"updated,omitempty"`
 	// ExpiresAt is when the created exception expires. It's nil when it never expires, or it's still requested.
 	ExpiresAt *time.Time `json:"expiresAt,omitempty"`
@@ -149,7 +151,7 @@ func newPolicyExceptionNewCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManage
 	args.outputFormat = defaultPolicyExceptionNewOutputFormat()
 
 	cmd := &cobra.Command{
-		Use:     "new [<policy-pack>]",
+		Use:     "new",
 		Aliases: []string{"create"},
 		Short:   "[EXPERIMENTAL] Create a policy exception from a run's violations",
 		Long: "[EXPERIMENTAL] Create a policy exception from a run's violations.\n" +
@@ -161,7 +163,8 @@ func newPolicyExceptionNewCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManage
 			"\n" +
 			"The exception belongs to the Policy Pack named as <policy-pack> or <org>/<policy-pack>; the\n" +
 			"organization defaults to the stack's. It gets one entry per resource, listing the resource's\n" +
-			"selected policies. Requesting the same exception again returns the existing one.\n" +
+			"selected policies. An active exception that already covers the violations is returned instead\n" +
+			"of a new one, and so is an identical open request by the same author.\n" +
 			"\n" +
 			"When the organization requires approval for policy exceptions, or --draft is passed, the\n" +
 			"command creates a change request for the exception instead and submits it, with the reason as\n" +
@@ -190,9 +193,8 @@ func newPolicyExceptionNewCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManage
 			"      --reason \"LOG-31\" --expires-in 30d --yes --output json\n\n" +
 			"  # Request the exception in a change request, even if no approval is required\n" +
 			"  pulumi policy exception new aws-security --policy required-tags --reason \"LOG-31\" --draft\n\n" +
-			"  # See where violations are recorded, or the findings of a stack\n" +
-			"  pulumi stack history events latest --event-type 9 --output json\n" +
-			"  pulumi policy issue list",
+			"  # See where a run's violations are recorded\n" +
+			"  pulumi stack history events latest --event-type 9 --output json",
 		RunE: func(cmd *cobra.Command, posArgs []string) error {
 			if len(posArgs) > 0 {
 				args.policyPack = posArgs[0]
@@ -211,6 +213,19 @@ func newPolicyExceptionNewCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManage
 			{Name: "policy-pack"},
 		},
 	})
+	// --update and --preview can be passed without a value, so the value of `--update 2` is read as an argument.
+	validateArgs := cmd.Args
+	cmd.Args = func(cmd *cobra.Command, posArgs []string) error {
+		for _, a := range posArgs {
+			if _, err := strconv.Atoi(a); err == nil && args.update == latestRun {
+				return cmdCmd.ConfigurationError{Message: fmt.Sprintf("unexpected argument %q: use --update=%s", a, a)}
+			}
+			if _, err := uuid.Parse(a); err == nil && args.preview == latestRun {
+				return cmdCmd.ConfigurationError{Message: fmt.Sprintf("unexpected argument %q: use --preview=%s", a, a)}
+			}
+		}
+		return validateArgs(cmd, posArgs)
+	}
 
 	flags := cmd.Flags()
 	flags.StringArrayVarP(&args.stacks, "stack", "s", nil,
@@ -329,8 +344,15 @@ func runPolicyExceptionNew(
 		if _, err := c.ListPolicyExceptions(ctx, org, client.ListPolicyExceptionsOptions{}); err != nil {
 			return policyExceptionsError(err, org)
 		}
-		if err := readPolicyExceptionViolations(ctx, c, stacks, pack, args, &result); err != nil {
+		unmatched, err := readPolicyExceptionViolations(ctx, c, stacks, pack, args, &result)
+		if err != nil {
 			return err
+		}
+		if len(result.Violations) == 0 && len(unmatched) > 0 {
+			return cmdCmd.ConfigurationError{
+				Message: "no violations match the Policy Pack, --policy or --target; the run has violations of " +
+					strings.Join(unmatched, ", "),
+			}
 		}
 		if len(result.Violations) == 0 {
 			result.OrganizationName, result.pack = org, pack
@@ -412,17 +434,41 @@ func runPolicyExceptionNew(
 	return render(result)
 }
 
+// alreadyExceptedPattern finds the exception named by the 409 that creating or requesting a covered exception returns.
+var alreadyExceptedPattern = regexp.MustCompile(`already excepted by (EXC-[0-9]+)`)
+
+// coveredBy returns the active exception that err says covers the request, if it's that 409.
+func coveredBy(err error) (string, bool) {
+	apiErr, ok := errors.AsType[*apitype.ErrorResponse](err)
+	if !ok || apiErr.Code != http.StatusConflict {
+		return "", false
+	}
+	m := alreadyExceptedPattern.FindStringSubmatch(apiErr.Message)
+	if m == nil {
+		return "", false
+	}
+	return m[1], true
+}
+
 // createPolicyException creates the result's exception, or requests it in a change request with --draft or when the
 // organization requires approval.
 func createPolicyException(
 	ctx context.Context, c policyExceptionClients, org string, draft bool, result *policyExceptionNewResult,
 ) error {
+	covered := func(id string) error {
+		result.ID, result.Updated = id, true
+		result.URL = policyExceptionConsoleURL(c.URL(), org, result.Exception.Match, id)
+		return nil
+	}
 	if !draft {
-		created, existed, err := c.CreatePolicyException(ctx, org, result.Exception)
+		created, err := c.CreatePolicyException(ctx, org, result.Exception)
 		if err == nil {
-			result.ID, result.Updated, result.ExpiresAt = created.ID, existed, created.ExpiresAt
+			result.ID, result.ExpiresAt = created.ID, created.ExpiresAt
 			result.URL = policyExceptionConsoleURL(c.URL(), org, result.Exception.Match, created.ID)
 			return nil
+		}
+		if id, ok := coveredBy(err); ok {
+			return covered(id)
 		}
 		// An organization without the feature also returns a 409, which the message tells apart.
 		apiErr, ok := errors.AsType[*apitype.ErrorResponse](err)
@@ -432,6 +478,9 @@ func createPolicyException(
 	}
 
 	created, err := c.CreatePolicyExceptionDraft(ctx, org, result.Exception)
+	if id, ok := coveredBy(err); ok {
+		return covered(id)
+	}
 	if err != nil {
 		return err
 	}
@@ -595,16 +644,18 @@ func policyExceptionRunOf(
 }
 
 // readPolicyExceptionViolations reads the violations of each stack's run that pass the Policy Pack, --policy, --target
-// and --level filters. Mandatory violations come first.
+// and --level filters. Mandatory violations come first. It also returns the `<pack>/<policy>` of the violations that
+// only the Policy Pack, --policy or --target filtered out, to tell a typo from a run without violations.
 func readPolicyExceptionViolations(
 	ctx context.Context, c policyExceptionClient, stacks []client.StackIdentifier,
 	pack string, args policyExceptionNewArgs, result *policyExceptionNewResult,
-) error {
+) ([]string, error) {
+	var unmatched []string
 	seen := map[[4]string]bool{}
 	for _, stack := range stacks {
 		run, err := policyExceptionRunOf(ctx, c, stack, args)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		result.Runs = append(result.Runs, policyExceptionRun{
 			Stack: stack.String(), Kind: string(run.UpdateKind), ID: run.UpdateID,
@@ -614,15 +665,20 @@ func readPolicyExceptionViolations(
 		for {
 			resp, err := c.GetUpdateEngineEvents(ctx, run, eventOpts)
 			if err != nil {
-				return fmt.Errorf("reading the policy events of %s %s %s: %w", stack, run.UpdateKind, run.UpdateID, err)
+				return nil, fmt.Errorf("reading the policy events of %s %s %s: %w", stack, run.UpdateKind, run.UpdateID, err)
 			}
 			for _, ev := range resp.Events {
 				p := ev.PolicyEvent
 				if p == nil || p.ResourceURN == "" ||
-					(pack != "" && p.PolicyPackName != pack) ||
-					(len(args.policies) > 0 && !slices.Contains(args.policies, p.PolicyName)) ||
-					(len(args.targets) > 0 && !slices.Contains(args.targets, p.ResourceURN)) ||
 					(len(args.levels) > 0 && !slices.Contains(args.levels, p.EnforcementLevel)) {
+					continue
+				}
+				if (pack != "" && p.PolicyPackName != pack) ||
+					(len(args.policies) > 0 && !slices.Contains(args.policies, p.PolicyName)) ||
+					(len(args.targets) > 0 && !slices.Contains(args.targets, p.ResourceURN)) {
+					if name := p.PolicyPackName + "/" + p.PolicyName; !slices.Contains(unmatched, name) {
+						unmatched = append(unmatched, name)
+					}
 					continue
 				}
 				v := policyExceptionViolation{
@@ -657,7 +713,7 @@ func readPolicyExceptionViolations(
 	slices.SortStableFunc(result.Violations, func(a, b policyExceptionViolation) int {
 		return cmp.Compare(rank(a), rank(b))
 	})
-	return nil
+	return unmatched, nil
 }
 
 // groupPolicyExceptionMatch makes one match entry per resource, listing its policies in the order they were seen.
@@ -799,11 +855,11 @@ func renderPolicyExceptionNewText(stdout, stderr io.Writer, r policyExceptionNew
 		}
 		switch {
 		case r.ID != "" && r.Updated:
-			fmt.Fprintf(stderr, "Updated policy exception %s%s\n", r.ID, link)
+			fmt.Fprintf(stderr, "Policy exception %s already covers these violations%s\n", r.ID, link)
 		case r.ID != "":
 			fmt.Fprintf(stderr, "Created policy exception %s%s\n", r.ID, link)
 		case r.Updated:
-			fmt.Fprintf(stderr, "Updated policy exception request%s\n", link)
+			fmt.Fprintf(stderr, "Policy exception request %s already covers these violations%s\n", r.ChangeRequestID, link)
 		default:
 			fmt.Fprintf(stderr, "Requested policy exception%s\n", link)
 		}
@@ -812,11 +868,14 @@ func renderPolicyExceptionNewText(stdout, stderr io.Writer, r policyExceptionNew
 		case r.ChangeRequestStatus == changeRequestApplied:
 			fmt.Fprintln(stderr, "Policy exception created.")
 		case r.ChangeRequestStatus == changeRequestReady:
-			fmt.Fprintln(stderr, "Apply the request to create the exception.")
+			fmt.Fprintln(stderr, "The request is approved and pending to be applied.")
 		default:
 			fmt.Fprintln(stderr, "Exception will be applied after the request is approved.")
 		}
-		fprintPolicyExceptionExpiry(stderr, r)
+		// A covered exception has its own expiry, which may differ from the one requested.
+		if r.ID == "" || !r.Updated {
+			fprintPolicyExceptionExpiry(stderr, r)
+		}
 		return nil
 	}
 
@@ -873,16 +932,31 @@ func fprintPolicyExceptionExpiry(w io.Writer, r policyExceptionNewResult) {
 	if r.Exception.ExpiresInSeconds == nil {
 		return
 	}
-	seconds := *r.Exception.ExpiresInSeconds
-	n, unit := seconds/(24*3600), "day"
-	if seconds%(24*3600) != 0 {
-		n, unit = seconds/3600, "hour"
+	fmt.Fprintf(w, "Expires: %s after it's created\n", policyExceptionExpiresIn(*r.Exception.ExpiresInSeconds))
+}
+
+// policyExceptionExpiresIn says how long after it's created an exception expires, in the largest unit that's exact:
+// days, hours, minutes or seconds. The CLI only requests days or hours, but other clients may request any number of
+// seconds.
+func policyExceptionExpiresIn(seconds int64) string {
+	n, unit := seconds, "second"
+	for _, u := range []struct {
+		seconds int64
+		name    string
+	}{{24 * 3600, "day"}, {3600, "hour"}, {60, "minute"}} {
+		if seconds%u.seconds == 0 {
+			n, unit = seconds/u.seconds, u.name
+			break
+		}
 	}
 	if n != 1 {
 		unit += "s"
 	}
-	fmt.Fprintf(w, "Expires: %d %s after it's created\n", n, unit)
+	return fmt.Sprintf("%d %s", n, unit)
 }
+
+// policyExceptionMaxExpiry is the longest expiry that Pulumi Cloud accepts.
+const policyExceptionMaxExpiry = 3650 * 24 * time.Hour
 
 // parsePolicyExceptionExpiresIn reads days, like 7d, or hours, like 12h. Pulumi Cloud takes whole hours only.
 func parsePolicyExceptionExpiresIn(s string) (time.Duration, error) {
@@ -891,10 +965,17 @@ func parsePolicyExceptionExpiresIn(s string) (time.Duration, error) {
 	}
 	unit := map[string]time.Duration{"d": 24 * time.Hour, "h": time.Hour}[strings.ToLower(s[len(s)-1:])]
 	n, err := strconv.Atoi(s[:len(s)-1])
-	if unit == 0 || err != nil || n <= 0 {
+	switch {
+	case unit == 0 || err != nil:
 		return 0, cmdCmd.ConfigurationError{
 			Message: fmt.Sprintf("invalid --expires-in %q: use days, like 7d, or hours, like 12h", s),
 		}
+	case n <= 0:
+		return 0, cmdCmd.ConfigurationError{Message: "--expires-in must be at least 1h"}
+	// Compare before multiplying: a large n overflows the duration.
+	case n > int(policyExceptionMaxExpiry/unit):
+		return 0, cmdCmd.ConfigurationError{Message: fmt.Sprintf(
+			"--expires-in %s is too long; the maximum is %dd", s, policyExceptionMaxExpiry/(24*time.Hour))}
 	}
 	return time.Duration(n) * unit, nil
 }

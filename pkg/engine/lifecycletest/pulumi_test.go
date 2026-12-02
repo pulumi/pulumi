@@ -22,6 +22,7 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,12 +47,13 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/deploytest"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/iter"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
@@ -1895,7 +1897,7 @@ func TestReplaceOnChanges(t *testing.T) {
 			// To establish a observable difference between the provider and engine diff function,
 			// we treat 42 as an OpSame. We use this to check that the right diff function is being
 			// used.
-			for k, v := range req.NewInputs.All {
+			for k, v := range req.NewInputs.All() {
 				if v.Equals(property.New(42.0)) {
 					req.NewInputs = req.NewInputs.Set(k, req.OldOutputs.Get(k))
 				}
@@ -2104,10 +2106,7 @@ func TestProviderDiffMissingOldOutputs(t *testing.T) {
 				) (plugin.DiffResult, error) {
 					// Always require replacement if any diff exists.
 					if !req.OldOutputs.Equals(req.NewInputs) {
-						keys := slice.Prealloc[resource.PropertyKey](req.NewInputs.Len())
-						for k := range req.NewInputs.All {
-							keys = append(keys, resource.PropertyKey(k))
-						}
+						keys := slices.Collect(iter.Cast[resource.PropertyKey](req.NewInputs.Keys()))
 						return plugin.DiffResult{Changes: plugin.DiffSome, ReplaceKeys: keys}, nil
 					}
 					return plugin.DiffResult{Changes: plugin.DiffNone}, nil
@@ -3420,9 +3419,9 @@ func TestEventSecrets(t *testing.T) {
 				continue
 			}
 
-			assert.True(t, step.Old.Inputs["webhooks"].IsSecret())
-			assert.True(t, step.Old.Outputs["webhooks"].IsSecret())
-			assert.True(t, step.New.Inputs["webhooks"].IsSecret())
+			assert.True(t, step.Old.Inputs.Get("webhooks").IsSecret())
+			assert.True(t, step.Old.Outputs.Get("webhooks").IsSecret())
+			assert.True(t, step.New.Inputs.Get("webhooks").IsSecret())
 		}
 		return err
 	}
@@ -4277,6 +4276,7 @@ func TestSourcePositions(t *testing.T) {
 	fileURL := func(path string) string { return "file://" + path }
 
 	const providerPos = "/test/provider/main#1,1"
+	const providerSDKPos = "/test/sdk/resource#8,9"
 	const providerRegPos = "/test/provider/positions#1,2"
 	const providerCallPos = "/test/provider/positions#3,4"
 	const providerReadPos = "/test/provider/positions#5,6"
@@ -4293,8 +4293,9 @@ func TestSourcePositions(t *testing.T) {
 						Inputs:         inputs,
 						SourcePosition: fileURL(providerRegPos),
 						StackTrace: []pkgresource.StackFrame{
-							{SourcePosition: fileURL(providerPos)},
+							{SourcePosition: fileURL(providerSDKPos)},
 							{SourcePosition: fileURL(providerRegPos)},
+							{SourcePosition: fileURL(providerPos)},
 						},
 						ParentStackTraceHandle: req.Info.StackTraceHandle,
 					})
@@ -4310,8 +4311,8 @@ func TestSourcePositions(t *testing.T) {
 						"",
 						fileURL(providerCallPos),
 						[]pkgresource.StackFrame{
-							{SourcePosition: fileURL(providerPos)},
 							{SourcePosition: fileURL(providerCallPos)},
+							{SourcePosition: fileURL(providerPos)},
 						}, req.Info.StackTraceHandle,
 					)
 					require.NoError(t, err)
@@ -4333,8 +4334,8 @@ func TestSourcePositions(t *testing.T) {
 						"",
 						fileURL(providerReadPos),
 						[]pkgresource.StackFrame{
-							{SourcePosition: fileURL(providerPos)},
 							{SourcePosition: fileURL(providerReadPos)},
+							{SourcePosition: fileURL(providerPos)},
 						},
 						req.Info.StackTraceHandle,
 						"",
@@ -4374,8 +4375,8 @@ func TestSourcePositions(t *testing.T) {
 			Inputs:         inputs,
 			SourcePosition: fileURL(regPos),
 			StackTrace: []pkgresource.StackFrame{
-				{SourcePosition: fileURL(progPos)},
 				{SourcePosition: fileURL(regPos)},
+				{SourcePosition: fileURL(progPos)},
 			},
 		})
 		require.NoError(t, err)
@@ -4390,8 +4391,8 @@ func TestSourcePositions(t *testing.T) {
 			"",
 			fileURL(readPos),
 			[]pkgresource.StackFrame{
-				{SourcePosition: fileURL(progPos)},
 				{SourcePosition: fileURL(readPos)},
+				{SourcePosition: fileURL(progPos)},
 			},
 			"",
 			"",
@@ -4403,8 +4404,8 @@ func TestSourcePositions(t *testing.T) {
 			Inputs:         inputs,
 			SourcePosition: fileURL(constructPos),
 			StackTrace: []pkgresource.StackFrame{
-				{SourcePosition: fileURL(progPos)},
 				{SourcePosition: fileURL(constructPos)},
+				{SourcePosition: fileURL(progPos)},
 			},
 		})
 		require.NoError(t, err)
@@ -4413,8 +4414,8 @@ func TestSourcePositions(t *testing.T) {
 		_, _, _, err = monitor.Call(
 			"pkgA:m:callA", callInputs, nil, "", "", "", fileURL(callPos),
 			[]pkgresource.StackFrame{
-				{SourcePosition: fileURL(progPos)},
 				{SourcePosition: fileURL(callPos)},
+				{SourcePosition: fileURL(progPos)},
 			}, "")
 		require.NoError(t, err)
 
@@ -4444,48 +4445,114 @@ func TestSourcePositions(t *testing.T) {
 	assert.Equal(t, regURN, reg.URN)
 	assert.Equal(t, projURL(regPos), reg.SourcePosition)
 	assert.Equal(t, []pkgresource.StackFrame{
+		{
+			SourcePosition: projURL(regPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:     apitype.StackTraceBoundaryKindProgram,
+				CallSite: projURL(regPos),
+			},
+		},
 		{SourcePosition: projURL(progPos)},
-		{SourcePosition: projURL(regPos)},
 	}, reg.StackTrace)
 
 	read := snap.Resources[2]
 	assert.Equal(t, readURN, read.URN)
 	assert.Equal(t, projURL(readPos), read.SourcePosition)
 	assert.Equal(t, []pkgresource.StackFrame{
+		{
+			SourcePosition: projURL(readPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:     apitype.StackTraceBoundaryKindProgram,
+				CallSite: projURL(readPos),
+			},
+		},
 		{SourcePosition: projURL(progPos)},
-		{SourcePosition: projURL(readPos)},
 	}, read.StackTrace)
 
 	reg2 := snap.Resources[3]
 	assert.Equal(t, reg2URN, reg2.URN)
 	assert.Equal(t, projURL(providerRegPos), reg2.SourcePosition)
 	assert.Equal(t, []pkgresource.StackFrame{
-		{SourcePosition: projURL(progPos)},
-		{SourcePosition: projURL(constructPos)},
-		{SourcePosition: projURL(providerPos)},
+		// RegisterResource inside Construct.
+		{
+			SourcePosition: projURL(providerSDKPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:         apitype.StackTraceBoundaryKindConstruct,
+				CallSite:     projURL(providerRegPos),
+				ResourceType: "pkgA:m:typB",
+				ResourceName: "resC",
+			},
+		},
 		{SourcePosition: projURL(providerRegPos)},
+		{SourcePosition: projURL(providerPos)},
+		// Program call that entered Construct.
+		{
+			SourcePosition: projURL(constructPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:     apitype.StackTraceBoundaryKindProgram,
+				CallSite: projURL(constructPos),
+			},
+		},
+		{SourcePosition: projURL(progPos)},
 	}, reg2.StackTrace)
 
 	read2 := snap.Resources[4]
 	assert.Equal(t, read2URN, read2.URN)
 	assert.Equal(t, projURL(providerReadPos), read2.SourcePosition)
 	assert.Equal(t, []pkgresource.StackFrame{
+		// ReadResource inside Call.
+		{
+			SourcePosition: projURL(providerReadPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:     apitype.StackTraceBoundaryKindCall,
+				CallSite: projURL(providerReadPos),
+			},
+		},
+		{SourcePosition: projURL(providerPos)},
+		// Call inside Construct.
+		{
+			SourcePosition: projURL(providerCallPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:         apitype.StackTraceBoundaryKindConstruct,
+				CallSite:     projURL(providerCallPos),
+				ResourceType: "pkgA:m:typB",
+				ResourceName: "resC",
+			},
+		},
+		{SourcePosition: projURL(providerPos)},
+		// Program call that entered Construct.
+		{
+			SourcePosition: projURL(constructPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:     apitype.StackTraceBoundaryKindProgram,
+				CallSite: projURL(constructPos),
+			},
+		},
 		{SourcePosition: projURL(progPos)},
-		{SourcePosition: projURL(constructPos)},
-		{SourcePosition: projURL(providerPos)},
-		{SourcePosition: projURL(providerCallPos)},
-		{SourcePosition: projURL(providerPos)},
-		{SourcePosition: projURL(providerReadPos)},
 	}, read2.StackTrace)
 
 	read3 := snap.Resources[5]
 	assert.Equal(t, read3URN, read3.URN)
 	assert.Equal(t, projURL(providerReadPos), read3.SourcePosition)
 	assert.Equal(t, []pkgresource.StackFrame{
-		{SourcePosition: projURL(progPos)},
-		{SourcePosition: projURL(callPos)},
+		// ReadResource inside Call.
+		{
+			SourcePosition: projURL(providerReadPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:     apitype.StackTraceBoundaryKindCall,
+				CallSite: projURL(providerReadPos),
+			},
+		},
 		{SourcePosition: projURL(providerPos)},
-		{SourcePosition: projURL(providerReadPos)},
+		// Program call that entered Call.
+		{
+			SourcePosition: projURL(callPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:     apitype.StackTraceBoundaryKindProgram,
+				CallSite: projURL(callPos),
+			},
+		},
+		{SourcePosition: projURL(progPos)},
 	}, read3.StackTrace)
 }
 

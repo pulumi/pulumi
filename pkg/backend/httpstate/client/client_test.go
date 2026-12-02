@@ -736,10 +736,10 @@ func TestGetCapabilities(t *testing.T) {
 		actualResp := apitype.CapabilitiesResponse{
 			Capabilities: []apitype.APICapabilityConfig{{
 				Version:       3,
-				Capability:    apitype.DeltaCheckpointUploads,
+				Capability:    cloudapitype.AppAPICapabilityDeltaCheckpointUploads,
 				Configuration: json.RawMessage(cfgJSON),
 			}, {
-				Capability: apitype.BatchEncrypt,
+				Capability: cloudapitype.AppAPICapabilityBatchEncrypt,
 			}},
 		}
 		respJSON, err := json.Marshal(actualResp)
@@ -752,10 +752,10 @@ func TestGetCapabilities(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, resp)
 		require.Len(t, resp.Capabilities, 2)
-		assert.Equal(t, apitype.DeltaCheckpointUploads, resp.Capabilities[0].Capability)
+		assert.Equal(t, cloudapitype.AppAPICapabilityDeltaCheckpointUploads, resp.Capabilities[0].Capability)
 		assert.Equal(t, `{"checkpointCutoffSizeBytes":4194304}`,
 			string(resp.Capabilities[0].Configuration))
-		assert.Equal(t, resp.Capabilities[1].Capability, apitype.BatchEncrypt)
+		assert.Equal(t, resp.Capabilities[1].Capability, cloudapitype.AppAPICapabilityBatchEncrypt)
 
 		parsed, err := resp.Parse()
 		require.NoError(t, err)
@@ -2149,6 +2149,58 @@ func TestGetPulumiAccountDetailsConcurrent(t *testing.T) {
 	assert.Equal(t, int32(1), requests.Load())
 }
 
+func TestGetPulumiAccountDetailsTokenInfo(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		tokenInfo string
+		expected  *workspace.TokenInformation
+	}{
+		{
+			name:      "service principal token",
+			tokenInfo: `,"tokenInfo":{"name":"token","organization":"My Org","team":null,"servicePrincipal":"CI Bot"}`,
+			expected:  &workspace.TokenInformation{Name: "token", Organization: "My Org", ServicePrincipal: "CI Bot"},
+		},
+		{
+			name:      "team token",
+			tokenInfo: `,"tokenInfo":{"name":"token","organization":"My Org","team":"My Team","servicePrincipal":null}`,
+			expected:  &workspace.TokenInformation{Name: "token", Organization: "My Org", Team: "My Team"},
+		},
+		{
+			name:      "organization token from an older service",
+			tokenInfo: `,"tokenInfo":{"name":"token","organization":"My Org"}`,
+			expected:  &workspace.TokenInformation{Name: "token", Organization: "My Org"},
+		},
+		{
+			name:      "null token info",
+			tokenInfo: `,"tokenInfo":null`,
+		},
+		{
+			name: "absent token info",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "/api/user", r.URL.Path)
+				_, _ = w.Write([]byte(`{"githubLogin":"login","organizations":[{"githubLogin":"org"}]` +
+					c.tokenInfo + `}`))
+			}))
+			t.Cleanup(server.Close)
+			client := NewClient(server.URL, "token", false, nil)
+
+			user, orgs, info, err := client.GetPulumiAccountDetails(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, "login", user)
+			assert.Equal(t, []string{"org"}, orgs)
+			assert.Equal(t, c.expected, info)
+		})
+	}
+}
+
 func TestClient_WithRefresh(t *testing.T) {
 	t.Parallel()
 
@@ -2183,7 +2235,7 @@ func TestClient_WithRefresh(t *testing.T) {
 					_ = json.NewEncoder(rw).Encode(apitype.ErrorResponse{Code: 401, Message: "Unauthorized"})
 					return
 				}
-				_ = json.NewEncoder(rw).Encode(serviceUser{GitHubLogin: "alice"})
+				_ = json.NewEncoder(rw).Encode(cloudapitype.User{GitHubLogin: "alice"})
 			default:
 				rw.WriteHeader(http.StatusNotFound)
 			}
@@ -2428,9 +2480,9 @@ func TestCompleteUpdateSendsOutputs(t *testing.T) {
 	}
 
 	err := newMockClient(server).CompleteUpdate(
-		t.Context(), update, apitype.UpdateStatusSucceeded, updateTokenStaticSource("update-token"), outputs)
+		t.Context(), update, cloudapitype.AppUpdateStatusSucceeded, updateTokenStaticSource("update-token"), outputs)
 	require.NoError(t, err)
-	assert.Equal(t, apitype.UpdateStatusSucceeded, gotBody.Status)
+	assert.Equal(t, cloudapitype.AppUpdateStatusSucceeded, gotBody.Status)
 	assert.Equal(t, map[string]any{"foo": "bar"}, gotBody.Outputs)
 	assert.Equal(t, &apitype.SecretsProvidersV1{Type: "b64"}, gotBody.SecretsProviders)
 }
@@ -3030,26 +3082,6 @@ func TestUpdatePolicyIssue_UnassignSendsEmptyString(t *testing.T) {
 	assert.JSONEq(t, `{"assignedTo":""}`, body)
 }
 
-func TestCreatePolicyExceptionExisted(t *testing.T) {
-	t.Parallel()
-
-	for _, tt := range []struct {
-		status  int
-		existed bool
-	}{{http.StatusCreated, false}, {http.StatusOK, true}} {
-		server := newMockServerRequestProcessor(tt.status, func(*http.Request) string {
-			return `{"id": "EXC-7", "policyPack": "aws"}`
-		})
-		client := NewClient(server.URL, "token", true, nil)
-
-		got, existed, err := client.CreatePolicyException(t.Context(), "org", cloudapitype.CreatePolicyExceptionRequest{})
-		server.Close()
-		require.NoError(t, err)
-		assert.Equal(t, "EXC-7", got.ID)
-		assert.Equal(t, tt.existed, existed, "status %d", tt.status)
-	}
-}
-
 func TestPolicyExceptionRequests(t *testing.T) {
 	t.Parallel()
 
@@ -3076,13 +3108,15 @@ func TestPolicyExceptionRequests(t *testing.T) {
 	})
 	require.NoError(t, err)
 	createReq := cloudapitype.CreatePolicyExceptionRequest{PolicyPack: "aws"}
-	_, existed, err := client.CreatePolicyException(ctx, "org", createReq)
+	_, err = client.CreatePolicyException(ctx, "org", createReq)
 	require.NoError(t, err)
-	assert.True(t, existed)
 	_, err = client.GetPolicyException(ctx, "org", "EXC-1")
 	require.NoError(t, err)
 	require.NoError(t, client.RemovePolicyException(ctx, "org", "EXC-1"))
 	draft, err := client.CreatePolicyExceptionDraft(ctx, "org", createReq)
+	require.NoError(t, err)
+	assert.Equal(t, "cr-1", draft.ChangeRequestID)
+	draft, err = client.GetPolicyExceptionDraft(ctx, "org", "cr-1")
 	require.NoError(t, err)
 	assert.Equal(t, "cr-1", draft.ChangeRequestID)
 
@@ -3094,5 +3128,6 @@ func TestPolicyExceptionRequests(t *testing.T) {
 		"GET /api/orgs/org/policy/exceptions/EXC-1",
 		"DELETE /api/orgs/org/policy/exceptions/EXC-1",
 		`POST /api/orgs/org/policy/exceptions/drafts {"policyPack":"aws","match":null,"reason":""}`,
+		"GET /api/orgs/org/policy/exceptions/drafts/cr-1",
 	}, gotRequests)
 }

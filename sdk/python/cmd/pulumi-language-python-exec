@@ -3,14 +3,14 @@
 
 import argparse
 import asyncio
-from typing import Optional
 import inspect
 import logging
 import os
+import runpy
 import sys
 import traceback
-import runpy
 from concurrent.futures import ThreadPoolExecutor
+from typing import Optional
 
 # The user might not have installed Pulumi yet in their environment - provide a high-quality error message in that case.
 try:
@@ -28,6 +28,9 @@ If you are running in a virtualenv, you must run pip install -r requirements.txt
         file=sys.stderr,
     )
     sys.exit(1)
+
+# Identify launcher frames even though this script executes as __main__.
+__pulumi_runtime__ = True
 
 # use exit code 32 to signal to the language host that an error message was displayed to the user
 PYTHON_PROCESS_EXITED_AFTER_SHOWING_USER_ACTIONABLE_MESSAGE_CODE = 32
@@ -70,6 +73,18 @@ def _set_default_executor(loop, parallelism: Optional[int]):
 
 
 if __name__ == "__main__":
+    original_excepthook = sys.excepthook
+
+    def handle_unhandled_exception(exc_type, exc_value, exc_traceback):
+        # The language host sends SIGINT when an update stops, including after a resource failure that the engine has
+        # already reported. If SIGINT interrupts the SDK's error handling or the launcher's cleanup, and the resulting
+        # KeyboardInterrupt is unhandled, Python's default exception hook prints the entire exception chain, obscuring
+        # the original resource error. We override sys.excepthook to suppress that traceback report.
+        if not issubclass(exc_type, KeyboardInterrupt):
+            original_excepthook(exc_type, exc_value, exc_traceback)
+
+    sys.excepthook = handle_unhandled_exception
+
     # Parse the arguments, program name, and optional arguments.
     ap = argparse.ArgumentParser(description="Execute a Pulumi Python program")
     ap.add_argument("--project", help="Set the project name")
@@ -231,6 +246,8 @@ if __name__ == "__main__":
         coro = pulumi.runtime.run_in_stack(run)
         loop.run_until_complete(coro)
         exit_code = 0
+    except pulumi.runtime.settings._ErrorAlreadyReported:
+        exit_code = PYTHON_PROCESS_EXITED_AFTER_SHOWING_USER_ACTIONABLE_MESSAGE_CODE
     except pulumi.RunError as e:
         pulumi.log.error(str(e))
     except Exception:  # noqa -- we really want to catch any exception here

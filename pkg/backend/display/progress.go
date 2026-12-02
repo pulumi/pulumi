@@ -238,7 +238,7 @@ func ShowProgressEvents(op string, action apitype.UpdateKind, stack tokens.Stack
 		raw := runtime.GOOS != "windows"
 		t, err := terminal.Open(stdin, stdout, raw)
 		if err != nil {
-			_, err = fmt.Fprintln(stderr, "Failed to open terminal; treating display as non-interactive (%w)", err)
+			_, err = fmt.Fprintf(stderr, "Failed to open terminal; treating display as non-interactive (%v)\n", err)
 			contract.IgnoreError(err)
 			isInteractive = false
 		} else {
@@ -812,6 +812,9 @@ func (display *ProgressDisplay) printDiagnostics() {
 				}
 
 				msg := display.renderProgressDiagEvent(v, true /*includePrefix:*/)
+				if v.Severity == diag.Error {
+					msg = appendDiagnosticSourceContext(msg, v.SourceContext)
+				}
 
 				lines := splitIntoDisplayableLines(msg)
 				if len(lines) == 0 {
@@ -845,18 +848,9 @@ func (display *ProgressDisplay) printDiagnostics() {
 		}
 	}
 
-	// Print a link to Neo to explain warnings or errors.
-	// "ShowNeoFeatures" renders the link if it is enabled so don't render it here.
-	showNeoLink := display.opts.ShowLinkToNeo && !display.opts.ShowNeoFeatures
-	// Check for SuppressPermalink ensures we don't print the link for DIY backends
-	if wroteWarningOrError && !display.opts.SuppressPermalink && showNeoLink {
-		display.println("    " +
-			colors.SpecCreateReplacement + "[Pulumi Neo]" + colors.Reset + " Would you like help with these diagnostics?")
-		display.println("    " +
-			colors.Underline + colors.Blue + ExplainFailureLink(display.permalink) + colors.Reset)
-		display.println("    " + "Or run `" + neoDebugCommand(display.isPreview) +
-			"` for an interactive agent in your terminal.")
-		display.println("")
+	// Offer a link to Neo to explain warnings or errors.
+	if wroteWarningOrError && display.opts.OfferNeoLink != nil {
+		display.opts.OfferNeoLink(ExplainFailureLink(display.permalink), neoDebugCommand(display.isPreview))
 	}
 }
 
@@ -1141,13 +1135,14 @@ func (display *ProgressDisplay) mergeStreamPayloadsToSinglePayload(
 	firstPayload := payloads[0]
 	msg := buf.String()
 	return engine.DiagEventPayload{
-		URN:       firstPayload.URN,
-		Message:   msg,
-		Prefix:    firstPayload.Prefix,
-		Color:     firstPayload.Color,
-		Severity:  firstPayload.Severity,
-		StreamID:  firstPayload.StreamID,
-		Ephemeral: firstPayload.Ephemeral,
+		URN:           firstPayload.URN,
+		Message:       msg,
+		Prefix:        firstPayload.Prefix,
+		Color:         firstPayload.Color,
+		Severity:      firstPayload.Severity,
+		StreamID:      firstPayload.StreamID,
+		Ephemeral:     firstPayload.Ephemeral,
+		SourceContext: firstPayload.SourceContext,
 	}
 }
 

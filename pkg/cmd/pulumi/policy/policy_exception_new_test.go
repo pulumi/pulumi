@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -117,13 +118,30 @@ func TestPolicyExceptionNew(t *testing.T) {
 	assert.Equal(t, []apitype.PolicyExceptionMatch{match([]string{"s3-no-public-read"}, cdnLogsURN)},
 		c.gotCreated[0].Match, "only the pairs that occurred in the run")
 
-	// Pulumi Cloud returns the existing exception for a repeated request.
+	// An active exception that covers the request is returned as a 409 that names it. Its expiry isn't the one
+	// requested, so none is printed.
 	c = twoBuckets()
-	c.existed = true
-	stdout, stderr, err = runNew(t, c, "", policyExceptionNewArgs{policyPack: "aws", reason: "LOG-31"})
+	c.createErr = &apitype.ErrorResponse{Code: http.StatusConflict, Message: "already excepted by EXC-7"}
+	stdout, stderr, err = runNew(t, c, "", policyExceptionNewArgs{policyPack: "aws", reason: "LOG-31", expiresIn: "7d"})
 	require.NoError(t, err)
 	assert.Empty(t, stdout)
-	assert.Equal(t, "Updated policy exception EXC-7: http://localhost:3000/acme/web/prod?exception=EXC-7\n", stderr)
+	assert.Equal(t, "Policy exception EXC-7 already covers these violations: "+
+		"http://localhost:3000/acme/web/prod?exception=EXC-7\n", stderr)
+	assert.Empty(t, c.gotDrafts, "no request for a covered exception")
+
+	// So does requesting one in a change request.
+	c = twoBuckets()
+	c.draftErr = &apitype.ErrorResponse{Code: http.StatusConflict, Message: "already excepted by EXC-115"}
+	stdout, stderr, err = runNew(t, c, "", policyExceptionNewArgs{policyPack: "aws", reason: "LOG-31", draft: true})
+	require.NoError(t, err)
+	assert.Empty(t, stdout)
+	assert.Equal(t, "Policy exception EXC-115 already covers these violations: "+
+		"http://localhost:3000/acme/web/prod?exception=EXC-115\n", stderr)
+	assert.Empty(t, c.gotSubmitted)
+	c = twoBuckets()
+	c.draftErr = &apitype.ErrorResponse{Code: http.StatusConflict, Message: "something else"}
+	_, _, err = runNew(t, c, "", policyExceptionNewArgs{policyPack: "aws", reason: "LOG-31", draft: true})
+	assert.ErrorContains(t, err, "something else")
 }
 
 func TestPolicyExceptionNew_Levels(t *testing.T) {
@@ -272,15 +290,34 @@ func TestPolicyExceptionNew_LatestRun(t *testing.T) {
 func TestPolicyExceptionNew_NoViolations(t *testing.T) {
 	t.Parallel()
 
-	stdout, stderr, err := runNew(t, twoBuckets(), "", policyExceptionNewArgs{policyPack: "gcp", reason: "x"})
-	require.NoError(t, err)
-	assert.Empty(t, stdout)
-	assert.Equal(t, "No violations of Policy Pack \"gcp\" to exempt.\n", stderr)
-
-	_, stderr, err = runNew(t, &mockPolicyExceptionClient{updates: []apitype.UpdateInfo{{Version: 1}}}, "",
+	_, stderr, err := runNew(t, &mockPolicyExceptionClient{updates: []apitype.UpdateInfo{{Version: 1}}}, "",
 		policyExceptionNewArgs{reason: "x"})
 	require.NoError(t, err)
 	assert.Equal(t, "No violations to exempt.\n", stderr)
+
+	stdout, stderr, err := runNew(t, twoBuckets(), "", policyExceptionNewArgs{levels: []string{"remediate"}, reason: "x"})
+	require.NoError(t, err, "a run without violations of the level isn't an error")
+	assert.Empty(t, stdout)
+	assert.Equal(t, "No violations to exempt.\n", stderr)
+
+	// A filter that matches none of the run's violations is likely a typo.
+	want := cmdCmd.ConfigurationError{Message: "no violations match the Policy Pack, --policy or --target; " +
+		"the run has violations of aws/unencrypted, aws/required-tags, aws/s3-no-public-read"}
+	for _, args := range []policyExceptionNewArgs{
+		{policyPack: "gcp"},
+		{policies: []string{"required-tag"}},
+		{targets: []string{logsURN + "-typo"}},
+		{policies: []string{"s3-no-public-read"}, targets: []string{logsURN}, dryRun: true},
+	} {
+		args.reason = "x"
+		_, _, err = runNew(t, twoBuckets(), "", args)
+		assert.Equal(t, want, err, "%+v", args)
+	}
+	_, _, err = runNew(t, twoBuckets(), "", policyExceptionNewArgs{
+		policyPack: "gcp", levels: []string{"mandatory"}, reason: "x",
+	})
+	assert.Equal(t, cmdCmd.ConfigurationError{Message: "no violations match the Policy Pack, --policy or --target; " +
+		"the run has violations of aws/required-tags, aws/s3-no-public-read"}, err, "only violations of the level")
 }
 
 func TestPolicyExceptionViolationTags(t *testing.T) {
@@ -573,7 +610,8 @@ func TestPolicyExceptionNew_RequiresApproval(t *testing.T) {
 	stdout, stderr, err = runNew(t, c, "", args)
 	require.NoError(t, err)
 	assert.Empty(t, stdout)
-	assert.Equal(t, "Updated policy exception request: http://localhost:3000/acme/web/prod?exception=cr-1\n"+
+	assert.Equal(t, "Policy exception request cr-1 already covers these violations: "+
+		"http://localhost:3000/acme/web/prod?exception=cr-1\n"+
 		"Exception will be applied after the request is approved.\n", stderr)
 	assert.Empty(t, c.gotSubmitted)
 
@@ -634,7 +672,7 @@ func TestPolicyExceptionNew_Draft(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, "Requested policy exception: http://localhost:3000/acme/web/prod?exception=cr-1\n"+
-		"Apply the request to create the exception.\n", stderr)
+		"The request is approved and pending to be applied.\n", stderr)
 
 	c = twoBuckets()
 	c.submitErr = &apitype.ErrorResponse{Code: http.StatusBadRequest, Message: "bad"}
@@ -676,18 +714,85 @@ func TestPolicyExceptionNew_ExpiresIn(t *testing.T) {
 	assert.True(t, strings.HasSuffix(stdout, "]\n}\nExpires: 36 hours after it's created\n"), stdout)
 }
 
+func TestPolicyExceptionExpiresIn(t *testing.T) {
+	t.Parallel()
+
+	for seconds, want := range map[int64]string{
+		24 * 3600: "1 day", 7 * 24 * 3600: "7 days", 3600: "1 hour", 36 * 3600: "36 hours",
+		5400: "90 minutes", 60: "1 minute", 90: "90 seconds", 1: "1 second",
+	} {
+		assert.Equal(t, want, policyExceptionExpiresIn(seconds), seconds)
+	}
+}
+
+// The 409 that names a covering exception reaches coveredBy through the Pulumi Cloud client's error wrapping.
+func TestCoveredByClientError(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`{"code": 409, "message": "already excepted by EXC-7"}`))
+	}))
+	defer server.Close()
+	c := client.NewClient(server.URL, "token", true, nil)
+
+	_, err := c.CreatePolicyException(t.Context(), "acme", cloudapitype.CreatePolicyExceptionRequest{})
+	id, ok := coveredBy(err)
+	assert.True(t, ok, err)
+	assert.Equal(t, "EXC-7", id)
+	_, err = c.CreatePolicyExceptionDraft(t.Context(), "acme", cloudapitype.CreatePolicyExceptionRequest{})
+	id, ok = coveredBy(err)
+	assert.True(t, ok, err)
+	assert.Equal(t, "EXC-7", id)
+}
+
 func TestParsePolicyExceptionExpiresIn(t *testing.T) {
 	t.Parallel()
 
 	for s, want := range map[string]time.Duration{
-		"": 0, "7d": 7 * 24 * time.Hour, "12h": 12 * time.Hour, "2D": 48 * time.Hour,
+		"": 0, "7d": 7 * 24 * time.Hour, "12h": 12 * time.Hour, "2D": 48 * time.Hour, "3650d": 3650 * 24 * time.Hour,
+		"87600h": 87600 * time.Hour,
 	} {
 		got, err := parsePolicyExceptionExpiresIn(s)
 		require.NoError(t, err, s)
 		assert.Equal(t, want, got, s)
 	}
-	for _, s := range []string{"0d", "-1h", "7", "x", "d", "1.5d", "90m", "1h30m"} {
+	for _, s := range []string{"7", "x", "d", "1.5d", "90m", "1h30m"} {
 		_, err := parsePolicyExceptionExpiresIn(s)
 		assert.EqualError(t, err, fmt.Sprintf("invalid --expires-in %q: use days, like 7d, or hours, like 12h", s))
+	}
+	for _, s := range []string{"0d", "0h", "-1h"} {
+		_, err := parsePolicyExceptionExpiresIn(s)
+		assert.EqualError(t, err, "--expires-in must be at least 1h", s)
+	}
+	for _, s := range []string{"3651d", "87601h", "106752d", "2562048h", "213504d", "9999999999d"} {
+		_, err := parsePolicyExceptionExpiresIn(s)
+		assert.EqualError(t, err, fmt.Sprintf("--expires-in %s is too long; the maximum is 3650d", s))
+	}
+}
+
+func TestPolicyExceptionNew_RunValueAsArgument(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--update", "2"}, `unexpected argument "2": use --update=2`},
+		{[]string{"aws", "--update", "2"}, `unexpected argument "2": use --update=2`},
+		{
+			[]string{"--preview", "5c35418b-6a6b-4b8e-9b51-2f6a3c8b9d10"},
+			`unexpected argument "5c35418b-6a6b-4b8e-9b51-2f6a3c8b9d10": use --preview=5c35418b-6a6b-4b8e-9b51-2f6a3c8b9d10`,
+		},
+		{[]string{"aws", "extra"}, "accepts at most 1 arg(s), received 2"},
+	} {
+		cmd := newPolicyExceptionNewCmd(nil, nil)
+		require.NoError(t, cmd.ParseFlags(tc.args))
+		assert.ErrorContains(t, cmd.Args(cmd, cmd.Flags().Args()), tc.want, tc.args)
+	}
+	for _, args := range [][]string{{"aws", "--update=2"}, {"2"}, {"aws", "--update"}} {
+		cmd := newPolicyExceptionNewCmd(nil, nil)
+		require.NoError(t, cmd.ParseFlags(args))
+		require.NoError(t, cmd.Args(cmd, cmd.Flags().Args()), args)
 	}
 }

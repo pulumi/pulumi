@@ -16,12 +16,14 @@ package stack
 
 import (
 	"context"
+	"slices"
 
 	"github.com/pulumi/pulumi/pkg/v3/display"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 )
 
 func SerializePlanDiff(
@@ -30,20 +32,17 @@ func SerializePlanDiff(
 	showSecrets bool,
 ) (apitype.PlanDiffV1, error) {
 	ctx := context.TODO()
-	adds, err := SerializeProperties(ctx, diff.Adds, enc, showSecrets)
+	adds, err := SerializeProperties(ctx, resource.ToResourcePropertyMap(diff.Adds), enc, showSecrets)
 	if err != nil {
 		return apitype.PlanDiffV1{}, err
 	}
 
-	updates, err := SerializeProperties(ctx, diff.Updates, enc, showSecrets)
+	updates, err := SerializeProperties(ctx, resource.ToResourcePropertyMap(diff.Updates), enc, showSecrets)
 	if err != nil {
 		return apitype.PlanDiffV1{}, err
 	}
 
-	deletes := make([]string, len(diff.Deletes))
-	for i := range deletes {
-		deletes[i] = string(diff.Deletes[i])
-	}
+	deletes := slices.Clone(diff.Deletes)
 
 	return apitype.PlanDiffV1{
 		Adds:    adds,
@@ -66,12 +65,11 @@ func DeserializePlanDiff(
 		return deploy.PlanDiff{}, err
 	}
 
-	deletes := make([]resource.PropertyKey, len(diff.Deletes))
-	for i := range deletes {
-		deletes[i] = resource.PropertyKey(diff.Deletes[i])
-	}
-
-	return deploy.PlanDiff{Adds: adds, Updates: updates, Deletes: deletes}, nil
+	return deploy.PlanDiff{
+		Adds:    resource.FromResourcePropertyMap(adds),
+		Updates: resource.FromResourcePropertyMap(updates),
+		Deletes: slices.Clone(diff.Deletes),
+	}, nil
 }
 
 func SerializeResourcePlan(
@@ -89,10 +87,7 @@ func SerializeResourcePlan(
 		outputs = outs
 	}
 
-	steps := make([]apitype.OpType, len(plan.Ops))
-	for i, op := range plan.Ops {
-		steps[i] = apitype.OpType(op)
-	}
+	steps := slice.Cast[apitype.OpType](plan.Ops)
 
 	var goal *apitype.GoalV1
 	if plan.Goal != nil {
@@ -196,10 +191,7 @@ func DeserializeResourcePlan(
 		outputs = outs
 	}
 
-	ops := make([]display.StepOp, len(plan.Steps))
-	for i, op := range plan.Steps {
-		ops[i] = display.StepOp(op)
-	}
+	ops := slice.Cast[display.StepOp](plan.Steps)
 
 	return &deploy.ResourcePlan{
 		Goal:    goal,

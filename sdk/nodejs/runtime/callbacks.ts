@@ -274,6 +274,7 @@ export class CallbackServer implements ICallbackServer {
             ropts.replaceWith = opts.getReplaceWithList().map((dep) => new DependencyResource(dep));
             ropts.dependsOn = opts.getDependsOnList().map((dep) => new DependencyResource(dep));
             ropts.ignoreChanges = opts.getIgnoreChangesList();
+            ropts.hideDiffs = opts.getHideDiffList();
             ropts.parent = request.getParent() !== "" ? new DependencyResource(request.getParent()) : undefined;
             ropts.pluginDownloadURL = opts.getPluginDownloadUrl() !== "" ? opts.getPluginDownloadUrl() : undefined;
             ropts.protect = opts.getProtect();
@@ -303,7 +304,7 @@ export class CallbackServer implements ICallbackServer {
                 response.setProperties(request.getProperties());
                 response.setOptions(request.getOptions());
             } else {
-                const mprops = await serializeProperties("props", result.props);
+                const mprops = await serializeProperties("props", result.props, { keepOutputValues: true });
                 response.setProperties(gstruct.Struct.fromJavaScript(mprops));
 
                 // Copy the options over.
@@ -361,6 +362,9 @@ export class CallbackServer implements ICallbackServer {
                     }
                     if (result.opts.ignoreChanges !== undefined) {
                         opts.setIgnoreChangesList(result.opts.ignoreChanges);
+                    }
+                    if (result.opts.hideDiffs !== undefined) {
+                        opts.setHideDiffList(result.opts.hideDiffs);
                     }
                     if (result.opts.pluginDownloadURL !== undefined) {
                         opts.setPluginDownloadUrl(result.opts.pluginDownloadURL);

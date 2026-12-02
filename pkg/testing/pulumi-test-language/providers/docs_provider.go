@@ -97,7 +97,10 @@ func (p *DocsProvider) GetSchema(
 						" See also the external {{% ref /enum/v" + enumVersionString + "/schema.json#/provider %}}." +
 						" Use {{% ref #/functions/docs:index:fun %}} to set {{% ref " +
 						"#/resources/docs:index:Resource/inputProperties/in %}} using {{% ref " +
-						"#/functions/docs:index:fun/outputs/properties/out %}}.",
+						"#/functions/docs:index:fun/outputs/properties/out %}}." +
+						" Pass {{% ref #/functions/docs:index:multiWord/inputs/properties/in %}} to {{% ref " +
+						"#/functions/docs:index:multiWord %}} to read {{% ref " +
+						"#/functions/docs:index:multiWord/outputs/properties/out %}}.",
 					Properties: map[string]schema.PropertySpec{
 						"in": {
 							TypeSpec: schema.TypeSpec{
@@ -179,6 +182,33 @@ func (p *DocsProvider) GetSchema(
 					Required: []string{"out"},
 				},
 			},
+			"docs:index:multiWord": {
+				Description: "{{% ref #/functions/docs:index:multiWord %}} has a name with more than one word.",
+				Inputs: &schema.ObjectTypeSpec{
+					Type: "object",
+					Properties: map[string]schema.PropertySpec{
+						"in": {
+							TypeSpec: schema.TypeSpec{
+								Type: "boolean",
+							},
+							Description: "Will be used to set {{% ref #/functions/docs:index:multiWord/outputs/properties/out %}}.",
+						},
+					},
+					Required: []string{"in"},
+				},
+				Outputs: &schema.ObjectTypeSpec{
+					Type: "object",
+					Properties: map[string]schema.PropertySpec{
+						"out": {
+							TypeSpec: schema.TypeSpec{
+								Type: "boolean",
+							},
+							Description: "Will be the opposite of {{% ref #/functions/docs:index:multiWord/inputs/properties/in %}}.",
+						},
+					},
+					Required: []string{"out"},
+				},
+			},
 		},
 		Types: map[string]schema.ComplexTypeSpec{
 			"docs:index:ResourceData": {
@@ -211,23 +241,23 @@ func (p *DocsProvider) CheckConfig(
 	version, ok := req.News.GetOk("version")
 	if !ok {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "missing version"),
+			Failures: makeCheckConfigFailure("version", "missing version"),
 		}, nil
 	}
 	if !version.IsString() {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "version is not a string"),
+			Failures: makeCheckConfigFailure("version", "version is not a string"),
 		}, nil
 	}
 	if version.AsString() != "28.0.0" {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "version is not 28.0.0"),
+			Failures: makeCheckConfigFailure("version", "version is not 28.0.0"),
 		}, nil
 	}
 
 	if req.News.Len() != 1 {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("", fmt.Sprintf("too many properties: %v", req.News)),
+			Failures: makeCheckConfigFailure("", fmt.Sprintf("too many properties: %v", req.News)),
 		}, nil
 	}
 

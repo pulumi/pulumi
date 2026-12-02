@@ -172,7 +172,11 @@ func renderDiffDiagEvent(payload engine.DiagEventPayload, opts Options) string {
 		payload.Severity == diag.Debug && !opts.Debug {
 		return ""
 	}
-	return opts.Color.Colorize(payload.Prefix + payload.Message)
+	message := payload.Prefix + payload.Message
+	if payload.Severity == diag.Error {
+		message = appendDiagnosticSourceContext(message, payload.SourceContext)
+	}
+	return opts.Color.Colorize(message)
 }
 
 // resourceText returns the full URN string when ShowURNs is set, or the short
@@ -220,12 +224,12 @@ func renderDiffPolicyRemediationEvent(payload engine.PolicyRemediationEventPaylo
 	// a short diff summary similar to what is show for an update row is emitted.
 	if detailed {
 		var b bytes.Buffer
-		PrintObjectDiff(&b, *resource.ToResourceObjectDiff(diff), nil,
+		PrintObjectDiff(&b, *diff, nil,
 			false /*planning*/, 2, true /*summary*/, true /*truncateOutput*/, false /*debug*/, opts.ShowSecrets, nil)
 		remediationLine = fmt.Sprintf("%s\n%s", remediationLine, b.String())
 	} else {
 		var b bytes.Buffer
-		writeShortDiff(&b, resource.ToResourceObjectDiff(diff), nil)
+		writeShortDiff(&b, diff, nil)
 		remediationLine = fmt.Sprintf("%s [%s]", remediationLine, b.String())
 	}
 
@@ -365,15 +369,13 @@ func renderSummaryEvent(event engine.SummaryEventPayload, resourcesErrored, reso
 
 	// add error summary
 	if resourcesErrored > 0 {
-		errSummary := "    " + colors.Red + fmt.Sprintf("%d errored", resourcesErrored) + colors.Reset
-		out.WriteString(errSummary)
-		out.WriteString("\n")
+		fprintIgnoreError(out, opts.Color.Colorize(
+			fmt.Sprintf("    %s%d errored%s\n", colors.SpecError, resourcesErrored, colors.Reset)))
 	}
 	// add awaiting summary
 	if resourcesAwaited > 0 {
-		awaitSummary := "    " + colors.Yellow + fmt.Sprintf("%d awaiting", resourcesAwaited) + colors.Reset
-		out.WriteString(awaitSummary)
-		out.WriteString("\n")
+		fprintIgnoreError(out, opts.Color.Colorize(
+			fmt.Sprintf("    %s%d awaiting%s\n", colors.SpecWarning, resourcesAwaited, colors.Reset)))
 	}
 
 	if diffStyleSummary {

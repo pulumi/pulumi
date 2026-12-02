@@ -32,6 +32,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 )
 
@@ -69,7 +70,7 @@ func newPolicyIssueEditCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) 
 	args.outputFormat = defaultPolicyIssueGetOutputFormat()
 
 	cmd := &cobra.Command{
-		Use:     "edit <issue-id>",
+		Use:     "edit",
 		Aliases: []string{"update"},
 		Short:   "[EXPERIMENTAL] Edit the status, priority or assignee of a policy issue",
 		Long: "[EXPERIMENTAL] Edit the status, priority or assignee of a policy issue.\n" +
@@ -163,10 +164,7 @@ func policyIssueEditClientForOrg(
 }
 
 func joinPolicyIssueValues[T ~string](values []T) string {
-	names := make([]string, len(values))
-	for i, v := range values {
-		names[i] = string(v)
-	}
+	names := slice.Cast[string](values)
 	return strings.Join(names, ", ")
 }
 

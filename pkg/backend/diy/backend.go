@@ -66,6 +66,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/httputil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
@@ -666,15 +667,8 @@ func massageBlobPath(path string) (string, error) {
 		}
 	}
 
-	// On Windows a URI like file:///C:/my/path leaves "/C:/my/path" once the scheme is
-	// stripped. Drop the leading slash so filepath.Abs below doesn't treat the path as
-	// relative to the current drive and duplicate the drive letter (C:\C:\my\path).
-	if os.PathSeparator != '/' && strings.HasPrefix(path, "/") && filepath.VolumeName(path[1:]) != "" {
-		path = path[1:]
-	}
-
 	// For file:// backend, ensure a relative path is resolved. fileblob only supports absolute paths.
-	path, err = filepath.Abs(path)
+	path, err = filepath.Abs(fsutil.NormalizeFileURLPath(path))
 	if err != nil {
 		return "", fmt.Errorf("an IO error occurred while building the absolute path: %w", err)
 	}
@@ -829,6 +823,11 @@ func (b *diyBackend) SupportsDeployments() bool {
 
 func (b *diyBackend) GetDefaultOrg(ctx context.Context) (string, error) {
 	return "", nil
+}
+
+func (b *diyBackend) GetCurrentUserOrg(ctx context.Context) (string, error) {
+	user, _, _, err := b.CurrentUser()
+	return user, err
 }
 
 func (b *diyBackend) ParseStackReference(stackRef string) (backend.StackReference, error) {
