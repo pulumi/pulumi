@@ -208,6 +208,55 @@ async def test_callback_servicer_transform_keeps_output_value_dependencies():
             await servicer.shutdown()
 
 
+async def _identity_transform_options(
+    options: resource_pb2.TransformResourceOptions,
+) -> resource_pb2.TransformResourceOptions:
+    """
+    Runs an identity transform on a resource with the given options, and returns the options
+    that the transform sends back to the engine.
+    """
+    settings.configure(Settings(project="project", stack="stack"))
+    transform_request = resource_pb2.TransformRequest(
+        type="test:index:Resource",
+        name="resource",
+        custom=True,
+        options=options,
+    )
+
+    def identity(args: ResourceTransformArgs):
+        return pulumi.ResourceTransformResult(props=args.props, opts=args.opts)
+
+    async with monitor_servicer_stub(ResourceMonitorServicer()) as monitor_stub:
+        servicer = _untracked_callback_servicer(monitor_stub)
+        callback = servicer.register_transform(identity)
+
+        async with callback_servicer_stub(servicer) as stub:
+            result = await stub.Invoke(
+                CallbackInvokeRequest(
+                    token=callback.token,
+                    request=transform_request.SerializeToString(),
+                )
+            )
+            await servicer.shutdown()
+            return resource_pb2.TransformResponse.FromString(result.response).options
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(60)
+async def test_callback_servicer_transform_keeps_replace_with():
+    """
+    Tests that an identity transform keeps the `replace_with` option.
+
+    TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL
+    supports transforms.
+    """
+    options = resource_pb2.TransformResourceOptions(
+        hooks=resource_pb2.RegisterResourceRequest.ResourceHooksBinding(),
+        replace_with=["urn:pulumi:stack::project::test:index:Resource::other"],
+    )
+    assert await _identity_transform_options(options) == options
+
+
 @pytest.mark.asyncio
 @pytest.mark.timeout(60)
 async def test_callback_servicer_state_migration():
