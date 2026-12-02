@@ -20,7 +20,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
+	git "github.com/go-git/go-git/v6"
+	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/plumbing/object"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/iotest"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
@@ -255,4 +259,32 @@ func TestDefaultPrepareProjectUnknownRuntime(t *testing.T) {
 	err := pt.defaultPrepareProject(projinfo)
 	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "unrecognized project runtime")
+}
+
+// Test that defaultBranchCommit follows HEAD to the default branch, and does not assume that branch is "master".
+func TestDefaultBranchCommit(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	repo, err := git.PlainInit(dir, false, git.WithDefaultBranch(plumbing.NewBranchReferenceName("main")))
+	require.NoError(t, err)
+	wt, err := repo.Worktree()
+	require.NoError(t, err)
+	commit := func(msg string) plumbing.Hash {
+		hash, err := wt.Commit(msg, &git.CommitOptions{
+			AllowEmptyCommits: true,
+			Author:            &object.Signature{Name: "test", Email: "test@example.com", When: time.Now()},
+		})
+		require.NoError(t, err)
+		return hash
+	}
+
+	first := commit("first")
+	require.NoError(t, repo.Storer.SetReference(
+		plumbing.NewHashReference(plumbing.NewBranchReferenceName("master"), first)))
+	second := commit("second")
+
+	actual, err := defaultBranchCommit(dir)
+	require.NoError(t, err)
+	assert.Equal(t, second.String(), actual)
 }

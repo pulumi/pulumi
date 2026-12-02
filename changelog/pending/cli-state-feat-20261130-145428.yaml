@@ -1,0 +1,4 @@
+component: cli/state
+kind: feat
+body: Add `--exclude` flag to `state move`
+time: 2026-11-30T14:54:28.270098165+01:00

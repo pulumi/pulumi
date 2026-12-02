@@ -1,0 +1,4 @@
+component: sdk
+kind: improvement
+body: Capture and label full stack traces in the Python, Go, and Node.js SDKs
+time: 2026-11-25T15:17:09.064599+01:00
