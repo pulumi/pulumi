@@ -174,7 +174,9 @@ jobs:
                 pkg/testing/pulumi-test-language 2 \
             --partition-module sdk 1 \
             --partition-module sdk/go/pulumi-language-go 1 \
-            --partition-module tests 8
+            --partition-module tests 8 \
+            --partition-module .golangci/plugins/noosexit 1 \
+            --partition-module .golangci/plugins/requiredfield 1
           )
 
           INTEGRATION_TEST_MATRIX=$(
