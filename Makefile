@@ -114,7 +114,10 @@ generate-automation-apis:: generate-nodejs-automation-api generate-python-automa
 
 # For the `pulumi` CLI, building grpc with grpcnotrace has no effect since there other imports that end up disabling
 # dead code elimation due to the usage of certain reflection methods.
-bin/pulumi: GO_BUILD_TAGS =
+#
+# cloud.google.com/go/storage has a build tag `disable_grpc_modules` which builds the package without its gRPC
+# DirectPath support, which pulls in grpc's xDS client and all of Envoy's protobufs. We only use the HTTP client.
+bin/pulumi: GO_BUILD_TAGS = disable_grpc_modules
 bin/pulumi: .make/proto .make/ensure/go $(shell bin/helpmakego pkg/cmd/pulumi)
 	go build -C pkg -o ../$@ -tags="${GO_BUILD_TAGS}" -ldflags "-X github.com/pulumi/pulumi/sdk/v3/go/common/version.Version=${VERSION}" ${PROJECT}
 
