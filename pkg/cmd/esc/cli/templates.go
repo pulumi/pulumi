@@ -14,32 +14,36 @@
 
 package cli
 
-import (
-	"embed"
-	"fmt"
-	"text/template"
-)
+import "strings"
 
-//go:embed templates
-var templatesFS embed.FS
+// These are written out by hand rather than with text/template: executing any template stops the linker from
+// removing unused methods, which adds tens of megabytes to the pulumi binary.
 
-var (
-	envGetTemplate  *template.Template
-	envDiffTemplate *template.Template
-)
-
-func init() {
-	mustLookup := func(t *template.Template, name string) *template.Template {
-		tt := t.Lookup(name)
-		if tt == nil {
-			panic(fmt.Errorf("missing template %v", name))
-		}
-		return tt
+func renderEnvGet(data *envGetTemplateData) string {
+	var b strings.Builder
+	if data.Value != "" {
+		b.WriteString("# Value\n```json\n" + data.Value + "\n```\n")
 	}
+	if data.Definition != "" {
+		b.WriteString("# Definition\n```yaml\n" + data.Definition + "\n```\n")
+	}
+	if len(data.Stack) != 0 {
+		b.WriteString("\n# Defined at\n")
+		for _, s := range data.Stack {
+			b.WriteString("- " + s + "\n")
+		}
+	}
+	b.WriteString("\n")
+	return b.String()
+}
 
-	root := template.New("templates")
-
-	templates := template.Must(root.ParseFS(templatesFS, "templates/*.tmpl"))
-	envGetTemplate = mustLookup(templates, "env-get.tmpl")
-	envDiffTemplate = mustLookup(templates, "env-diff.tmpl")
+func renderEnvDiff(data envDiffTemplateData) string {
+	var b strings.Builder
+	if data.Value != "" {
+		b.WriteString("# Value\n```diff\n" + data.Value + "\n```\n")
+	}
+	if data.Definition != "" {
+		b.WriteString("# Definition\n```diff\n" + data.Definition + "\n```\n")
+	}
+	return b.String()
 }

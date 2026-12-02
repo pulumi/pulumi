@@ -266,7 +266,6 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 	cmd = &cobra.Command{
 		Use:           "pulumi",
 		Short:         "Pulumi command line",
-		Version:       version.Version,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		Long: "Pulumi - Modern Infrastructure as Code\n" +
@@ -294,6 +293,11 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 					close(updateCheckResult)
 				}
 			}()
+
+			// `pulumi --version` only prints the version, so it skips all of the setup below.
+			if isVersionRequest(cmd) {
+				return nil
+			}
 
 			// Commands like `pulumi do` set DisableFlagParsing on themselves so they can
 			// build a dynamic flag tree from a provider's schema. cobra skips flag parsing
@@ -441,6 +445,10 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 			return nil
 		},
 		PersistentPostRun: func(cmd *cobra.Command, args []string) {
+			if isVersionRequest(cmd) {
+				return
+			}
+
 			agentauth.MaybePrintClaimWarning(cmd.Context(), cmd.ErrOrStderr())
 
 			// Before exiting, if there is a new version of the CLI available, print it out.
@@ -469,8 +477,6 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 			}
 		},
 	}
-
-	cmd.SetVersionTemplate("{{.Version}}\n")
 
 	cmd.PersistentFlags().StringVarP(&cwd, "cwd", "C", "",
 		"Run pulumi as if it had been started in another directory")
@@ -608,6 +614,10 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 		},
 	})
 
+	// We handle --version ourselves instead of setting cobra's Version and a version template: executing any
+	// text/template stops the linker from removing unused methods, which adds tens of megabytes to the binary.
+	cmd.Flags().Bool("version", false, "version for pulumi")
+
 	cmd.PersistentFlags().StringVar(&tracingHeaderFlag, "tracing-header", "",
 		"Include the tracing header with the given contents.")
 
@@ -629,7 +639,27 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 	// suggestions for closely-matching commands.
 	rattler.Install(cmd)
 
+	// rattler makes the root command runnable so that a bare `pulumi` shows help and exits non-zero. `--version` is
+	// handled before that.
+	groupRunE := cmd.RunE
+	cmd.RunE = func(c *cobra.Command, args []string) error {
+		if isVersionRequest(c) {
+			fmt.Fprintln(c.OutOrStdout(), version.Version)
+			return nil
+		}
+		return groupRunE(c, args)
+	}
+
 	return cmd, cleanup
+}
+
+// isVersionRequest reports whether c is the root command invoked with --version.
+func isVersionRequest(c *cobra.Command) bool {
+	if c.HasParent() {
+		return false
+	}
+	v, err := c.Flags().GetBool("version")
+	return err == nil && v
 }
 
 // haveNewerDevVersion checks whether we have a newer dev version available.
