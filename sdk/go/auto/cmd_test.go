@@ -116,6 +116,8 @@ func TestErrorIncompatibleVersion(t *testing.T) {
 }
 
 func TestNoGlobalPulumi(t *testing.T) {
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
+
 	dir := t.TempDir()
 	version := semver.Version{Major: 3, Minor: 98, Patch: 0}
 

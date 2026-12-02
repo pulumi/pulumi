@@ -79,7 +79,7 @@ func TestUpdatePlans(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), pName, sName)
 
 	opts := []LocalWorkspaceOption{
 		SecretsProvider("passphrase"),
@@ -254,7 +254,7 @@ func TestDestroyOptsConfigFile(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), pName, sName)
 	// Copy the test project to a temp directory.
 	pDir := t.TempDir()
 	err := fsutil.CopyFile(pDir, filepath.Join(".", "test", "testproj"), nil)
@@ -287,7 +287,7 @@ func TestRefreshOptsConfigFile(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), pName, sName)
 	// Copy the test project to a temp directory.
 	pDir := t.TempDir()
 	err := fsutil.CopyFile(pDir, filepath.Join(".", "test", "testproj"), nil)
@@ -321,7 +321,7 @@ func TestRefreshOptsDiff(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), pName, sName)
 	// Copy the test project to a temp directory.
 	pDir := t.TempDir()
 	err := fsutil.CopyFile(pDir, filepath.Join(".", "test", "testproj"), nil)
@@ -349,7 +349,7 @@ func TestRefreshOptsClearPendingCreates(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), pName, sName)
 	// Copy the test project to a temp directory.
 	pDir := t.TempDir()
 	err := fsutil.CopyFile(pDir, filepath.Join(".", "test", "testproj"), nil)
@@ -380,7 +380,7 @@ func TestRefreshOptsImportPendingCreates(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), pName, sName)
 	// Copy the test project to a temp directory.
 	pDir := t.TempDir()
 	err := fsutil.CopyFile(pDir, filepath.Join(".", "test", "testproj"), nil)
@@ -428,7 +428,7 @@ func TestRename(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), pName, sName)
 	// Copy the test project to a temp directory.
 	pDir := t.TempDir()
 	err := fsutil.CopyFile(pDir, filepath.Join(".", "test", "testproj"), nil)
@@ -458,7 +458,7 @@ func TestPreviewImportResources(t *testing.T) {
 	// Arrange
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), pName, sName)
 
 	s, err := NewStackInlineSource(ctx, stackName, pName, func(ctx *pulumi.Context) error {
 		ctx.Export("exp_static", pulumi.String("foo"))

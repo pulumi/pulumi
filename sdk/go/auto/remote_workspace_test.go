@@ -196,7 +196,7 @@ func testRemoteStackGitSource(
 	ctx := t.Context()
 	pName := "go_remote_proj"
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), pName, sName)
 	repo := GitRepo{
 		URL:         remoteTestRepo,
 		ProjectPath: "goproj",

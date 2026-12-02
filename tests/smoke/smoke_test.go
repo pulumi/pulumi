@@ -1240,6 +1240,7 @@ func TestParallelCgroups(t *testing.T) {
 // Test for https://github.com/pulumi/pulumi/issues/20035 check --stack missing doesn't panic for the console command
 func TestConsoleCommandMissingStack(t *testing.T) {
 	t.Parallel()
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()

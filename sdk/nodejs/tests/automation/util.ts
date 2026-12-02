@@ -26,13 +26,11 @@ export function getTestSuffix() {
 
 /** @internal */
 export function getTestOrg() {
-    if (process.env.PULUMI_TEST_ORG) {
-        return process.env.PULUMI_TEST_ORG;
+    // Without an access token, the tests use a file backend, which only accepts this organization.
+    if (!process.env.PULUMI_ACCESS_TOKEN) {
+        return "organization";
     }
-    if (process.env.PULUMI_ACCESS_TOKEN) {
-        return "pulumi-test";
-    }
-    return "organization";
+    return process.env.PULUMI_TEST_ORG || "pulumi-test";
 }
 
 /**

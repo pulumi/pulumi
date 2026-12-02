@@ -35,7 +35,7 @@ func TestConcurrentUpdateError(t *testing.T) {
 	ctx := t.Context()
 	pName := "conflict_error"
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), pName, sName)
 
 	// The program blocks until this file is removed, letting us hold one update inside the program while a
 	// second update races to produce a concurrent update error.
@@ -82,7 +82,7 @@ func TestInlineConcurrentUpdateError(t *testing.T) {
 	ctx := t.Context()
 	pName := "inline_conflict_error"
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), pName, sName)
 
 	block := make(chan struct{})
 
@@ -128,7 +128,7 @@ func TestCompilationErrorGo(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, compilationErrProj, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), compilationErrProj, sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "errors", "compilation_error", "go")
@@ -161,7 +161,7 @@ func TestSelectStack404Error(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, "testproj", sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), "testproj", sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "testproj")
@@ -182,7 +182,7 @@ func TestCreateStack409Error(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, "testproj", sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), "testproj", sName)
 
 	// initialize first stack
 	pDir := filepath.Join(".", "test", "testproj")
@@ -216,7 +216,7 @@ func TestCompilationErrorDotnet(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, compilationErrProj, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), compilationErrProj, sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "errors", "compilation_error", "dotnet")
@@ -249,7 +249,7 @@ func TestCompilationErrorTypescript(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, compilationErrProj, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), compilationErrProj, sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "errors", "compilation_error", "typescript")
@@ -293,7 +293,7 @@ func TestRuntimeErrorGo(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, runtimeErrProj, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), runtimeErrProj, sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "errors", "runtime_error", "go")
@@ -326,7 +326,7 @@ func TestRuntimeErrorInlineGo(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, runtimeErrProj, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), runtimeErrProj, sName)
 
 	// initialize
 	s, err := NewStackInlineSource(ctx, stackName, runtimeErrProj, func(ctx *pulumi.Context) error {
@@ -360,7 +360,7 @@ func TestRuntimeErrorPython(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, runtimeErrProj, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), runtimeErrProj, sName)
 
 	// initialize
 	pDir, err := filepath.Abs(filepath.Join(".", "test", "errors", "runtime_error", "python"))
@@ -434,7 +434,7 @@ func TestRuntimeErrorJavascript(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, runtimeErrProj, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), runtimeErrProj, sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "errors", "runtime_error", "javascript")
@@ -476,7 +476,7 @@ func TestRuntimeErrorTypescript(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, runtimeErrProj, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), runtimeErrProj, sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "errors", "runtime_error", "typescript")
@@ -518,7 +518,7 @@ func TestRuntimeErrorDotnet(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, runtimeErrProj, sName)
+	stackName := FullyQualifiedStackName(pulumiOrg(t), runtimeErrProj, sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "errors", "runtime_error", "dotnet")
