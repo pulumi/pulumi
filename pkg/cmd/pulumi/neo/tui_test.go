@@ -102,7 +102,7 @@ func runFirstFlushTick(t *testing.T, cmd tea.Cmd) tea.Msg {
 		case <-time.After(time.Second):
 		}
 	}
-	t.Fatal("did not find firstFlushReadyMsg in the WindowSizeMsg batch")
+	require.FailNow(t, "did not find firstFlushReadyMsg in the WindowSizeMsg batch")
 	return nil
 }
 
@@ -481,7 +481,7 @@ func TestModel_Update_KeyCtrlC_FirstPressCancelsWhenBusy(t *testing.T) {
 		require.True(t, ok, "Ctrl+C must post an AgentUserEventCancel, got %T", ev.event)
 		assert.Equal(t, userEventUserCancel, c.Type)
 	default:
-		t.Fatal("Ctrl+C while busy did not post a cancel event")
+		require.FailNow(t, "Ctrl+C while busy did not post a cancel event")
 	}
 
 	idx := um.findBlockKind(blockBusy)
@@ -516,7 +516,7 @@ func TestModel_Update_FinalEventWhileCancellingSendsAbandon(t *testing.T) {
 				_, isCancel := sent.event.(apitype.AgentUserEventCancel)
 				require.True(t, isCancel, "ESC must post a cancel, got %T", sent.event)
 			default:
-				t.Fatal("ESC did not enqueue a cancel event")
+				require.FailNow(t, "ESC did not enqueue a cancel event")
 			}
 
 			updated, _ = um.Update(ev)
@@ -529,7 +529,7 @@ func TestModel_Update_FinalEventWhileCancellingSendsAbandon(t *testing.T) {
 					"turn end while cancelling must enqueue an abandonCancel envelope")
 				assert.Nil(t, sent.event, "abandon envelopes must carry no wire event")
 			default:
-				t.Fatal("turn end while cancelling did not enqueue an abandonCancel envelope")
+				require.FailNow(t, "turn end while cancelling did not enqueue an abandonCancel envelope")
 			}
 		})
 	}
@@ -838,7 +838,7 @@ func TestModel_Update_KeyCtrlD_FirstPressCancelsWhenBusy(t *testing.T) {
 		require.True(t, ok, "Ctrl+D must post an AgentUserEventCancel, got %T", ev.event)
 		assert.Equal(t, userEventUserCancel, c.Type)
 	default:
-		t.Fatal("Ctrl+D while busy did not post a cancel event")
+		require.FailNow(t, "Ctrl+D while busy did not post a cancel event")
 	}
 }
 
@@ -957,7 +957,7 @@ func TestModel_Update_KeyEnter_Idle_SendsAndClearsInput(t *testing.T) {
 		require.True(t, ok, "Enter must post a UserMessage event, got %T", got.event)
 		assert.Equal(t, "hello", msg.Content)
 	default:
-		t.Fatal("Enter must post the input to outCh")
+		require.FailNow(t, "Enter must post the input to outCh")
 	}
 	assert.Empty(t, um.textInput.Value(), "input must clear after send")
 	assert.True(t, um.busy, "sending must enter the busy state")
@@ -1042,7 +1042,7 @@ func TestModel_Update_KeyEnter_QuitSubstring_StillSends(t *testing.T) {
 		require.True(t, ok, "Enter must post a UserMessage event, got %T", got.event)
 		assert.Equal(t, "quit the deploy", msg.Content)
 	default:
-		t.Fatal("a message containing the word 'quit' must still be sent")
+		require.FailNow(t, "a message containing the word 'quit' must still be sent")
 	}
 	assert.True(t, um.busy, "sending must enter the busy state")
 }
@@ -1198,7 +1198,7 @@ func TestModel_Update_KeyEnter_Approval_FullOutChannelKeepsPromptPending(t *test
 				assert.Equal(t, "appr_1", conf.ApprovalID)
 				assert.Equal(t, isAffirmative(in), conf.Approved)
 			default:
-				t.Fatal("retry Enter must post the confirmation")
+				require.FailNow(t, "retry Enter must post the confirmation")
 			}
 			assert.False(t, um.pendingApproval, "the retry must clear the prompt")
 		})
@@ -1226,7 +1226,7 @@ func TestModel_Update_KeyEnter_Approval_DenyWithReason(t *testing.T) {
 		assert.Equal(t, "appr_1", conf.ApprovalID)
 		assert.Equal(t, "not on prod", conf.Message, "denial must forward the typed reason")
 	default:
-		t.Fatal("Enter must post a confirmation event")
+		require.FailNow(t, "Enter must post a confirmation event")
 	}
 
 	assert.False(t, um.pendingApproval)
@@ -1252,7 +1252,7 @@ func TestModel_Update_KeyEnter_Approval_DenyEmpty(t *testing.T) {
 		assert.False(t, conf.Approved)
 		assert.Empty(t, conf.Message)
 	default:
-		t.Fatal("Enter must post a confirmation event even on empty input")
+		require.FailNow(t, "Enter must post a confirmation event even on empty input")
 	}
 	assert.False(t, um.busy)
 }
@@ -1297,7 +1297,7 @@ func TestModel_Update_KeyEnter_Approval_NotGatedByBusy(t *testing.T) {
 		require.True(t, ok)
 		assert.True(t, conf.Approved)
 	default:
-		t.Fatal("approval Enter must not be gated by busy")
+		require.FailNow(t, "approval Enter must not be gated by busy")
 	}
 }
 
@@ -1738,7 +1738,7 @@ func TestModel_Update_KeyEnter_SendingFirstMessageFreezesPlanMode(t *testing.T) 
 		assert.Equal(t, "kick off", msg.Content)
 		assert.True(t, got.planMode, "outbound envelope must carry the TUI's planMode")
 	default:
-		t.Fatal("Enter must post the input to outCh")
+		require.FailNow(t, "Enter must post the input to outCh")
 	}
 
 	assert.True(t, m.messageSent, "first send must freeze the plan-mode affordance")
@@ -1843,7 +1843,7 @@ func TestModel_Update_ApprovePlan_ClearsPlanMode(t *testing.T) {
 		assert.True(t, conf.Approved)
 		assert.Equal(t, "appr_3", conf.ApprovalID)
 	default:
-		t.Fatal("approving plan must post a confirmation event")
+		require.FailNow(t, "approving plan must post a confirmation event")
 	}
 
 	assert.False(t, m.planMode, "approved plan must auto-clear planMode")
@@ -1879,7 +1879,7 @@ func TestModel_Update_DenyPlan_LeavesPlanModeOn(t *testing.T) {
 		assert.False(t, conf.Approved)
 		assert.Equal(t, "cover error handling too", conf.Message, "denial text becomes the re-plan instructions")
 	default:
-		t.Fatal("denying plan must post a confirmation event")
+		require.FailNow(t, "denying plan must post a confirmation event")
 	}
 
 	assert.True(t, m.planMode, "denied plan must leave planMode on")
@@ -2023,7 +2023,7 @@ func TestModel_Update_AnswerQuestion_SendsConfirmationWithAnswer(t *testing.T) {
 		assert.Equal(t, answer, conf.Message,
 			"the typed text must be sent verbatim as instructions")
 	default:
-		t.Fatal("answering a question must post a confirmation event")
+		require.FailNow(t, "answering a question must post a confirmation event")
 	}
 
 	assert.False(t, m.pendingApproval, "submitting an answer must clear pendingApproval")
@@ -2115,7 +2115,7 @@ func TestModel_Update_AnswerQuestion_FullOutChannelKeepsQuestionPending(t *testi
 		assert.Equal(t, "appr_q5", conf.ApprovalID)
 		assert.Equal(t, "us-west-2", conf.Message)
 	default:
-		t.Fatal("retry Enter must post the answer")
+		require.FailNow(t, "retry Enter must post the answer")
 	}
 	assert.False(t, m.pendingIsQuestion, "the retry must clear the prompt")
 }
@@ -3089,7 +3089,7 @@ func TestModel_Update_CtrlA_AfterFirstMessage_DispatchesUpdate(t *testing.T) {
 		assert.Nil(t, got.update.PermissionMode,
 			"approval-mode toggle must not include permissionMode")
 	default:
-		t.Fatal("the debounce tick at the current gen must dispatch")
+		require.FailNow(t, "the debounce tick at the current gen must dispatch")
 	}
 }
 
@@ -3140,7 +3140,7 @@ func TestModel_Update_CtrlA_RapidPressesCollapseToOneDispatch(t *testing.T) {
 		assert.Equal(t, client.NeoApprovalModeManual, *got.update.ApprovalMode,
 			"the collapsed dispatch must carry the FINAL mode after all presses")
 	default:
-		t.Fatal("the current-gen tick must dispatch")
+		require.FailNow(t, "the current-gen tick must dispatch")
 	}
 
 	// And no further events on outCh.
@@ -3210,7 +3210,7 @@ func TestModel_Update_ApprovalDebounceTick_FullOutChannelRearms(t *testing.T) {
 		require.NotNil(t, got.update.ApprovalMode)
 		assert.Equal(t, client.NeoApprovalModeBalanced, *got.update.ApprovalMode)
 	default:
-		t.Fatal("the re-armed tick must dispatch once the channel drains")
+		require.FailNow(t, "the re-armed tick must dispatch once the channel drains")
 	}
 }
 
@@ -3245,7 +3245,7 @@ func TestModel_Update_PermissionDebounceTick_FullOutChannelRearms(t *testing.T) 
 		require.NotNil(t, got.update.PermissionMode)
 		assert.Equal(t, client.NeoPermissionModeReadOnly, *got.update.PermissionMode)
 	default:
-		t.Fatal("the re-armed tick must dispatch once the channel drains")
+		require.FailNow(t, "the re-armed tick must dispatch once the channel drains")
 	}
 }
 
@@ -3308,7 +3308,7 @@ func TestModel_Update_UISessionURL_UnfreezesPostMessageToggles(t *testing.T) {
 	case got := <-outCh:
 		require.NotNil(t, got.update)
 	default:
-		t.Fatal("debounce tick after UISessionURL must dispatch an update")
+		require.FailNow(t, "debounce tick after UISessionURL must dispatch an update")
 	}
 }
 
@@ -3373,7 +3373,7 @@ func TestModel_Update_CtrlR_AfterFirstMessage_DispatchesUpdate(t *testing.T) {
 		assert.Nil(t, got.update.ApprovalMode,
 			"permission-mode toggle must not include approvalMode")
 	default:
-		t.Fatal("the debounce tick at the current gen must dispatch")
+		require.FailNow(t, "the debounce tick at the current gen must dispatch")
 	}
 }
 
@@ -3417,7 +3417,7 @@ func TestModel_Update_CtrlR_RapidPressesCollapseToOneDispatch(t *testing.T) {
 		require.NotNil(t, got.update.PermissionMode)
 		assert.Equal(t, client.NeoPermissionModeDefault, *got.update.PermissionMode)
 	default:
-		t.Fatal("the current-gen tick must dispatch the final value")
+		require.FailNow(t, "the current-gen tick must dispatch the final value")
 	}
 }
 
@@ -3495,7 +3495,7 @@ func TestModel_Update_KeyEnter_FirstMessageCarriesAllModes(t *testing.T) {
 		assert.Equal(t, client.NeoApprovalModeBalanced, got.approvalMode)
 		assert.Equal(t, client.NeoPermissionModeReadOnly, got.permissionMode)
 	default:
-		t.Fatal("Enter must post the input to outCh")
+		require.FailNow(t, "Enter must post the input to outCh")
 	}
 }
 

@@ -54,12 +54,10 @@ func TestValidateWebhookFormat(t *testing.T) {
 	for _, f := range webhookFormats {
 		require.NoError(t, validateWebhookFormat(f), "expected %q to be valid", f)
 	}
-	if err := validateWebhookFormat("json"); err == nil {
-		t.Fatal("expected json to be rejected")
-	}
-	if err := validateWebhookFormat(""); err == nil {
-		t.Fatal("expected empty format to be rejected")
-	}
+	require.EqualError(t, validateWebhookFormat("json"),
+		`invalid --format "json": must be one of raw, slack, ms_teams, pulumi_deployments`)
+	require.EqualError(t, validateWebhookFormat(""),
+		`invalid --format "": must be one of raw, slack, ms_teams, pulumi_deployments`)
 }
 
 func TestValidateWebhookURL(t *testing.T) {

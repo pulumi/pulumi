@@ -621,7 +621,7 @@ func TestPolicyIssueList_InvalidFilterFailsBeforeFactory(t *testing.T) {
 	t.Parallel()
 
 	factory := func(context.Context, string) (policyIssueListClient, string, error) {
-		t.Fatal("factory must not be called when a filter is invalid")
+		require.FailNow(t, "factory must not be called when a filter is invalid")
 		return nil, "", nil
 	}
 	err := runPolicyIssueList(t.Context(), &bytes.Buffer{}, factory,

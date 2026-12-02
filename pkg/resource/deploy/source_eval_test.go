@@ -2698,7 +2698,7 @@ func TestRegisterPackageSameExtensionThreeTimesDoesNotDeadlock(t *testing.T) {
 		assert.Equal(t, res.refs[0], res.refs[1])
 		assert.Equal(t, res.refs[0], res.refs[2])
 	case <-time.After(2 * time.Second):
-		t.Fatal("RegisterPackage deadlocked when registering the same extension package three times")
+		require.FailNow(t, "RegisterPackage deadlocked when registering the same extension package three times")
 	}
 }
 
