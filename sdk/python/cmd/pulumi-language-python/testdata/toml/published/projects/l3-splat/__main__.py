@@ -8,6 +8,14 @@ source = nestedobject.Container("source", inputs=[
     "b",
 ])
 sink = nestedobject.Container("sink", inputs=source.details.apply(lambda details: [__item.value for __item in details]))
+set_optional = optional_primitive_ref.Resource("setOptional",
+    data={},
+    optional_data={
+        "string": "set",
+    })
+unset_optional = optional_primitive_ref.Resource("unsetOptional", data={})
+pulumi.export("setOptionalSplat", set_optional.optional_data.apply(lambda optional_data: [__item.string for __item in [optional_data] if __item is not None]))
+pulumi.export("unsetOptionalSplat", unset_optional.optional_data.apply(lambda optional_data: [__item.string for __item in [optional_data] if __item is not None]))
 list = optional_primitive_ref.Resource("list",
     data={},
     data_list=[
