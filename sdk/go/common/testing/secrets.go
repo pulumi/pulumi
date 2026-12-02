@@ -18,6 +18,9 @@ import (
 	"fmt"
 	"os"
 	"testing"
+
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
+	"github.com/stretchr/testify/require"
 )
 
 // SecretsUnavailableEnvVar names the environment variable that CI sets to "true" when it cannot give secrets to
@@ -26,22 +29,19 @@ const SecretsUnavailableEnvVar = "PULUMI_CI_SECRETS_UNAVAILABLE" //nolint:gosec 
 
 // SecretUnavailablef stops t because a secret or credential that the test needs is missing.
 //
-// Outside of CI (CI is not "true"), it skips t. In CI, it skips t only when PULUMI_CI_SECRETS_UNAVAILABLE is
-// "true", and fails t otherwise, so that a missing secret cannot silently disable a test.
+// Outside of CI, it skips t. In CI, it skips t only when PULUMI_CI_SECRETS_UNAVAILABLE is true, and fails t
+// otherwise, so that a missing secret cannot silently disable a test.
 func SecretUnavailablef(t testing.TB, format string, args ...any) {
 	t.Helper()
 
 	msg := fmt.Sprintf(format, args...)
-	if os.Getenv("CI") != "true" {
+	switch {
+	case !cmdutil.IsTruthy(os.Getenv("CI")):
 		t.Skipf("Skipping: %s", msg)
-	}
-	switch v := os.Getenv(SecretsUnavailableEnvVar); v {
-	case "true":
+	case cmdutil.IsTruthy(os.Getenv(SecretsUnavailableEnvVar)):
 		t.Skipf("Skipping: %s (%s=true)", msg, SecretsUnavailableEnvVar)
-	case "", "false":
-		t.Fatalf("%s; set %s=true if CI cannot provide secrets", msg, SecretsUnavailableEnvVar)
 	default:
-		t.Fatalf("%s must be \"true\" or \"false\", got %q", SecretsUnavailableEnvVar, v)
+		require.FailNowf(t, msg, "set %s=true if CI cannot provide secrets", SecretsUnavailableEnvVar)
 	}
 }
 
