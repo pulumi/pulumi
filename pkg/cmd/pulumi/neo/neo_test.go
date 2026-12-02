@@ -539,7 +539,7 @@ func awaitClose(t *testing.T, ch <-chan struct{}, msg string) {
 	select {
 	case <-ch:
 	case <-time.After(2 * time.Second):
-		t.Fatalf("timed out waiting: %s", msg)
+		require.FailNowf(t, "timed out", "timed out waiting: %s", msg)
 	}
 }
 
@@ -1028,7 +1028,8 @@ func TestDispatchUserEvents_CancelRetriesExhaustedEmitsUICancelFailed(t *testing
 				failed = &f
 			}
 		case <-deadline:
-			t.Fatalf("timed out waiting for UICancelFailed; attempts=%d", attempts.Load())
+			require.FailNowf(t, "timed out waiting for UICancelFailed",
+				"timed out waiting for UICancelFailed; attempts=%d", attempts.Load())
 		}
 	}
 	assert.Contains(t, failed.Message, "still parked")
@@ -1136,7 +1137,7 @@ func TestDispatchUserEvents_AbandonCancelBeforeTaskReadyIsSilent(t *testing.T) {
 
 	select {
 	case evt := <-uiCh:
-		t.Fatalf("abandonCancel with no task must be silent, got %T", evt)
+		require.FailNowf(t, "unexpected UI event", "abandonCancel with no task must be silent, got %T", evt)
 	case <-time.After(200 * time.Millisecond):
 	}
 
@@ -1266,7 +1267,8 @@ func TestDispatchUserEvents_RetriesUserMessageOnTransientPostFailure(t *testing.
 				sawReconnected = true
 			}
 		case <-deadline:
-			t.Fatalf("timed out waiting for reconnect events; attempts=%d", attempts.Load())
+			require.FailNowf(t, "timed out waiting for reconnect events",
+				"timed out waiting for reconnect events; attempts=%d", attempts.Load())
 		}
 	}
 	assert.Equal(t, int32(2), attempts.Load(), "message must be retried after transient post failure")
@@ -1546,7 +1548,8 @@ func TestDispatchUserEvents_DropsUpdateSilentlyWhenTaskNotReady(t *testing.T) {
 	close(uiCh)
 	for evt := range uiCh {
 		if w, ok := evt.(UIWarning); ok {
-			t.Fatalf("pre-task update must drop silently, got UIWarning: %s", w.Message)
+			require.FailNowf(t, "unexpected UIWarning",
+				"pre-task update must drop silently, got UIWarning: %s", w.Message)
 		}
 	}
 }

@@ -303,32 +303,24 @@ func TestProgramCodegen(
 				testOutDir = filepath.Join(testdataPath, tt.Directory+"-pp", testcase.Language)
 			}
 			err = os.MkdirAll(testOutDir, 0o700)
-			if err != nil {
-				t.Fatalf("Failed to create %q: %s", testOutDir, err)
-			}
+			require.NoError(t, err)
 
 			contents, err := os.ReadFile(pclFile)
-			if err != nil {
-				t.Fatalf("could not read %v: %v", pclFile, err)
-			}
+			require.NoError(t, err, "could not read %v", pclFile)
 
 			expectedFile := filepath.Join(testOutDir, tt.Directory+"."+testcase.Extension)
 			if strings.HasPrefix(tt.Directory, transpiledExamplesDir) {
 				expectedFile = filepath.Join(testOutDir, filepath.Base(tt.Directory)+"."+testcase.Extension)
 			}
 			expected, err := os.ReadFile(expectedFile)
-			if err != nil && !pulumiAccept {
-				t.Fatalf("could not read %v: %v", expectedFile, err)
+			if !pulumiAccept {
+				require.NoError(t, err, "could not read %v", expectedFile)
 			}
 
 			parser := syntax.NewParser()
 			err = parser.ParseFile(bytes.NewReader(contents), tt.Directory+".pp")
-			if err != nil {
-				t.Fatalf("could not read %v: %v", pclFile, err)
-			}
-			if parser.Diagnostics.HasErrors() {
-				t.Fatalf("failed to parse files: %v", parser.Diagnostics)
-			}
+			require.NoError(t, err, "could not read %v", pclFile)
+			require.False(t, parser.Diagnostics.HasErrors(), "failed to parse files: %v", parser.Diagnostics)
 
 			hclFiles := map[string]*hcl.File{
 				tt.Directory + ".pp": {Body: parser.Files[0].Body, Bytes: parser.Files[0].Bytes},
@@ -340,22 +332,16 @@ func TestProgramCodegen(
 
 			opts := tt.BindOptions
 			absoluteProgramPath, err := filepath.Abs(testInputDir)
-			if err != nil {
-				t.Fatalf("failed to bind program: unable to find the absolute path of %v", testInputDir)
-			}
+			require.NoError(t, err, "unable to find the absolute path of %v", testInputDir)
 			opts = append(opts, pcl.DirPath(absoluteProgramPath))
 			opts = append(opts, pcl.ComponentBinder(pcl.ComponentProgramBinderFromFileSystem()))
 
 			program, diags, err := pcl.BindProgram(parser.Files, schema.NewPluginLoader(pluginCtx), opts...)
-			if err != nil {
-				t.Fatalf("could not bind program: %v", err)
-			}
+			require.NoError(t, err)
 			bindDiags := new(bytes.Buffer)
 			if len(diags) > 0 {
 				require.NoError(t, hcl.NewDiagnosticTextWriter(bindDiags, hclFiles, 80, false).WriteDiagnostics(diags))
-				if diags.HasErrors() {
-					t.Fatalf("failed to bind program:\n%s", bindDiags)
-				}
+				require.False(t, diags.HasErrors(), "failed to bind program:\n%s", bindDiags)
 				t.Logf("bind diags:\n%s", bindDiags)
 			}
 			var files map[string][]byte
@@ -390,7 +376,7 @@ func TestProgramCodegen(
 				err := hcl.NewDiagnosticTextWriter(buf, hclFiles, 80, false).WriteDiagnostics(diags)
 				require.NoError(t, err, "Failed to write diag")
 
-				t.Fatalf("failed to generate program:\n%s", buf)
+				require.FailNowf(t, "failed to generate program", "%s", buf)
 			}
 
 			if pulumiAccept {

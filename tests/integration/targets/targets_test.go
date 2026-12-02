@@ -27,6 +27,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestUntargetedCreateDuringTargetedUpdate(t *testing.T) {
@@ -49,11 +50,10 @@ func TestUntargetedCreateDuringTargetedUpdate(t *testing.T) {
 	e.RunCommand("pulumi", "up", "--non-interactive", "--skip-preview", "--yes")
 	urn, _ := e.RunCommand("pulumi", "stack", "output", "urn")
 
-	if err := fsutil.CopyFile(
+	err = fsutil.CopyFile(
 		path.Join(e.RootPath, "untargeted_create", "index.ts"),
-		path.Join("untargeted_create", "step1", "index.ts"), nil); err != nil {
-		t.Fatalf("error copying index.ts file: %v", err)
-	}
+		path.Join("untargeted_create", "step1", "index.ts"), nil)
+	require.NoError(t, err, "error copying index.ts file")
 
 	e.RunCommand("pulumi", "up", "--target", strings.TrimSpace(urn), "--non-interactive", "--skip-preview", "--yes")
 	e.RunCommand("pulumi", "refresh", "--non-interactive", "--yes")

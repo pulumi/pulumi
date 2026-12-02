@@ -62,10 +62,6 @@ func TestStackCommands(t *testing.T) {
 		stacks, current := integration.GetStacks(e)
 		require.Len(t, stacks, 1)
 		require.NotNil(t, current)
-		if current == nil {
-			t.Logf("stacks: %v, current: %v", stacks, current)
-			t.Fatalf("No current stack?")
-		}
 
 		assert.Equal(t, "foo", *current)
 		assert.Contains(t, stacks, "foo")
@@ -90,20 +86,14 @@ func TestStackCommands(t *testing.T) {
 
 		// Last one created is always selected.
 		stacks, current := integration.GetStacks(e)
-		if current == nil {
-			t.Fatalf("No stack was labeled as current among: %v", stacks)
-		} else {
-			assert.Equal(t, "lothric", *current)
-		}
+		require.NotNil(t, current, "No stack was labeled as current among: %v", stacks)
+		assert.Equal(t, "lothric", *current)
 
 		// Select works
 		e.RunCommand("pulumi", "stack", "select", "blighttown")
 		stacks, current = integration.GetStacks(e)
-		if current == nil {
-			t.Fatalf("No stack was labeled as current among: %v", stacks)
-		} else {
-			assert.Equal(t, "blighttown", *current)
-		}
+		require.NotNil(t, current, "No stack was labeled as current among: %v", stacks)
+		assert.Equal(t, "blighttown", *current)
 
 		// Error
 		out, err := e.RunCommandExpectError("pulumi", "stack", "select", "anor-londo")
@@ -127,21 +117,15 @@ func TestStackCommands(t *testing.T) {
 
 		// Last one created is always selected.
 		stacks, current := integration.GetStacks(e)
-		if current == nil {
-			t.Fatalf("No stack was labeled as current among: %v", stacks)
-		} else {
-			assert.Equal(t, "second", *current)
-		}
+		require.NotNil(t, current, "No stack was labeled as current among: %v", stacks)
+		assert.Equal(t, "second", *current)
 
 		// Specifying `--no-select` prevents selection.
 		e.RunCommand("pulumi", "stack", "init", "third", "--no-select")
 		stacks, current = integration.GetStacks(e)
-		if current == nil {
-			t.Fatalf("No stack was labeled as current among: %v", stacks)
-		} else {
-			// "second" should still be selected.
-			assert.Equal(t, "second", *current)
-		}
+		require.NotNil(t, current, "No stack was labeled as current among: %v", stacks)
+		// "second" should still be selected.
+		assert.Equal(t, "second", *current)
 
 		require.Len(t, stacks, 3)
 		assert.Contains(t, stacks, "first")
@@ -162,11 +146,8 @@ func TestStackCommands(t *testing.T) {
 
 		// Last one created is always selected.
 		stacks, current := integration.GetStacks(e)
-		if current == nil {
-			t.Fatalf("No stack was labeled as current among: %v", stacks)
-		} else {
-			assert.Equal(t, "two", *current)
-		}
+		require.NotNil(t, current, "No stack was labeled as current among: %v", stacks)
+		assert.Equal(t, "two", *current)
 
 		e.RunCommand("pulumi", "stack", "unselect")
 		_, updatedCurrentStack := integration.GetStacks(e)
@@ -865,9 +846,7 @@ func TestLocalStateGzip(t *testing.T) {
 	// Check stack history is still good even with mixed gzip / json files
 	rawHistory, _ := e.RunCommand("pulumi", "stack", "history", "--json")
 	var history []any
-	if err := json.Unmarshal([]byte(rawHistory), &history); err != nil {
-		t.Fatalf("Can't unmarshall history json")
-	}
+	require.NoError(t, json.Unmarshal([]byte(rawHistory), &history))
 	require.Len(t, history, 6, "Stack history doesn't match reality")
 }
 

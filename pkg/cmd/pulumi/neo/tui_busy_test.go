@@ -271,7 +271,8 @@ func TestBusy_EscClearsDraftBeforeCancel(t *testing.T) {
 
 			select {
 			case ev := <-outCh:
-				t.Fatalf("ESC must not post any user event when clearing a draft, got %T", ev.event)
+				require.FailNowf(t, "unexpected outbound event",
+					"ESC must not post any user event when clearing a draft, got %T", ev.event)
 			default:
 			}
 		})
@@ -339,7 +340,8 @@ func TestBusy_EscRetryableAfterCancelPostFailure(t *testing.T) {
 		_, ok := ev.event.(apitype.AgentUserEventCancel)
 		require.True(t, ok, "retry ESC must post an AgentUserEventCancel, got %T", ev.event)
 	default:
-		t.Fatalf("ESC after a failed cancel POST must retry the cancel (cancelling=%v)", m.cancelling)
+		require.FailNowf(t, "no cancel retry posted",
+			"ESC after a failed cancel POST must retry the cancel (cancelling=%v)", m.cancelling)
 	}
 }
 

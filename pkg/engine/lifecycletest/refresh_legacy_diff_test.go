@@ -220,7 +220,7 @@ func validateRefreshBasicsWithLegacyDiffCombination(
 		case urnA, urnB, urnC:
 			// break
 		default:
-			t.Fatalf("unexpected resource %v", urn)
+			require.FailNowf(t, "unexpected resource", "%v", urn)
 		}
 
 		// The only resources left in the checkpoint should be those that were not deleted by the refresh.

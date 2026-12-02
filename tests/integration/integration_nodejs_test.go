@@ -481,7 +481,7 @@ func TestStackParenting(t *testing.T) {
 					// disabled so they won't have a parent for now.
 					assert.Equal(t, resource.URN(""), res.Parent)
 				default:
-					t.Fatalf("unexpected name %s", res.URN.Name())
+					require.FailNowf(t, "unexpected resource", "unexpected name %s", res.URN.Name())
 				}
 			}
 		},

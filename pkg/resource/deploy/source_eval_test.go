@@ -938,9 +938,8 @@ func TestRegistrationObserverNotResolvedForUnsuccessfulRegisterResource(t *testi
 				})
 			}
 
-			if registration, _, ok := observeRegistration(observer, expectedURN).TryResult(); ok {
-				t.Fatalf("observer should not resolve an unsuccessful registration: %+v", registration)
-			}
+			registration, _, ok := observeRegistration(observer, expectedURN).TryResult()
+			require.False(t, ok, "observer should not resolve an unsuccessful registration: %+v", registration)
 		})
 	}
 }
@@ -1036,8 +1035,8 @@ func TestRegistrationObserverNotResolvedForLocalComponentOnRegister(t *testing.T
 
 	select {
 	case got := <-getterDone:
-		t.Fatalf("observer should not have resolved local component on RegisterResource alone; got %+v err=%v",
-			got.reg, got.err)
+		require.FailNowf(t, "observer should not have resolved local component on RegisterResource alone",
+			"got %+v err=%v", got.reg, got.err)
 	case <-time.After(50 * time.Millisecond):
 		// Expected: still pending.
 	}
@@ -1079,7 +1078,7 @@ func driveIter(t *testing.T, iter SourceIterator, runInfo *EvalRunInfo) {
 		case RegisterResourceOutputsEvent:
 			e.Done()
 		default:
-			t.Fatalf("unexpected event type %T", ev)
+			require.FailNowf(t, "unexpected event type", "%T", ev)
 		}
 	}
 }
@@ -1199,7 +1198,8 @@ func TestRegistrationObserverRemoteComponentNotResolvedOnRegister(t *testing.T) 
 
 	select {
 	case err := <-done:
-		t.Fatalf("observer should not have resolved a remote component lacking RegisterResourceOutputs; err=%v", err)
+		require.FailNowf(t, "observer should not have resolved a remote component lacking RegisterResourceOutputs",
+			"err=%v", err)
 	case <-time.After(50 * time.Millisecond):
 		// Expected: still pending.
 	}
@@ -2139,7 +2139,7 @@ func TestResouceMonitor_remoteComponentResourceOptions(t *testing.T) {
 						},
 					})
 				default:
-					t.Fatalf("unexpected event: %#v", ev)
+					require.FailNowf(t, "unexpected event", "%#v", ev)
 				}
 			}
 

@@ -17,32 +17,33 @@ package cli
 import (
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestValidateWebhookName(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name string
-		in   string
-		ok   bool
+		name    string
+		in      string
+		wantErr string
 	}{
-		{"empty", "", false},
-		{"basic", "deploy", true},
-		{"dots-dashes-underscores", "a.b-c_d", true},
-		{"slash", "a/b", false},
-		{"space", "a b", false},
-		{"max-len", strings.Repeat("a", webhookNameMaxLen), true},
-		{"too-long", strings.Repeat("a", webhookNameMaxLen+1), false},
+		{"empty", "", "webhook name cannot be empty"},
+		{"basic", "deploy", ""},
+		{"dots-dashes-underscores", "a.b-c_d", ""},
+		{"slash", "a/b", `webhook name "a/b" must only contain letters, digits, '.', '_', or '-'`},
+		{"space", "a b", `webhook name "a b" must only contain letters, digits, '.', '_', or '-'`},
+		{"max-len", strings.Repeat("a", webhookNameMaxLen), ""},
+		{"too-long", strings.Repeat("a", webhookNameMaxLen+1), "webhook name must be at most 32 characters"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			err := validateWebhookName(tc.in)
-			if tc.ok && err != nil {
-				t.Fatalf("expected ok, got %v", err)
-			}
-			if !tc.ok && err == nil {
-				t.Fatalf("expected error for %q", tc.in)
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tc.wantErr)
 			}
 		})
 	}
@@ -51,9 +52,7 @@ func TestValidateWebhookName(t *testing.T) {
 func TestValidateWebhookFormat(t *testing.T) {
 	t.Parallel()
 	for _, f := range webhookFormats {
-		if err := validateWebhookFormat(f); err != nil {
-			t.Fatalf("expected %q to be valid: %v", f, err)
-		}
+		require.NoError(t, validateWebhookFormat(f), "expected %q to be valid", f)
 	}
 	if err := validateWebhookFormat("json"); err == nil {
 		t.Fatal("expected json to be rejected")
@@ -65,36 +64,37 @@ func TestValidateWebhookFormat(t *testing.T) {
 
 func TestValidateWebhookURL(t *testing.T) {
 	t.Parallel()
+	const slackURLErr = "slack webhooks require a --url starting with https://hooks.slack.com/"
+	const deploymentsURLErr = "pulumi_deployments webhooks require --url to be of the form <project>/<stack>"
 	cases := []struct {
-		name   string
-		format string
-		url    string
-		ok     bool
+		name    string
+		format  string
+		url     string
+		wantErr string
 	}{
-		{"raw-https", webhookFormatRaw, "https://example.com/hook", true},
-		{"raw-http", webhookFormatRaw, "http://example.com/hook", true},
-		{"raw-no-scheme", webhookFormatRaw, "example.com/hook", false},
-		{"raw-ftp", webhookFormatRaw, "ftp://example.com/hook", false},
-		{"raw-empty", webhookFormatRaw, "", false},
-		{"slack-ok", webhookFormatSlack, "https://hooks.slack.com/services/abc", true},
-		{"slack-wrong-host", webhookFormatSlack, "https://example.com/hook", false},
-		{"slack-http", webhookFormatSlack, "http://hooks.slack.com/services/abc", false},
-		{"deployments-ok", webhookFormatPulumiDeployments, "myproject/mystack", true},
-		{"deployments-extra-slash", webhookFormatPulumiDeployments, "myproject/mystack/foo", false},
-		{"deployments-no-slash", webhookFormatPulumiDeployments, "myproject", false},
-		{"deployments-space", webhookFormatPulumiDeployments, "my project/stack", false},
-		{"msteams-https", webhookFormatMSTeams, "https://outlook.office.com/webhook/abc", true},
-		{"empty-format-https", "", "https://example.com/hook", true},
+		{"raw-https", webhookFormatRaw, "https://example.com/hook", ""},
+		{"raw-http", webhookFormatRaw, "http://example.com/hook", ""},
+		{"raw-no-scheme", webhookFormatRaw, "example.com/hook", `--url "example.com/hook" must use http or https`},
+		{"raw-ftp", webhookFormatRaw, "ftp://example.com/hook", `--url "ftp://example.com/hook" must use http or https`},
+		{"raw-empty", webhookFormatRaw, "", "--url cannot be empty"},
+		{"slack-ok", webhookFormatSlack, "https://hooks.slack.com/services/abc", ""},
+		{"slack-wrong-host", webhookFormatSlack, "https://example.com/hook", slackURLErr},
+		{"slack-http", webhookFormatSlack, "http://hooks.slack.com/services/abc", slackURLErr},
+		{"deployments-ok", webhookFormatPulumiDeployments, "myproject/mystack", ""},
+		{"deployments-extra-slash", webhookFormatPulumiDeployments, "myproject/mystack/foo", deploymentsURLErr},
+		{"deployments-no-slash", webhookFormatPulumiDeployments, "myproject", deploymentsURLErr},
+		{"deployments-space", webhookFormatPulumiDeployments, "my project/stack", deploymentsURLErr},
+		{"msteams-https", webhookFormatMSTeams, "https://outlook.office.com/webhook/abc", ""},
+		{"empty-format-https", "", "https://example.com/hook", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			err := validateWebhookURL(tc.format, tc.url)
-			if tc.ok && err != nil {
-				t.Fatalf("expected ok, got %v", err)
-			}
-			if !tc.ok && err == nil {
-				t.Fatalf("expected error for format=%q url=%q", tc.format, tc.url)
+			if tc.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tc.wantErr)
 			}
 		})
 	}

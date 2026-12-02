@@ -144,7 +144,7 @@ func TestPumpKeepsDrainingWhileEditorIsSlow(t *testing.T) {
 		select {
 		case uiCh <- UIAssistantMessage{Content: "x"}:
 		case <-time.After(2 * time.Second):
-			t.Fatalf("pump stopped draining at event %d while the editor was slow", i)
+			require.FailNowf(t, "pump stopped draining", "pump stopped draining at event %d while the editor was slow", i)
 		}
 	}
 	uiCh <- UITaskIdle{}
