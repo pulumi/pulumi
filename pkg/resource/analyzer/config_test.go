@@ -1079,7 +1079,7 @@ func TestReconcilePolicyPackConfigValidationErrors(t *testing.T) {
 					},
 				},
 			},
-			ExpectedValidationErrors: []string{"foo-policy: foo is required"},
+			ExpectedValidationErrors: []string{"foo-policy: missing properties: 'foo'"},
 		},
 		{
 			Test: "Default value set to incorrect type",
@@ -1097,7 +1097,7 @@ func TestReconcilePolicyPackConfigValidationErrors(t *testing.T) {
 					},
 				},
 			},
-			ExpectedValidationErrors: []string{"foo-policy: foo: Invalid type. Expected: string, given: integer"},
+			ExpectedValidationErrors: []string{"foo-policy: foo: expected string, but got number"},
 		},
 		{
 			Test: "Default value too long",
@@ -1115,7 +1115,7 @@ func TestReconcilePolicyPackConfigValidationErrors(t *testing.T) {
 					},
 				},
 			},
-			ExpectedValidationErrors: []string{"foo-policy: foo: String length must be less than or equal to 3"},
+			ExpectedValidationErrors: []string{"foo-policy: foo: length must be <= 3, but got 22"},
 		},
 		{
 			Test: "Default value too short",
@@ -1133,7 +1133,7 @@ func TestReconcilePolicyPackConfigValidationErrors(t *testing.T) {
 					},
 				},
 			},
-			ExpectedValidationErrors: []string{"foo-policy: foo: String length must be greater than or equal to 50"},
+			ExpectedValidationErrors: []string{"foo-policy: foo: length must be >= 50, but got 23"},
 		},
 		{
 			Test: "Default value set to invalid enum value",
@@ -1152,7 +1152,7 @@ func TestReconcilePolicyPackConfigValidationErrors(t *testing.T) {
 					},
 				},
 			},
-			ExpectedValidationErrors: []string{`foo-policy: foo: foo must be one of the following: "bar", "baz"`},
+			ExpectedValidationErrors: []string{`foo-policy: foo: value must be one of "bar", "baz"`},
 		},
 		{
 			Test: "Default value set to invalid constant value",
@@ -1170,7 +1170,7 @@ func TestReconcilePolicyPackConfigValidationErrors(t *testing.T) {
 					},
 				},
 			},
-			ExpectedValidationErrors: []string{`foo-policy: foo: foo does not match: "bar"`},
+			ExpectedValidationErrors: []string{`foo-policy: foo: value must be "bar"`},
 		},
 		{
 			Test: "Incorrect type",
@@ -1195,7 +1195,7 @@ func TestReconcilePolicyPackConfigValidationErrors(t *testing.T) {
 					},
 				},
 			},
-			ExpectedValidationErrors: []string{"foo-policy: foo: Invalid type. Expected: string, given: integer"},
+			ExpectedValidationErrors: []string{"foo-policy: foo: expected string, but got number"},
 		},
 		{
 			Test: "Invalid enum value",
@@ -1221,7 +1221,7 @@ func TestReconcilePolicyPackConfigValidationErrors(t *testing.T) {
 					},
 				},
 			},
-			ExpectedValidationErrors: []string{`foo-policy: foo: foo must be one of the following: "bar", "baz"`},
+			ExpectedValidationErrors: []string{`foo-policy: foo: value must be one of "bar", "baz"`},
 		},
 		{
 			Test: "Invalid constant value",
@@ -1246,7 +1246,7 @@ func TestReconcilePolicyPackConfigValidationErrors(t *testing.T) {
 					},
 				},
 			},
-			ExpectedValidationErrors: []string{`foo-policy: foo: foo does not match: "bar"`},
+			ExpectedValidationErrors: []string{`foo-policy: foo: value must be "bar"`},
 		},
 		{
 			Test: "Multiple validation errors",
@@ -1277,8 +1277,8 @@ func TestReconcilePolicyPackConfigValidationErrors(t *testing.T) {
 				},
 			},
 			ExpectedValidationErrors: []string{
-				"foo-policy: bar: Invalid type. Expected: integer, given: number",
-				"foo-policy: foo: String length must be less than or equal to 3",
+				"foo-policy: bar: expected integer, but got number",
+				"foo-policy: foo: length must be <= 3, but got 16",
 			},
 		},
 	}

@@ -15,6 +15,7 @@
 package analyzer
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -22,10 +23,11 @@ import (
 	"os"
 	"strings"
 
+	"github.com/santhosh-tekuri/jsonschema/v5"
+
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
-	"github.com/xeipuuv/gojsonschema"
 )
 
 // PolicyPackConfigFile is the content of a policy pack config file (--policy-pack-config).
@@ -269,55 +271,98 @@ func validatePolicyPackConfig(
 
 // validatePolicyConfig validates an individual policy's configuration.
 func validatePolicyConfig(schema plugin.AnalyzerPolicyConfigSchema, config map[string]any) ([]string, error) {
-	var errors []string
-	schemaLoader := gojsonschema.NewGoLoader(convertSchema(schema))
-	documentLoader := gojsonschema.NewGoLoader(config)
-	result, err := gojsonschema.Validate(schemaLoader, documentLoader)
-	if err != nil {
-		return nil, err
-	}
-	if !result.Valid() {
-		for _, err := range result.Errors() {
-			// Root errors are prefixed with "(root):" (e.g. "(root): foo is required"),
-			// but that's just noise for our purposes, so we trim it from the message.
-			msg := strings.TrimPrefix(err.String(), "(root): ")
-			errors = append(errors, msg)
-		}
-	}
-	return errors, nil
+	return validateJSONSchema(convertSchema(schema), config)
 }
 
 // ValidatePolicyPackConfig validates a policy pack configuration against the specified config schema.
 func ValidatePolicyPackConfig(schemaMap map[string]apitype.PolicyConfigSchema,
 	config map[string]*json.RawMessage,
-) (err error) {
+) error {
 	for property, schema := range schemaMap {
-		schemaLoader := gojsonschema.NewGoLoader(schema)
-
 		// If the config for this property is nil, we override it with an empty
 		// json struct to ensure the config is not missing any required properties.
-		propertyConfig := config[property]
-		if propertyConfig == nil {
-			temp := json.RawMessage([]byte(`{}`))
-			propertyConfig = &temp
+		var propertyConfig any = map[string]any{}
+		if raw := config[property]; raw != nil {
+			propertyConfig = *raw
 		}
-		configLoader := gojsonschema.NewBytesLoader(*propertyConfig)
-		result, err := gojsonschema.Validate(schemaLoader, configLoader)
+
+		errs, err := validateJSONSchema(schema, propertyConfig)
 		if err != nil {
 			return fmt.Errorf("unable to validate schema: %w", err)
 		}
-
-		// If the result is invalid, we need to gather the errors to return to the user.
-		if !result.Valid() {
-			resultErrs := make([]string, len(result.Errors()))
-			for i, e := range result.Errors() {
-				resultErrs[i] = e.Description()
-			}
-			msg := "policy pack configuration is invalid: " + strings.Join(resultErrs, ", ")
-			return errors.New(msg)
+		if len(errs) != 0 {
+			return errors.New("policy pack configuration is invalid: " + strings.Join(errs, ", "))
 		}
 	}
-	return err
+	return nil
+}
+
+// validateJSONSchema validates a document against a JSON schema and returns a message for each violation, prefixed
+// with the path of the offending value unless it is the document itself. The schema and document can be any value
+// that marshals to JSON; a json.RawMessage is used as is.
+func validateJSONSchema(schema, document any) ([]string, error) {
+	schemaJSON, err := json.Marshal(schema)
+	if err != nil {
+		return nil, err
+	}
+	const schemaURL = "policy-config-schema.json"
+	compiler := jsonschema.NewCompiler()
+	compiler.Draft = jsonschema.Draft7
+	if err := compiler.AddResource(schemaURL, bytes.NewReader(schemaJSON)); err != nil {
+		return nil, err
+	}
+	compiled, err := compiler.Compile(schemaURL)
+	if err != nil {
+		return nil, err
+	}
+
+	// Round-trip the document through JSON so it's validated as the JSON a user would write, e.g. Go ints and
+	// float64s that hold whole numbers are both integers.
+	documentJSON, err := json.Marshal(document)
+	if err != nil {
+		return nil, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(documentJSON))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return nil, err
+	}
+
+	err = compiled.Validate(value)
+	validationErr, ok := errors.AsType[*jsonschema.ValidationError](err)
+	if !ok {
+		return nil, err
+	}
+	var messages []string
+	var collect func(e *jsonschema.ValidationError)
+	collect = func(e *jsonschema.ValidationError) {
+		if len(e.Causes) != 0 {
+			for _, cause := range e.Causes {
+				collect(cause)
+			}
+			return
+		}
+		if path := instancePath(e.InstanceLocation); path != "" {
+			messages = append(messages, path+": "+e.Message)
+		} else {
+			messages = append(messages, e.Message)
+		}
+	}
+	collect(validationErr)
+	return messages, nil
+}
+
+// instancePath turns a JSON pointer like "/foo/0/bar" into "foo.0.bar".
+func instancePath(pointer string) string {
+	if pointer == "" {
+		return ""
+	}
+	segments := strings.Split(strings.TrimPrefix(pointer, "/"), "/")
+	for i, segment := range segments {
+		segments[i] = strings.NewReplacer("~1", "/", "~0", "~").Replace(segment)
+	}
+	return strings.Join(segments, ".")
 }
 
 func convertSchema(schema plugin.AnalyzerPolicyConfigSchema) plugin.JSONSchema {

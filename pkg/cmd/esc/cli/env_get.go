@@ -116,13 +116,10 @@ func newEnvGetCmd(env *envCommand) *cobra.Command {
 				return nil
 			}
 
-			var markdown bytes.Buffer
-			if err := envGetTemplate.Execute(&markdown, data); err != nil {
-				return fmt.Errorf("internal error: rendering: %w", err)
-			}
+			markdown := renderEnvGet(data)
 
 			if !cmdutil.InteractiveTerminal() {
-				fmt.Fprint(get.env.esc.stdout, markdown.String())
+				fmt.Fprint(get.env.esc.stdout, markdown)
 				return nil
 			}
 
@@ -130,9 +127,9 @@ func newEnvGetCmd(env *envCommand) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("internal error: creating renderer: %w", err)
 			}
-			rendered, err := renderer.Render(markdown.String())
+			rendered, err := renderer.Render(markdown)
 			if err != nil {
-				rendered = markdown.String()
+				rendered = markdown
 			}
 			fmt.Fprint(get.env.esc.stdout, rendered)
 			return nil

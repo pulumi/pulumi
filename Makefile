@@ -112,14 +112,17 @@ test-go-automation-api::
 .PHONY: generate-automation-apis
 generate-automation-apis:: generate-nodejs-automation-api generate-python-automation-api generate-go-automation-api
 
-# For the `pulumi` CLI, building grpc with grpcnotrace has no effect since there other imports that end up disabling
-# dead code elimation due to the usage of certain reflection methods.
-#
 # cloud.google.com/go/storage has a build tag `disable_grpc_modules` which builds the package without its gRPC
 # DirectPath support, which pulls in grpc's xDS client and all of Envoy's protobufs. We only use the HTTP client.
-bin/pulumi: GO_BUILD_TAGS = disable_grpc_modules
+bin/pulumi: GO_BUILD_TAGS = grpcnotrace disable_grpc_modules
 bin/pulumi: .make/proto .make/ensure/go $(shell bin/helpmakego pkg/cmd/pulumi)
 	go build -C pkg -o ../$@ -tags="${GO_BUILD_TAGS}" -ldflags "-X github.com/pulumi/pulumi/sdk/v3/go/common/version.Version=${VERSION}" ${PROJECT}
+
+# Fails if anything reachable from the pulumi CLI calls reflect methods by a name that isn't a constant, e.g. by
+# executing a text/template. That stops the linker from removing unused methods and adds ~28MB to the binary.
+.PHONY: check_dead_code_elimination
+check_dead_code_elimination:
+	./scripts/check-dead-code-elimination.sh
 
 .PHONY: bin/pulumi-display.wasm
 bin/pulumi-display.wasm:: .make/ensure/go .make/ensure/phony pkg/backend/display/wasm/gold-size.txt

@@ -15,7 +15,6 @@
 package cli
 
 import (
-	"bytes"
 	"fmt"
 
 	"github.com/charmbracelet/glamour"
@@ -121,13 +120,10 @@ func newEnvDiffCmd(env *envCommand) *cobra.Command {
 
 			data := diff.diff(baseRef.String(), baseData, compareRef.String(), compareData)
 
-			var markdown bytes.Buffer
-			if err := envDiffTemplate.Execute(&markdown, data); err != nil {
-				return fmt.Errorf("internal error: rendering: %w", err)
-			}
+			markdown := renderEnvDiff(data)
 
 			if !cmdutil.InteractiveTerminal() {
-				fmt.Fprint(diff.env.esc.stdout, markdown.String())
+				fmt.Fprint(diff.env.esc.stdout, markdown)
 				return nil
 			}
 
@@ -135,9 +131,9 @@ func newEnvDiffCmd(env *envCommand) *cobra.Command {
 			if err != nil {
 				return fmt.Errorf("internal error: creating renderer: %w", err)
 			}
-			rendered, err := renderer.Render(markdown.String())
+			rendered, err := renderer.Render(markdown)
 			if err != nil {
-				rendered = markdown.String()
+				rendered = markdown
 			}
 			fmt.Fprint(diff.env.esc.stdout, rendered)
 			return nil

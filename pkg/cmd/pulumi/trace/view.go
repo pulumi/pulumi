@@ -15,12 +15,8 @@
 package trace
 
 import (
-	"fmt"
-	"net/http"
-	"net/url"
+	"errors"
 
-	"github.com/pulumi/appdash"
-	"github.com/pulumi/appdash/traceapp"
 	"github.com/spf13/cobra"
 
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
@@ -42,24 +38,12 @@ func NewViewTraceCmd() *cobra.Command {
 			"port 8008; the --port flag can be used to change this if necessary.",
 		Hidden: !env.DebugCommands.Value(),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			url, err := url.Parse(fmt.Sprintf("http://localhost:%d", port))
-			if err != nil {
-				return err
-			}
-
-			store := appdash.NewMemoryStore()
-			if err := readTrace(args[0], store); err != nil {
-				return err
-			}
-
-			app, err := traceapp.New(nil, url)
-			if err != nil {
-				return err
-			}
-			app.Store, app.Queryer = store, store
-
-			fmt.Fprintf(cmd.OutOrStdout(), "Displaying trace at %v\n", url)
-			return http.ListenAndServe(fmt.Sprintf(":%d", port), app) //nolint:gosec
+			// TODO: the appdash trace viewer (github.com/pulumi/appdash/traceapp) renders its pages with
+			// html/template. Executing any template stops the linker from removing unused methods, which adds tens
+			// of megabytes to the binary, so the viewer is disabled here. To bring it back without that cost, move
+			// the viewer into a separate binary, or convert the trace with `pulumi convert-trace` and open it in an
+			// external viewer.
+			return errors.New("view-trace is disabled in this build; use `pulumi convert-trace` and an external viewer")
 		},
 	}
 

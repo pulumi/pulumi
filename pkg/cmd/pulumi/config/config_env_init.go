@@ -23,7 +23,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"text/template"
 
 	"github.com/charmbracelet/glamour"
 	"github.com/pulumi/pulumi/pkg/v3/backend"
@@ -82,15 +81,6 @@ func newConfigEnvInitCmd(parent *configEnvCmd) *cobra.Command {
 
 	return cmd
 }
-
-var envPreviewTemplate = template.Must(template.New("env-preview").Parse("# Value\n" +
-	"```json\n" +
-	"{{.Preview}}\n" +
-	"```\n" +
-	"# Definition\n" +
-	"```yaml\n" +
-	"{{.Definition}}\n" +
-	"```\n"))
 
 type configEnvInitCmd struct {
 	parent *configEnvCmd
@@ -326,26 +316,19 @@ func (cmd *configEnvInitCmd) renderPreview(
 		return "", fmt.Errorf("encoding value: %w", err)
 	}
 
-	var markdown bytes.Buffer
-	err = envPreviewTemplate.Execute(&markdown, map[string]any{
-		"Preview":    string(envJSON),
-		"Definition": string(yaml),
-	})
-	if err != nil {
-		return "", fmt.Errorf("rendering preview: %w", err)
-	}
+	markdown := "# Value\n```json\n" + string(envJSON) + "\n```\n# Definition\n```yaml\n" + string(yaml) + "\n```\n"
 
 	if !cmdutil.InteractiveTerminal() {
-		return markdown.String(), nil
+		return markdown, nil
 	}
 
 	renderer, err := glamour.NewTermRenderer(glamour.WithAutoStyle(), glamour.WithWordWrap(0))
 	if err != nil {
 		return "", fmt.Errorf("internal error: creating renderer: %w", err)
 	}
-	rendered, err := renderer.Render(markdown.String())
+	rendered, err := renderer.Render(markdown)
 	if err != nil {
-		rendered = markdown.String()
+		rendered = markdown
 	}
 
 	return rendered, nil

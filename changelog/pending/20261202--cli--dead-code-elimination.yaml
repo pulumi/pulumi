@@ -1,0 +1,4 @@
+component: cli
+kind: improvement
+body: Reduce the size of the pulumi binary by a further 28MB by letting the linker remove unused methods
+time: 2026-12-02T11:45:10-03:00
