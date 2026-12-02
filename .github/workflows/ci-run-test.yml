@@ -91,6 +91,9 @@ env:
   SEGMENT_DOWNLOAD_TIMEOUT_MIN: 10
   ESC_ACTION_ENVIRONMENT: pulumi/github-secrets/pulumi-pulumi
   ESC_ACTION_EXPORT_ENVIRONMENT_VARIABLES: PULUMI_ACCESS_TOKEN=PULUMI_PROD_ACCESS_TOKEN,OTEL_EXPORTER_OTLP_ENDPOINT
+  # Pull requests from forks get no OIDC token, so they cannot fetch secrets from ESC. Tests that
+  # need a secret skip when it is missing. Everywhere else, a missing secret fails the job.
+  PULUMI_CI_SECRETS_UNAVAILABLE: ${{ github.event.pull_request.head.repo.fork == true }}
 
 jobs:
   test:
@@ -116,6 +119,7 @@ jobs:
     steps:
       - name: Authenticate with Pulumi Cloud
         id: pulumi-auth
+        if: env.PULUMI_CI_SECRETS_UNAVAILABLE != 'true'
         uses: pulumi/auth-actions@40602447438aac90bca2b87b4528a81120a388b1 # main
         with:
           organization: pulumi
@@ -123,9 +127,31 @@ jobs:
           export-environment-variables: false
       - name: Fetch secrets from ESC
         id: esc-secrets
+        if: env.PULUMI_CI_SECRETS_UNAVAILABLE != 'true'
         uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
         with:
           pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
+      - name: Check secrets are present
+        if: env.PULUMI_CI_SECRETS_UNAVAILABLE != 'true'
+        env:
+          AWS_CI_ACCESS_KEY: ${{ steps.esc-secrets.outputs.AWS_CI_ACCESS_KEY }}
+          AWS_CI_ACCESS_SECRET: ${{ steps.esc-secrets.outputs.AWS_CI_ACCESS_SECRET }}
+          AZURE_CLIENT_ID: ${{ steps.esc-secrets.outputs.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ steps.esc-secrets.outputs.AZURE_CLIENT_SECRET }}
+          AZURE_STORAGE_SAS_TOKEN: ${{ steps.esc-secrets.outputs.AZURE_STORAGE_SAS_TOKEN }}
+          AZURE_TENANT_ID: ${{ steps.esc-secrets.outputs.AZURE_TENANT_ID }}
+          CODECOV_TOKEN: ${{ steps.esc-secrets.outputs.CODECOV_TOKEN }}
+          GCP_SERVICE_ACCOUNT: ${{ steps.esc-secrets.outputs.GCP_SERVICE_ACCOUNT }}
+        run: |
+          missing=0
+          for name in PULUMI_ACCESS_TOKEN AWS_CI_ACCESS_KEY AWS_CI_ACCESS_SECRET AZURE_CLIENT_ID \
+            AZURE_CLIENT_SECRET AZURE_STORAGE_SAS_TOKEN AZURE_TENANT_ID CODECOV_TOKEN GCP_SERVICE_ACCOUNT; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Secret $name is empty."
+              missing=1
+            fi
+          done
+          exit "$missing"
       # Create a coverage file to register a testing job was started.
       # This artifact will be overwritten with "OK" at the end of the job.
       - name: Write test started file
@@ -488,7 +514,8 @@ jobs:
         with:
           directory: junit/
           fail_ci_if_error: false
-          override_branch: ${{ github.event_name == 'merge_group' && 'master' || github.head_ref }}
+          # Codecov accepts uploads without a token only for "<owner>:<branch>" branches.
+          override_branch: ${{ github.event_name == 'merge_group' && 'master' || (github.event.pull_request.head.repo.fork && github.event.pull_request.head.label) || github.head_ref }}
           verbose: true
           token: ${{ steps.esc-secrets.outputs.CODECOV_TOKEN }}
       - name: Summarize Test Time by Package
