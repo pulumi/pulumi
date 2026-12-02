@@ -259,6 +259,22 @@ async def test_callback_servicer_transform_keeps_replace_with():
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(60)
+async def test_callback_servicer_transform_keeps_hide_diffs():
+    """
+    Tests that an identity transform keeps the `hide_diffs` option.
+
+    TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL
+    supports transforms.
+    """
+    options = resource_pb2.TransformResourceOptions(
+        hooks=resource_pb2.RegisterResourceRequest.ResourceHooksBinding(),
+        hide_diff=["foo", "bar.baz"],
+    )
+    assert await _identity_transform_options(options) == options
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(60)
 async def test_callback_servicer_state_migration():
     """
     Tests that state migration callbacks round-trip the checkpoint-format JSON state and the
