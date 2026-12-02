@@ -95,6 +95,31 @@ func (i *dataPtrType) ToDataPtrOutputWithContext(ctx context.Context) DataPtrOut
 	return pulumi.ToOutputWithContext(ctx, i).(DataPtrOutput)
 }
 
+// DataArrayInput is an input type that accepts DataArray and DataArrayOutput values.
+// You can construct a concrete instance of `DataArrayInput` via:
+//
+//	DataArray{ DataArgs{...} }
+type DataArrayInput interface {
+	pulumi.Input
+
+	ToDataArrayOutput() DataArrayOutput
+	ToDataArrayOutputWithContext(context.Context) DataArrayOutput
+}
+
+type DataArray []DataInput
+
+func (DataArray) ElementType() reflect.Type {
+	return reflect.TypeOf((*[]Data)(nil)).Elem()
+}
+
+func (i DataArray) ToDataArrayOutput() DataArrayOutput {
+	return i.ToDataArrayOutputWithContext(context.Background())
+}
+
+func (i DataArray) ToDataArrayOutputWithContext(ctx context.Context) DataArrayOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(DataArrayOutput)
+}
+
 type DataOutput struct{ *pulumi.OutputState }
 
 func (DataOutput) ElementType() reflect.Type {
@@ -221,9 +246,31 @@ func (o DataPtrOutput) String() pulumi.StringPtrOutput {
 	}).(pulumi.StringPtrOutput)
 }
 
+type DataArrayOutput struct{ *pulumi.OutputState }
+
+func (DataArrayOutput) ElementType() reflect.Type {
+	return reflect.TypeOf((*[]Data)(nil)).Elem()
+}
+
+func (o DataArrayOutput) ToDataArrayOutput() DataArrayOutput {
+	return o
+}
+
+func (o DataArrayOutput) ToDataArrayOutputWithContext(ctx context.Context) DataArrayOutput {
+	return o
+}
+
+func (o DataArrayOutput) Index(i pulumi.IntInput) DataOutput {
+	return pulumi.All(o, i).ApplyT(func(vs []interface{}) Data {
+		return vs[0].([]Data)[vs[1].(int)]
+	}).(DataOutput)
+}
+
 func init() {
 	pulumi.RegisterInputType(reflect.TypeOf((*DataInput)(nil)).Elem(), DataArgs{})
 	pulumi.RegisterInputType(reflect.TypeOf((*DataPtrInput)(nil)).Elem(), DataArgs{})
+	pulumi.RegisterInputType(reflect.TypeOf((*DataArrayInput)(nil)).Elem(), DataArray{})
 	pulumi.RegisterOutputType(DataOutput{})
 	pulumi.RegisterOutputType(DataPtrOutput{})
+	pulumi.RegisterOutputType(DataArrayOutput{})
 }

@@ -1776,6 +1776,14 @@ func (g *generator) argumentTypeName(destType model.Type, isInput bool) (result 
 		}
 		return "map[string]" + valType
 	case *model.ListType:
+		// The Go SDK has no typed array or array output for optional primitives, such as StringPtrArrayOutput. A list
+		// of optional primitives is an untyped array, which keeps its null elements.
+		if optionalPrimitive(model.ResolveOutputs(destType.ElementType)) {
+			if isInput {
+				return "pulumi.Array"
+			}
+			return "[]interface{}"
+		}
 		argTypeName := g.argumentTypeName(destType.ElementType, isInput)
 		isResourceTypeName := argTypeName == "pulumi.Resource" || argTypeName == "pulumi.ProviderResource"
 		if strings.HasPrefix(argTypeName, "pulumi.") && !isResourceTypeName {

@@ -44,6 +44,7 @@ export class Resource extends pulumi.CustomResource {
     }
 
     declare public readonly data: pulumi.Output<outputs.Data>;
+    declare public readonly dataList: pulumi.Output<outputs.Data[] | undefined>;
     declare public readonly optionalData: pulumi.Output<outputs.Data | undefined>;
 
     /**
@@ -61,9 +62,11 @@ export class Resource extends pulumi.CustomResource {
                 throw new Error("Missing required property 'data'");
             }
             resourceInputs["data"] = args?.data;
+            resourceInputs["dataList"] = args?.dataList;
             resourceInputs["optionalData"] = args?.optionalData;
         } else {
             resourceInputs["data"] = undefined /*out*/;
+            resourceInputs["dataList"] = undefined /*out*/;
             resourceInputs["optionalData"] = undefined /*out*/;
         }
         opts = pulumi.mergeOptions(utilities.resourceOptsDefaults(), opts);
@@ -76,5 +79,6 @@ export class Resource extends pulumi.CustomResource {
  */
 export interface ResourceArgs {
     data: pulumi.Input<inputs.DataArgs>;
+    dataList?: pulumi.Input<pulumi.Input<inputs.DataArgs>[] | undefined>;
     optionalData?: pulumi.Input<inputs.DataArgs | undefined>;
 }

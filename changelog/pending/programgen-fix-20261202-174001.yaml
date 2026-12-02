@@ -1,0 +1,4 @@
+component: programgen
+kind: fix
+body: Fix splat expressions over optional lists and over lists of optional primitives
+time: 2026-12-02T17:40:01.425537+01:00
