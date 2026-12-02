@@ -55,7 +55,7 @@ func helpMarkdownStyle(styled bool) ansi.StyleConfig {
 		Enumeration: ansi.StylePrimitive{BlockPrefix: ". "},
 	}
 	if !styled {
-		style.Code = ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Prefix: "`", Suffix: "`"}}
+		style.Code = ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{BlockPrefix: "`", BlockSuffix: "`"}}
 		return style
 	}
 	style.Heading = ansi.StyleBlock{StylePrimitive: ansi.StylePrimitive{Bold: new(true)}}

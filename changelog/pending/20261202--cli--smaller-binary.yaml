@@ -1,4 +1,0 @@
-component: cli
-kind: improvement
-body: Reduce the size of the pulumi binary by about 18MB
-time: 2026-12-02T11:23:53-03:00
