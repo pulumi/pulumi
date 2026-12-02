@@ -3212,7 +3212,8 @@ func (pc *Client) GetNeoTaskEvents(
 	var lastEventID string
 	var continuationToken string
 	for {
-		path := fmt.Sprintf("/api/preview/agents/%s/tasks/%s/events?pageSize=1000", orgName, taskID)
+		path := fmt.Sprintf("/api/preview/agents/%s/tasks/%s/events?pageSize=1000",
+			url.PathEscape(orgName), url.PathEscape(taskID))
 		if continuationToken != "" {
 			path += "&continuationToken=" + url.QueryEscape(continuationToken)
 		}
@@ -3356,7 +3357,7 @@ func (pc *Client) PostNeoTaskUserEvent(
 	ctx, cancel := context.WithTimeout(ctx, NeoRequestTimeout)
 	defer cancel()
 
-	path := fmt.Sprintf("/api/preview/agents/%s/tasks/%s", orgName, taskID)
+	path := fmt.Sprintf("/api/preview/agents/%s/tasks/%s", url.PathEscape(orgName), url.PathEscape(taskID))
 	return pc.restCall(ctx, http.MethodPost, path, nil, struct {
 		Event any `json:"event"`
 	}{Event: body}, nil)
@@ -3420,6 +3421,8 @@ type ListAgentTasksOptions struct {
 	// ContinuationToken pages through results; pass the ContinuationToken returned by a previous response to fetch
 	// the next page.
 	ContinuationToken string
+	// PageSize is the number of tasks in a page. The service chooses it when it's 0.
+	PageSize int
 }
 
 // ListAgentTasks returns a single page of an organization's agent tasks, most recently active first
@@ -3430,9 +3433,11 @@ func (pc *Client) ListAgentTasks(
 	queryObj := struct {
 		AgentDefinitionID string `url:"agentDefinitionId,omitempty"`
 		ContinuationToken string `url:"continuationToken,omitempty"`
+		PageSize          int    `url:"pageSize,omitempty"`
 	}{
 		AgentDefinitionID: opts.AgentDefinitionID,
 		ContinuationToken: opts.ContinuationToken,
+		PageSize:          opts.PageSize,
 	}
 
 	var resp cloudapitype.ListAgentTasksResponse

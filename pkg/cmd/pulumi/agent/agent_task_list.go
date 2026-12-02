@@ -31,15 +31,24 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 )
 
+// taskListPageSize is the number of tasks in a request, and the number that `list` returns by default.
+const taskListPageSize = 100
+
+// taskList is the tasks that `list` returns. hasMore reports whether --count left tasks out.
+type taskList struct {
+	Tasks   []cloudapitype.AgentTask `json:"tasks"`
+	HasMore bool                     `json:"hasMore"`
+}
+
 // agentTaskListRenderFunc writes the tasks to stdout, and status messages to stderr. agentNames maps the ID of each
 // of the organization's agents to its name.
-type agentTaskListRenderFunc func(
-	stdout, stderr io.Writer, tasks []cloudapitype.AgentTask, agentNames map[string]string,
-) error
+type agentTaskListRenderFunc func(stdout, stderr io.Writer, tasks taskList, agentNames map[string]string) error
 
 type agentTaskListArgs struct {
 	org          string
 	agent        string
+	count        int64
+	all          bool
 	outputFormat outputflag.OutputFlag[agentTaskListRenderFunc]
 }
 
@@ -47,8 +56,8 @@ func newAgentTaskListCmd(factory agentClientFactory) *cobra.Command {
 	args := agentTaskListArgs{
 		outputFormat: outputflag.OutputFlag[agentTaskListRenderFunc]{
 			RenderForTerminal: renderAgentTaskListTable,
-			RenderJSON: func(stdout, _ io.Writer, tasks []cloudapitype.AgentTask, _ map[string]string) error {
-				return ui.FprintJSON(stdout, cloudapitype.ListAgentTasksResponse{Tasks: tasks})
+			RenderJSON: func(stdout, _ io.Writer, tasks taskList, _ map[string]string) error {
+				return ui.FprintJSON(stdout, tasks)
 			},
 		},
 	}
@@ -59,9 +68,13 @@ func newAgentTaskListCmd(factory agentClientFactory) *cobra.Command {
 		Long: "List tasks.\n" +
 			"\n" +
 			"Lists the tasks that you can view in the organization, most recently active first. Pass\n" +
-			"--agent to list only the tasks that ran as one agent.",
+			"--agent to list only the tasks that ran as one agent.\n" +
+			"\n" +
+			"The first 100 tasks are listed by default; use --count or --all to list more. With\n" +
+			"--output json, hasMore reports whether tasks were left out.",
 		Example: "  pulumi agent task list\n" +
-			"  pulumi agent task list --agent drift-fixer --output json",
+			"  pulumi agent task list --agent drift-fixer --output json\n" +
+			"  pulumi agent task list --all",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runAgentTaskList(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), factory, args)
 		},
@@ -70,6 +83,9 @@ func newAgentTaskListCmd(factory agentClientFactory) *cobra.Command {
 	constrictor.AttachArguments(cmd, constrictor.NoArgs)
 	cmd.Flags().StringVar(&args.org, "org", "", "The organization to list tasks for. Defaults to the default organization")
 	cmd.Flags().StringVar(&args.agent, "agent", "", "Only list the tasks that ran as the agent with this name")
+	cmd.Flags().Int64Var(&args.count, "count", 0, "Maximum number of tasks to return (default 100)")
+	cmd.Flags().BoolVar(&args.all, "all", false, "Return all tasks; mutually exclusive with --count")
+	cmd.MarkFlagsMutuallyExclusive("count", "all")
 	outputflag.VarP(cmd.Flags(), &args.outputFormat)
 	return cmd
 }
@@ -92,31 +108,44 @@ func runAgentTaskList(
 		}
 	}
 
-	tasks := []cloudapitype.AgentTask{}
+	want := int64(taskListPageSize)
+	if args.count > 0 {
+		want = args.count
+	}
+	list := taskList{Tasks: []cloudapitype.AgentTask{}}
 	for {
+		opts.PageSize = taskListPageSize
+		if left := want - int64(len(list.Tasks)); !args.all && left < taskListPageSize {
+			opts.PageSize = int(left)
+		}
 		resp, err := c.ListAgentTasks(ctx, org, opts)
 		if err != nil {
 			return err
 		}
-		tasks = append(tasks, resp.Tasks...)
-		if resp.ContinuationToken == nil || *resp.ContinuationToken == "" {
+		list.Tasks = append(list.Tasks, resp.Tasks...)
+		more := resp.ContinuationToken != nil && *resp.ContinuationToken != ""
+		if !args.all && int64(len(list.Tasks)) >= want {
+			list.HasMore = more || int64(len(list.Tasks)) > want
+			list.Tasks = list.Tasks[:want]
+			break
+		}
+		if !more || len(resp.Tasks) == 0 {
 			break
 		}
 		opts.ContinuationToken = *resp.ContinuationToken
 	}
 	// An organization without agents can still have tasks, and doesn't let its agents be listed.
 	ranAsAgent := func(task cloudapitype.AgentTask) bool { return task.AgentDefinitionID != nil }
-	if agentNames == nil && slices.ContainsFunc(tasks, ranAsAgent) {
+	if agentNames == nil && slices.ContainsFunc(list.Tasks, ranAsAgent) {
 		if agentNames, err = listAgentNames(ctx, c, org); err != nil {
 			return err
 		}
 	}
-	return args.outputFormat.Get()(stdout, stderr, tasks, agentNames)
+	return args.outputFormat.Get()(stdout, stderr, list, agentNames)
 }
 
-func renderAgentTaskListTable(
-	stdout, stderr io.Writer, tasks []cloudapitype.AgentTask, agentNames map[string]string,
-) error {
+func renderAgentTaskListTable(stdout, stderr io.Writer, list taskList, agentNames map[string]string) error {
+	tasks := list.Tasks
 	if len(tasks) == 0 {
 		fmt.Fprintln(stderr, "No tasks found.")
 		return nil
@@ -138,6 +167,9 @@ func renderAgentTaskListTable(
 		})
 	}
 	t.Render()
+	if list.HasMore {
+		fmt.Fprintf(stderr, "Showing the first %d tasks; use --count or --all to list more.\n", len(tasks))
+	}
 	return nil
 }
 
