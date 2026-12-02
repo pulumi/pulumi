@@ -1,4 +1,0 @@
-component: sdk/go
-kind: fix
-body: Fix component providers failing with "unmarshaling value" when an input is unknown during preview and arrives as the plain unknown sentinel, such as after a resource transform
-time: 2026-11-30T00:00:00.000000000-05:00

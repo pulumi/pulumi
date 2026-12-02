@@ -1,4 +1,0 @@
-component: engine
-kind: fix
-body: Fix source positions reported by SDKs on Windows
-time: 2026-11-30T14:00:52.698242+01:00

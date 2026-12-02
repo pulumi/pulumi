@@ -1,4 +1,0 @@
-component: sdk/nodejs
-kind: fix
-body: Fix resource transforms dropping the dependencies of resource inputs
-time: 2026-12-01T16:57:46+01:00
