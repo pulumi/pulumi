@@ -32,8 +32,8 @@ func newAgentAutomationEditCmd(factory agentClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "edit",
 		Aliases: []string{"update", "modify"},
-		Short:   "Update an automation's configuration",
-		Long: "Update an automation's configuration.\n" +
+		Short:   "Update a scheduled or triggered automation",
+		Long: "Update a scheduled or triggered automation.\n" +
 			"\n" +
 			"Changes the settings whose flags are passed, and leaves the others as they are. --stack,\n" +
 			"--operation, and --result each replace the whole list.\n" +

@@ -36,8 +36,8 @@ func newAgentAutomationNewCmd(factory agentClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "new",
 		Aliases: []string{"create", "setup"},
-		Short:   "Create a trigger or schedule",
-		Long: "Create a trigger or schedule.\n" +
+		Short:   "Create a scheduled or triggered automation",
+		Long: "Create a scheduled or triggered automation.\n" +
 			"\n" +
 			"Creates an automation that starts a task for an agent, with the given prompt. Pass one of\n" +
 			"--schedule, --webhook, or --stack-operation to choose what starts the tasks. That choice\n" +

@@ -32,8 +32,8 @@ import (
 func newAgentAutomationCmd(factory agentClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "automation",
-		Short: "Manage the schedules and triggers that start tasks",
-		Long: "Manage the schedules and triggers that start tasks.\n" +
+		Short: "Manage scheduled and triggered automations",
+		Long: "Manage scheduled and triggered automations.\n" +
 			"\n" +
 			"An automation starts a task for an agent without you: on a schedule, when a webhook\n" +
 			"receives an event, or when an operation on a stack finishes. Each run starts a new task\n" +

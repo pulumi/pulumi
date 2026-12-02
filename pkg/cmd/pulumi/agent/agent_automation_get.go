@@ -26,8 +26,8 @@ func newAgentAutomationGetCmd(factory agentClientFactory) *cobra.Command {
 	outputFormat := automationOutputFormat()
 	cmd := &cobra.Command{
 		Use:   "get",
-		Short: "Show the trigger or schedule and its assignment",
-		Long: "Show the trigger or schedule and its assignment.\n" +
+		Short: "Show a scheduled or triggered automation",
+		Long: "Show a scheduled or triggered automation.\n" +
 			"\n" +
 			"Shows what starts an automation's tasks, the agent that runs them, and the prompt that\n" +
 			"each task starts with.",
