@@ -34,9 +34,11 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 )
@@ -1172,6 +1174,101 @@ func TestMockTransformsExposed(t *testing.T) {
 		"own":   String("yes"),
 		"stack": String("yes"),
 	}, gotProps)
+}
+
+// TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL supports transforms.
+func TestTransformKeepsOutputValueDependencies(t *testing.T) {
+	t.Parallel()
+
+	dep := resource.URN("urn:pulumi:stack::project::test:index:Resource::dep")
+	props := resource.PropertyMap{
+		"unknown": resource.NewProperty(resource.Output{Dependencies: []resource.URN{dep}}),
+		"known": resource.NewProperty(resource.Output{
+			Element:      resource.NewProperty("value"),
+			Known:        true,
+			Dependencies: []resource.URN{dep},
+		}),
+	}
+	marshalOptions := plugin.MarshalOptions{
+		KeepUnknowns:     true,
+		KeepSecrets:      true,
+		KeepResources:    true,
+		KeepOutputValues: true,
+	}
+	rpcProps, err := plugin.MarshalProperties(props, marshalOptions)
+	require.NoError(t, err)
+	request, err := proto.Marshal(&pulumirpc.TransformRequest{
+		Type:       "test:index:Component",
+		Name:       "component",
+		Properties: rpcProps,
+		Options:    &pulumirpc.TransformResourceOptions{},
+	})
+	require.NoError(t, err)
+
+	err = RunErr(func(ctx *Context) error {
+		ctx.state.supportsTransforms = true
+		ctx.state.keepOutputValues = true
+		callback, err := ctx.registerTransform(
+			func(_ context.Context, args *ResourceTransformArgs) *ResourceTransformResult {
+				return &ResourceTransformResult{Props: args.Props, Opts: args.Opts}
+			})
+		require.NoError(t, err)
+
+		response, err := ctx.state.callbacks.functions[callback.Token](t.Context(), request)
+		require.NoError(t, err)
+
+		actual, err := plugin.UnmarshalProperties(
+			response.(*pulumirpc.TransformResponse).Properties, marshalOptions)
+		require.NoError(t, err)
+		assert.Equal(t, props, actual)
+		return nil
+	}, WithMocks("project", "stack", &testMonitor{}))
+	require.NoError(t, err)
+}
+
+// identityTransformOptions sends options through a transform that returns its arguments
+// unchanged, and returns the options of the response.
+func identityTransformOptions(
+	t *testing.T, options *pulumirpc.TransformResourceOptions,
+) *pulumirpc.TransformResourceOptions {
+	request, err := proto.Marshal(&pulumirpc.TransformRequest{
+		Type:    "test:index:Resource",
+		Name:    "resource",
+		Custom:  true,
+		Options: options,
+	})
+	require.NoError(t, err)
+
+	var actual *pulumirpc.TransformResourceOptions
+	err = RunErr(func(ctx *Context) error {
+		ctx.state.supportsTransforms = true
+		callback, err := ctx.registerTransform(
+			func(_ context.Context, args *ResourceTransformArgs) *ResourceTransformResult {
+				return &ResourceTransformResult{Props: args.Props, Opts: args.Opts}
+			})
+		require.NoError(t, err)
+
+		response, err := ctx.state.callbacks.functions[callback.Token](t.Context(), request)
+		require.NoError(t, err)
+		actual = response.(*pulumirpc.TransformResponse).Options
+		return nil
+	}, WithMocks("project", "stack", &testMonitor{}))
+	require.NoError(t, err)
+	return actual
+}
+
+// TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL supports transforms.
+func TestTransformKeepsHideDiffs(t *testing.T) {
+	t.Parallel()
+
+	actual := identityTransformOptions(t, &pulumirpc.TransformResourceOptions{
+		HideDiff: []string{"foo"},
+	})
+	assert.Equal(t, &pulumirpc.TransformResourceOptions{
+		Protect:        new(false),
+		RetainOnDelete: new(false),
+		HideDiff:       []string{"foo"},
+	}, actual)
 }
 
 func TestMockInvokeTransformExposed(t *testing.T) {
