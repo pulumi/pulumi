@@ -8283,7 +8283,7 @@ class API:
         :param duration: the session duration for the assumed role
         :param org: the Pulumi organization to configure OIDC for
         :param organization: the Pulumi organization to configure OIDC for
-        :param policy: the policy attached to the OIDC role: AdministratorAccess (required for Deployments), ReadOnlyAccess (required for Discovery), or any other policy ARN; prompted for when omitted
+        :param policy: the policy attached to the OIDC role: AdministratorAccess for Pulumi programs, ReadOnlyAccess for Pulumi Discovery, or any other policy ARN; prompted for when omitted
         :param project: the ESC project that per-account environments are created in
         :param session_name: the AWS session name recorded for the assumed role
         :param sso: force AWS SSO browser sign-in instead of using existing credentials, so several accounts can be configured at once (the SSO start URL and region are inferred from your AWS config)
@@ -8403,7 +8403,7 @@ class API:
         :param browser: force browser sign-in instead of using existing credentials
         :param org: the Pulumi organization to configure OIDC for
         :param organization: the Pulumi organization to configure OIDC for
-        :param policy: the role assigned per subscription: Contributor (required for Deployments), Reader (required for Discovery), or any other role definition ID; prompted for when omitted
+        :param policy: the role assigned per subscription: Owner for Pulumi programs, Reader for Pulumi Discovery, or any other role definition ID; prompted for when omitted
         :param project: the ESC project that per-subscription environments are created in
         :param subscription: an Azure `subscription` to set up (repeatable; prompted for when omitted)
         :param tenant: the Azure tenant to configure, which only its own subscriptions are visible through (prompted for when omitted)
@@ -8509,7 +8509,7 @@ class API:
         :param env: The name of the environment to operate on.
         :param org: the Pulumi organization to configure OIDC for
         :param organization: the Pulumi organization to configure OIDC for
-        :param policy: the role granted to the service account: roles/editor (required for Deployments), roles/viewer (required for Discovery), or any other role; prompted for when omitted
+        :param policy: the role granted to the service account: roles/owner for Pulumi programs, roles/viewer for Pulumi Discovery, or any other role; prompted for when omitted
         :param project: the ESC project that per-project environments are created in
         :param project_id: a GCP `project` to set up (repeatable; prompted for when omitted)
         :param cwd: Working directory to run the command in.
