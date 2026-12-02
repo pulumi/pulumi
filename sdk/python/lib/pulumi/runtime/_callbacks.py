@@ -205,7 +205,9 @@ class _CallbackServicer(callback_pb2_grpc.CallbacksServicer):
                     options=request.options,
                 )
 
-            result_props = await serialize_properties(result.props, {})
+            result_props = await serialize_properties(
+                result.props, {}, keep_output_values=True
+            )
 
             result_opts = (
                 await self._transformation_resource_options(result.opts, request.name)
