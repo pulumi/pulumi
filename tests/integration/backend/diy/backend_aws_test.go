@@ -45,6 +45,7 @@ func getAwsCaller(t *testing.T) (context.Context, aws.Config) {
 
 func TestAwsLogin(t *testing.T) {
 	t.Chdir("project")
+	t.Setenv("AWS_REGION", "us-west-2")
 
 	ctx, cfg := getAwsCaller(t)
 
