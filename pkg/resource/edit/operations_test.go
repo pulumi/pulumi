@@ -623,11 +623,7 @@ func TestRenameStack(t *testing.T) {
 
 	// Baseline. Can locate resource A.
 	resList := locateResource(deployment, a.URN)
-	require.Len(t, resList, 1)
-	assert.Contains(t, resList, a)
-	if t.Failed() {
-		t.Fatal("Unable to find expected resource in initial checkpoint.")
-	}
+	require.Equal(t, []apitype.ResourceV3{a}, resList, "Unable to find expected resource in initial checkpoint.")
 	baselineResourceURN := resList[0].URN
 
 	// The stack name and project are hard-coded in NewResource(...)

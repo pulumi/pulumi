@@ -151,9 +151,7 @@ func TestStackCommands(t *testing.T) {
 
 		e.RunCommand("pulumi", "stack", "unselect")
 		_, updatedCurrentStack := integration.GetStacks(e)
-		if updatedCurrentStack != nil {
-			t.Fatal("No stack should be selected after unselect was executed")
-		}
+		require.Nil(t, updatedCurrentStack, "No stack should be selected after unselect was executed")
 	})
 
 	t.Run("StackRm", func(t *testing.T) {

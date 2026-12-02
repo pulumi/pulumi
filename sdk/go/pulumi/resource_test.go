@@ -196,9 +196,7 @@ func TestResourceOptionMergingDependsOn(t *testing.T) {
 		res := &testRes{foo: name}
 		res.urn = CreateURN(String(name), String("t"), nil, String("stack"), String("project"))
 		urn, _, _, err := res.urn.awaitURN(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		return res, urn
 	}
 
@@ -209,9 +207,7 @@ func TestResourceOptionMergingDependsOn(t *testing.T) {
 	resolveDependsOn := func(opts *resourceOptions) []URN {
 		allDeps := map[URN]Resource{}
 		for _, ds := range opts.DependsOn {
-			if err := ds.addDeps(t.Context(), allDeps, nil /* from */); err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, ds.addDeps(t.Context(), allDeps, nil /* from */))
 		}
 		return slices.Sorted(maps.Keys(allDeps))
 	}
@@ -1378,9 +1374,7 @@ func newUnknownRes() *testRes {
 
 func urnForRes(t *testing.T, ctx *Context, res Resource) URN {
 	urn, _, _, err := res.URN().awaitURN(ctx.ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return urn
 }
 
@@ -1909,7 +1903,7 @@ func TestInvokeDependsOnIgnored(t *testing.T) {
 	select {
 	case <-testDone:
 	case <-time.After(2 * time.Second):
-		t.Fatal("test timed out")
+		require.FailNow(t, "test timed out")
 	}
 }
 

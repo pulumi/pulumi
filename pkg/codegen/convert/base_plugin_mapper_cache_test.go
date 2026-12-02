@@ -58,7 +58,7 @@ func cacheTestMapper(
 	}
 
 	installPlugin := func(pluginName string) *semver.Version {
-		t.Fatal("should not be called")
+		require.FailNow(t, "should not be called")
 		return nil
 	}
 

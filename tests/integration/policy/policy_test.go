@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 )
 
@@ -34,9 +36,7 @@ func TestPolicyWithConfig(t *testing.T) {
 	defer e.DeleteIfNotFailed()
 
 	// Confirm we have credentials.
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Fatal("PULUMI_ACCESS_TOKEN not found, aborting tests.")
-	}
+	require.NotEmpty(t, os.Getenv("PULUMI_ACCESS_TOKEN"), "PULUMI_ACCESS_TOKEN not found, aborting tests.")
 
 	name, _ := e.RunCommand("pulumi", "whoami")
 	orgName := strings.TrimSpace(name)
@@ -105,9 +105,7 @@ func TestPolicyWithoutConfig(t *testing.T) {
 	defer e.DeleteIfNotFailed()
 
 	// Confirm we have credentials.
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Fatal("PULUMI_ACCESS_TOKEN not found, aborting tests.")
-	}
+	require.NotEmpty(t, os.Getenv("PULUMI_ACCESS_TOKEN"), "PULUMI_ACCESS_TOKEN not found, aborting tests.")
 
 	name, _ := e.RunCommand("pulumi", "whoami")
 	orgName := strings.TrimSpace(name)

@@ -262,7 +262,7 @@ func TestPreflightCloudCredentialsSkipsMismatchedParameterization(t *testing.T) 
 			return plugin.ParameterizeResponse{Name: "unexpected", Version: semver.MustParse("2.0.0")}, nil
 		},
 		GetSchemaF: func(context.Context, plugin.GetSchemaRequest) (plugin.GetSchemaResponse, error) {
-			t.Fatal("GetSchema must not be called after a mismatched parameterization response")
+			require.FailNow(t, "GetSchema must not be called after a mismatched parameterization response")
 			return plugin.GetSchemaResponse{}, nil
 		},
 	}
