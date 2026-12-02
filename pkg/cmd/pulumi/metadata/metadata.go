@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -27,7 +28,6 @@ import (
 	"strconv"
 	"strings"
 
-	multierror "github.com/hashicorp/go-multierror"
 	"github.com/spf13/pflag"
 
 	git "github.com/go-git/go-git/v6"
@@ -299,21 +299,16 @@ func addEscMetadataToEnvironment(env map[string]string, escEnvironments []string
 // Git so that downstream consumers (the Pulumi service, stack tags, the UI)
 // don't need to special-case it.
 func addVCSMetadata(projectRoot string, m *backend.UpdateMetadata) error {
-	var allErrors *multierror.Error
-
 	// Gather git-related data as appropriate. (Returns nil, nil if no repo found.)
 	gitRepo, err := gitutil.GetGitRepository(projectRoot)
 	if err != nil {
 		return fmt.Errorf("detecting Git repository: %w", err)
 	}
 	if gitRepo != nil {
-		if err := addGitRemoteMetadataToMap(gitRepo, projectRoot, m.Environment); err != nil {
-			allErrors = multierror.Append(allErrors, err)
-		}
-		if err := addGitCommitMetadata(gitRepo, projectRoot, m); err != nil {
-			allErrors = multierror.Append(allErrors, err)
-		}
-		return allErrors.ErrorOrNil()
+		return errors.Join(
+			addGitRemoteMetadataToMap(gitRepo, projectRoot, m.Environment),
+			addGitCommitMetadata(gitRepo, projectRoot, m),
+		)
 	}
 
 	hgRepo, err := hgutil.FindRepository(projectRoot)
@@ -321,13 +316,10 @@ func addVCSMetadata(projectRoot string, m *backend.UpdateMetadata) error {
 		return fmt.Errorf("detecting Mercurial repository: %w", err)
 	}
 	if hgRepo != nil {
-		if err := addHgRemoteMetadataToMap(hgRepo, projectRoot, m.Environment); err != nil {
-			allErrors = multierror.Append(allErrors, err)
-		}
-		if err := addHgCommitMetadata(hgRepo, m); err != nil {
-			allErrors = multierror.Append(allErrors, err)
-		}
-		return allErrors.ErrorOrNil()
+		return errors.Join(
+			addHgRemoteMetadataToMap(hgRepo, projectRoot, m.Environment),
+			addHgCommitMetadata(hgRepo, m),
+		)
 	}
 
 	// No repository found — fall back to explicit environment variables.
@@ -394,7 +386,7 @@ func addGitMetadataFromEnvironment(m *backend.UpdateMetadata) {
 
 // addGitRemoteMetadataToMap reads the given git repo and adds its metadata to the given map bag.
 func addGitRemoteMetadataToMap(repo *git.Repository, projectRoot string, env map[string]string) error {
-	var allErrors *multierror.Error
+	var errs []error
 
 	// Get the remote URL for this repo.
 	remoteURL, err := gitutil.GetGitRemoteURL(repo, "origin")
@@ -407,28 +399,28 @@ func addGitRemoteMetadataToMap(repo *git.Repository, projectRoot string, env map
 
 	// Check if the remote URL is a GitHub or a GitLab URL.
 	if err := addVCSMetadataToEnvironment(remoteURL, env); err != nil {
-		allErrors = multierror.Append(allErrors, err)
+		errs = append(errs, err)
 	}
 
 	// Add the repository root path.
 	tree, err := repo.Worktree()
 	if err != nil {
-		allErrors = multierror.Append(allErrors, fmt.Errorf("detecting VCS root: %w", err))
+		errs = append(errs, fmt.Errorf("detecting VCS root: %w", err))
 	} else {
 		// Resolve symlinks on both paths so filepath.Rel works correctly when
 		// they go through different symlink chains (e.g. on macOS where /var
 		// is a symlink to /private/var).
 		repoRoot, err := filepath.EvalSymlinks(tree.Filesystem().Root())
 		if err != nil {
-			allErrors = multierror.Append(allErrors, fmt.Errorf("detecting VCS root: %w", err))
+			errs = append(errs, fmt.Errorf("detecting VCS root: %w", err))
 		} else {
 			resolvedProjectRoot, err := filepath.EvalSymlinks(projectRoot)
 			if err != nil {
-				allErrors = multierror.Append(allErrors, fmt.Errorf("detecting project root: %w", err))
+				errs = append(errs, fmt.Errorf("detecting project root: %w", err))
 			} else {
 				rel, err := filepath.Rel(repoRoot, resolvedProjectRoot)
 				if err != nil {
-					allErrors = multierror.Append(allErrors, fmt.Errorf("detecting project root: %w", err))
+					errs = append(errs, fmt.Errorf("detecting project root: %w", err))
 				} else if !strings.HasPrefix(rel, "..") {
 					env[backend.VCSRepoRoot] = filepath.ToSlash(rel)
 				}
@@ -436,7 +428,7 @@ func addGitRemoteMetadataToMap(repo *git.Repository, projectRoot string, env map
 		}
 	}
 
-	return allErrors.ErrorOrNil()
+	return errors.Join(errs...)
 }
 
 func addVCSMetadataToEnvironment(remoteURL string, env map[string]string) error {
@@ -555,7 +547,7 @@ func (w *anyWriter) Write(d []byte) (int, error) {
 // addHgRemoteMetadataToMap reads the given hg repo's default path and
 // populates the vcs.* keys. Shape mirrors addGitRemoteMetadataToMap.
 func addHgRemoteMetadataToMap(repo *hgutil.Repository, projectRoot string, env map[string]string) error {
-	var allErrors *multierror.Error
+	var errs []error
 
 	remoteURL, err := repo.GetRemoteURL()
 	if err != nil {
@@ -567,7 +559,7 @@ func addHgRemoteMetadataToMap(repo *hgutil.Repository, projectRoot string, env m
 		// (Bitbucket/Heptapod HTTPS, ssh://). Delegate parsing to hgutil.
 		vcsInfo, err := hgutil.TryGetVCSInfo(remoteURL)
 		if err != nil {
-			allErrors = multierror.Append(allErrors, fmt.Errorf("detecting VCS project information: %w", err))
+			errs = append(errs, fmt.Errorf("detecting VCS project information: %w", err))
 		} else {
 			env[backend.VCSRepoOwner] = vcsInfo.Owner
 			env[backend.VCSRepoName] = vcsInfo.Repo
@@ -579,22 +571,22 @@ func addHgRemoteMetadataToMap(repo *hgutil.Repository, projectRoot string, env m
 	// when paths go through different symlink chains.
 	resolvedRepoRoot, err := filepath.EvalSymlinks(repo.Root)
 	if err != nil {
-		allErrors = multierror.Append(allErrors, fmt.Errorf("detecting VCS root: %w", err))
+		errs = append(errs, fmt.Errorf("detecting VCS root: %w", err))
 	} else {
 		resolvedProjectRoot, err := filepath.EvalSymlinks(projectRoot)
 		if err != nil {
-			allErrors = multierror.Append(allErrors, fmt.Errorf("detecting project root: %w", err))
+			errs = append(errs, fmt.Errorf("detecting project root: %w", err))
 		} else {
 			rel, err := filepath.Rel(resolvedRepoRoot, resolvedProjectRoot)
 			if err != nil {
-				allErrors = multierror.Append(allErrors, fmt.Errorf("detecting project root: %w", err))
+				errs = append(errs, fmt.Errorf("detecting project root: %w", err))
 			} else if !strings.HasPrefix(rel, "..") {
 				env[backend.VCSRepoRoot] = filepath.ToSlash(rel)
 			}
 		}
 	}
 
-	return allErrors.ErrorOrNil()
+	return errors.Join(errs...)
 }
 
 // addHgCommitMetadata populates git.* commit keys from the hg working

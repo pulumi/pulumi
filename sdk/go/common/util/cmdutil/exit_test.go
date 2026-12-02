@@ -22,7 +22,6 @@ import (
 	"os/exec"
 	"testing"
 
-	"github.com/hashicorp/go-multierror"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/iotest"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
 	"github.com/spf13/cobra"
@@ -98,18 +97,6 @@ func TestErrorMessage(t *testing.T) {
 			want: "great sadness",
 		},
 		{
-			desc: "hashi multi error",
-			give: multierror.Append(
-				errors.New("foo"),
-				errors.New("bar"),
-				errors.New("baz"),
-			),
-			want: "3 errors occurred:" +
-				"\n    1) foo" +
-				"\n    2) bar" +
-				"\n    3) baz",
-		},
-		{
 			desc: "std errors.Join",
 			give: errors.Join(
 				errors.New("foo"),
@@ -131,11 +118,7 @@ func TestErrorMessage(t *testing.T) {
 		},
 		{
 			desc: "single wrapped error",
-			give: &multierror.Error{
-				Errors: []error{
-					errors.New("great sadness"),
-				},
-			},
+			give: errors.Join(errors.New("great sadness")),
 			want: "great sadness",
 		},
 		{
@@ -193,22 +176,6 @@ func TestErrorMessage(t *testing.T) {
 				"\n    5) frob" +
 				"\n    6) urk" +
 				"\n    7) blog",
-		},
-		{
-			desc: "multi error inside single wrapped error",
-			give: &multierror.Error{
-				Errors: []error{
-					errors.Join(
-						errors.New("foo"),
-						errors.New("bar"),
-						errors.New("baz"),
-					),
-				},
-			},
-			want: "3 errors occurred:" +
-				"\n    1) foo" +
-				"\n    2) bar" +
-				"\n    3) baz",
 		},
 	}
 
