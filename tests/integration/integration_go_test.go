@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1346,7 +1347,7 @@ func TestSourcePositionGo(t *testing.T) {
 		return position{File: path.Base(file), Line: line}
 	}
 
-	positions, traceHeads := map[string]position{}, map[string]position{}
+	positions := map[string]position{}
 	for _, r := range deployment.Resources {
 		name := r.URN.Name()
 		if name != "reg" && name != "read" {
@@ -1354,7 +1355,10 @@ func TestSourcePositionGo(t *testing.T) {
 		}
 		positions[name] = parse(r.SourcePosition)
 		require.NotEmpty(t, r.StackTrace, "no stack trace recorded for %q", name)
-		traceHeads[name] = parse(r.StackTrace[0].SourcePosition)
+		assert.Equal(t, apitype.StackFrameOriginPulumi, r.StackTrace[0].Origin, "stack for %q starts in the SDK", name)
+		assert.True(t, slices.ContainsFunc(r.StackTrace, func(frame apitype.StackFrameV1) bool {
+			return frame.SourcePosition == r.SourcePosition
+		}), "stack for %q is missing the user call site %q", name, r.SourcePosition)
 	}
 
 	// These are the lines of the pkg.NewRandom and pkg.GetRandom calls in main.go.
@@ -1363,7 +1367,6 @@ func TestSourcePositionGo(t *testing.T) {
 		"read": {File: "main.go", Line: "19"},
 	}
 	assert.Equal(t, expected, positions)
-	assert.Equal(t, expected, traceHeads)
 }
 
 // getPluginVersion finds the highest version of a plugin by name

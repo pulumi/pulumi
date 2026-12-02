@@ -213,6 +213,21 @@ func TestCapabilities(t *testing.T) {
 		}
 	})
 
+	t.Run("ignore email delivery", func(t *testing.T) {
+		t.Parallel()
+		response := CapabilitiesResponse{
+			Capabilities: []APICapabilityConfig{
+				{
+					Capability: cloudapitype.AppAPICapabilityEmailDelivery,
+					Version:    1,
+				},
+			},
+		}
+		actual, err := response.Parse()
+		require.NoError(t, err)
+		assert.Equal(t, Capabilities{}, actual)
+	})
+
 	t.Run("parse api version v1", func(t *testing.T) {
 		t.Parallel()
 		response := CapabilitiesResponse{

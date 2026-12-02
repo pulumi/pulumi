@@ -54,13 +54,10 @@ if TYPE_CHECKING:
 
 
 def _get_invoke_stack_trace() -> source_pb2.StackTrace:
-    from .resource import _get_source_position_for_frame
+    from .resource import _get_stack_trace_and_source_position
 
-    frames = [
-        source_pb2.StackFrame(pc=_get_source_position_for_frame(frame))
-        for frame in reversed(traceback.extract_stack())
-    ]
-    return source_pb2.StackTrace(frames=frames)
+    stack, _ = _get_stack_trace_and_source_position()
+    return stack
 
 
 def _get_invoke_source_position(

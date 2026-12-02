@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"github.com/google/go-querystring/query"
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi/pkg/v3/auth/credentialhelper"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/version"
@@ -660,38 +661,29 @@ func (pc *client) URL() string {
 	return pc.apiURL
 }
 
-// Copied from https://github.com/pulumi/pulumi-service/blob/master/pkg/apitype/users.go#L7-L16
-type serviceUserInfo struct {
-	Name        string `json:"name"`
-	GitHubLogin string `json:"githubLogin"`
-	AvatarURL   string `json:"avatarUrl"`
-	Email       string `json:"email,omitempty"`
-}
-
-// Copied from https://github.com/pulumi/pulumi-service/blob/master/pkg/apitype/users.go#L20-L37
-type serviceUser struct {
-	ID            string            `json:"id"`
-	GitHubLogin   string            `json:"githubLogin"`
-	Name          string            `json:"name"`
-	Email         string            `json:"email"`
-	AvatarURL     string            `json:"avatarUrl"`
-	Organizations []serviceUserInfo `json:"organizations"`
-	Identities    []string          `json:"identities"`
-	SiteAdmin     *bool             `json:"siteAdmin,omitempty"`
-	TokenInfo     *serviceTokenInfo `json:"tokenInfo,omitempty"`
-}
-
-// Copied from https://github.com/pulumi/pulumi-service/blob/master/pkg/apitype/users.go#L39-L43
-type serviceTokenInfo struct {
-	Name         string `json:"name"`
-	Organization string `json:"organization,omitempty"`
-	Team         string `json:"team,omitempty"`
+// tokenInformationFromAPI converts the token information from `GET /api/user`, turning null values into empty strings.
+func tokenInformationFromAPI(info *cloudapitype.TokenInfo) *workspace.TokenInformation {
+	if info == nil {
+		return nil
+	}
+	deref := func(s *string) string {
+		if s == nil {
+			return ""
+		}
+		return *s
+	}
+	return &workspace.TokenInformation{
+		Name:             info.Name,
+		Organization:     deref(info.Organization),
+		Team:             deref(info.Team),
+		ServicePrincipal: deref(info.ServicePrincipal),
+	}
 }
 
 // GetPulumiAccountDetails returns the user implied by the API token associated with this client.
 func (pc *client) GetPulumiAccountDetails(ctx context.Context) (string, []string, *workspace.TokenInformation, error) {
 	if pc.apiUser == "" {
-		resp := serviceUser{}
+		resp := cloudapitype.User{}
 		if err := pc.restCall(ctx, "GET", "/api/user", nil, nil, &resp); err != nil {
 			return "", nil, nil, err
 		}
@@ -709,13 +701,7 @@ func (pc *client) GetPulumiAccountDetails(ctx context.Context) (string, []string
 
 			pc.apiOrgs[i] = org.GitHubLogin
 		}
-		if resp.TokenInfo != nil {
-			pc.tokenInfo = &workspace.TokenInformation{
-				Name:         resp.TokenInfo.Name,
-				Organization: resp.TokenInfo.Organization,
-				Team:         resp.TokenInfo.Team,
-			}
-		}
+		pc.tokenInfo = tokenInformationFromAPI(resp.TokenInfo)
 	}
 
 	return pc.apiUser, pc.apiOrgs, pc.tokenInfo, nil

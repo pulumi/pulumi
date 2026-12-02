@@ -12,14 +12,65 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import * as fs from "fs";
+import * as path from "path";
 import * as url from "url";
 import * as sourceproto from "../proto/source_pb";
 import type { SourcePosition } from "./resource";
 
 interface CallSite {
     file?: string;
+    moduleFile?: string;
     line?: number;
     column?: number;
+}
+
+interface StackFrame extends SourcePosition {
+    module?: string;
+    origin?: "pulumi" | "runtime";
+}
+
+const packageNames = new Map<string, string | undefined>();
+
+function getPackageName(directory: string): string | undefined {
+    if (packageNames.has(directory)) {
+        return packageNames.get(directory);
+    }
+    let name: string | undefined;
+    try {
+        const manifest = JSON.parse(fs.readFileSync(path.join(directory, "package.json"), "utf8"));
+        name = typeof manifest?.name === "string" ? manifest.name : undefined;
+    } catch (error) {
+        const parent = path.dirname(directory);
+        if ((error as NodeJS.ErrnoException).code === "ENOENT" && parent !== directory) {
+            name = getPackageName(parent);
+        }
+    }
+    packageNames.set(directory, name);
+    return name;
+}
+
+function getFrameModule(file: string): string | undefined {
+    try {
+        const filename = file.startsWith("file:") ? url.fileURLToPath(file) : file;
+        if (path.isAbsolute(filename)) {
+            return getPackageName(path.dirname(filename));
+        }
+    } catch {
+        // Some frame URLs cannot be mapped to a package on disk.
+    }
+    return undefined;
+}
+
+function getPackageOrigin(module: string | undefined): StackFrame["origin"] {
+    switch (module) {
+        case "@pulumi/pulumi":
+            return "pulumi";
+        case "ts-node":
+            return "runtime";
+        default:
+            return undefined;
+    }
 }
 
 const framePositionRegExp = /^\s*at .* \((?<file>.*):(?<line>[0-9]+):(?<column>[0-9]+)\)$/;
@@ -31,11 +82,9 @@ const anonymousFramePositionRegExp = /^\s*at (?:async )?(?<file>.*):(?<line>[0-9
  * Some callsites may not contain position information. It is up to the caller to detect this situation.
  */
 function callsites(): CallSite[] {
-    // NOTE: it would be lovely to implement this using prepareStackTrace and actual V8 callsite information.
-    // Unfortunately, the V8 source locations are not mapped from transpiled locations to user locations, and
-    // Node 20.x does not expose an easy way to access source map information. Furthermore, ts-node may inject
-    // hooks that perform this mapping as part of prepareStackTrace. Instead of using prepareStackTrace, then,
-    // we parse its output as returned via `new Error().stack`. The stack trace will look like:
+    // We parse the formatted stack trace from `new Error().stack` instead of using the V8 frames, because the V8 source
+    // locations are not mapped from transpiled locations to user locations, and ts-node may inject hooks that perform
+    // this mapping as part of prepareStackTrace. The stack trace will look like:
     //
     //     Error
     //         at foo (file:line:column)
@@ -48,24 +97,33 @@ function callsites(): CallSite[] {
         Error.stackTraceLimit = Number.POSITIVE_INFINITY;
 
         const stackTrace = new Error().stack;
-        return (
-            stackTrace
-                ?.split("\n")
-                ?.slice(1)
-                ?.map((frame) => {
-                    const { file, line, column } =
-                        (framePositionRegExp.exec(frame) || anonymousFramePositionRegExp.exec(frame))?.groups || {};
-                    if (!file || !line || !column || file.startsWith("node:")) {
-                        return {};
-                    }
-                    const lineNum = parseInt(line, 10);
-                    const colNum = parseInt(column, 10);
-                    if (Number.isNaN(lineNum) || Number.isNaN(colNum)) {
-                        return {};
-                    }
-                    return { file, line: lineNum, column: colNum };
-                }) || []
-        );
+        const lines = typeof stackTrace === "string" ? stackTrace.split("\n").slice(1) : [];
+        const prepare = Error.prepareStackTrace;
+        let sites: NodeJS.CallSite[] = [];
+        try {
+            // Override prepareStackTrace to get the raw stack trace, unmodified by ts-node or other tools.
+            Error.prepareStackTrace = (_, frames) => frames;
+            const rawStack = new Error().stack as unknown;
+            if (Array.isArray(rawStack)) {
+                sites = rawStack;
+            }
+        } finally {
+            Error.prepareStackTrace = prepare;
+        }
+
+        // A formatter may omit frames. Only pair captures when their frame counts agree.
+        const aligned = sites.length === lines.length;
+        return lines.map((frame, i) => {
+            const { file, line, column } =
+                (framePositionRegExp.exec(frame) || anonymousFramePositionRegExp.exec(frame))?.groups || {};
+            const moduleFile = aligned ? sites[i].getFileName() ?? undefined : undefined;
+            return {
+                file,
+                moduleFile,
+                line: line ? Number(line) : undefined,
+                column: column ? Number(column) : undefined,
+            };
+        });
     } finally {
         Error.stackTraceLimit = stackTraceLimit;
     }
@@ -77,7 +135,7 @@ function callsites(): CallSite[] {
  *
  * @internal
  */
-export function getStackTrace(skip: number): (SourcePosition | undefined)[] {
+export function getStackTrace(skip: number): (StackFrame | undefined)[] {
     skip += 2;
     let stack = callsites();
     if (stack.length < skip) {
@@ -86,14 +144,28 @@ export function getStackTrace(skip: number): (SourcePosition | undefined)[] {
     stack = stack.slice(skip);
 
     return stack.map((frame) => {
-        const { file, line, column } = frame;
-        if (!file || !line || !column) {
+        const { file, moduleFile, line, column } = frame;
+        const identityFile = moduleFile ?? file;
+        if (identityFile?.startsWith("node:")) {
+            return { uri: identityFile, line: line ?? 0, column: column ?? 0, module: identityFile, origin: "runtime" };
+        }
+        if (!file || !line || !column || file.startsWith("node:")) {
             return undefined;
         }
 
         try {
             const filename = file.startsWith("file:") ? url.fileURLToPath(file) : file;
-            return { uri: url.pathToFileURL(filename).href, line, column };
+            if (!path.isAbsolute(filename)) {
+                return undefined;
+            }
+            const module = getFrameModule(moduleFile ?? file);
+            return {
+                uri: url.pathToFileURL(filename).href,
+                line,
+                column,
+                module,
+                origin: getPackageOrigin(module),
+            };
         } catch {
             return undefined;
         }
@@ -102,7 +174,7 @@ export function getStackTrace(skip: number): (SourcePosition | undefined)[] {
 
 /** @internal */
 export function marshalSourcePosition(sourcePosition?: SourcePosition) {
-    if (sourcePosition === undefined) {
+    if (sourcePosition === undefined || sourcePosition.uri.startsWith("node:")) {
         return undefined;
     }
     const pos = new sourceproto.SourcePosition();
@@ -113,7 +185,7 @@ export function marshalSourcePosition(sourcePosition?: SourcePosition) {
 }
 
 /** @internal */
-export function marshalStackTrace(stackTrace?: (SourcePosition | undefined)[]) {
+export function marshalStackTrace(stackTrace?: (StackFrame | undefined)[]) {
     if (stackTrace === undefined) {
         return undefined;
     }
@@ -121,7 +193,13 @@ export function marshalStackTrace(stackTrace?: (SourcePosition | undefined)[]) {
     trace.setFramesList(
         stackTrace.map((pos) => {
             const frame = new sourceproto.StackFrame();
-            frame.setPc(marshalSourcePosition(pos)!);
+            frame.setPc(marshalSourcePosition(pos));
+            if (pos?.module) {
+                frame.setModule(pos.module);
+            }
+            if (pos?.origin) {
+                frame.setOrigin(pos.origin);
+            }
             return frame;
         }),
     );

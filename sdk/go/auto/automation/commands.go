@@ -5954,6 +5954,10 @@ func (a *API) EnvEdit(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
+	if o.Output != "" {
+		final = append(final, "--output", fmt.Sprint(o.Output))
+	}
+
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -7956,6 +7960,10 @@ func (a *API) EnvSet(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
+	if o.Output != "" {
+		final = append(final, "--output", fmt.Sprint(o.Output))
+	}
+
 	if o.Plaintext {
 		final = append(final, "--plaintext")
 	}
@@ -9217,6 +9225,10 @@ func (a *API) EnvVersionRollback(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Output != "" {
+		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -14920,6 +14932,9 @@ func (a *API) StateGet(
 //
 // This command can be used to move resources from one stack to another. This can be useful when
 // splitting a stack into multiple stacks or when merging multiple stacks into one.
+//
+// URNs may contain wildcards (*, **), and --exclude can be used to leave matching
+// resources in the source stack.
 func (a *API) StateMove(
 	ctx context.Context,
 	urn []string,
@@ -14944,6 +14959,10 @@ func (a *API) StateMove(
 
 	if o.DisableIntegrityChecking {
 		final = append(final, "--disable-integrity-checking")
+	}
+
+	for _, v := range o.Exclude {
+		final = append(final, "--exclude", fmt.Sprint(v))
 	}
 
 	if o.Force {
