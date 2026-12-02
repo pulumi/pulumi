@@ -732,6 +732,9 @@ func TestBindSplat(t *testing.T) {
 		//		"p": NewPromiseType(NewSetType(ot)),
 		//		"q": NewOutputType(NewTupleType(ot)),
 		//		"r": NewPromiseType(NewTupleType(ot)),
+		"s": ot,
+		"t": NewOptionalType(ot),
+		"u": NewOutputType(NewOptionalType(ot)),
 	})
 	scope := env.scope()
 
@@ -760,6 +763,11 @@ func TestBindSplat(t *testing.T) {
 		//		{x: `p[*].bar.baz`, t: NewPromiseType(NewListType(StringType))},
 		//		{x: `q[*].bar.baz`, t: NewOutputType(NewTupleType(StringType))},
 		//		{x: `r[*].bar.baz`, t: NewPromiseType(NewTupleType(StringType))},
+
+		// Operations over a single value
+		{x: `s[*].bar.baz`, t: NewListType(StringType)},
+		{x: `t[*].bar.baz`, t: NewListType(StringType)},
+		{x: `u[*].bar.baz`, t: NewOutputType(NewListType(StringType))},
 	}
 	for _, c := range cases {
 		t.Run(c.x, func(t *testing.T) {

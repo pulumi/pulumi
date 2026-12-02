@@ -7,6 +7,15 @@ const source = new nestedobject.Container("source", {inputs: [
     "b",
 ]});
 const sink = new nestedobject.Container("sink", {inputs: source.details.apply(details => details.map(__item => __item.value))});
+const setOptional = new optional_primitive_ref.Resource("setOptional", {
+    data: {},
+    optionalData: {
+        string: "set",
+    },
+});
+const unsetOptional = new optional_primitive_ref.Resource("unsetOptional", {data: {}});
+export const setOptionalSplat = setOptional.optionalData.apply(optionalData => [optionalData].flatMap(__item => __item == null ? [] : [__item.string]));
+export const unsetOptionalSplat = unsetOptional.optionalData.apply(optionalData => [optionalData].flatMap(__item => __item == null ? [] : [__item.string]));
 const list = new optional_primitive_ref.Resource("list", {
     data: {},
     dataList: [
