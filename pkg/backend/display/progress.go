@@ -238,7 +238,7 @@ func ShowProgressEvents(op string, action apitype.UpdateKind, stack tokens.Stack
 		raw := runtime.GOOS != "windows"
 		t, err := terminal.Open(stdin, stdout, raw)
 		if err != nil {
-			_, err = fmt.Fprintln(stderr, "Failed to open terminal; treating display as non-interactive (%w)", err)
+			_, err = fmt.Fprintf(stderr, "Failed to open terminal; treating display as non-interactive (%v)\n", err)
 			contract.IgnoreError(err)
 			isInteractive = false
 		} else {
