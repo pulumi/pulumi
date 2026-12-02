@@ -15,6 +15,7 @@
 package agent
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -54,7 +55,9 @@ func TestAgentTaskList(t *testing.T) {
 	}
 	stdout, stderr, err := runAgentCmd(t, newAgentTaskListCmd, c, nil)
 	require.NoError(t, err)
-	assert.Equal(t, []client.ListAgentTasksOptions{{}, {ContinuationToken: "next"}}, c.gotTaskLists)
+	assert.Equal(t, []client.ListAgentTasksOptions{
+		{PageSize: 100}, {ContinuationToken: "next", PageSize: 99},
+	}, c.gotTaskLists)
 	assert.Empty(t, stderr)
 	assert.Equal(t, ""+
 		"┌────────┬──────────────┬───────────────┬─────────┬──────────────────────┬─────────────┐\n"+
@@ -72,18 +75,18 @@ func TestAgentTaskListForAgent(t *testing.T) {
 	c := &mockAgentClient{agents: sampleAgents()}
 	stdout, stderr, err := runAgentCmd(t, newAgentTaskListCmd, c, nil, "--agent", "cost-reviewer")
 	require.NoError(t, err)
-	assert.Equal(t, []client.ListAgentTasksOptions{{AgentDefinitionID: "agent-2"}}, c.gotTaskLists)
+	assert.Equal(t, []client.ListAgentTasksOptions{{AgentDefinitionID: "agent-2", PageSize: 100}}, c.gotTaskLists)
 	assert.Empty(t, stdout)
 	assert.Equal(t, "No tasks found.\n", stderr)
 
 	stdout, _, err = runAgentCmd(t, newAgentTaskListCmd, c, nil, "--agent", "cost-reviewer", "--output", "json")
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"tasks": []}`, stdout)
+	assert.JSONEq(t, `{"tasks": [], "hasMore": false}`, stdout)
 
 	c = &mockAgentClient{agents: sampleAgents()}
 	_, _, err = runAgentCmd(t, newAgentTaskListCmd, c, nil, "--agent", "agent-1")
 	require.NoError(t, err)
-	assert.Equal(t, []client.ListAgentTasksOptions{{AgentDefinitionID: "agent-1"}}, c.gotTaskLists)
+	assert.Equal(t, []client.ListAgentTasksOptions{{AgentDefinitionID: "agent-1", PageSize: 100}}, c.gotTaskLists)
 
 	c = &mockAgentClient{agents: sampleAgents()}
 	_, _, err = runAgentCmd(t, newAgentTaskListCmd, c, nil, "--agent", "nope")
@@ -104,4 +107,48 @@ func TestAgentTaskListWithoutAgents(t *testing.T) {
 	stdout, _, err := runAgentCmd(t, newAgentTaskListCmd, c, nil)
 	require.NoError(t, err)
 	assert.Contains(t, stdout, "task-1")
+}
+
+// --count stops at the count and reports that tasks were left out. --all reads every page.
+func TestAgentTaskListCount(t *testing.T) {
+	t.Parallel()
+
+	pages := []cloudapitype.ListAgentTasksResponse{
+		{
+			Tasks:             []cloudapitype.AgentTask{sampleTask("task-1", "A", nil), sampleTask("task-2", "B", nil)},
+			ContinuationToken: new("next"),
+		},
+		{Tasks: []cloudapitype.AgentTask{sampleTask("task-3", "C", nil)}},
+	}
+
+	c := &mockAgentClient{taskPages: pages}
+	stdout, stderr, err := runAgentCmd(t, newAgentTaskListCmd, c, nil, "--count", "2")
+	require.NoError(t, err)
+	assert.Equal(t, []client.ListAgentTasksOptions{{PageSize: 2}}, c.gotTaskLists)
+	assert.Contains(t, stdout, "task-2")
+	assert.NotContains(t, stdout, "task-3")
+	assert.Equal(t, "Showing the first 2 tasks; use --count or --all to list more.\n", stderr)
+
+	c = &mockAgentClient{taskPages: pages}
+	stdout, _, err = runAgentCmd(t, newAgentTaskListCmd, c, nil, "--count", "1", "--output", "json")
+	require.NoError(t, err)
+	var got struct {
+		Tasks   []json.RawMessage `json:"tasks"`
+		HasMore bool              `json:"hasMore"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(stdout), &got))
+	require.Len(t, got.Tasks, 1)
+	assert.True(t, got.HasMore)
+
+	c = &mockAgentClient{taskPages: pages}
+	stdout, stderr, err = runAgentCmd(t, newAgentTaskListCmd, c, nil, "--all")
+	require.NoError(t, err)
+	assert.Equal(t, []client.ListAgentTasksOptions{
+		{PageSize: 100}, {ContinuationToken: "next", PageSize: 100},
+	}, c.gotTaskLists)
+	assert.Contains(t, stdout, "task-3")
+	assert.Empty(t, stderr)
+
+	_, _, err = runAgentCmd(t, newAgentTaskListCmd, &mockAgentClient{}, nil, "--all", "--count", "5")
+	assert.ErrorContains(t, err, "none of the others can be")
 }
