@@ -43,7 +43,7 @@ func TestAgentTaskList(t *testing.T) {
 
 	running := sampleTask("task-2", "Review costs", nil)
 	running.Status = cloudapitype.AgentTaskStatusRunning
-	// The agent's own account started this task, as a schedule does.
+	// The agent's own account started this task.
 	scheduled := sampleTask("task-1", "Fix drift", new("agent-1"))
 	scheduled.CreatedBy.GitHubLogin = "agent-account:agent-1"
 	c := &mockAgentClient{
@@ -69,19 +69,13 @@ func TestAgentTaskList(t *testing.T) {
 		"└────────┴──────────────┴───────────────┴─────────┴──────────────────────┴─────────────┘\n", stdout)
 }
 
-func TestAgentTaskListForAgent(t *testing.T) {
+func TestAgentTaskList_ForAgent(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{agents: sampleAgents()}
-	stdout, stderr, err := runAgentCmd(t, newAgentTaskListCmd, c, nil, "--agent", "cost-reviewer")
+	_, _, err := runAgentCmd(t, newAgentTaskListCmd, c, nil, "--agent", "cost-reviewer")
 	require.NoError(t, err)
 	assert.Equal(t, []client.ListAgentTasksOptions{{AgentDefinitionID: "agent-2", PageSize: 100}}, c.gotTaskLists)
-	assert.Empty(t, stdout)
-	assert.Equal(t, "No tasks found.\n", stderr)
-
-	stdout, _, err = runAgentCmd(t, newAgentTaskListCmd, c, nil, "--agent", "cost-reviewer", "--output", "json")
-	require.NoError(t, err)
-	assert.JSONEq(t, `{"tasks": [], "hasMore": false}`, stdout)
 
 	c = &mockAgentClient{agents: sampleAgents()}
 	_, _, err = runAgentCmd(t, newAgentTaskListCmd, c, nil, "--agent", "agent-1")
@@ -94,8 +88,22 @@ func TestAgentTaskListForAgent(t *testing.T) {
 	assert.Empty(t, c.gotTaskLists)
 }
 
+func TestAgentTaskList_Empty(t *testing.T) {
+	t.Parallel()
+
+	stdout, stderr, err := runAgentCmd(t, newAgentTaskListCmd, &mockAgentClient{}, nil)
+	require.NoError(t, err)
+	assert.Empty(t, stdout)
+	assert.Equal(t, "No tasks found.\n", stderr)
+
+	stdout, stderr, err = runAgentCmd(t, newAgentTaskListCmd, &mockAgentClient{}, nil, "--output", "json")
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"tasks": [], "hasMore": false}`, stdout)
+	assert.Empty(t, stderr)
+}
+
 // An organization that can't list agents still lists the tasks that no agent ran.
-func TestAgentTaskListWithoutAgents(t *testing.T) {
+func TestAgentTaskList_WithoutAgents(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{
@@ -110,7 +118,7 @@ func TestAgentTaskListWithoutAgents(t *testing.T) {
 }
 
 // --count stops at the count and reports that tasks were left out. --all reads every page.
-func TestAgentTaskListCount(t *testing.T) {
+func TestAgentTaskList_Count(t *testing.T) {
 	t.Parallel()
 
 	pages := []cloudapitype.ListAgentTasksResponse{
@@ -130,14 +138,14 @@ func TestAgentTaskListCount(t *testing.T) {
 	assert.Equal(t, "Showing the first 2 tasks; use --count or --all to list more.\n", stderr)
 
 	c = &mockAgentClient{taskPages: pages}
-	stdout, _, err = runAgentCmd(t, newAgentTaskListCmd, c, nil, "--count", "1", "--output", "json")
+	stdout, _, err = runAgentCmd(t, newAgentTaskListCmd, c, nil, "--count", "2", "--output", "json")
 	require.NoError(t, err)
 	var got struct {
 		Tasks   []json.RawMessage `json:"tasks"`
 		HasMore bool              `json:"hasMore"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(stdout), &got))
-	require.Len(t, got.Tasks, 1)
+	require.Len(t, got.Tasks, 2)
 	assert.True(t, got.HasMore)
 
 	c = &mockAgentClient{taskPages: pages}

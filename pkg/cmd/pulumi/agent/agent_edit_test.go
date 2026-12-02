@@ -15,7 +15,6 @@
 package agent
 
 import (
-	"encoding/json"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -31,6 +30,8 @@ func driftFixerRequest() cloudapitype.CreateAgentDefinitionRequest {
 	return cloudapitype.CreateAgentDefinitionRequest{
 		Name:                a.Name,
 		DisplayName:         a.DisplayName,
+		PermissionMode:      a.PermissionMode,
+		Avatar:              a.Avatar,
 		Purpose:             a.Purpose,
 		CustomInstructions:  a.CustomInstructions,
 		EnabledIntegrations: a.EnabledIntegrations,
@@ -67,6 +68,12 @@ func TestAgentEdit(t *testing.T) {
 			func(r *cloudapitype.CreateAgentDefinitionRequest) { r.RoleID = new("role-2") },
 		},
 		{
+			// A request without a role keeps the agent's role, so the default role needs an empty one.
+			"default role",
+			[]string{"--role", ""},
+			func(r *cloudapitype.CreateAgentDefinitionRequest) { r.RoleID = new("") },
+		},
+		{
 			"all integrations",
 			[]string{"--all-integrations"},
 			func(r *cloudapitype.CreateAgentDefinitionRequest) { r.EnabledIntegrations = nil },
@@ -101,20 +108,8 @@ func TestAgentEdit(t *testing.T) {
 	}
 }
 
-// A request without a role keeps the agent's role, so the default role needs an empty one in the request body.
-func TestAgentEditDefaultRole(t *testing.T) {
-	t.Parallel()
-
-	c := &mockAgentClient{agents: sampleAgents()}
-	_, _, err := runAgentCmd(t, newAgentEditCmd, c, nil, "drift-fixer", "--role", "")
-	require.NoError(t, err)
-	body, err := json.Marshal(c.gotUpdated["agent-1"])
-	require.NoError(t, err)
-	assert.Contains(t, string(body), `"roleId":""`)
-}
-
 // An agent without a display name is displayed by its name, so a rename has to change what's displayed too.
-func TestAgentEditRenameWithoutDisplayName(t *testing.T) {
+func TestAgentEdit_RenameWithoutDisplayName(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{agents: sampleAgents()}
@@ -125,7 +120,7 @@ func TestAgentEditRenameWithoutDisplayName(t *testing.T) {
 	}, c.gotUpdated)
 }
 
-func TestAgentEditInvalid(t *testing.T) {
+func TestAgentEdit_Invalid(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{agents: sampleAgents()}

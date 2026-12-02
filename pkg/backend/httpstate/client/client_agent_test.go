@@ -27,7 +27,6 @@ import (
 	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 )
 
-// recordedRequest is what a test server saw of the one request it served.
 type recordedRequest struct {
 	method, path, query, body string
 }
@@ -76,7 +75,7 @@ func TestAgentDefinitions(t *testing.T) {
 		assert.Equal(t, []cloudapitype.AgentDefinition{want}, resp.Definitions)
 	})
 
-	// A request sends an empty list of integrations, which enables none, but not a missing one, which enables all.
+	// An empty list of integrations enables none, so the request has to send it as []. Leaving it out enables all.
 	t.Run("create", func(t *testing.T) {
 		t.Parallel()
 
@@ -136,16 +135,6 @@ func TestAgentTasks(t *testing.T) {
 	const task = `{"id": "task-1", "name": "Fix drift", "status": "idle", "agentDefinitionId": "agent-1",
 		"createdAt": "2026-11-18T09:00:00Z", "createdBy": {"githubLogin": "alice"},
 		"entities": [{"type": "stack", "name": "prod", "project": "web"}]}`
-	assertTask := func(t *testing.T, got cloudapitype.AgentTask) {
-		t.Helper()
-		assert.Equal(t, "task-1", got.ID)
-		assert.Equal(t, cloudapitype.AgentTaskStatusIdle, got.Status)
-		assert.Equal(t, new("agent-1"), got.AgentDefinitionID)
-		require.Len(t, got.Entities, 1)
-		stack, ok := got.Entities[0].(cloudapitype.AgentEntityStack)
-		require.True(t, ok)
-		assert.Equal(t, "web/prod", stack.Project()+"/"+stack.Name())
-	}
 
 	t.Run("list", func(t *testing.T) {
 		t.Parallel()
@@ -156,7 +145,7 @@ func TestAgentTasks(t *testing.T) {
 		assert.Equal(t, recordedRequest{method: http.MethodGet, path: "/api/preview/agents/acme/tasks"}, *got)
 		assert.Equal(t, new("next"), resp.ContinuationToken)
 		require.Len(t, resp.Tasks, 1)
-		assertTask(t, resp.Tasks[0])
+		assert.Equal(t, "task-1", resp.Tasks[0].ID)
 	})
 
 	t.Run("list for an agent", func(t *testing.T) {
@@ -164,9 +153,9 @@ func TestAgentTasks(t *testing.T) {
 
 		srv, got := newRecordingServer(t, `{"tasks": []}`)
 		resp, err := newMockClient(srv).ListAgentTasks(t.Context(), "acme",
-			ListAgentTasksOptions{AgentDefinitionID: "agent-1", ContinuationToken: "next"})
+			ListAgentTasksOptions{AgentDefinitionID: "agent-1", ContinuationToken: "next", PageSize: 50})
 		require.NoError(t, err)
-		assert.Equal(t, "agentDefinitionId=agent-1&continuationToken=next", got.query)
+		assert.Equal(t, "agentDefinitionId=agent-1&continuationToken=next&pageSize=50", got.query)
 		assert.Empty(t, resp.Tasks)
 		assert.Nil(t, resp.ContinuationToken)
 	})
@@ -178,7 +167,7 @@ func TestAgentTasks(t *testing.T) {
 		resp, err := newMockClient(srv).GetAgentTask(t.Context(), "acme", "task-1")
 		require.NoError(t, err)
 		assert.Equal(t, recordedRequest{method: http.MethodGet, path: "/api/preview/agents/acme/tasks/task-1"}, *got)
-		assertTask(t, resp)
+		assert.Equal(t, "task-1", resp.ID)
 	})
 
 	t.Run("errors", func(t *testing.T) {

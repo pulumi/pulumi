@@ -32,12 +32,11 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 )
 
-// taskDetails is a task with what `pulumi agent task get` adds to it.
+// taskDetails is a task with the name of its agent, the agent's latest message, and the task's console URL.
 type taskDetails struct {
 	cloudapitype.AgentTask
 	// AgentName is the name of the agent that the task ran as. A deleted agent has none.
-	AgentName string `json:"agentName,omitempty"`
-	// LatestMessage is the last message that the agent wrote.
+	AgentName     string `json:"agentName,omitempty"`
 	LatestMessage string `json:"latestMessage,omitempty"`
 	URL           string `json:"url,omitempty"`
 }

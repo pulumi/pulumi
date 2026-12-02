@@ -3425,7 +3425,7 @@ type ListAgentTasksOptions struct {
 	PageSize int
 }
 
-// ListAgentTasks returns a single page of an organization's agent tasks, most recently active first
+// ListAgentTasks returns a single page of an organization's agent tasks
 // (GET /api/preview/agents/{orgName}/tasks).
 func (pc *Client) ListAgentTasks(
 	ctx context.Context, orgName string, opts ListAgentTasksOptions,
