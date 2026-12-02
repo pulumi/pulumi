@@ -32,14 +32,14 @@ import (
 
 var gcpPolicyChoices = []policyChoice{
 	{
-		name: "roles/editor",
-		id:   "roles/editor",
-		desc: "write access (required for Deployments)",
+		name: "roles/owner",
+		id:   "roles/owner",
+		desc: "full access, including IAM (for Pulumi programs)",
 	},
 	{
 		name: "roles/viewer",
 		id:   "roles/viewer",
-		desc: "read-only access (required for Discovery)",
+		desc: "read-only access (for Pulumi Discovery)",
 	},
 }
 
@@ -171,7 +171,7 @@ func newSetupGCPCmd(setup *setupCommand) *cobra.Command {
 			"`gcloud auth application-default login` first if you have not already.\n" +
 			"\n" +
 			"Examples:\n" +
-			"  pulumi env setup gcp --policy roles/editor\n" +
+			"  pulumi env setup gcp --policy roles/owner\n" +
 			"  pulumi env setup gcp --policy roles/viewer --project-id my-project --yes\n",
 		Args:         cobra.NoArgs,
 		SilenceUsage: true,
@@ -289,8 +289,8 @@ func newSetupGCPCmd(setup *setupCommand) *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&policy, "policy", "",
-		"the role granted to the service account: roles/editor (required for Deployments), "+
-			"roles/viewer (required for Discovery), or any other role; prompted for when omitted")
+		"the role granted to the service account: roles/owner for Pulumi programs, "+
+			"roles/viewer for Pulumi Discovery, or any other role; prompted for when omitted")
 	cmd.Flags().StringArrayVar(&projectIDs, "project-id", nil,
 		"a GCP `project` to set up (repeatable; prompted for when omitted)")
 	cmd.Flags().StringVarP(&orgName, "organization", "o", "", "the Pulumi organization to configure OIDC for")

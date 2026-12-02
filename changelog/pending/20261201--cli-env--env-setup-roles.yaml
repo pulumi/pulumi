@@ -1,0 +1,3 @@
+component: cli/env
+kind: improvement
+body: '`pulumi env setup gcp` offers `roles/owner` and `pulumi env setup azure` offers `Owner` for Pulumi programs, since programs that manage IAM need to grant roles'

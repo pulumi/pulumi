@@ -46,12 +46,12 @@ var awsPolicyChoices = []policyChoice{
 	{
 		name: "AdministratorAccess",
 		id:   "arn:aws:iam::aws:policy/AdministratorAccess",
-		desc: "full access (required for Deployments)",
+		desc: "full access, including IAM (for Pulumi programs)",
 	},
 	{
 		name: "ReadOnlyAccess",
 		id:   "arn:aws:iam::aws:policy/ReadOnlyAccess",
-		desc: "read-only access (required for Discovery)",
+		desc: "read-only access (for Pulumi Discovery)",
 	},
 }
 
@@ -848,8 +848,8 @@ func newSetupAWSCmd(setup *setupCommand) *cobra.Command {
 	cmd.Flags().StringArrayVar(&accountIDs, "account", nil,
 		"an AWS `account` to set up (repeatable; prompted for when omitted)")
 	cmd.Flags().StringVar(&policy, "policy", "",
-		"the policy attached to the OIDC role: AdministratorAccess (required for Deployments), "+
-			"ReadOnlyAccess (required for Discovery), or any other policy ARN; prompted for when omitted")
+		"the policy attached to the OIDC role: AdministratorAccess for Pulumi programs, "+
+			"ReadOnlyAccess for Pulumi Discovery, or any other policy ARN; prompted for when omitted")
 	cmd.Flags().StringVarP(&orgName, "organization", "o", "", "the Pulumi organization to configure OIDC for")
 	// Deprecated: use -o/--organization
 	cmd.Flags().StringVar(&orgName, "org", "", "the Pulumi organization to configure OIDC for")
