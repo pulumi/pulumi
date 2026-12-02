@@ -95,5 +95,7 @@ func requireFailedCreateCallSite(l *L, projectDir string, sourceContext *apitype
 
 	rendered := colors.Never.Colorize(sourceContext.Rendered)
 	require.Contains(l, rendered, fmt.Sprintf("%s:%d", filepath.ToSlash(filepath.Clean(filename)), line))
-	require.Regexp(l, fmt.Sprintf(`(?m)^> *%d│ %s$`, line, regexp.QuoteMeta(declaration)), rendered)
+	excerpt := regexp.MustCompile(fmt.Sprintf(`(?m)^> *%d│ (.*)$`, line)).FindStringSubmatch(rendered)
+	require.Len(l, excerpt, 2, "expected the highlighted declaration")
+	require.Equal(l, strings.Fields(declaration), strings.Fields(excerpt[1]))
 }

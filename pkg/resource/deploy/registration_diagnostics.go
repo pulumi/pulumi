@@ -25,6 +25,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/rivo/uniseg"
+
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
@@ -237,7 +239,32 @@ func registrationSourceLines(projectRoot, filename string, first, last int) []st
 		// A multiline redaction changed the line numbers, or there was no source.
 		return nil
 	}
+	for i, line := range filtered {
+		filtered[i] = expandRegistrationTabs(line)
+	}
 	return filtered
+}
+
+// expandRegistrationTabs expands tabs to four-column stops relative to the source line.
+func expandRegistrationTabs(line string) string {
+	if !strings.ContainsRune(line, '\t') {
+		return line
+	}
+	const tabWidth = 4
+	var expanded strings.Builder
+	column := 0
+	for {
+		prefix, rest, tab := strings.Cut(line, "\t")
+		expanded.WriteString(prefix)
+		if !tab {
+			return expanded.String()
+		}
+		column += uniseg.StringWidth(prefix)
+		padding := tabWidth - column%tabWidth
+		expanded.WriteString(strings.Repeat(" ", padding))
+		column += padding
+		line = rest
+	}
 }
 
 // literalRegistrationText splits markup openers with a reset so text like <{%reset%}> prints literally.

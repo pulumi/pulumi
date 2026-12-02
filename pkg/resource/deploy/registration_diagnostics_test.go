@@ -116,22 +116,22 @@ func TestRegistrationExpandsInnermostApplicationFrame(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(root, "__main__.py"),
-		[]byte(strings.Repeat("\n", 5)+"site = build_site()\n"), 0o600))
+		[]byte(strings.Repeat("\n", 5)+"site\t= build_site()\n"), 0o600))
 	require.NoError(t, os.WriteFile(filepath.Join(root, "components.py"),
 		[]byte(strings.Repeat("\n", 15)+"app = Component()\n"+strings.Repeat("\n", 5)+
-			"# Create the site\nsite = Site()\nsite.id\n"), 0o600))
+			"\tif ready:\n\t\tsite\t= Site()\n\t\treturn site\n"), 0o600))
 	output := colors.Never.Colorize(formatRegistrationFrames(root,
 		[]pkgresource.StackFrame{
 			{SourcePosition: "project:///components.py#23"},
 			{SourcePosition: "project:///components.py#16"},
 			{SourcePosition: "project:///__main__.py#6"},
 		}))
-	const want = `      __main__.py:6     site = build_site()
+	const want = `      __main__.py:6     site    = build_site()
       components.py:16  app = Component()
    ┌─ components.py:23
- 22│ # Create the site
->23│ site = Site()
- 24│ site.id
+ 22│     if ready:
+>23│         site    = Site()
+ 24│         return site
    └─`
 	assert.Equal(t, want, output)
 }
