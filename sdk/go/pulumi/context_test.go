@@ -34,9 +34,11 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 )
@@ -704,10 +706,14 @@ func TestSourcePosition(t *testing.T) {
 
 			require.NotNil(t, stackTrace)
 			require.True(t, len(stackTrace.Frames) > 1)
-			require.Equal(t, stackTrace.Frames[0].Pc, sourcePosition)
+			assert.Equal(t, pulumiSDKModule, stackTrace.Frames[0].Module)
+			assert.Equal(t, "pulumi", stackTrace.Frames[0].Origin)
+			assert.Contains(t, slice.Map(stackTrace.Frames, func(f *pulumirpc.StackFrame) *pulumirpc.SourcePosition {
+				return f.Pc
+			}), sourcePosition)
 
 			t.Log(strings.Join(slice.Map(stackTrace.Frames, func(f *pulumirpc.StackFrame) string {
-				return fmt.Sprintf("%v:%v", f.Pc.Uri, f.Pc.Line)
+				return fmt.Sprintf("%v:%v", f.GetPc().GetUri(), f.GetPc().GetLine())
 			}), "\n"))
 
 			return "myID", resource.PropertyMap{"foo": resource.NewProperty("qux")}, nil
@@ -1170,6 +1176,56 @@ func TestMockTransformsExposed(t *testing.T) {
 	}, gotProps)
 }
 
+// TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL supports transforms.
+func TestTransformKeepsOutputValueDependencies(t *testing.T) {
+	t.Parallel()
+
+	dep := resource.URN("urn:pulumi:stack::project::test:index:Resource::dep")
+	props := resource.PropertyMap{
+		"unknown": resource.NewProperty(resource.Output{Dependencies: []resource.URN{dep}}),
+		"known": resource.NewProperty(resource.Output{
+			Element:      resource.NewProperty("value"),
+			Known:        true,
+			Dependencies: []resource.URN{dep},
+		}),
+	}
+	marshalOptions := plugin.MarshalOptions{
+		KeepUnknowns:     true,
+		KeepSecrets:      true,
+		KeepResources:    true,
+		KeepOutputValues: true,
+	}
+	rpcProps, err := plugin.MarshalProperties(props, marshalOptions)
+	require.NoError(t, err)
+	request, err := proto.Marshal(&pulumirpc.TransformRequest{
+		Type:       "test:index:Component",
+		Name:       "component",
+		Properties: rpcProps,
+		Options:    &pulumirpc.TransformResourceOptions{},
+	})
+	require.NoError(t, err)
+
+	err = RunErr(func(ctx *Context) error {
+		ctx.state.supportsTransforms = true
+		ctx.state.keepOutputValues = true
+		callback, err := ctx.registerTransform(
+			func(_ context.Context, args *ResourceTransformArgs) *ResourceTransformResult {
+				return &ResourceTransformResult{Props: args.Props, Opts: args.Opts}
+			})
+		require.NoError(t, err)
+
+		response, err := ctx.state.callbacks.functions[callback.Token](t.Context(), request)
+		require.NoError(t, err)
+
+		actual, err := plugin.UnmarshalProperties(
+			response.(*pulumirpc.TransformResponse).Properties, marshalOptions)
+		require.NoError(t, err)
+		assert.Equal(t, props, actual)
+		return nil
+	}, WithMocks("project", "stack", &testMonitor{}))
+	require.NoError(t, err)
+}
+
 func TestMockInvokeTransformExposed(t *testing.T) {
 	t.Parallel()
 
@@ -1432,7 +1488,10 @@ func TestInvokeSourceContext(t *testing.T) {
 				assert.Equal(t, int32(sourceLine), req.SourcePosition.Line)
 				require.NotEmpty(t, req.GetStackTrace().GetFrames())
 				assert.True(t, strings.HasSuffix(req.StackTrace.Frames[0].GetPc().GetUri(), "/context.go"))
-				assert.Contains(t, req.StackTrace.Frames, &pulumirpc.StackFrame{Pc: req.SourcePosition})
+				assert.Equal(t, "pulumi", req.StackTrace.Frames[0].Origin)
+				assert.Contains(t, slice.Map(req.StackTrace.Frames, func(f *pulumirpc.StackFrame) *pulumirpc.SourcePosition {
+					return f.Pc
+				}), req.SourcePosition)
 				assert.Equal(t, handle, req.ParentStackTraceHandle)
 			})
 		}

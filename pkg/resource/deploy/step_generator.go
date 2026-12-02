@@ -951,7 +951,7 @@ func (sg *stepGenerator) generateResourceSteps(
 			// but a goroutine blocked on Result and then posting to a channel is very cheap.
 			state, err := cts.Promise().Result(context.Background())
 			// alias this new "old" state in the dependency graph to it's original state.
-			if state != nil {
+			if state != nil && state != old {
 				// This mutates depGraph but this in a goroutine so might race other Alias calls so we need to lock around this.
 				sg.refreshAliasLock.Lock()
 				sg.deployment.depGraph.Alias(state, old)
@@ -2221,7 +2221,8 @@ func (sg *stepGenerator) continueStepsFromDiff(diffEvent ContinueResourceDiffEve
 					// This resource might already be pending-delete
 					if dependentResource.Delete {
 						oldViews := sg.deployment.GetOldViews(dependentResource.URN)
-						steps = append(steps, NewDeleteStep(sg.deployment, sg.deletes, dependentResource, oldViews))
+						steps = append(steps, NewDeleteReplacementStep(
+							sg.deployment, sg.deletes, dependentResource, false, oldViews))
 					} else {
 						// Check if the resource is protected, if it is we can't do this replacement chain.
 						if dependentResource.Protect && !sg.deployment.opts.IgnoreProtect {

@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/esc/schema"
@@ -67,14 +68,18 @@ func TestGetPulumiAccountDetails(t *testing.T) {
 	t.Parallel()
 	t.Run("OK", func(t *testing.T) {
 		t.Parallel()
-		expected := serviceUser{
+		expected := cloudapitype.User{
 			GitHubLogin: "test-user",
-			Organizations: []serviceUserInfo{{
-				Name:        "test-org",
-				GitHubLogin: "test-org",
+			Organizations: []cloudapitype.OrganizationSummaryWithRole{{
+				OrganizationSummary: cloudapitype.OrganizationSummary{
+					Name:        "Test Org",
+					GitHubLogin: "test-org",
+				},
 			}},
-			TokenInfo: &serviceTokenInfo{
-				Name: "my-token",
+			TokenInfo: &cloudapitype.TokenInfo{
+				Name:             "my-token",
+				Organization:     new("Test Org"),
+				ServicePrincipal: new("CI Bot"),
 			},
 		}
 
@@ -88,7 +93,11 @@ func TestGetPulumiAccountDetails(t *testing.T) {
 
 		assert.Equal(t, expected.GitHubLogin, user)
 		assert.Equal(t, []string{"test-org"}, orgs)
-		assert.Equal(t, &workspace.TokenInformation{Name: expected.TokenInfo.Name}, info)
+		assert.Equal(t, &workspace.TokenInformation{
+			Name:             "my-token",
+			Organization:     "Test Org",
+			ServicePrincipal: "CI Bot",
+		}, info)
 	})
 
 	t.Run("Unauthorized", func(t *testing.T) {
