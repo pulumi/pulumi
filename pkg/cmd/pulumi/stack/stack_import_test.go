@@ -42,6 +42,7 @@ import (
 	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -522,4 +523,172 @@ func TestReadDeployment(t *testing.T) {
 			require.Equal(t, tt.expected, deployment)
 		})
 	}
+}
+
+func TestStackImport_StripSecrets(t *testing.T) {
+	t.Parallel()
+
+	importDeployment := `{
+	"version": 3,
+	"deployment": {
+		"secrets_providers": {"type": "source", "state": {}},
+		"resources": [{
+			"urn": "urn:pulumi:stk::proj::pulumi:pulumi:Stack::proj-stk",
+			"type": "pulumi:pulumi:Stack",
+			"outputs": {
+				"secret": {
+					"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270",
+					"ciphertext": "undecryptable"
+				},
+				"plain": "hello"
+			}
+		}]
+	}
+}`
+
+	run := func(t *testing.T, args ...string) (*apitype.DeploymentV3, string, error) {
+		targetSm := &secrets.MockSecretsManager{
+			TypeF:      func() string { return "target" },
+			StateF:     func() json.RawMessage { return json.RawMessage(`{}`) },
+			DecrypterF: func() config.Decrypter { return config.NopDecrypter },
+			EncrypterF: func() config.Encrypter { return config.NopEncrypter },
+		}
+		var be *backend.MockBackend
+		stk := &backend.MockStack{
+			RefF: func() backend.StackReference {
+				return &backend.MockStackReference{NameV: tokens.MustParseStackName("stk")}
+			},
+			BackendF: func() backend.Backend { return be },
+			DefaultSecretManagerF: func(context.Context, *workspace.ProjectStack) (secrets.Manager, error) {
+				return targetSm, nil
+			},
+		}
+		var imported *apitype.DeploymentV3
+		be = &backend.MockBackend{
+			URLF: func() string { return "https://api.pulumi.com" },
+			GetStackF: func(context.Context, backend.StackReference) (backend.Stack, error) {
+				return stk, nil
+			},
+			ImportDeploymentF: func(ctx context.Context, _ backend.Stack, deployment *apitype.UntypedDeployment) error {
+				var err error
+				imported, err = stack.UnmarshalUntypedDeployment(ctx, deployment)
+				return err
+			},
+		}
+		ws := &pkgWorkspace.MockContext{
+			NewF: func(string) (pkgWorkspace.W, error) {
+				return &pkgWorkspace.MockW{
+					SettingsF: func() *pkgWorkspace.Settings {
+						return &pkgWorkspace.Settings{Stack: "org/proj/stk"} //nolint:staticcheck
+					},
+				}, nil
+			},
+		}
+		lm := &cmdBackend.MockLoginManager{
+			LoginF: func(context.Context, pkgWorkspace.Context, diag.Sink, string, *workspace.Project, bool, bool,
+				colors.Colorization, ...cmdBackend.LoginOption,
+			) (backend.Backend, error) {
+				return be, nil
+			},
+		}
+		sp := (&secrets.MockProvider{}).Add("source", func(json.RawMessage) (secrets.Manager, error) {
+			return &secrets.MockSecretsManager{
+				TypeF:      func() string { return "source" },
+				StateF:     func() json.RawMessage { return json.RawMessage(`{}`) },
+				DecrypterF: func() config.Decrypter { return config.NewErrorCrypter("invalid ciphertext") },
+				EncrypterF: func() config.Encrypter { return config.NopEncrypter },
+			}, nil
+		})
+
+		cmd := newStackImportCmd(ws, lm, sp)
+		var stderr bytes.Buffer
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(&stderr)
+		cmd.SetIn(bytes.NewBufferString(importDeployment))
+		cmd.SetArgs(args)
+		err := cmd.ExecuteContext(t.Context())
+		return imported, stderr.String(), err
+	}
+
+	t.Run("undecryptable secrets suggest --strip-secrets", func(t *testing.T) {
+		t.Parallel()
+
+		imported, _, err := run(t)
+		require.EqualError(t, err, "could not deserialize deployment: decrypting secret value: "+
+			"failed to decrypt: invalid ciphertext\n\n"+
+			"The secrets in this deployment could not be decrypted. "+
+			"Export the source stack again with `pulumi stack export --show-secrets`, "+
+			"or pass --strip-secrets to import the deployment without its encrypted secret values")
+		require.Nil(t, imported)
+	})
+
+	t.Run("--strip-secrets imports without the secret values", func(t *testing.T) {
+		t.Parallel()
+
+		imported, stderr, err := run(t, "--strip-secrets")
+		require.NoError(t, err)
+		require.NotNil(t, imported)
+		require.Equal(t, "target", imported.SecretsProviders.Type)
+		require.Equal(t, map[string]any{
+			"secret": map[string]any{resource.SigKey: resource.SecretSig, "ciphertext": "null"},
+			"plain":  "hello",
+		}, imported.Resources[0].Outputs)
+		require.Contains(t, stderr, "Removed 1 encrypted secret value(s)")
+
+		sp := (&secrets.MockProvider{}).Add("target", func(json.RawMessage) (secrets.Manager, error) {
+			return &secrets.MockSecretsManager{
+				TypeF:      func() string { return "target" },
+				DecrypterF: func() config.Decrypter { return config.NopDecrypter },
+			}, nil
+		})
+		snapshot, err := stack.DeserializeDeploymentV3(t.Context(), *imported, sp)
+		require.NoError(t, err)
+		require.Equal(t, resource.PropertyMap{
+			"secret": resource.MakeSecret(resource.NewNullProperty()),
+			"plain":  resource.NewProperty("hello"),
+		}, snapshot.Resources[0].Outputs)
+	})
+}
+
+func TestDeserializeWithoutSecrets(t *testing.T) {
+	t.Parallel()
+
+	encrypted := func(ct string) map[string]any {
+		return map[string]any{resource.SigKey: resource.SecretSig, "ciphertext": ct}
+	}
+	stripped := resource.MakeSecret(resource.NewNullProperty())
+
+	snapshot, n, err := deserializeWithoutSecrets(t.Context(), apitype.DeploymentV3{
+		Resources: []apitype.ResourceV3{{
+			URN:  "urn:pulumi:stk::proj::pkg:index:Res::res",
+			Type: "pkg:index:Res",
+			Inputs: map[string]any{
+				"list":   []any{"a", encrypted("ct1")},
+				"nested": map[string]any{"inner": encrypted("ct2")},
+				"shown":  map[string]any{resource.SigKey: resource.SecretSig, "plaintext": `"visible"`},
+			},
+			Outputs:            map[string]any{"out": encrypted("ct3")},
+			ReplacementTrigger: encrypted("ct4"),
+		}},
+		PendingOperations: []apitype.OperationV2{{
+			Resource: apitype.ResourceV3{
+				URN:     "urn:pulumi:stk::proj::pkg:index:Res::op",
+				Type:    "pkg:index:Res",
+				Outputs: map[string]any{"op": encrypted("ct5")},
+			},
+			Type: apitype.OperationTypeCreating,
+		}},
+	})
+	require.NoError(t, err)
+	require.Equal(t, 5, n)
+
+	res := snapshot.Resources[0]
+	require.Equal(t, resource.PropertyMap{
+		"list":   resource.NewProperty([]resource.PropertyValue{resource.NewProperty("a"), stripped}),
+		"nested": resource.NewProperty(resource.PropertyMap{"inner": stripped}),
+		"shown":  resource.MakeSecret(resource.NewProperty("visible")),
+	}, res.Inputs)
+	require.Equal(t, resource.PropertyMap{"out": stripped}, res.Outputs)
+	require.Equal(t, property.New(property.Null).WithSecret(true), res.ReplacementTrigger)
+	require.Equal(t, resource.PropertyMap{"op": stripped}, snapshot.PendingOperations[0].Resource.Outputs)
 }
