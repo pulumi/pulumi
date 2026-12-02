@@ -18,6 +18,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -172,8 +173,8 @@ func registrationLocations(projectRoot string, frames []pkgresource.StackFrame) 
 		position, err := url.Parse(frame.SourcePosition)
 		if err == nil && position.Host == "" {
 			lineNumber, _, _ := strings.Cut(position.Fragment, ",")
-			line, _ = strconv.Atoi(lineNumber)
-			if line > 0 {
+			line, err = strconv.Atoi(lineNumber)
+			if err == nil && line > 0 && line < math.MaxInt {
 				switch position.Scheme {
 				case "project":
 					filename = filepath.Join(projectRoot, filepath.FromSlash(strings.TrimPrefix(position.Path, "/")))

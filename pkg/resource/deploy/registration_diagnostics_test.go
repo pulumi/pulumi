@@ -15,10 +15,12 @@
 package deploy
 
 import (
+	"math"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -197,4 +199,15 @@ func TestRegistrationRetainsRepeatedAndModuleOnlyFrames(t *testing.T) {
      recursive.py:2
      library.module`
 	assert.Equal(t, want, output)
+}
+
+func TestRegistrationFallsBackForInvalidLineNumbers(t *testing.T) {
+	t.Parallel()
+
+	locations := registrationLocations(t.TempDir(), []pkgresource.StackFrame{
+		{SourcePosition: "project:///main.py#invalid"},
+		{SourcePosition: "project:///main.py#" + strconv.Itoa(math.MaxInt), Module: "limit"},
+		{SourcePosition: "project:///main.py#" + strings.Repeat("9", 32), Module: "overflow"},
+	})
+	assert.Equal(t, []registrationFrame{{location: "overflow"}, {location: "limit"}}, locations)
 }
