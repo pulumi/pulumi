@@ -369,15 +369,13 @@ func renderSummaryEvent(event engine.SummaryEventPayload, resourcesErrored, reso
 
 	// add error summary
 	if resourcesErrored > 0 {
-		errSummary := "    " + colors.Red + fmt.Sprintf("%d errored", resourcesErrored) + colors.Reset
-		out.WriteString(errSummary)
-		out.WriteString("\n")
+		fprintIgnoreError(out, opts.Color.Colorize(
+			fmt.Sprintf("    %s%d errored%s\n", colors.SpecError, resourcesErrored, colors.Reset)))
 	}
 	// add awaiting summary
 	if resourcesAwaited > 0 {
-		awaitSummary := "    " + colors.Yellow + fmt.Sprintf("%d awaiting", resourcesAwaited) + colors.Reset
-		out.WriteString(awaitSummary)
-		out.WriteString("\n")
+		fprintIgnoreError(out, opts.Color.Colorize(
+			fmt.Sprintf("    %s%d awaiting%s\n", colors.SpecWarning, resourcesAwaited, colors.Reset)))
 	}
 
 	if diffStyleSummary {
