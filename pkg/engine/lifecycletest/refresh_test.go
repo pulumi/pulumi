@@ -346,7 +346,7 @@ func TestRefreshInitFailure(t *testing.T) {
 			assert.Equal(t, res2Outputs, resource.FromResourcePropertyMap(res.Outputs))
 			assert.Equal(t, resource.ID("1"), res.ID)
 		default:
-			t.Fatalf("unexpected resource %v", urn)
+			require.FailNowf(t, "unexpected resource", "%v", urn)
 		}
 	}
 	assert.Equal(t, []resource.URN{provURN, resURN, res2URN}, seen)
@@ -372,7 +372,7 @@ func TestRefreshInitFailure(t *testing.T) {
 			assert.Equal(t, res2Outputs, resource.FromResourcePropertyMap(res.Outputs))
 			assert.Equal(t, resource.ID("1"), res.ID)
 		default:
-			t.Fatalf("unexpected resource %v", urn)
+			require.FailNowf(t, "unexpected resource", "%v", urn)
 		}
 	}
 	assert.Equal(t, []resource.URN{provURN, resURN, res2URN}, seen)
@@ -698,7 +698,7 @@ func validateRefreshDeleteCombination(t *testing.T, names []string, targets []st
 		case urnA, urnB, urnC:
 			// break
 		default:
-			t.Fatalf("unexpected resource %v", urn)
+			require.FailNowf(t, "unexpected resource", "%v", urn)
 		}
 
 		if len(refreshTargets) == 0 || containsURN(refreshTargets, urnA) {
@@ -720,7 +720,7 @@ func validateRefreshDeleteCombination(t *testing.T, names []string, targets []st
 				// A::4 was deleted but A::3 was still refernceable by C, so C should not have changed.
 				assert.Equal(t, oldResources[5], r)
 			default:
-				t.Fatalf("Unexpected changed resource when refreshing %v: %v::%v", refreshTargets, r.URN, r.ID)
+				require.FailNowf(t, "unexpected changed resource", "refreshing %v: %v::%v", refreshTargets, r.URN, r.ID)
 			}
 		} else {
 			// A was not deleted. So nothing should be impacted.
@@ -912,7 +912,7 @@ func validateRefreshBasicsCombination(t *testing.T, names []string, targets []st
 		case urnA, urnB, urnC:
 			// break
 		default:
-			t.Fatalf("unexpected resource %v", urn)
+			require.FailNowf(t, "unexpected resource", "%v", urn)
 		}
 
 		// The only resources left in the checkpoint should be those that were not deleted by the refresh.
@@ -1108,7 +1108,7 @@ func TestCanceledRefresh(t *testing.T) {
 		case urnA, urnB, urnC:
 			// break
 		default:
-			t.Fatalf("unexpected resource %v", urn)
+			require.FailNowf(t, "unexpected resource", "%v", urn)
 		}
 
 		idx, err := strconv.ParseInt(string(r.ID), 0, 0)
@@ -1205,7 +1205,7 @@ func TestRefreshStepWillPersistUpdatedIDs(t *testing.T) {
 			assert.Empty(t, resource.InitErrors)
 			assert.Equal(t, idAfter, resource.ID)
 		default:
-			t.Fatalf("unexpected resource %v", urn)
+			require.FailNowf(t, "unexpected resource", "%v", urn)
 		}
 	}
 }

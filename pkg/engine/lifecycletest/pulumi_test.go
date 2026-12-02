@@ -142,7 +142,7 @@ func pickURN(t *testing.T, urns []resource.URN, names []string, target string) r
 		}
 	}
 
-	t.Fatalf("Could not find target: %v in %v", target, names)
+	require.FailNowf(t, "could not find target", "%v in %v", target, names)
 	return ""
 }
 
@@ -1114,7 +1114,7 @@ func TestUpdatePartialFailure(t *testing.T) {
 						assert.Equal(t,
 							resource.NewProperty(42.0), outputs[resource.PropertyKey("output_prop")])
 					default:
-						t.Fatalf("unexpected journal operation: %d", entry.Kind)
+						require.FailNowf(t, "unexpected journal operation", "%d", entry.Kind)
 					}
 				}
 			}
@@ -1214,7 +1214,7 @@ func TestStackReference(t *testing.T) {
 					case deploy.OpRead:
 						// OK
 					default:
-						t.Fatalf("unexpected journal operation: %v", entry.Step.Op())
+						require.FailNowf(t, "unexpected journal operation", "%v", entry.Step.Op())
 					}
 				}
 			}
@@ -1371,7 +1371,7 @@ func TestStackReferenceRegister(t *testing.T) {
 					case deploy.OpCreateReplacement, deploy.OpDeleteReplaced, deploy.OpReplace:
 						// OK
 					default:
-						t.Fatalf("unexpected journal operation: %v", entry.Step.Op())
+						require.FailNowf(t, "unexpected journal operation", "%v", entry.Step.Op())
 					}
 				}
 			}
@@ -2175,7 +2175,7 @@ func TestProviderDiffMissingOldOutputs(t *testing.T) {
 				case resURN:
 					replacedResource = true
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNowf(t, "unexpected resource", "%v", urn)
 				}
 			}
 			assert.True(t, replacedProvider)
@@ -2745,9 +2745,7 @@ func TestLanguageClient(t *testing.T) {
 	}
 
 	update, err := startUpdate(t, deploytest.NewPluginHostF(nil, nil, nil, nil, nil, loaders...))
-	if err != nil {
-		t.Fatalf("failed to start update: %v", err)
-	}
+	require.NoError(t, err)
 
 	// Register resources, etc.
 	_, err = update.RegisterResource("pkgA:m:typA", "resA", true)

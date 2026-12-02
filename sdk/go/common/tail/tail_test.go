@@ -856,15 +856,10 @@ func (t *TailTest) readLines(tail *Tail, lines []string, useCursor bool, expecte
 			tailedLine, ok := <-tail.Lines
 			if !ok {
 				// tail.Lines is closed and empty.
-				err := tail.Err()
-				if err != expectedErr {
-					t.Fatalf("tail ended with unexpected error: %v", err)
-				}
-				t.Fatalf("tail ended early; expecting more: %v", lines[cursor:])
+				require.Equal(t, expectedErr, tail.Err(), "tail ended with unexpected error")
+				require.FailNowf(t, "tail ended early", "expecting more: %v", lines[cursor:])
 			}
-			if tailedLine == nil {
-				t.Fatalf("tail.Lines returned nil; not possible")
-			}
+			require.NotNil(t, tailedLine, "tail.Lines returned nil; not possible")
 
 			if useCursor && tailedLine.Num < cursor {
 				// skip lines up until cursor
@@ -873,12 +868,7 @@ func (t *TailTest) readLines(tail *Tail, lines []string, useCursor bool, expecte
 
 			// Note: not checking .Err as the `lines` argument is designed
 			// to match error strings as well.
-			if tailedLine.Text != line {
-				t.Fatalf(
-					"unexpected line/err from tail: "+
-						"expecting <<%s>>>, but got <<<%s>>>",
-					line, tailedLine.Text)
-			}
+			require.Equal(t, line, tailedLine.Text, "unexpected line/err from tail")
 			t.matchCount.Add(1)
 			cursor++
 			break

@@ -409,7 +409,7 @@ func (p testProgram) Build(t *testing.T) (cmd *exec.Cmd) {
 		return exec.Command(pythonBin, append([]string{src}, p.args...)...)
 
 	default:
-		t.Fatalf("unknown test program kind: %v", p.kind)
+		require.FailNowf(t, "unknown test program kind", "kind: %v", p.kind)
 		return nil
 	}
 }

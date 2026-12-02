@@ -549,7 +549,8 @@ func TestModel_Update_FinalEventWithoutCancelStaysSilent(t *testing.T) {
 
 	select {
 	case sent := <-outCh:
-		t.Fatalf("turn end without a pending cancel must be silent, got %+v", sent)
+		require.FailNowf(t, "unexpected outbound event",
+			"turn end without a pending cancel must be silent, got %+v", sent)
 	default:
 	}
 }
@@ -870,7 +871,7 @@ func TestModel_Update_KeyEnter_WhileBusy_SwallowsAndDoesNotSend(t *testing.T) {
 	assert.Equal(t, "queued", um.textInput.Value(), "text must stay in input while busy")
 	select {
 	case got := <-outCh:
-		t.Fatalf("no message must be sent while busy, got %+v", got)
+		require.FailNowf(t, "unexpected outbound event", "no message must be sent while busy, got %+v", got)
 	default:
 	}
 }
@@ -890,7 +891,7 @@ func TestModel_Update_ShiftEnter_InsertsNewlineDoesNotSend(t *testing.T) {
 
 	select {
 	case got := <-outCh:
-		t.Fatalf("shift+enter must not send; got %#v", got)
+		require.FailNowf(t, "unexpected outbound event", "shift+enter must not send; got %#v", got)
 	default:
 	}
 	assert.Contains(t, um.textInput.Value(), "\n",
@@ -932,7 +933,7 @@ func TestModel_Update_KeyEnter_BackslashSuffixInsertsNewline(t *testing.T) {
 
 	select {
 	case got := <-outCh:
-		t.Fatalf("backslash-Enter must not send; got %#v", got)
+		require.FailNowf(t, "unexpected outbound event", "backslash-Enter must not send; got %#v", got)
 	default:
 	}
 	assert.Equal(t, "hello\n", um.textInput.Value(),
@@ -987,7 +988,7 @@ func TestModel_Update_KeyEnter_EmptyInput_NoSend(t *testing.T) {
 	assert.Equal(t, -1, um.findBlockKind(blockUserMessage), "empty Enter must not render a user block")
 	select {
 	case got := <-outCh:
-		t.Fatalf("empty Enter must not send, got %+v", got)
+		require.FailNowf(t, "unexpected outbound event", "empty Enter must not send, got %+v", got)
 	default:
 	}
 }
@@ -1015,7 +1016,8 @@ func TestModel_Update_KeyEnter_QuitOrExit_ClosesSession(t *testing.T) {
 
 			select {
 			case got := <-outCh:
-				t.Fatalf("quit/exit must not be posted as a chat message, got %+v", got)
+				require.FailNowf(t, "unexpected outbound event",
+					"quit/exit must not be posted as a chat message, got %+v", got)
 			default:
 			}
 		})
@@ -1141,7 +1143,7 @@ func TestModel_Update_KeyEnter_Approval_ApproveYes(t *testing.T) {
 				assert.Empty(t, conf.Message, "approval must not carry instructions")
 				assert.Equal(t, userEventUserConfirmation, conf.Type)
 			default:
-				t.Fatalf("Enter must post a confirmation event")
+				require.FailNow(t, "Enter must post a confirmation event")
 			}
 
 			// State must reset: pendingApproval cleared, prompt restored, input
@@ -1271,7 +1273,7 @@ func TestModel_Update_Approval_NonEnterKey_ForwardsToTextInput(t *testing.T) {
 	assert.Equal(t, "a", um.textInput.Value())
 	select {
 	case got := <-outCh:
-		t.Fatalf("non-Enter must not post a confirmation, got %+v", got)
+		require.FailNowf(t, "unexpected outbound event", "non-Enter must not post a confirmation, got %+v", got)
 	default:
 	}
 }
@@ -2060,7 +2062,8 @@ func TestModel_Update_AnswerQuestion_EmptyInputIsNoOp(t *testing.T) {
 
 	select {
 	case got := <-outCh:
-		t.Fatalf("empty Enter must not post a confirmation event; got %#v", got.event)
+		require.FailNowf(t, "unexpected outbound event",
+			"empty Enter must not post a confirmation event; got %#v", got.event)
 	default:
 	}
 
@@ -3040,7 +3043,8 @@ func TestModel_Update_CtrlA_CyclesApprovalMode(t *testing.T) {
 	// only committed on the first user_message.
 	select {
 	case ev := <-outCh:
-		t.Fatalf("pre-message Ctrl+A must not dispatch an outbound event, got %#v", ev)
+		require.FailNowf(t, "unexpected outbound event",
+			"pre-message Ctrl+A must not dispatch an outbound event, got %#v", ev)
 	default:
 	}
 }
@@ -3067,7 +3071,8 @@ func TestModel_Update_CtrlA_AfterFirstMessage_DispatchesUpdate(t *testing.T) {
 	// The keypress only schedules the debounce tick; nothing is on outCh yet.
 	select {
 	case ev := <-outCh:
-		t.Fatalf("Ctrl+A must defer the dispatch behind the debounce tick, got %#v", ev)
+		require.FailNowf(t, "unexpected outbound event",
+			"Ctrl+A must defer the dispatch behind the debounce tick, got %#v", ev)
 	default:
 	}
 
@@ -3120,7 +3125,7 @@ func TestModel_Update_CtrlA_RapidPressesCollapseToOneDispatch(t *testing.T) {
 	m = updated.(Model)
 	select {
 	case ev := <-outCh:
-		t.Fatalf("stale-gen ticks must not dispatch, got %#v", ev)
+		require.FailNowf(t, "unexpected outbound event", "stale-gen ticks must not dispatch, got %#v", ev)
 	default:
 	}
 
@@ -3141,7 +3146,8 @@ func TestModel_Update_CtrlA_RapidPressesCollapseToOneDispatch(t *testing.T) {
 	// And no further events on outCh.
 	select {
 	case ev := <-outCh:
-		t.Fatalf("only one dispatch must land for three rapid presses, got extra %#v", ev)
+		require.FailNowf(t, "unexpected outbound event",
+			"only one dispatch must land for three rapid presses, got extra %#v", ev)
 	default:
 	}
 }
@@ -3165,7 +3171,7 @@ func TestModel_Update_ApprovalDebounceTick_StaleGenDoesNotDispatch(t *testing.T)
 	_ = updated
 	select {
 	case ev := <-outCh:
-		t.Fatalf("stale-gen tick must not dispatch, got %#v", ev)
+		require.FailNowf(t, "unexpected outbound event", "stale-gen tick must not dispatch, got %#v", ev)
 	default:
 	}
 }
@@ -3265,7 +3271,8 @@ func TestModel_Update_CtrlA_DuringTaskCreationIsNoop(t *testing.T) {
 		"Ctrl+A during the create-task window must not change the local mode")
 	select {
 	case ev := <-outCh:
-		t.Fatalf("Ctrl+A during the create-task window must not dispatch, got %#v", ev)
+		require.FailNowf(t, "unexpected outbound event",
+			"Ctrl+A during the create-task window must not dispatch, got %#v", ev)
 	default:
 	}
 }
@@ -3327,7 +3334,7 @@ func TestModel_Update_CtrlR_TogglesPermissionMode(t *testing.T) {
 
 	select {
 	case ev := <-outCh:
-		t.Fatalf("pre-message Ctrl+R must not dispatch, got %#v", ev)
+		require.FailNowf(t, "unexpected outbound event", "pre-message Ctrl+R must not dispatch, got %#v", ev)
 	default:
 	}
 }
@@ -3350,7 +3357,8 @@ func TestModel_Update_CtrlR_AfterFirstMessage_DispatchesUpdate(t *testing.T) {
 	// Debounced — nothing on outCh until the tick fires.
 	select {
 	case ev := <-outCh:
-		t.Fatalf("Ctrl+R must defer the dispatch behind the debounce tick, got %#v", ev)
+		require.FailNowf(t, "unexpected outbound event",
+			"Ctrl+R must defer the dispatch behind the debounce tick, got %#v", ev)
 	default:
 	}
 
@@ -3396,7 +3404,7 @@ func TestModel_Update_CtrlR_RapidPressesCollapseToOneDispatch(t *testing.T) {
 	m = updated.(Model)
 	select {
 	case ev := <-outCh:
-		t.Fatalf("stale-gen tick must not dispatch, got %#v", ev)
+		require.FailNowf(t, "unexpected outbound event", "stale-gen tick must not dispatch, got %#v", ev)
 	default:
 	}
 

@@ -44,10 +44,9 @@ func TestYamlConvert(t *testing.T) {
 
 	if info, err := os.Stat("testdata/Pulumi.yaml"); err != nil && os.IsNotExist(err) {
 		t.Skip("skipping test, no Pulumi.yaml found")
-	} else if err != nil {
-		t.Fatalf("failed to stat Pulumi.yaml: %v", err)
-	} else if info.IsDir() {
-		t.Fatalf("Pulumi.yaml is a directory, not a file")
+	} else {
+		require.NoError(t, err, "failed to stat Pulumi.yaml")
+		require.False(t, info.IsDir(), "Pulumi.yaml is a directory, not a file")
 	}
 
 	cwd, err := filepath.Abs("testdata")

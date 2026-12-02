@@ -181,7 +181,8 @@ func TestSignupAgent(t *testing.T) {
 			})
 			require.NoError(t, err)
 		default:
-			t.Fatalf("unexpected signup request %d", len(gotMethods))
+			assert.Failf(t, "unexpected signup request", "request %d", len(gotMethods))
+			rw.WriteHeader(http.StatusInternalServerError)
 		}
 	}))
 	defer server.Close()

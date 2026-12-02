@@ -3229,7 +3229,7 @@ func setupComponent(t *testing.T, dir, runtime string) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for lock on %s", lockfile)
+			require.FailNowf(t, "timed out waiting for lock", "timed out waiting for lock on %s", lockfile)
 		}
 		time.Sleep(time.Second)
 	}

@@ -639,9 +639,7 @@ func TestRenameStack(t *testing.T) {
 	t.Run("JustTheStack", func(t *testing.T) {
 		err := RenameStack(deployment, tokens.MustParseStackName("new-stack"), tokens.PackageName(""),
 			RenameStackOptions{OldName: tokens.MustParseStackName("test"), OldProject: "test"})
-		if err != nil {
-			t.Fatalf("Error renaming stack: %v", err)
-		}
+		require.NoError(t, err)
 
 		// Confirm the previous resource by URN isn't found.
 		require.Len(t, locateResource(deployment, baselineResourceURN), 0)
@@ -660,9 +658,7 @@ func TestRenameStack(t *testing.T) {
 	t.Run("StackAndProject", func(t *testing.T) {
 		err := RenameStack(deployment, tokens.MustParseStackName("new-stack2"), tokens.PackageName("new-project"),
 			RenameStackOptions{OldName: tokens.MustParseStackName("new-stack"), OldProject: "test"})
-		if err != nil {
-			t.Fatalf("Error renaming stack: %v", err)
-		}
+		require.NoError(t, err)
 
 		// Lookup the resource by URN, with both stack and project updated.
 		updatedResourceURN := resource.NewURN(
