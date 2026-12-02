@@ -22,6 +22,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 	"github.com/stretchr/testify/require"
+
+	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 )
 
 func getAwsCaller(t *testing.T) (context.Context, aws.Config) {
@@ -29,15 +31,13 @@ func getAwsCaller(t *testing.T) (context.Context, aws.Config) {
 	ctx := t.Context()
 	cfg, err := config.LoadDefaultConfig(ctx)
 	if err != nil {
-		t.Logf("Skipping, could not load aws config: %s", err)
-		t.SkipNow()
+		ptesting.SecretUnavailablef(t, "could not load AWS config: %s", err)
 	}
 
 	stsClient := sts.NewFromConfig(cfg)
 	_, err = stsClient.GetCallerIdentity(ctx, &sts.GetCallerIdentityInput{})
 	if err != nil {
-		t.Logf("Skipping, couldn't use aws credentials to query identity: %s", err)
-		t.SkipNow()
+		ptesting.SecretUnavailablef(t, "could not use AWS credentials to query identity: %s", err)
 	}
 
 	return ctx, cfg

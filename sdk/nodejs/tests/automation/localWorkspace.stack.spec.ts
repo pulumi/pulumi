@@ -15,7 +15,15 @@
 import assert from "assert";
 
 import { CommandResult, fullyQualifiedStackName, LocalWorkspace, ProjectSettings, Stack } from "../../automation";
-import { getCloudTestOrg, getTestOrg, getTestSuffix, withCloudBackend, withStack, withTestBackend } from "./util";
+import {
+    getCloudTestOrg,
+    getTestOrg,
+    getTestSuffix,
+    requireSecret,
+    withCloudBackend,
+    withStack,
+    withTestBackend,
+} from "./util";
 import { ComponentResource, ComponentResourceOptions } from "../../resource";
 import { Config } from "../../config";
 
@@ -97,23 +105,17 @@ describe("LocalWorkspace - Stack", () => {
             await workspace.createStack(stackName);
         });
 
-        it("lists tag values", async () => {
-            if (!process.env.PULUMI_ACCESS_TOKEN) {
-                console.log('Skipping "list tag values values" test');
-                // Skip the test because the local backend doesn't support tags
-                return;
-            }
+        it("lists tag values", async function () {
+            // The local backend doesn't support tags.
+            requireSecret(this, "PULUMI_ACCESS_TOKEN");
             const result = await workspace.listTags(stackName);
             assert.strictEqual(result["pulumi:project"], projectName);
             assert.strictEqual(result["pulumi:runtime"], runtime);
         });
 
-        it("gets a single tag value", async () => {
-            if (!process.env.PULUMI_ACCESS_TOKEN) {
-                console.log('Skipping "gets a single tag value" test');
-                // Skip the test because the local backend doesn't support tags
-                return;
-            }
+        it("gets a single tag value", async function () {
+            // The local backend doesn't support tags.
+            requireSecret(this, "PULUMI_ACCESS_TOKEN");
             const actualValue = await workspace.getTag(stackName, "pulumi:project");
             assert.strictEqual(actualValue, actualValue.trim());
             assert.strictEqual(actualValue, projectName);

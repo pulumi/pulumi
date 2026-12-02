@@ -92,7 +92,7 @@ env:
   ESC_ACTION_ENVIRONMENT: pulumi/github-secrets/pulumi-pulumi
   ESC_ACTION_EXPORT_ENVIRONMENT_VARIABLES: PULUMI_ACCESS_TOKEN=PULUMI_PROD_ACCESS_TOKEN,OTEL_EXPORTER_OTLP_ENDPOINT
   # Pull requests from forks get no OIDC token, so they cannot fetch secrets from ESC. Tests that
-  # need a secret skip when it is missing. Everywhere else, a missing secret fails the job.
+  # need a secret skip when this is true and fail when it is not.
   PULUMI_CI_SECRETS_UNAVAILABLE: ${{ github.event.pull_request.head.repo.fork == true }}
 
 jobs:
@@ -131,27 +131,6 @@ jobs:
         uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
         with:
           pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
-      - name: Check secrets are present
-        if: env.PULUMI_CI_SECRETS_UNAVAILABLE != 'true'
-        env:
-          AWS_CI_ACCESS_KEY: ${{ steps.esc-secrets.outputs.AWS_CI_ACCESS_KEY }}
-          AWS_CI_ACCESS_SECRET: ${{ steps.esc-secrets.outputs.AWS_CI_ACCESS_SECRET }}
-          AZURE_CLIENT_ID: ${{ steps.esc-secrets.outputs.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ steps.esc-secrets.outputs.AZURE_CLIENT_SECRET }}
-          AZURE_STORAGE_SAS_TOKEN: ${{ steps.esc-secrets.outputs.AZURE_STORAGE_SAS_TOKEN }}
-          AZURE_TENANT_ID: ${{ steps.esc-secrets.outputs.AZURE_TENANT_ID }}
-          CODECOV_TOKEN: ${{ steps.esc-secrets.outputs.CODECOV_TOKEN }}
-          GCP_SERVICE_ACCOUNT: ${{ steps.esc-secrets.outputs.GCP_SERVICE_ACCOUNT }}
-        run: |
-          missing=0
-          for name in PULUMI_ACCESS_TOKEN AWS_CI_ACCESS_KEY AWS_CI_ACCESS_SECRET AZURE_CLIENT_ID \
-            AZURE_CLIENT_SECRET AZURE_STORAGE_SAS_TOKEN AZURE_TENANT_ID CODECOV_TOKEN GCP_SERVICE_ACCOUNT; do
-            if [ -z "${!name:-}" ]; then
-              echo "::error::Secret $name is empty."
-              missing=1
-            fi
-          done
-          exit "$missing"
       # Create a coverage file to register a testing job was started.
       # This artifact will be overwritten with "OK" at the end of the job.
       - name: Write test started file
