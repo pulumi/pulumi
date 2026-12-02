@@ -29,6 +29,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 )
 
+// startedTask is the JSON output of `pulumi agent task new`.
 type startedTask struct {
 	TaskID string `json:"taskId"`
 	URL    string `json:"url,omitempty"`

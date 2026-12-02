@@ -34,14 +34,13 @@ import (
 // taskListPageSize is the number of tasks in a request, and the number that `list` returns by default.
 const taskListPageSize = 100
 
-// taskList is the tasks that `list` returns. hasMore reports whether --count left tasks out.
+// taskList is the JSON output of `pulumi agent task list`. HasMore reports whether more tasks exist than it returns.
 type taskList struct {
 	Tasks   []cloudapitype.AgentTask `json:"tasks"`
 	HasMore bool                     `json:"hasMore"`
 }
 
-// agentTaskListRenderFunc writes the tasks to stdout, and status messages to stderr. agentNames maps the ID of each
-// of the organization's agents to its name.
+// agentTaskListRenderFunc writes the tasks to stdout, and status messages to stderr.
 type agentTaskListRenderFunc func(stdout, stderr io.Writer, tasks taskList, agentNames map[string]string) error
 
 type agentTaskListArgs struct {
@@ -134,7 +133,7 @@ func runAgentTaskList(
 		}
 		opts.ContinuationToken = *resp.ContinuationToken
 	}
-	// An organization without agents can still have tasks, and doesn't let its agents be listed.
+	// List the agents only when a task ran as one: an organization without agents can have tasks, but can't list agents.
 	ranAsAgent := func(task cloudapitype.AgentTask) bool { return task.AgentDefinitionID != nil }
 	if agentNames == nil && slices.ContainsFunc(list.Tasks, ranAsAgent) {
 		if agentNames, err = listAgentNames(ctx, c, org); err != nil {
@@ -173,8 +172,8 @@ func renderAgentTaskListTable(stdout, stderr io.Writer, list taskList, agentName
 	return nil
 }
 
-// taskStarter names who started a task that ran as agent. Pulumi Cloud starts an agent's tasks from the agent's own
-// account, with the login agent-account:<agent ID>, so the agent's name stands in for that login.
+// taskStarter returns the login of who started a task. The agent's own account has the login agent-account:<agent ID>,
+// so the agent's label stands in for that login.
 func taskStarter(task cloudapitype.AgentTask, agent string) string {
 	if id := task.AgentDefinitionID; id != nil && task.CreatedBy.GitHubLogin == "agent-account:"+*id {
 		return agent

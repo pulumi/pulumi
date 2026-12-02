@@ -57,8 +57,7 @@ func TestAgentTaskNew(t *testing.T) {
 		"URL: https://app.pulumi.com/acme/neo/tasks/task-new\n", stdout)
 }
 
-// Without --agent and --stack, the task has no agent and no stack.
-func TestAgentTaskNewPromptOnly(t *testing.T) {
+func TestAgentTaskNew_PromptOnly(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{}
@@ -68,7 +67,18 @@ func TestAgentTaskNewPromptOnly(t *testing.T) {
 	assert.JSONEq(t, `{"taskId": "task-new", "url": "https://app.pulumi.com/acme/neo/tasks/task-new"}`, stdout)
 }
 
-func TestAgentTaskNewInvalid(t *testing.T) {
+// A stack name without an organization belongs to --org, not to the default organization.
+func TestAgentTaskNew_StackInOrg(t *testing.T) {
+	t.Parallel()
+
+	c := &mockAgentClient{stack: prodStack("other")}
+	_, _, err := runAgentCmd(t, newAgentTaskNewCmd, c, nil, "--prompt", "x", "--org", "other", "--stack", "prod")
+	require.NoError(t, err)
+	assert.Equal(t, "other/prod", c.gotStackRef)
+	assert.Equal(t, []startedTaskRequest{{prompt: "x", stack: "prod", project: "web"}}, c.gotTasks)
+}
+
+func TestAgentTaskNew_Invalid(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{agents: sampleAgents(), stack: prodStack("other")}
@@ -81,23 +91,16 @@ func TestAgentTaskNewInvalid(t *testing.T) {
 		Message: "stack other/web/prod belongs to organization other, not acme; pass --org other",
 	}, err)
 
-	// A stack name without an organization belongs to --org, not to the default organization.
-	_, _, err = runAgentCmd(t, newAgentTaskNewCmd, c, nil, "--prompt", "x", "--org", "other", "--stack", "prod",
-		"--agent", "nope")
-	assert.Equal(t, "other/prod", c.gotStackRef)
-	assert.ErrorContains(t, err, `agent "nope" not found in organization other`)
-
 	_, _, err = runAgentCmd(t, newAgentTaskNewCmd, c, nil, "--prompt", "x", "--agent", "nope")
 	assert.ErrorContains(t, err, `agent "nope" not found in organization acme`)
 
 	assert.Empty(t, c.gotTasks)
 }
 
-func TestAgentTaskNewRejected(t *testing.T) {
+func TestAgentTaskNew_Errors(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{writeErr: &apitype.ErrorResponse{Code: http.StatusBadRequest, Message: "invalid entities"}}
 	_, _, err := runAgentCmd(t, newAgentTaskNewCmd, c, nil, "--prompt", "x")
-	assert.ErrorAs(t, err, &cmdCmd.ConfigurationError{})
-	assert.ErrorContains(t, err, "invalid entities")
+	assert.Equal(t, cmdCmd.ConfigurationError{Message: "[400] invalid entities"}, err)
 }

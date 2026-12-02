@@ -42,7 +42,7 @@ func TestAgentTaskReply(t *testing.T) {
 	assert.Empty(t, stderr)
 }
 
-func TestAgentTaskReplyErrors(t *testing.T) {
+func TestAgentTaskReply_Errors(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{}

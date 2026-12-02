@@ -80,7 +80,6 @@ type stackParser interface {
 	ParseStackReference(s string) (backend.StackReference, error)
 }
 
-// agentClients is the Pulumi Cloud access that the agent commands share.
 type agentClients struct {
 	agentClient
 	stacks stackParser
@@ -107,6 +106,8 @@ func (c agentClients) resolveStack(stack, org string) (string, string, error) {
 	return project.String(), ref.Name().String(), nil
 }
 
+// agentClientFactory returns the clients and the organization to use: orgFlag, else the default organization, else the
+// user's own.
 type agentClientFactory func(ctx context.Context, orgFlag string) (agentClients, string, error)
 
 // NewAgentCmd creates the `pulumi agent` command.
@@ -241,8 +242,8 @@ func agentIDByName(agentNames map[string]string, name, org string) (string, erro
 	return "", agentNotFoundError(name, org)
 }
 
-// agentLabel names the agent with the given ID, or is "" without an ID. A deleted agent has no name, so its ID
-// stands in.
+// agentLabel returns the name of the agent with the given ID, or "" for a nil ID. A deleted agent has no name, so its
+// ID stands in.
 func agentLabel(agentID *string, agentNames map[string]string) string {
 	if agentID == nil {
 		return ""

@@ -40,7 +40,7 @@ func TestAgentRemove(t *testing.T) {
 	assert.Empty(t, stderr)
 }
 
-func TestAgentRemoveNeedsConfirmation(t *testing.T) {
+func TestAgentRemove_NeedsConfirmation(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{agents: sampleAgents()}
@@ -49,7 +49,7 @@ func TestAgentRemoveNeedsConfirmation(t *testing.T) {
 	assert.Empty(t, c.gotDeleted)
 }
 
-func TestAgentRemoveErrors(t *testing.T) {
+func TestAgentRemove_Errors(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{agents: sampleAgents()}

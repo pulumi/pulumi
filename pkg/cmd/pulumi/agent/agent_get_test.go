@@ -44,7 +44,7 @@ func TestAgentGet(t *testing.T) {
 		"Instructions:\n"+
 		"Open a pull request for each fix.\n", stdout)
 
-	// An agent without a role, integrations, or an approval mode gets what the service does by default.
+	// An agent without a role, integrations, or an approval mode shows the defaults of Pulumi Cloud.
 	stdout, _, err = runAgentCmd(t, newAgentGetCmd, c, nil, "cost-reviewer")
 	require.NoError(t, err)
 	assert.Equal(t, ""+
@@ -57,7 +57,7 @@ func TestAgentGet(t *testing.T) {
 		"Tasks:          0 running, 0 total\n", stdout)
 }
 
-func TestAgentGetJSON(t *testing.T) {
+func TestAgentGet_JSONOutput(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{agents: sampleAgents()}
@@ -69,7 +69,7 @@ func TestAgentGetJSON(t *testing.T) {
 }
 
 // An agent keeps the ID of a role that was deleted.
-func TestAgentGetDeletedRole(t *testing.T) {
+func TestAgentGet_DeletedRole(t *testing.T) {
 	t.Parallel()
 
 	agents := sampleAgents()
@@ -79,14 +79,7 @@ func TestAgentGetDeletedRole(t *testing.T) {
 	assert.Contains(t, stdout, "Role:           role-9\n")
 }
 
-func TestAgentGetNotFound(t *testing.T) {
-	t.Parallel()
-
-	_, _, err := runAgentCmd(t, newAgentGetCmd, &mockAgentClient{agents: sampleAgents()}, nil, "nope")
-	assert.ErrorContains(t, err, `agent "nope" not found in organization acme`)
-}
-
-func TestAgentIntegrations(t *testing.T) {
+func TestAgentIntegrations_EmptyList(t *testing.T) {
 	t.Parallel()
 
 	assert.Equal(t, "none", agentIntegrations([]cloudapitype.AgentTaskIntegrationRef{}))

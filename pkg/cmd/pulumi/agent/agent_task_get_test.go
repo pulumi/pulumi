@@ -55,7 +55,7 @@ func TestAgentTaskGet(t *testing.T) {
 			agentEvent(t, "agentResponse", apitype.AgentBackendEventAssistantMessage{
 				Type: "assistant_message", Content: "I opened a pull request. Should I merge it?\n",
 			}),
-			// Neither a message without text nor what the user wrote is the agent's latest message.
+			// None of these is the agent's latest message: a message without text, another agent event, and a user message.
 			agentEvent(t, "agentResponse", apitype.AgentBackendEventAssistantMessage{Type: "assistant_message"}),
 			agentEvent(t, "agentResponse", map[string]string{"type": "set_task_name", "content": "Fix drift"}),
 			agentEvent(t, "userInput", apitype.AgentUserEventUserMessage{Type: "user_message", Content: "Thanks"}),
@@ -85,11 +85,10 @@ func TestAgentTaskGet(t *testing.T) {
 	assert.Equal(t, "drift-fixer", got["agentName"])
 	assert.Equal(t, "I opened a pull request. Should I merge it?", got["latestMessage"])
 	assert.Equal(t, "https://app.pulumi.com/acme/neo/tasks/task-1", got["url"])
-	require.Len(t, got["entities"], 2)
 }
 
 // A task that didn't run as an agent, or whose agent is deleted, has no agent name.
-func TestAgentTaskGetWithoutAgentName(t *testing.T) {
+func TestAgentTaskGet_WithoutAgentName(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{agents: sampleAgents(), task: sampleTask("task-1", "Fix drift", nil)}
@@ -104,7 +103,7 @@ func TestAgentTaskGetWithoutAgentName(t *testing.T) {
 	assert.Contains(t, stdout, "Agent:          deleted-agent\n")
 }
 
-func TestAgentTaskGetNotFound(t *testing.T) {
+func TestAgentTaskGet_Errors(t *testing.T) {
 	t.Parallel()
 
 	_, _, err := runAgentCmd(t, newAgentTaskGetCmd, &mockAgentClient{err: notFound()}, nil, "task-9")

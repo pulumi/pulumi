@@ -42,14 +42,10 @@ func TestAgentTaskCancel(t *testing.T) {
 	stdout, _, err = runAgentCmd(t, newAgentTaskCancelCmd, c, nil, "task-1", "--output", "json")
 	require.NoError(t, err)
 	assert.JSONEq(t, `{"organizationName": "acme", "taskId": "task-1", "cancelRequested": true}`, stdout)
-
-	c = &mockAgentClient{task: task, writeErr: errors.New("boom")}
-	_, _, err = runAgentCmd(t, newAgentTaskCancelCmd, c, nil, "task-1")
-	assert.EqualError(t, err, "cancelling task task-1: boom")
 }
 
 // Cancelling a task that isn't running does nothing, and says so.
-func TestAgentTaskCancelIdle(t *testing.T) {
+func TestAgentTaskCancel_Idle(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{task: sampleTask("task-1", "Fix drift", nil)}
@@ -65,7 +61,7 @@ func TestAgentTaskCancelIdle(t *testing.T) {
 }
 
 // A task can stop running between the read and the cancel, which Pulumi Cloud reports as a conflict.
-func TestAgentTaskCancelStoppedMeanwhile(t *testing.T) {
+func TestAgentTaskCancel_StoppedMeanwhile(t *testing.T) {
 	t.Parallel()
 
 	task := sampleTask("task-1", "Fix drift", nil)
@@ -76,10 +72,16 @@ func TestAgentTaskCancelStoppedMeanwhile(t *testing.T) {
 	assert.Equal(t, "Task task-1 isn't running\n", stderr)
 }
 
-func TestAgentTaskCancelNotFound(t *testing.T) {
+func TestAgentTaskCancel_Errors(t *testing.T) {
 	t.Parallel()
 
 	_, _, err := runAgentCmd(t, newAgentTaskCancelCmd, &mockAgentClient{err: notFound()}, nil, "task-9")
 	assert.EqualError(t, err,
 		"task task-9 not found in organization acme; list tasks with `pulumi agent task list`")
+
+	task := sampleTask("task-1", "Fix drift", nil)
+	task.Status = cloudapitype.AgentTaskStatusRunning
+	c := &mockAgentClient{task: task, writeErr: errors.New("boom")}
+	_, _, err = runAgentCmd(t, newAgentTaskCancelCmd, c, nil, "task-1")
+	assert.EqualError(t, err, "cancelling task task-1: boom")
 }
