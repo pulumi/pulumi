@@ -210,9 +210,7 @@ func TestStackProjectName(t *testing.T) {
 }
 
 func TestRemoveWithResourcesBlocked(t *testing.T) {
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 	t.Parallel()
 
 	e := ptesting.NewEnvironment(t)

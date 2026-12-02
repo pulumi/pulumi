@@ -22,16 +22,15 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 )
 
 func skipIfShortOrNoPulumiAccessToken(t *testing.T) {
-	_, ok := os.LookupEnv("PULUMI_ACCESS_TOKEN")
-	if !ok {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
 	if testing.Short() {
 		t.Skip("Skipped in short test run")
 	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 }
 
 func tempProjectDir(t *testing.T) string {

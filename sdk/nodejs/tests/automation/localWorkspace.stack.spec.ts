@@ -15,7 +15,7 @@
 import assert from "assert";
 
 import { CommandResult, fullyQualifiedStackName, LocalWorkspace, ProjectSettings, Stack } from "../../automation";
-import { getTestOrg, getTestSuffix, withStack, withTestBackend } from "./util";
+import { getTestOrg, getTestSuffix, requireSecret, withStack, withTestBackend } from "./util";
 import { ComponentResource, ComponentResourceOptions } from "../../resource";
 import { Config } from "../../config";
 
@@ -72,23 +72,17 @@ describe("LocalWorkspace - Stack", () => {
             await workspace.createStack(stackName);
         });
 
-        it("lists tag values", async () => {
-            if (!process.env.PULUMI_ACCESS_TOKEN) {
-                console.log('Skipping "list tag values values" test');
-                // Skip the test because the local backend doesn't support tags
-                return;
-            }
+        it("lists tag values", async function () {
+            // The local backend doesn't support tags.
+            requireSecret(this, "PULUMI_ACCESS_TOKEN");
             const result = await workspace.listTags(stackName);
             assert.strictEqual(result["pulumi:project"], projectName);
             assert.strictEqual(result["pulumi:runtime"], runtime);
         });
 
-        it("sets and removes tag values", async () => {
-            if (!process.env.PULUMI_ACCESS_TOKEN) {
-                console.log('Skipping "sets and removes tag values" test');
-                // Skip the test because the local backend doesn't support tags
-                return;
-            }
+        it("sets and removes tag values", async function () {
+            // The local backend doesn't support tags.
+            requireSecret(this, "PULUMI_ACCESS_TOKEN");
             // sets
             await workspace.setTag(stackName, "foo", "bar");
             const actualValue = await workspace.getTag(stackName, "foo");
@@ -99,12 +93,9 @@ describe("LocalWorkspace - Stack", () => {
             assert.strictEqual(actualTags["foo"], undefined);
         });
 
-        it("gets a single tag value", async () => {
-            if (!process.env.PULUMI_ACCESS_TOKEN) {
-                console.log('Skipping "gets a single tag value" test');
-                // Skip the test because the local backend doesn't support tags
-                return;
-            }
+        it("gets a single tag value", async function () {
+            // The local backend doesn't support tags.
+            requireSecret(this, "PULUMI_ACCESS_TOKEN");
             const actualValue = await workspace.getTag(stackName, "pulumi:project");
             assert.strictEqual(actualValue, actualValue.trim());
             assert.strictEqual(actualValue, projectName);

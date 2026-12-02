@@ -562,9 +562,7 @@ func TestStackRenameAfterCreate(t *testing.T) {
 //nolint:paralleltest // TODO: https://github.com/pulumi/pulumi-service/issues/31668
 func TestStackRenameAfterCreateServiceBackend(t *testing.T) {
 	t.Skip("https://github.com/pulumi/pulumi/issues/20410")
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -599,9 +597,7 @@ func TestStackRenameAfterCreateServiceBackend(t *testing.T) {
 func TestStackRemoteConfig(t *testing.T) {
 	t.Skip("https://github.com/pulumi/pulumi/issues/20410")
 	// This test requires the service, as only the service supports orgs.
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	createRemoteConfigStack := func(t *testing.T) (*ptesting.Environment, string, string, string) {
 		t.Helper()
@@ -923,9 +919,7 @@ func addRandomSuffix(s string) string {
 //nolint:paralleltest // TODO: https://github.com/pulumi/pulumi-service/issues/31668
 func TestStackTags(t *testing.T) {
 	// This test requires the service, as only the service supports stack tags.
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 	if os.Getenv("PULUMI_TEST_OWNER") == "" {
 		t.Skipf("Skipping: PULUMI_TEST_OWNER is not set")
 	}
@@ -971,9 +965,7 @@ func TestStackTags(t *testing.T) {
 //nolint:paralleltest // pulumi new is not parallel safe
 func TestNewStackConflictingOrg(t *testing.T) {
 	// This test requires the service, as only the service supports orgs.
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -1007,9 +999,7 @@ func TestNewStackConflictingOrg(t *testing.T) {
 //nolint:paralleltest // pulumi new is not parallel safe
 func TestEmptyStackRm(t *testing.T) {
 	// This test requires the service, as we're comparing the service and diy backends.
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()

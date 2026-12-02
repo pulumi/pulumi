@@ -36,6 +36,36 @@ export function getTestOrg() {
 }
 
 /**
+ * Returns the value of the environment variable `name`, which holds a secret that CI provides.
+ *
+ * If the variable is empty, outside of CI (`CI` is not "true") the test is skipped. In CI, the test is skipped only
+ * when PULUMI_CI_SECRETS_UNAVAILABLE is "true", and fails otherwise, so that a missing secret cannot silently disable
+ * a test.
+ *
+ * @internal
+ */
+export function requireSecret(ctx: Mocha.Context, name: string): string {
+    const value = process.env[name];
+    if (value) {
+        return value;
+    }
+    if (process.env.CI !== "true") {
+        return ctx.skip();
+    }
+    const unavailable = process.env.PULUMI_CI_SECRETS_UNAVAILABLE;
+    switch (unavailable) {
+        case "true":
+            return ctx.skip();
+        case undefined:
+        case "":
+        case "false":
+            throw new Error(`${name} is not set; set PULUMI_CI_SECRETS_UNAVAILABLE=true if CI cannot provide secrets`);
+        default:
+            throw new Error(`PULUMI_CI_SECRETS_UNAVAILABLE must be "true" or "false", got "${unavailable}"`);
+    }
+}
+
+/**
  * Augments the provided {@link LocalWorkspaceOptions} so that they reference a
  * either a file backend or a cloud backend, depending on whether PULUMI_ACCESS_TOKEN
  * is set in the environment.

@@ -53,7 +53,13 @@ from pulumi.resource import (
     ResourceOptions,
 )
 
-from .test_utils import get_test_org, get_test_suffix, stack_cleanup, stack_namer
+from .test_utils import (
+    get_test_org,
+    get_test_suffix,
+    require_secret,
+    stack_cleanup,
+    stack_namer,
+)
 
 extensions = ["json", "yaml", "yml"]
 
@@ -203,11 +209,9 @@ class TestLocalWorkspace(unittest.TestCase):
         self.assertIsNotNone(result.user)
         self.assertIsNotNone(result.url)
 
-    @pytest.mark.skipif(
-        not os.getenv("PULUMI_ACCESS_TOKEN"),
-        reason="the local backend does not support organizations",
-    )
     def test_org_get_set_default_integration(self):
+        # The local backend does not support organizations.
+        require_secret("PULUMI_ACCESS_TOKEN")
         ws = LocalWorkspace()
 
         # Save the current default so we can restore it.
@@ -614,10 +618,8 @@ class TestLocalWorkspace(unittest.TestCase):
         # name in other tests.
 
     def test_tag_methods(self):
-        if not os.getenv("PULUMI_ACCESS_TOKEN"):
-            self.skipTest(
-                "Skipping test because tag methods are only supported in the cloud backend."
-            )
+        # Tag methods are only supported in the cloud backend.
+        require_secret("PULUMI_ACCESS_TOKEN")
         project_name = "python_test"
         runtime = "python"
         project_settings = ProjectSettings(name=project_name, runtime=runtime)
