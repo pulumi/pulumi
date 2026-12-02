@@ -16,15 +16,13 @@ package org
 
 import (
 	"context"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 
 	"github.com/spf13/cobra"
 
-	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cloud"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 )
@@ -44,7 +42,7 @@ type orgStartTrialClientFactory func(
 type startTrialRender func(w io.Writer, org string, sub apitype.StartOrgTrialResponse) error
 
 // newOrgStartTrialCmd builds `pulumi org start-trial`. Pass a nil factory to
-// use the production one backed by [cloud.ResolveContext].
+// use the production one backed by [resolveCloudClient].
 func newOrgStartTrialCmd(factory orgStartTrialClientFactory) *cobra.Command {
 	if factory == nil {
 		factory = defaultStartTrialClientFactory
@@ -101,37 +99,15 @@ func runOrgStartTrial(
 func defaultStartTrialClientFactory(
 	ctx context.Context, orgOverride string,
 ) (orgStartTrialClient, string, error) {
-	resolved, err := cloud.ResolveContext(ctx)
-	if err != nil {
-		return nil, "", fmt.Errorf("resolving cloud context: %w", err)
-	}
-	if !resolved.LoggedIn {
-		return nil, "", errors.New("not logged in to Pulumi Cloud; run `pulumi login` first")
-	}
-
-	org := orgOverride
-	if org == "" {
-		org = resolved.OrgName
-	}
-	if org == "" {
-		return nil, "", errors.New(
-			"no organization available; pass --org or set a default with `pulumi org set-default`")
-	}
-
-	return resolved.Client, org, nil
+	return resolveCloudClient(ctx, orgOverride)
 }
 
 func renderStartTrialText(w io.Writer, org string, sub apitype.StartOrgTrialResponse) error {
 	fmt.Fprintf(w, "Started a trial for organization %q.\n", org)
-	if !sub.TrialEnd.IsZero() {
-		fmt.Fprintf(w, "The trial ends on %s.\n", sub.TrialEnd.UTC().Format("2006-01-02"))
-	}
+	fmt.Fprintf(w, "The trial ends on %s.\n", sub.TrialEnd.UTC().Format("2006-01-02"))
 	return nil
 }
 
 func renderStartTrialJSON(w io.Writer, _ string, sub apitype.StartOrgTrialResponse) error {
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	return enc.Encode(sub)
+	return ui.FprintJSON(w, sub)
 }
