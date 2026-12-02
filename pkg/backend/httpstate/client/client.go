@@ -3503,8 +3503,7 @@ func (pc *Client) CreateAgentAutomation(
 	return resp, nil
 }
 
-// UpdateAgentAutomation updates an agent automation, whose kind can't change
-// (PATCH /api/v2/agents/{orgName}/automations/{automationID}).
+// UpdateAgentAutomation updates an agent automation (PATCH /api/v2/agents/{orgName}/automations/{automationID}).
 func (pc *Client) UpdateAgentAutomation(
 	ctx context.Context, orgName, automationID string, req cloudapitype.CreateAgentAutomationV2Request,
 ) (cloudapitype.AgentAutomationV2, error) {
@@ -3517,8 +3516,7 @@ func (pc *Client) UpdateAgentAutomation(
 	return resp, nil
 }
 
-// DeleteAgentAutomation deletes an agent automation, and keeps the tasks it started
-// (DELETE /api/v2/agents/{orgName}/automations/{automationID}).
+// DeleteAgentAutomation deletes an agent automation (DELETE /api/v2/agents/{orgName}/automations/{automationID}).
 func (pc *Client) DeleteAgentAutomation(ctx context.Context, orgName, automationID string) error {
 	path := fmt.Sprintf("/api/v2/agents/%s/automations/%s", url.PathEscape(orgName), url.PathEscape(automationID))
 	if err := pc.restCall(ctx, http.MethodDelete, path, nil, nil, nil); err != nil {

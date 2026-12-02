@@ -91,7 +91,6 @@ func newAgentAutomationEditCmd(factory agentClientFactory) *cobra.Command {
 				}
 			}
 
-			// doesNotApply rejects the flags of the other kinds of automation.
 			doesNotApply := func(startedBy string, flags ...string) error {
 				if flag := firstChanged(cmd, flags...); flag != "" {
 					return cmdCmd.ConfigurationError{Message: fmt.Sprintf(
@@ -115,8 +114,6 @@ func newAgentAutomationEditCmd(factory agentClientFactory) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				// The service chooses how to verify the events of a new kind of sender. It keeps the credential that
-				// verifies them when the request has none.
 				webhook := cloudapitype.CreateAgentAutomationWebhookTriggerBuilder{
 					CreateAgentAutomationTriggerBuilder: quietPeriod(trigger),
 					WebhookPreset:                       trigger.WebhookPreset(),
@@ -126,6 +123,8 @@ func newAgentAutomationEditCmd(factory agentClientFactory) *cobra.Command {
 						return err
 					}
 				}
+				// The signature settings depend on the kind of sender, so Pulumi Cloud chooses them for a new kind. The
+				// request never has the credential, which Pulumi Cloud then keeps.
 				if webhook.WebhookPreset == trigger.WebhookPreset() {
 					webhook.VerifyWebhookSignature = new(trigger.VerifyWebhookSignature())
 					if scheme := trigger.WebhookSignatureScheme(); scheme != nil {

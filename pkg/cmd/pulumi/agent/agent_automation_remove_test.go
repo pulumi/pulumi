@@ -39,7 +39,7 @@ func TestAgentAutomationRemove(t *testing.T) {
 	assert.Empty(t, stderr)
 }
 
-func TestAgentAutomationRemoveNeedsConfirmation(t *testing.T) {
+func TestAgentAutomationRemove_NeedsConfirmation(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{automation: sampleAutomation(t, scheduledAutomation)}
@@ -48,7 +48,7 @@ func TestAgentAutomationRemoveNeedsConfirmation(t *testing.T) {
 	assert.Empty(t, c.gotAutomationsDeleted)
 }
 
-func TestAgentAutomationRemoveNotFound(t *testing.T) {
+func TestAgentAutomationRemove_Errors(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{err: notFound()}

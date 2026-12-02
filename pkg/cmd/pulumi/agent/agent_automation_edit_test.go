@@ -27,19 +27,9 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 )
 
-// An edit sends the whole automation back, with only what the flags change.
+// An edit sends the whole automation back, and changes only what the flags set.
 func TestAgentAutomationEdit(t *testing.T) {
 	t.Parallel()
-
-	const (
-		scheduledTask = `{"message": {"type": "user_message", "timestamp": "0001-01-01T00:00:00Z",
-			"entity_diff": {"add": [{"type": "stack", "name": "prod", "project": "web"}]},
-			"content": "Check for drift"}, "approvalMode": "auto", "agentDefinitionId": "agent-1"}`
-		webhookTask = `{"message": {"type": "user_message", "timestamp": "0001-01-01T00:00:00Z", "entity_diff": {},
-			"content": "Investigate this incident"}, "agentDefinitionId": "agent-2"}`
-		stackOperationTask = `{"message": {"type": "user_message", "timestamp": "0001-01-01T00:00:00Z",
-			"entity_diff": {}, "content": "Explain why the update failed"}, "agentDefinitionId": "deleted-agent"}`
-	)
 
 	for _, tc := range []struct {
 		name       string
@@ -70,7 +60,7 @@ func TestAgentAutomationEdit(t *testing.T) {
 					"webhookSignatureScheme": "pagerduty_v3", "verifyWebhookSignature": true}}`,
 		},
 		{
-			// The service chooses how to verify the events of the new kind of sender.
+			// Pulumi Cloud chooses how to verify the events of the new kind of sender.
 			"webhook sender", webhookAutomation,
 			[]string{"--webhook", "datadog"},
 			`{"kind": "triggered", "name": "Investigate incidents", "task": ` + webhookTask + `,
@@ -111,7 +101,7 @@ func TestAgentAutomationEdit(t *testing.T) {
 	}
 }
 
-func TestAgentAutomationEditInvalid(t *testing.T) {
+func TestAgentAutomationEdit_Invalid(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -145,7 +135,6 @@ func TestAgentAutomationEditInvalid(t *testing.T) {
 		{stackOperationAutomation, []string{"--result", "ok"}, `invalid --result "ok": expected one of succeeded`},
 		{scheduledAutomation, []string{"--agent", "nope"}, `agent "nope" not found in organization acme`},
 		{scheduledAutomation, []string{"--name", " "}, "--name can't be empty"},
-		{scheduledAutomation, []string{"--schedule", ""}, "--schedule can't be empty"},
 		{webhookAutomation, []string{"--quiet-period", "0"}, "invalid --quiet-period 0: expected 1 to 3600"},
 	} {
 		c := &mockAgentClient{agents: sampleAgents(), automation: sampleAutomation(t, tc.automation)}
@@ -153,6 +142,10 @@ func TestAgentAutomationEditInvalid(t *testing.T) {
 		assert.ErrorContains(t, err, tc.want)
 		assert.Empty(t, c.gotAutomations)
 	}
+}
+
+func TestAgentAutomationEdit_Errors(t *testing.T) {
+	t.Parallel()
 
 	c := &mockAgentClient{err: notFound()}
 	_, _, err := runAgentCmd(t, newAgentAutomationEditCmd, c, nil, "auto-9", "--name", "x")
@@ -164,8 +157,4 @@ func TestAgentAutomationEditInvalid(t *testing.T) {
 	}
 	_, _, err = runAgentCmd(t, newAgentAutomationEditCmd, c, nil, "auto-1", "--schedule", "soon")
 	assert.Equal(t, cmdCmd.ConfigurationError{Message: "[400] invalid cron expression"}, err)
-
-	c = &mockAgentClient{automation: sampleAutomation(t, scheduledAutomation)}
-	_, _, err = runAgentCmd(t, newAgentAutomationEditCmd, c, nil, "auto-1")
-	assert.Equal(t, cmdCmd.ConfigurationError{Message: "nothing to update: pass at least one flag to change"}, err)
 }

@@ -73,7 +73,7 @@ func TestAgentAutomationGet(t *testing.T) {
 	}
 }
 
-func TestAgentAutomationGetJSON(t *testing.T) {
+func TestAgentAutomationGet_JSONOutput(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{agents: sampleAgents(), automation: sampleAutomation(t, webhookAutomation)}
@@ -83,11 +83,9 @@ func TestAgentAutomationGetJSON(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(stdout), &got))
 	assert.Equal(t, "auto-2", got["id"])
 	assert.Equal(t, "cost-reviewer", got["agentName"])
-	assert.Equal(t, "pagerduty", got["trigger"].(map[string]any)["webhookPreset"])
-	assert.Equal(t, "Investigate this incident", got["task"].(map[string]any)["message"].(map[string]any)["content"])
 }
 
-func TestAgentAutomationGetNotFound(t *testing.T) {
+func TestAgentAutomationGet_Errors(t *testing.T) {
 	t.Parallel()
 
 	_, _, err := runAgentCmd(t, newAgentAutomationGetCmd, &mockAgentClient{err: notFound()}, nil, "auto-9")

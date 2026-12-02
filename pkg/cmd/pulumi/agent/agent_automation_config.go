@@ -43,8 +43,8 @@ const (
 	maxQuietPeriod = 3600
 )
 
-// addAutomationConfigFlags adds the flags that `new` and `edit` share. A defaultQuietPeriod of 0 is no default, for
-// `edit`, which keeps the automation's quiet period.
+// addAutomationConfigFlags adds the flags that `new` and `edit` share. `edit` passes a defaultQuietPeriod of 0, which
+// the help text doesn't show, because it keeps the automation's quiet period.
 func addAutomationConfigFlags(cmd *cobra.Command, args *automationConfigArgs, defaultQuietPeriod int) {
 	flags := cmd.Flags()
 	flags.StringVar(&args.name, "name", "", "A name for the automation")
@@ -68,7 +68,7 @@ func addAutomationConfigFlags(cmd *cobra.Command, args *automationConfigArgs, de
 			"starts a new task, from %d to %d", minQuietPeriod, maxQuietPeriod))
 }
 
-// validate rejects the values that Pulumi Cloud doesn't accept, and names the flag that set them.
+// validate rejects empty values and a quiet period out of range, so that the error names the flag.
 func (a automationConfigArgs) validate(cmd *cobra.Command) error {
 	for _, text := range []struct{ flag, value string }{
 		{"name", a.name}, {"agent", a.agent}, {"prompt", a.prompt}, {"schedule", a.schedule},
@@ -109,7 +109,6 @@ func (a automationConfigArgs) webhookPreset() (cloudapitype.AgentWebhookPreset, 
 	return presets[0], nil
 }
 
-// triggerStacks resolves the --stack values to the stacks of a stack operation trigger.
 func (a automationConfigArgs) triggerStacks(
 	c agentClients, org string,
 ) ([]cloudapitype.AppPulumiStackReference, error) {
@@ -132,7 +131,6 @@ func firstChanged(cmd *cobra.Command, names ...string) string {
 	return ""
 }
 
-// automationTask is the task that each run of an automation starts.
 func automationTask(prompt, agentID string) cloudapitype.CreateAgentTaskRequest {
 	return cloudapitype.CreateAgentTaskRequest{
 		Message:           cloudapitype.AgentUserEventMessageBuilder{Content: prompt}.Build(),

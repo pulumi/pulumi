@@ -28,8 +28,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 )
 
-// agentAutomationListRenderFunc writes the automations to stdout, and status messages to stderr. agentNames maps the
-// ID of each of the organization's agents to its name.
+// agentAutomationListRenderFunc writes the automations to stdout, and status messages to stderr.
 type agentAutomationListRenderFunc func(
 	stdout, stderr io.Writer, automations []cloudapitype.AgentAutomationV2, agentNames map[string]string,
 ) error

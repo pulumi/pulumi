@@ -40,8 +40,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
-// mockAgentClient serves agents, the role role-1, pages of tasks and of automations in order, one task and its
-// events, and one automation, and records what it's asked for.
+// mockAgentClient serves its fields, has only the role role-1, and records what it's asked for.
 type mockAgentClient struct {
 	agents    []cloudapitype.AgentDefinition
 	taskPages []cloudapitype.ListAgentTasksResponse
@@ -214,28 +213,32 @@ func (m *mockAgentClient) ParseStackReference(s string) (backend.StackReference,
 	return m.stack, nil
 }
 
-// The sample automations are the three kinds, as Pulumi Cloud returns them.
+// The sample automations are the three kinds, as Pulumi Cloud returns them. An edit sends each one's task back.
 const (
+	scheduledTask = `{"message": {"type": "user_message", "timestamp": "0001-01-01T00:00:00Z",
+		"entity_diff": {"add": [{"type": "stack", "name": "prod", "project": "web"}]},
+		"content": "Check for drift"}, "approvalMode": "auto", "agentDefinitionId": "agent-1"}`
+	webhookTask = `{"message": {"type": "user_message", "timestamp": "0001-01-01T00:00:00Z", "entity_diff": {},
+		"content": "Investigate this incident"}, "agentDefinitionId": "agent-2"}`
+	stackOperationTask = `{"message": {"type": "user_message", "timestamp": "0001-01-01T00:00:00Z",
+		"entity_diff": {}, "content": "Explain why the update failed"}, "agentDefinitionId": "deleted-agent"}`
+
 	scheduledAutomation = `{"kind": "scheduled", "id": "auto-1", "name": "Weekly drift check",
 		"asyncTriggerType": "scheduled", "paused": false, "notificationTargets": [],
-		"task": {"message": {"type": "user_message", "timestamp": "0001-01-01T00:00:00Z",
-			"entity_diff": {"add": [{"type": "stack", "name": "prod", "project": "web"}]},
-			"content": "Check for drift"}, "approvalMode": "auto", "agentDefinitionId": "agent-1"},
+		"task": ` + scheduledTask + `,
 		"scheduleCron": "0 9 * * 1", "nextExecution": "2026-12-07T09:00:00Z", "lastRunStatus": "succeeded",
 		"lastExecuted": "2026-11-30T09:00:00Z"}`
 	webhookAutomation = `{"kind": "triggered", "id": "auto-2", "name": "Investigate incidents",
 		"asyncTriggerType": "external_signal", "paused": true,
 		"notificationTargets": [{"type": "slack", "channelID": "C123"}],
-		"task": {"message": {"type": "user_message", "timestamp": "0001-01-01T00:00:00Z", "entity_diff": {},
-			"content": "Investigate this incident"}, "agentDefinitionId": "agent-2"},
+		"task": ` + webhookTask + `,
 		"trigger": {"type": "webhook", "quietPeriodSeconds": 60, "webhookURL": "https://api.pulumi.com/hook",
 			"webhookPreset": "pagerduty", "webhookSignatureScheme": "pagerduty_v3", "verifyWebhookSignature": true,
 			"webhookSignatureConfigured": true, "lastWebhookDeliveryStatus": "accepted",
 			"lastWebhookDeliveryAt": "2026-10-16T15:47:35Z"}}`
 	stackOperationAutomation = `{"kind": "triggered", "id": "auto-3", "name": "Explain failed updates",
 		"asyncTriggerType": "external_signal", "paused": false, "notificationTargets": [],
-		"task": {"message": {"type": "user_message", "timestamp": "0001-01-01T00:00:00Z", "entity_diff": {},
-			"content": "Explain why the update failed"}, "agentDefinitionId": "deleted-agent"},
+		"task": ` + stackOperationTask + `,
 		"trigger": {"type": "stack_operation", "quietPeriodSeconds": 30, "operations": ["update", "refresh"],
 			"results": ["failed"], "stacks": [{"name": "prod", "routingProject": "web"}]}}`
 )

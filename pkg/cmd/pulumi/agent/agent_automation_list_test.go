@@ -58,7 +58,7 @@ func TestAgentAutomationList(t *testing.T) {
 	assert.Equal(t, automationListTable[1:], stdout)
 }
 
-func TestAgentAutomationListForAgent(t *testing.T) {
+func TestAgentAutomationList_ForAgent(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{agents: sampleAgents(), automationPages: sampleAutomationPages(t)}
@@ -75,7 +75,7 @@ func TestAgentAutomationListForAgent(t *testing.T) {
 	assert.Empty(t, c.gotAutomationLists)
 }
 
-func TestAgentAutomationListEmpty(t *testing.T) {
+func TestAgentAutomationList_Empty(t *testing.T) {
 	t.Parallel()
 
 	stdout, stderr, err := runAgentCmd(t, newAgentAutomationListCmd, &mockAgentClient{}, nil)

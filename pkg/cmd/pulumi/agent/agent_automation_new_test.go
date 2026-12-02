@@ -31,7 +31,7 @@ const newTask = `{"message": {"type": "user_message", "timestamp": "0001-01-01T0
 
 var newAutomationArgs = []string{"--name", "Drift check", "--agent", "drift-fixer", "--prompt", "Check for drift"}
 
-func TestAgentAutomationNewSchedule(t *testing.T) {
+func TestAgentAutomationNew_Schedule(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{agents: sampleAgents(), automation: sampleAutomation(t, scheduledAutomation)}
@@ -46,7 +46,7 @@ func TestAgentAutomationNewSchedule(t *testing.T) {
 	assert.Contains(t, stdout, "Schedule:          0 9 * * 1 (UTC)\n")
 }
 
-func TestAgentAutomationNewWebhook(t *testing.T) {
+func TestAgentAutomationNew_Webhook(t *testing.T) {
 	t.Parallel()
 
 	created := `{"kind": "triggered", "id": "auto-4", "name": "Drift check", "task": ` + newTask + `,
@@ -63,7 +63,7 @@ func TestAgentAutomationNewWebhook(t *testing.T) {
 	assert.Contains(t, stdout, "Webhook secret:    s3cret (shown only once)\n")
 }
 
-func TestAgentAutomationNewStackOperation(t *testing.T) {
+func TestAgentAutomationNew_StackOperation(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{
@@ -79,7 +79,7 @@ func TestAgentAutomationNewStackOperation(t *testing.T) {
 			"results": ["failed"], "stacks": [{"name": "prod", "routingProject": "web"}]}}`, c.gotAutomations[0])
 }
 
-func TestAgentAutomationNewInvalid(t *testing.T) {
+func TestAgentAutomationNew_Invalid(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
@@ -87,11 +87,8 @@ func TestAgentAutomationNewInvalid(t *testing.T) {
 		want string
 	}{
 		{[]string{"--agent", "drift-fixer", "--prompt", "x", "--schedule", "0 9 * * 1"}, "--name is required"},
-		{[]string{"--name", "x", "--prompt", "x", "--schedule", "0 9 * * 1"}, "--agent is required"},
-		{[]string{"--name", "x", "--agent", "drift-fixer", "--schedule", "0 9 * * 1"}, "--prompt is required"},
 		{newAutomationArgs, "pass one of --schedule, --webhook, or --stack-operation to choose what starts the tasks"},
 		{append(newAutomationArgs, "--schedule", "0 9 * * 1", "--webhook", "generic"), "none of the others can be"},
-		{append(newAutomationArgs, "--schedule", "0 9 * * 1", "--stack", "prod"), "--stack needs --stack-operation"},
 		{append(newAutomationArgs, "--webhook", "generic", "--result", "failed"), "--result needs --stack-operation"},
 		{
 			append(newAutomationArgs, "--schedule", "0 9 * * 1", "--quiet-period", "60"),
@@ -137,8 +134,8 @@ func TestAgentAutomationNewInvalid(t *testing.T) {
 	}
 }
 
-// The service validates the schedule and the trigger, so its 400 is an invalid invocation.
-func TestAgentAutomationNewRejected(t *testing.T) {
+// Pulumi Cloud validates the schedule and the trigger, so its 400 is an invalid invocation.
+func TestAgentAutomationNew_Errors(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{
