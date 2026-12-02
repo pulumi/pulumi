@@ -1,4 +1,0 @@
-component: engine
-kind: improvement
-body: Include resource source positions and stack traces in JSON diagnostics
-time: 2026-11-26T11:22:53.056029+01:00
