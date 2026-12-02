@@ -5346,6 +5346,10 @@ export class API {
             __flags.push("--file", "" + options.file);
         }
 
+        if (options.output != null) {
+            __flags.push("--output", "" + options.output);
+        }
+
         if (options.reason != null) {
             __flags.push("--reason", "" + options.reason);
         }
@@ -7169,6 +7173,10 @@ export class API {
             __flags.push("--file", "" + options.file);
         }
 
+        if (options.output != null) {
+            __flags.push("--output", "" + options.output);
+        }
+
         if (options.plaintext) {
             __flags.push("--plaintext");
         }
@@ -8238,6 +8246,10 @@ export class API {
 
         if (options.draft != null) {
             __flags.push("--draft", "" + options.draft);
+        }
+
+        if (options.output != null) {
+            __flags.push("--output", "" + options.output);
         }
 
         if (options.reason != null) {
@@ -13370,6 +13382,12 @@ export class API {
             __flags.push("--dest", "" + options.dest);
         }
 
+        for (const __item of options.exclude ?? []) {
+            if (__item != null) {
+                __flags.push("--exclude", "" + __item);
+            }
+        }
+
         if (options.force) {
             __flags.push("--force");
         }
@@ -16885,6 +16903,8 @@ export interface PulumiEnvEditOptions extends BaseOptions {
     editor?: string;
     /** the file that contains the updated environment, if any. Pass `-` to read from standard input. */
     file?: string;
+    /** output format: "text" (default) or "json" */
+    output?: string;
     /** the description for the change request created by --draft */
     reason?: string;
     /** Show static secrets in plaintext rather than ciphertext */
@@ -17663,6 +17683,8 @@ export interface PulumiEnvSetOptions extends BaseOptions {
     draft?: string;
     /** If set, the value is read from the specified file. Pass `-` to read from standard input. */
     file?: string;
+    /** output format: "text" (default) or "json" */
+    output?: string;
     /** true to leave the value in plaintext */
     plaintext?: boolean;
     /** the description for the change request created by --draft */
@@ -18145,6 +18167,8 @@ export interface PulumiEnvVersionRollbackOptions extends BaseOptions {
     utc?: boolean;
     /** set flag without a value (--draft) to create a draft rather than saving changes directly. --draft=<change-request-id> to update an existing change request. */
     draft?: string;
+    /** output format: "text" (default) or "json" */
+    output?: string;
     /** the description for the change request created by --draft */
     reason?: string;
 }
@@ -20268,6 +20292,8 @@ export interface PulumiStateMoveOptions extends BaseOptions {
     verbose?: number;
     /** The name of the stack to move resources to */
     dest?: string;
+    /** Specify a resource URN to leave in the source stack. Multiple resources can be specified using --exclude urn1 --exclude urn2. Wildcards (*, **) are also supported */
+    exclude?: string[];
     /** Use the existing provider in the destination stack for moved resources, even if its inputs differ from the provider in the source stack */
     force?: boolean;
     /** Include all the parents of the moved resources as well */
