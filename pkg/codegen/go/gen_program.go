@@ -2330,7 +2330,9 @@ func (g *generator) genTempsMultiReturn(w io.Writer, temps []any, zeroValueType 
 			g.isErrAssigned = true
 		case *splatTemp:
 			argTyp := g.argumentTypeName(t.Value.Each.Type(), false)
-			if strings.Contains(argTyp, ".") {
+			if optionalPrimitive(t.Value.Each.Type()) {
+				g.Fgenf(w, "var %s %s\n", t.Name, g.argumentTypeName(model.NewListType(t.Value.Each.Type()), false))
+			} else if strings.Contains(argTyp, ".") {
 				g.Fgenf(w, "var %s %sArray\n", t.Name, argTyp)
 			} else {
 				g.Fgenf(w, "var %s []%s\n", t.Name, argTyp)

@@ -15,8 +15,9 @@ import (
 type Resource struct {
 	pulumi.CustomResourceState
 
-	Data         DataOutput    `pulumi:"data"`
-	OptionalData DataPtrOutput `pulumi:"optionalData"`
+	Data         DataOutput      `pulumi:"data"`
+	DataList     DataArrayOutput `pulumi:"dataList"`
+	OptionalData DataPtrOutput   `pulumi:"optionalData"`
 }
 
 // NewResource registers a new resource with the given unique name, arguments, and options.
@@ -68,13 +69,15 @@ func ResourceExists(ctx *pulumi.Context,
 }
 
 type resourceArgs struct {
-	Data         Data  `pulumi:"data"`
-	OptionalData *Data `pulumi:"optionalData"`
+	Data         Data   `pulumi:"data"`
+	DataList     []Data `pulumi:"dataList"`
+	OptionalData *Data  `pulumi:"optionalData"`
 }
 
 // The set of arguments for constructing a Resource resource.
 type ResourceArgs struct {
 	Data         DataInput
+	DataList     DataArrayInput
 	OptionalData DataPtrInput
 }
 
@@ -167,6 +170,10 @@ func (o ResourceOutput) ToResourceOutputWithContext(ctx context.Context) Resourc
 
 func (o ResourceOutput) Data() DataOutput {
 	return o.ApplyT(func(v *Resource) DataOutput { return v.Data }).(DataOutput)
+}
+
+func (o ResourceOutput) DataList() DataArrayOutput {
+	return o.ApplyT(func(v *Resource) DataArrayOutput { return v.DataList }).(DataArrayOutput)
 }
 
 func (o ResourceOutput) OptionalData() DataPtrOutput {
