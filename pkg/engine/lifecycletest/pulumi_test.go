@@ -1214,7 +1214,7 @@ func TestStackReference(t *testing.T) {
 					case deploy.OpRead:
 						// OK
 					default:
-						require.FailNowf(t, "unexpected journal operation", "%v", entry.Step.Op())
+						require.FailNow(t, "unexpected journal operation", entry.Step.Op())
 					}
 				}
 			}
@@ -1371,7 +1371,7 @@ func TestStackReferenceRegister(t *testing.T) {
 					case deploy.OpCreateReplacement, deploy.OpDeleteReplaced, deploy.OpReplace:
 						// OK
 					default:
-						require.FailNowf(t, "unexpected journal operation", "%v", entry.Step.Op())
+						require.FailNow(t, "unexpected journal operation", entry.Step.Op())
 					}
 				}
 			}
@@ -2175,7 +2175,7 @@ func TestProviderDiffMissingOldOutputs(t *testing.T) {
 				case resURN:
 					replacedResource = true
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			assert.True(t, replacedProvider)

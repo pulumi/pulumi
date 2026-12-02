@@ -376,7 +376,7 @@ func TestProgramCodegen(
 				err := hcl.NewDiagnosticTextWriter(buf, hclFiles, 80, false).WriteDiagnostics(diags)
 				require.NoError(t, err, "Failed to write diag")
 
-				require.FailNowf(t, "failed to generate program", "%s", buf)
+				require.FailNow(t, "failed to generate program", buf)
 			}
 
 			if pulumiAccept {

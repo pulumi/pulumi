@@ -156,7 +156,7 @@ func TestImportOption(t *testing.T) {
 						seenImport = entry.Kind == TestJournalEntrySuccess
 					}
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			assert.True(t, seenUpdate, "expected to see an update after the import")
@@ -180,7 +180,7 @@ func TestImportOption(t *testing.T) {
 				case resURN:
 					assert.Equal(t, deploy.OpImport, entry.Step.Op())
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
@@ -200,7 +200,7 @@ func TestImportOption(t *testing.T) {
 				case provURN, resURN:
 					assert.Equal(t, deploy.OpSame, entry.Step.Op())
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
@@ -223,7 +223,7 @@ func TestImportOption(t *testing.T) {
 				case resURN:
 					assert.Equal(t, deploy.OpUpdate, entry.Step.Op())
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
@@ -248,7 +248,7 @@ func TestImportOption(t *testing.T) {
 				case provURN, resURN:
 					assert.Equal(t, deploy.OpDelete, entry.Step.Op())
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
@@ -266,7 +266,7 @@ func TestImportOption(t *testing.T) {
 				case provURN, resURN:
 					assert.Equal(t, deploy.OpCreate, entry.Step.Op())
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
@@ -290,7 +290,7 @@ func TestImportOption(t *testing.T) {
 				case provURN, resURN:
 					assert.Equal(t, deploy.OpSame, entry.Step.Op())
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
@@ -319,7 +319,7 @@ func TestImportOption(t *testing.T) {
 						assert.NotEqual(t, expectedID, entry.Step.Old().ID)
 					}
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
@@ -340,7 +340,7 @@ func TestImportOption(t *testing.T) {
 				case resURN:
 					assert.Equal(t, deploy.OpRead, entry.Step.Op())
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
@@ -367,7 +367,7 @@ func TestImportOption(t *testing.T) {
 						assert.Equal(t, expectedID, entry.Step.Old().ID)
 					}
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
@@ -453,7 +453,7 @@ func TestImportWithDifferingImportIdentifierFormat(t *testing.T) {
 				case resURN:
 					assert.Equal(t, deploy.OpImport, entry.Step.Op())
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
@@ -469,7 +469,7 @@ func TestImportWithDifferingImportIdentifierFormat(t *testing.T) {
 				case provURN, resURN:
 					assert.Equal(t, deploy.OpSame, entry.Step.Op())
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
@@ -540,7 +540,7 @@ func TestImportUpdatedID(t *testing.T) {
 		case resURN:
 			assert.Equal(t, actualID, resource.ID)
 		default:
-			require.FailNowf(t, "unexpected resource", "%v", urn)
+			require.FailNow(t, "unexpected resource", urn)
 		}
 	}
 }
@@ -1981,7 +1981,7 @@ func TestImportWithFailedUpdate(t *testing.T) {
 						seenImport = entry.Kind == TestJournalEntrySuccess
 					}
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			assert.True(t, seenUpdate, "expected to see a failed update after the import")
