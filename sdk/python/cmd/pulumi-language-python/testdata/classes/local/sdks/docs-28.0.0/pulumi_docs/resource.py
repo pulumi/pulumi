@@ -150,7 +150,7 @@ class Resource(pulumi.CustomResource):
     @pulumi.getter
     def data(self) -> pulumi.Output['outputs.ResourceData']:
         """
-        ResourceDataArgs.state will have internal data about this resource.
+        ResourceData.state will have internal data about this resource.
         """
         return pulumi.get(self, "data")
 
