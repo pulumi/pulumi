@@ -589,6 +589,39 @@ func TestPyrightSupport(t *testing.T) {
 	})
 }
 
+func TestTySupport(t *testing.T) {
+	t.Parallel()
+
+	e := ptesting.NewEnvironment(t)
+	defer e.DeleteIfNotFailed()
+	e.WriteTestFile("Pulumi.yaml", `name: ty-smoke
+runtime:
+  name: python
+  options:
+    toolchain: uv
+    typechecker: ty
+`)
+	e.WriteTestFile("requirements.txt", "pulumi\nty\n")
+	e.WriteTestFile("__main__.py", "import pulumi\npulumi.export('result', 'checked')\n")
+	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
+	e.RunCommand("pulumi", "stack", "init", ptesting.RandomStackName())
+	e.RunCommand("pulumi", "install")
+	e.RunCommand("pulumi", "up", "--yes", "--skip-preview")
+	stdout, _ := e.RunCommand("pulumi", "stack", "output", "result")
+	require.Equal(t, "checked", strings.TrimSpace(stdout))
+
+	e.WriteTestFile("__main__.py", `import pulumi
+print("TY_SMOKE_" + "PROGRAM_EXECUTED", flush=True)
+pulumi.export(42, "checked")
+`)
+	stdout, stderr := e.RunCommandExpectError("pulumi", "preview")
+	diagnostics := stdout + stderr
+	require.Contains(t, diagnostics, "ty failed:")
+	require.Contains(t, diagnostics, "invalid-argument-type")
+	require.Contains(t, diagnostics, "__main__.py")
+	require.NotContains(t, diagnostics, "TY_SMOKE_PROGRAM_EXECUTED")
+}
+
 //nolint:paralleltest // ProgramTest calls t.Parallel()
 func TestTypecheckerMissingError(t *testing.T) {
 	validation := func(t *testing.T, stack integration.RuntimeValidationStackInfo) {
