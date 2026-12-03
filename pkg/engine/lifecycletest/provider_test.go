@@ -161,7 +161,7 @@ func TestSingleResourceDefaultProviderUpgrade(t *testing.T) {
 				}
 				assert.Equal(t, expect, entry.Step.Op())
 			default:
-				require.FailNowf(t, "unexpected resource", "%v", urn)
+				require.FailNow(t, "unexpected resource", urn)
 			}
 		}
 		snap, err := entries.Snap(target.Snapshot)
@@ -197,7 +197,7 @@ func TestSingleResourceDefaultProviderUpgrade(t *testing.T) {
 					deleted[urn] = true
 					assert.Equal(t, deploy.OpDelete, entry.Step.Op())
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			require.Len(t, deleted, 2)
@@ -276,7 +276,7 @@ func TestSingleResourceDefaultProviderReplace(t *testing.T) {
 				case resURN:
 					replacedResource = true
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			assert.True(t, replacedProvider)
@@ -365,7 +365,7 @@ func TestSingleResourceExplicitProviderReplace(t *testing.T) {
 				case resURN:
 					replacedResource = true
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			assert.True(t, replacedProvider)
@@ -630,7 +630,7 @@ func TestSingleResourceExplicitProviderAliasReplace(t *testing.T) {
 				case resURN:
 					replacedResource = true
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			assert.True(t, replacedProvider)
@@ -750,7 +750,7 @@ func TestSingleResourceExplicitProviderDeleteBeforeReplace(t *testing.T) {
 						createdResource = true
 					}
 				default:
-					require.FailNowf(t, "unexpected resource", "%v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			assert.True(t, deletedProvider)

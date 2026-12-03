@@ -200,7 +200,10 @@ CUSTOM_GCL_DEPS := .custom-gcl.yml \
 		   .golangci/plugins/requiredfield/plugin.go \
 		   .golangci/plugins/noosexit/go.mod \
 		   .golangci/plugins/noosexit/go.sum \
-		   .golangci/plugins/noosexit/plugin.go
+		   .golangci/plugins/noosexit/plugin.go \
+		   .golangci/plugins/testifymsg/go.mod \
+		   .golangci/plugins/testifymsg/go.sum \
+		   .golangci/plugins/testifymsg/plugin.go
 
 $(CUSTOM_GCL): $(CUSTOM_GCL_DEPS) .make/ensure/golangci-lint
 	golangci-lint custom
