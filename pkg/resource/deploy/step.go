@@ -490,8 +490,6 @@ func (s *CreateStep) Apply() (resource.Status, StepCompleteFunc, error) {
 			return resourceStatus, nil, err
 		}
 
-		// A plain failure (an error that isn't a partial failure) returns here. So below this point err is
-		// either nil (success) or the provider's error from a partial failure; there's no third case.
 		if err != nil && resp.Status != resource.StatusPartialFailure {
 			return resp.Status, nil, err
 		}
