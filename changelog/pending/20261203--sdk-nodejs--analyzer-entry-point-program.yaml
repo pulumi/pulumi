@@ -1,0 +1,3 @@
+component: sdk/nodejs
+kind: fix
+body: Reduce TypeScript component plugin memory usage and startup time by excluding files not imported by the package entry point
