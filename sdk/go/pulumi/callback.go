@@ -63,14 +63,18 @@ func newCallbackServer() (*callbackServer, error) {
 	return callbackServer, nil
 }
 
-// Close stops the callback server and waits for it to finish serving.
+// Close gracefully stops the callback server, releasing its listener and goroutines.
+// Safe to call more than once and on a zero-value server (used by tests).
 func (s *callbackServer) Close() error {
-	if s.stop == nil {
-		// Never started serving.
-		return nil
+	s.stopOnce.Do(func() {
+		if s.stop != nil {
+			close(s.stop)
+		}
+	})
+	if s.handle.Done != nil {
+		return <-s.handle.Done
 	}
-	s.stopOnce.Do(func() { close(s.stop) })
-	return <-s.handle.Done
+	return nil
 }
 
 func (s *callbackServer) RegisterCallback(function callbackFunction) (*pulumirpc.Callback, error) {

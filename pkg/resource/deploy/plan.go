@@ -194,29 +194,29 @@ func isInternalPlanKey(key string) bool {
 	return strings.HasPrefix(key, "_")
 }
 
-func NewPlanDiff(inputDiff *resource.ObjectDiff) PlanDiff {
+func NewPlanDiff(inputDiff *property.ObjectDiff) PlanDiff {
 	var diff PlanDiff
 	if inputDiff != nil {
 		adds := make(map[string]property.Value)
 		for k, v := range inputDiff.Adds {
-			if isInternalPlanKey(string(k)) {
+			if isInternalPlanKey(k) {
 				continue
 			}
-			adds[string(k)] = resource.FromResourcePropertyValue(v)
+			adds[k] = v
 		}
 		updates := make(map[string]property.Value)
 		for k := range inputDiff.Updates {
-			if isInternalPlanKey(string(k)) {
+			if isInternalPlanKey(k) {
 				continue
 			}
-			updates[string(k)] = resource.FromResourcePropertyValue(inputDiff.Updates[k].New)
+			updates[k] = inputDiff.Updates[k].New
 		}
 		deletes := make([]string, 0, len(inputDiff.Deletes))
 		for k := range inputDiff.Deletes {
-			if isInternalPlanKey(string(k)) {
+			if isInternalPlanKey(k) {
 				continue
 			}
-			deletes = append(deletes, string(k))
+			deletes = append(deletes, k)
 		}
 
 		diff = PlanDiff{Adds: property.NewMap(adds), Deletes: deletes, Updates: property.NewMap(updates)}
@@ -225,7 +225,7 @@ func NewPlanDiff(inputDiff *resource.ObjectDiff) PlanDiff {
 	return diff
 }
 
-func NewGoalPlan(inputDiff *resource.ObjectDiff, goal *pkgresource.Goal) *GoalPlan {
+func NewGoalPlan(inputDiff *property.ObjectDiff, goal *pkgresource.Goal) *GoalPlan {
 	if goal == nil {
 		return nil
 	}
