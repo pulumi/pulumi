@@ -77,15 +77,12 @@ func SerializeResourcePlan(
 	enc config.Encrypter,
 	showSecrets bool,
 ) (apitype.ResourcePlanV1, error) {
-	var outputs map[string]any
-	if plan.Outputs != nil {
-		ctx := context.TODO()
-		outs, err := SerializeProperties(ctx, plan.Outputs, enc, showSecrets)
-		if err != nil {
-			return apitype.ResourcePlanV1{}, err
-		}
-		outputs = outs
+	ctx := context.TODO()
+	outs, err := SerializeProperties(ctx, resource.ToResourcePropertyMap(plan.Outputs), enc, showSecrets)
+	if err != nil {
+		return apitype.ResourcePlanV1{}, err
 	}
+	outputs := outs
 
 	steps := slice.Cast[apitype.OpType](plan.Ops)
 
@@ -197,7 +194,7 @@ func DeserializeResourcePlan(
 		Goal:    goal,
 		Seed:    plan.Seed,
 		Ops:     ops,
-		Outputs: outputs,
+		Outputs: resource.FromResourcePropertyMap(outputs),
 	}, nil
 }
 

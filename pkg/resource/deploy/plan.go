@@ -262,7 +262,7 @@ func NewGoalPlan(inputDiff *resource.ObjectDiff, goal *pkgresource.Goal) *GoalPl
 type ResourcePlan struct {
 	Goal    *GoalPlan
 	Ops     []display.StepOp
-	Outputs resource.PropertyMap
+	Outputs property.Map
 	// The random byte seed used for resource goal.
 	Seed []byte
 }
@@ -365,7 +365,7 @@ func (rp *ResourcePlan) diffAliases(a, b []resource.Alias) (message string, chan
 // This simple checks that we're not changing anything.
 func checkMissingPlan(
 	oldState *pkgresource.State,
-	newInputs resource.PropertyMap,
+	newInputs property.Map,
 	programGoal *pkgresource.Goal,
 	showSecrets bool,
 ) error {
@@ -390,13 +390,10 @@ func checkMissingPlan(
 	}
 
 	rp := ResourcePlan{Goal: goal}
-	return rp.checkGoal(oldState.Inputs, newInputs, programGoal, showSecrets)
+	return rp.checkGoal(resource.FromResourcePropertyMap(oldState.Inputs), newInputs, programGoal, showSecrets)
 }
 
-func checkDiff(oldsR, newsR resource.PropertyMap, planDiff PlanDiff, showSecrets bool) error {
-	olds := resource.FromResourcePropertyMap(oldsR)
-	news := resource.FromResourcePropertyMap(newsR)
-
+func checkDiff(olds, news property.Map, planDiff PlanDiff, showSecrets bool) error {
 	equals := func(a, b property.Value) bool {
 		return a.Equals(b, property.EqualRelaxComputed)
 	}
@@ -562,8 +559,8 @@ func checkDiff(oldsR, newsR resource.PropertyMap, planDiff PlanDiff, showSecrets
 }
 
 func (rp *ResourcePlan) checkOutputs(
-	oldOutputs resource.PropertyMap,
-	newOutputs resource.PropertyMap,
+	oldOutputs property.Map,
+	newOutputs property.Map,
 	showSecrets bool,
 ) error {
 	contract.Assertf(rp.Goal != nil, "resource plan goal must be set")
@@ -573,8 +570,8 @@ func (rp *ResourcePlan) checkOutputs(
 }
 
 func (rp *ResourcePlan) checkGoal(
-	oldInputs resource.PropertyMap,
-	newInputs resource.PropertyMap,
+	oldInputs property.Map,
+	newInputs property.Map,
 	programGoal *pkgresource.Goal,
 	showSecrets bool,
 ) error {
