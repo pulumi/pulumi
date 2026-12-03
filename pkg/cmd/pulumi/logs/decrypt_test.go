@@ -101,7 +101,7 @@ func TestFormatLogRecordsHandlesLargeRecords(t *testing.T) {
 	require.NoError(t, err)
 
 	// Join the records with a newline and leave the final record unterminated.
-	var input []byte
+	input := make([]byte, 0, len(first)+1+len(second))
 	input = append(input, first...)
 	input = append(input, '\n')
 	input = append(input, second...)
