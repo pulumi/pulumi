@@ -34,9 +34,9 @@ func newAgentNewCmd(factory agentClientFactory) *cobra.Command {
 		Short:   "Create an agent",
 		Long: "Create an agent.\n" +
 			"\n" +
-			"Creates an agent that tasks and automations can run as. The name is the handle you use for\n" +
-			"the agent in other commands: lower-case letters, digits, and hyphens, unique within the\n" +
-			"organization.",
+			"Creates an agent that tasks and automations can run as. The <name> argument is the handle\n" +
+			"you use for the agent in other commands: lower-case letters, digits, and hyphens, unique\n" +
+			"within the organization. Pass --name to set the name that Pulumi Cloud shows for the agent.",
 		Example: "  # Create an agent with instructions from a file\n" +
 			"  pulumi agent new drift-fixer --purpose \"Fixes drift\" --instructions-file ./instructions.md\n\n" +
 			"  # Create an agent that assumes a role and can use one integration\n" +
