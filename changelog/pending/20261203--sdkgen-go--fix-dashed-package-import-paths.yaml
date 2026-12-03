@@ -1,0 +1,4 @@
+component: sdkgen/go
+kind: fix
+body: Fix Go SDKs for packages with a dash in their name, such as `static-page-component`, failing to build because their imports used the dashed name instead of the generated `staticpagecomponent` directory
+time: 2026-12-03T12:00:00.000000000+00:00
