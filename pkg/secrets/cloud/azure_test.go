@@ -38,7 +38,9 @@ func getAzureCaller(ctx context.Context, t *testing.T) *azidentity.DefaultAzureC
 	if err != nil {
 		t.Skipf("Skipping, could not load azure config: %s", err)
 	}
-	_, err = credentials.GetToken(ctx, policy.TokenRequestOptions{})
+	_, err = credentials.GetToken(ctx, policy.TokenRequestOptions{
+		Scopes: []string{"https://vault.azure.net/.default"},
+	})
 	if err != nil && strings.Contains(err.Error(), "failed to acquire a token") {
 		t.Skipf("Skipping, could not acquire Azure token: %s", err)
 	}
