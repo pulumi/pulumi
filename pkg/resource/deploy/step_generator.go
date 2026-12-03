@@ -1465,7 +1465,7 @@ func (sg *stepGenerator) continueStepsFromImport(
 		if recreating || wasExternal || sg.isTargetedReplace(urn, old) || old == nil {
 			oldInputs = nil
 		}
-		inputDiff := oldInputs.Diff(inputs)
+		inputDiff := resource.FromResourceObjectDiff(oldInputs.Diff(inputs))
 
 		// Generate the output goal plan, if we're recreating or imported this it should already exist
 		if recreating || imported {
