@@ -27,12 +27,12 @@ import (
 )
 
 var agentEditFlags = []string{
-	"name", "display-name", "purpose", "instructions", "instructions-file", "role",
+	"name", "purpose", "instructions", "instructions-file", "role",
 	"integration", "no-integrations", "all-integrations", "approval-mode",
 }
 
 func newAgentEditCmd(factory agentClientFactory) *cobra.Command {
-	var org, name string
+	var org string
 	var allIntegrations bool
 	var config agentConfigArgs
 	outputFormat := agentOutputFormat()
@@ -43,15 +43,15 @@ func newAgentEditCmd(factory agentClientFactory) *cobra.Command {
 		Long: "Update an agent's configuration.\n" +
 			"\n" +
 			"Changes the settings whose flags are passed, and leaves the others as they are. Pass an\n" +
-			"empty value to clear --display-name, --purpose, or --instructions. Pass --role \"\" to return\n" +
+			"empty value to clear --name, --purpose, or --instructions. Pass --role \"\" to return\n" +
 			"the agent to the organization's default role.\n" +
 			"\n" +
 			"Tasks that are already running use new instructions and a new approval mode from their\n" +
 			"next turn. Other changes apply to the tasks that start after them.",
 		Example: "  # Replace an agent's instructions\n" +
 			"  pulumi agent edit drift-fixer --instructions-file ./instructions.md\n\n" +
-			"  # Rename an agent\n" +
-			"  pulumi agent edit drift-fixer --name drift-reviewer\n\n" +
+			"  # Change the name shown for an agent\n" +
+			"  pulumi agent edit drift-fixer --name \"Drift reviewer\"\n\n" +
 			"  # Return an agent to the organization's default role\n" +
 			"  pulumi agent edit drift-fixer --role \"\"",
 		RunE: func(cmd *cobra.Command, posArgs []string) error {
@@ -76,13 +76,9 @@ func newAgentEditCmd(factory agentClientFactory) *cobra.Command {
 				Avatar:              current.Avatar,
 				ApprovalMode:        current.ApprovalMode,
 			}
-			// An agent without a display name reports its name as one. Sending that back would keep the old name on
-			// display after a rename.
+			// An agent without a display name reports its name as one, which is not a display name to save.
 			if current.DisplayName != current.Name {
 				req.DisplayName = current.DisplayName
-			}
-			if cmd.Flags().Changed("name") {
-				req.Name = name
 			}
 			if allIntegrations {
 				req.EnabledIntegrations = nil
@@ -102,7 +98,6 @@ func newAgentEditCmd(factory agentClientFactory) *cobra.Command {
 
 	constrictor.AttachArguments(cmd, agentNameArgument)
 	addOrgFlag(cmd, &org)
-	cmd.Flags().StringVar(&name, "name", "", "Rename the agent")
 	addAgentConfigFlags(cmd, &config)
 	cmd.Flags().BoolVar(&allIntegrations, "all-integrations", false,
 		"Let the agent use all of the organization's integrations")

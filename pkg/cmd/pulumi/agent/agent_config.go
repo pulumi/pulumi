@@ -44,7 +44,7 @@ type agentConfigArgs struct {
 
 func addAgentConfigFlags(cmd *cobra.Command, args *agentConfigArgs) {
 	flags := cmd.Flags()
-	flags.StringVar(&args.displayName, "display-name", "", "The label shown for the agent in Pulumi Cloud")
+	flags.StringVar(&args.displayName, "name", "", "The name shown for the agent in Pulumi Cloud")
 	flags.StringVar(&args.purpose, "purpose", "", "A one-line description of what the agent is for")
 	flags.StringVar(&args.instructions, "instructions", "", "Instructions that shape how the agent works")
 	flags.StringVar(&args.instructionsFile, "instructions-file", "",
@@ -66,7 +66,7 @@ func addAgentConfigFlags(cmd *cobra.Command, args *agentConfigArgs) {
 func (a agentConfigArgs) apply(
 	flags *pflag.FlagSet, stdin io.Reader, req *cloudapitype.CreateAgentDefinitionRequest,
 ) error {
-	if flags.Changed("display-name") {
+	if flags.Changed("name") {
 		req.DisplayName = a.displayName
 	}
 	if flags.Changed("purpose") {

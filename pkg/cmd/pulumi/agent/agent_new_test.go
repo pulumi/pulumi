@@ -32,7 +32,7 @@ func TestAgentNew(t *testing.T) {
 
 	c := &mockAgentClient{}
 	stdout, stderr, err := runAgentCmd(t, newAgentNewCmd, c, nil, "drift-fixer",
-		"--display-name", "Drift Fixer", "--purpose", "Fixes drift", "--instructions", "Open a pull request",
+		"--name", "Drift Fixer", "--purpose", "Fixes drift", "--instructions", "Open a pull request",
 		"--role", "role-1", "--integration", "honeycomb", "--integration", "datadog", "--approval-mode", "balanced")
 	require.NoError(t, err)
 	assert.Equal(t, "acme", c.gotOrg)

@@ -53,9 +53,9 @@ func TestAgentEdit(t *testing.T) {
 			func(r *cloudapitype.CreateAgentDefinitionRequest) { r.Purpose = "Fixes drift in production" },
 		},
 		{
-			"rename",
-			[]string{"--name", "drift-reviewer"},
-			func(r *cloudapitype.CreateAgentDefinitionRequest) { r.Name = "drift-reviewer" },
+			"displayed name",
+			[]string{"--name", "Drift Reviewer"},
+			func(r *cloudapitype.CreateAgentDefinitionRequest) { r.DisplayName = "Drift Reviewer" },
 		},
 		{
 			"clear settings",
@@ -108,15 +108,15 @@ func TestAgentEdit(t *testing.T) {
 	}
 }
 
-// An agent without a display name is displayed by its name, so a rename has to change what's displayed too.
-func TestAgentEdit_RenameWithoutDisplayName(t *testing.T) {
+// An agent without a display name reports its name as one, and an edit must not save that as a display name.
+func TestAgentEdit_WithoutDisplayName(t *testing.T) {
 	t.Parallel()
 
 	c := &mockAgentClient{agents: sampleAgents()}
-	_, _, err := runAgentCmd(t, newAgentEditCmd, c, nil, "cost-reviewer", "--name", "cost-auditor")
+	_, _, err := runAgentCmd(t, newAgentEditCmd, c, nil, "cost-reviewer", "--purpose", "Audits cost")
 	require.NoError(t, err)
 	assert.Equal(t, map[string]cloudapitype.CreateAgentDefinitionRequest{
-		"agent-2": {Name: "cost-auditor"},
+		"agent-2": {Name: "cost-reviewer", Purpose: "Audits cost"},
 	}, c.gotUpdated)
 }
 
