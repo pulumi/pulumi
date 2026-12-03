@@ -274,6 +274,14 @@ func (ctx *Context) Close() error {
 			return err
 		}
 	}
+	ctx.state.callbacksLock.Lock()
+	defer ctx.state.callbacksLock.Unlock()
+	if ctx.state.callbacks != nil {
+		if err := ctx.state.callbacks.Close(); err != nil {
+			return err
+		}
+		ctx.state.callbacks = nil
+	}
 	return nil
 }
 
