@@ -29,7 +29,7 @@ from pulumi.automation import (
     select_remote_stack_git_source,
 )
 
-from .test_utils import stack_namer
+from .test_utils import get_cloud_test_org, stack_namer
 
 
 test_repo = "https://github.com/pulumi/test-repo.git"
@@ -140,9 +140,10 @@ def test_remote_workspace_errors(
     "PULUMI_TEST_DEPLOYMENTS_API" not in os.environ,
     reason="PULUMI_TEST_DEPLOYMENTS_API not set",
 )
+@pytest.mark.usefixtures("cloud_backend")
 def test_remote_workspace_stack_lifecycle(factory):
     project_name = "go_remote_proj"
-    stack_name = stack_namer(project_name)
+    stack_name = stack_namer(project_name, get_cloud_test_org())
     stack = factory(
         stack_name=stack_name,
         url=test_repo,

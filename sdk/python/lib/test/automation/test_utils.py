@@ -15,6 +15,7 @@
 import os
 import uuid
 from contextlib import contextmanager
+from typing import Optional
 
 from pulumi.automation import Stack, fully_qualified_stack_name
 
@@ -41,21 +42,20 @@ def stack_cleanup(stack: Stack, destroy: bool = True):
             stack.workspace.remove_stack(stack.name, force=True)
 
 
-def get_test_org():
-    if not os.getenv("PULUMI_ACCESS_TOKEN"):
-        return "organization"
-    env_var = os.getenv("PULUMI_TEST_ORG")
-    if env_var is not None:
-        return env_var
-    test_org = "moolumi"
-    return test_org
+def get_test_org() -> str:
+    """Return the organization for stacks in the file backend, which accepts only this name."""
+    return "organization"
+
+
+def get_cloud_test_org() -> str:
+    return os.getenv("PULUMI_TEST_ORG", "moolumi")
 
 
 def get_test_suffix() -> str:
     return str(uuid.uuid4())
 
 
-def stack_namer(project_name: str) -> str:
+def stack_namer(project_name: str, org: Optional[str] = None) -> str:
     return fully_qualified_stack_name(
-        get_test_org(), project_name, f"int_test_{get_test_suffix()}"
+        org or get_test_org(), project_name, f"int_test_{get_test_suffix()}"
     )
