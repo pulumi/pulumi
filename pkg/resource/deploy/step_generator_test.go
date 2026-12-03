@@ -240,7 +240,10 @@ func TestIgnoreChanges(t *testing.T) {
 			d := &diag.MockSink{}
 			urn := resource.URN("urn:pulumi:dev::test::test:resource:Resource::my-resource")
 
-			processed := processIgnoreChanges(d, urn, news, olds, c.ignoreChanges)
+			processed := resource.ToResourcePropertyMap(processIgnoreChanges(d, urn,
+				resource.FromResourcePropertyMap(news),
+				resource.FromResourcePropertyMap(olds),
+				c.ignoreChanges))
 			assert.Equal(t, expected, processed)
 			if c.expectMessage {
 				infomsgs := d.Messages[diag.Info]
@@ -358,55 +361,55 @@ func TestEngineDiff(t *testing.T) {
 
 	cases := []struct {
 		name                 string
-		oldInputs, newInputs resource.PropertyMap
+		oldInputs, newInputs property.Map
 		ignoreChanges        []string
 		expected             []resource.PropertyKey
 		expectedChanges      plugin.DiffChanges
 	}{
 		{
 			name: "Empty diff",
-			oldInputs: resource.NewPropertyMapFromMap(map[string]any{
-				"val1": resource.NewPropertyValue(8),
-				"val2": resource.NewPropertyValue("hello"),
+			oldInputs: property.NewMap(map[string]property.Value{
+				"val1": property.New(8.0),
+				"val2": property.New("hello"),
 			}),
-			newInputs: resource.NewPropertyMapFromMap(map[string]any{
-				"val1": resource.NewPropertyValue(8),
-				"val2": resource.NewPropertyValue("hello"),
+			newInputs: property.NewMap(map[string]property.Value{
+				"val1": property.New(8.0),
+				"val2": property.New("hello"),
 			}),
 			expected:        nil,
 			expectedChanges: plugin.DiffNone,
 		},
 		{
 			name: "All changes",
-			oldInputs: resource.NewPropertyMapFromMap(map[string]any{
-				"val0": resource.NewPropertyValue(3.14),
+			oldInputs: property.NewMap(map[string]property.Value{
+				"val0": property.New(3.14),
 			}),
-			newInputs: resource.NewPropertyMapFromMap(map[string]any{
-				"val1": resource.NewProperty(42.0),
-				"val2": resource.NewPropertyValue("world"),
+			newInputs: property.NewMap(map[string]property.Value{
+				"val1": property.New(42.0),
+				"val2": property.New("world"),
 			}),
 			expected:        []resource.PropertyKey{"val0", "val1", "val2"},
 			expectedChanges: plugin.DiffSome,
 		},
 		{
 			name: "Some changes",
-			oldInputs: resource.NewPropertyMapFromMap(map[string]any{
-				"val1": resource.NewPropertyValue(42),
+			oldInputs: property.NewMap(map[string]property.Value{
+				"val1": property.New(42.0),
 			}),
-			newInputs: resource.NewPropertyMapFromMap(map[string]any{
-				"val1": resource.NewProperty(42.0),
-				"val2": resource.NewPropertyValue("world"),
+			newInputs: property.NewMap(map[string]property.Value{
+				"val1": property.New(42.0),
+				"val2": property.New("world"),
 			}),
 			expected:        []resource.PropertyKey{"val2"},
 			expectedChanges: plugin.DiffSome,
 		},
 		{
 			name: "Ignore some changes",
-			oldInputs: resource.NewPropertyMapFromMap(map[string]any{
-				"val1": resource.NewPropertyValue("hello"),
+			oldInputs: property.NewMap(map[string]property.Value{
+				"val1": property.New("hello"),
 			}),
-			newInputs: resource.NewPropertyMapFromMap(map[string]any{
-				"val2": resource.NewPropertyValue(8),
+			newInputs: property.NewMap(map[string]property.Value{
+				"val2": property.New(8.0),
 			}),
 
 			ignoreChanges:   []string{"val1"},
@@ -415,11 +418,11 @@ func TestEngineDiff(t *testing.T) {
 		},
 		{
 			name: "Ignore all changes",
-			oldInputs: resource.NewPropertyMapFromMap(map[string]any{
-				"val1": resource.NewPropertyValue("hello"),
+			oldInputs: property.NewMap(map[string]property.Value{
+				"val1": property.New("hello"),
 			}),
-			newInputs: resource.NewPropertyMapFromMap(map[string]any{
-				"val2": resource.NewPropertyValue(8),
+			newInputs: property.NewMap(map[string]property.Value{
+				"val2": property.New(8.0),
 			}),
 
 			ignoreChanges:   []string{"val1", "val2"},
@@ -429,7 +432,6 @@ func TestEngineDiff(t *testing.T) {
 	}
 	urn := resource.URN("urn:pulumi:dev::website-and-lambda::aws:s3/bucket:Bucket::my-bucket")
 	id := resource.ID("someid")
-	var oldOutputs resource.PropertyMap
 	allowUnknowns := false
 	provider := deploytest.Provider{}
 	for _, c := range cases {
@@ -438,7 +440,7 @@ func TestEngineDiff(t *testing.T) {
 
 			d := &diag.MockSink{}
 			diff, err := diffResource(
-				d, urn, id, c.oldInputs, oldOutputs, c.newInputs, &provider, allowUnknowns, c.ignoreChanges,
+				d, urn, id, c.oldInputs, property.Map{}, c.newInputs, &provider, allowUnknowns, c.ignoreChanges,
 			)
 			t.Logf("diff.ChangedKeys = %v", diff.ChangedKeys)
 			t.Logf("diff.StableKeys = %v", diff.StableKeys)
