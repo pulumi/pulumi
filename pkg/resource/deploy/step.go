@@ -500,12 +500,8 @@ func (s *CreateStep) Apply() (resource.Status, StepCompleteFunc, error) {
 			refreshBeforeUpdate = resp.RefreshBeforeUpdate
 
 			if !s.deployment.opts.DryRun && id == "" {
-				// The provider gave us no ID, whether it reported success or a failure, so we can't tell whether
-				// the resource exists. The snapshot managers won't commit a custom resource without an ID (see
-				// IsCustomMissingID); they leave the create as a pending operation instead, the same as a create
-				// that was interrupted. Report this as a partial failure so the step is ended as successful and
-				// that rule applies, and explain it alongside any provider error so the user sees a single
-				// diagnostic for this resource.
+				// A custom resource without an ID can't be committed; the engine leaves its pending create
+				// open instead.
 				missingID := errors.New("provider did not return an ID from Create, so it is unknown whether " +
 					"the resource was created. It has been recorded as a pending create: run `pulumi refresh` " +
 					"to import it if it exists in the cloud provider, or to clear it if it does not")

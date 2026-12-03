@@ -1505,9 +1505,10 @@ func (acts *updateActions) OnResourceStepPost(
 		maps.Copy(new.Inputs, old.Inputs)
 	}
 
-	// No ID: skip End() to keep the pending create open.
-	isCreate := step.Op() == deploy.OpCreate || step.Op() == deploy.OpCreateReplacement
-	if status == resource.StatusPartialFailure && isCreate && deploy.IsCustomMissingID(step.New()) {
+	// A custom resource without an ID can't be addressed later. Skip End() so its pending create
+	// operation stays open for `pulumi refresh` to resolve.
+	if status == resource.StatusPartialFailure && step.New() != nil &&
+		step.New().Custom && step.New().ID == "" {
 		return nil
 	}
 
