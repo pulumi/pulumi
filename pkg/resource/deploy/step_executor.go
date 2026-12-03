@@ -299,7 +299,7 @@ func (se *stepExecutor) executeRegisterResourceOutputs(
 	// If we're generating plans save these new outputs to the plan
 	if se.deployment.opts.GeneratePlan {
 		if resourcePlan, ok := se.deployment.newPlans.get(urn); ok {
-			resourcePlan.Goal.OutputDiff = NewPlanDiff(oldOuts.Diff(outs))
+			resourcePlan.Goal.OutputDiff = NewPlanDiff(resource.FromResourceObjectDiff(oldOuts.Diff(outs)))
 			resourcePlan.Outputs = resource.FromResourcePropertyMap(outs)
 		} else {
 			return fmt.Errorf(
