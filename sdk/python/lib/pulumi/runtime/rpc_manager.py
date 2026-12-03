@@ -51,7 +51,7 @@ class RPCManager:
 
     def do_rpc(
         self, name: str, rpc_function: Callable[..., Awaitable[T]]
-    ) -> Callable[..., Awaitable[tuple[T, Exception]]]:
+    ) -> Callable[..., Awaitable[tuple[T, None] | tuple[None, Exception]]]:
         """
         Wraps a given RPC function by producing an awaitable function suitable to be run in the asyncio
         event loop. The wrapped function catches all unhandled exceptions and reports them to the exception
@@ -61,27 +61,27 @@ class RPCManager:
         shutdown.
         :param name: The name of this RPC, to be used for logging
         :param rpc_function: The function implementing the RPC
-        :return: An awaitable function implementing the RPC
+        :return: An async function that returns the result or the exception in a tuple
         """
 
-        async def rpc_wrapper(*args, **kwargs):
+        async def rpc_wrapper(
+            *args, **kwargs
+        ) -> tuple[T, None] | tuple[None, Exception]:
             log.debug(f"beginning rpc {name}")
 
             rpc = asyncio.ensure_future(rpc_function(*args, **kwargs))
             self.rpcs.append(rpc)
             try:
                 result = await rpc
-                exception = None
             except Exception as exn:  # noqa: BLE001 catch blind exception
                 log.debug("RPC failed with exception:")
                 log.debug(traceback.format_exc())
                 if self.unhandled_exception is None:
                     self.unhandled_exception = exn
                     self.exception_traceback = sys.exc_info()[2]
-                result = None
-                exception = exn
+                return None, exn
 
-            return result, exception
+            return result, None
 
         return rpc_wrapper
 
