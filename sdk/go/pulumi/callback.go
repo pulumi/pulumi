@@ -35,6 +35,7 @@ type callbackServer struct {
 	pulumirpc.UnsafeCallbacksServer
 
 	stop          chan bool
+	stopOnce      sync.Once
 	handle        rpcutil.ServeHandle
 	functions     map[string]callbackFunction
 	functionsLock sync.RWMutex
@@ -60,6 +61,16 @@ func newCallbackServer() (*callbackServer, error) {
 	callbackServer.handle = handle
 
 	return callbackServer, nil
+}
+
+// Close stops the callback server and waits for it to finish serving.
+func (s *callbackServer) Close() error {
+	if s.stop == nil {
+		// Never started serving.
+		return nil
+	}
+	s.stopOnce.Do(func() { close(s.stop) })
+	return <-s.handle.Done
 }
 
 func (s *callbackServer) RegisterCallback(function callbackFunction) (*pulumirpc.Callback, error) {

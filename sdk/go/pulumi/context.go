@@ -264,6 +264,16 @@ func (ctx *Context) Value(key any) any {
 
 // Close implements io.Closer and relinquishes any outstanding resources held by the context.
 func (ctx *Context) Close() error {
+	ctx.state.callbacksLock.Lock()
+	callbacks := ctx.state.callbacks
+	ctx.state.callbacks = nil
+	ctx.state.callbacksLock.Unlock()
+	if callbacks != nil {
+		if err := callbacks.Close(); err != nil {
+			return err
+		}
+	}
+
 	if ctx.state.engineConn != nil {
 		if err := ctx.state.engineConn.Close(); err != nil {
 			return err
