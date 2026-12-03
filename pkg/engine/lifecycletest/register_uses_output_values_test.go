@@ -104,10 +104,10 @@ func TestRegisterUsesOutputValues(t *testing.T) {
 	assert.Empty(t, child.Dependencies)
 	// Inputs should be downgraded to plain values before being persisted to state (step_generator
 	// does not yet understand OutputValues).
-	assert.Equal(t, resource.PropertyMap{
-		"foo": resource.NewProperty("a"),
-		"bar": resource.NewProperty("b"),
-	}, child.Inputs)
+	assert.Equal(t, property.NewMap(map[string]property.Value{
+		"foo": property.New("a"),
+		"bar": property.New("b"),
+	}), child.Inputs)
 }
 
 // Tests that a resource transform registered on a uses_output_values RegisterResource receives the
@@ -218,14 +218,14 @@ func TestRegisterUsesOutputValuesTransforms(t *testing.T) {
 	// child.Dependencies reflects only explicit depends_on, which is empty here. Engine consumers that
 	// want the combined set go through State.GetAllDependencies().
 	assert.Empty(t, child.Dependencies)
-	assert.Equal(t, resource.PropertyMap{
-		"both": resource.NewProperty(resource.PropertyMap{
-			"x": resource.NewProperty("a"),
-			"y": resource.NewProperty("b"),
-		}),
-		"first":  resource.NewProperty("a"),
-		"second": resource.NewProperty("b"),
-	}, child.Inputs)
+	assert.Equal(t, property.NewMap(map[string]property.Value{
+		"both": property.New(property.NewMap(map[string]property.Value{
+			"x": property.New("a"),
+			"y": property.New("b"),
+		})),
+		"first":  property.New("a"),
+		"second": property.New("b"),
+	}), child.Inputs)
 }
 
 // Tests that the engine rejects a RegisterResourceRequest that sets uses_output_values=true alongside a
@@ -320,19 +320,18 @@ func TestRegisterUsesOutputValuesComponentConstruct(t *testing.T) {
 							_ context.Context, req plugin.ConstructRequest, monitor *deploytest.ResourceMonitor,
 						) (plugin.ConstructResponse, error) {
 							// (1) Construct must see fine-grained OutputValues at refs.x and refs.y.
-							inputs := resource.ToResourcePropertyMap(req.Inputs)
-							refs, ok := inputs["refs"]
-							require.True(t, ok, "refs missing from construct inputs: %v", inputs)
-							require.True(t, refs.IsObject(), "refs should be an object, got %v", refs)
-							refsMap := refs.ObjectValue()
+							refs, ok := req.Inputs.GetOk("refs")
+							require.True(t, ok, "refs missing from construct inputs: %v", req.Inputs)
+							require.True(t, refs.IsMap(), "refs should be an object, got %v", refs)
+							refsMap := refs.AsMap()
 
-							x, hasX := refsMap["x"]
-							y, hasY := refsMap["y"]
+							x, hasX := refsMap.GetOk("x")
+							y, hasY := refsMap.GetOk("y")
 							require.True(t, hasX && hasY, "refs.x / refs.y missing: %v", refsMap)
-							require.True(t, x.IsOutput(), "refs.x should be an OutputValue, got %v", x)
-							require.True(t, y.IsOutput(), "refs.y should be an OutputValue, got %v", y)
-							xDeps := x.OutputValue().Dependencies
-							yDeps := y.OutputValue().Dependencies
+							xDeps := x.Dependencies()
+							yDeps := y.Dependencies()
+							require.NotEmpty(t, xDeps, "refs.x should carry dependencies, got %v", x)
+							require.NotEmpty(t, yDeps, "refs.y should carry dependencies, got %v", y)
 
 							resp, err := monitor.RegisterResource(req.Type, req.Name, false, deploytest.ResourceOptions{})
 							require.NoError(t, err)

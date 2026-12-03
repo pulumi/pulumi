@@ -32,12 +32,12 @@ func SerializePlanDiff(
 	showSecrets bool,
 ) (apitype.PlanDiffV1, error) {
 	ctx := context.TODO()
-	adds, err := SerializeProperties(ctx, resource.ToResourcePropertyMap(diff.Adds), enc, showSecrets)
+	adds, err := SerializeProperties(ctx, diff.Adds, enc, showSecrets)
 	if err != nil {
 		return apitype.PlanDiffV1{}, err
 	}
 
-	updates, err := SerializeProperties(ctx, resource.ToResourcePropertyMap(diff.Updates), enc, showSecrets)
+	updates, err := SerializeProperties(ctx, diff.Updates, enc, showSecrets)
 	if err != nil {
 		return apitype.PlanDiffV1{}, err
 	}
@@ -66,8 +66,8 @@ func DeserializePlanDiff(
 	}
 
 	return deploy.PlanDiff{
-		Adds:    resource.FromResourcePropertyMap(adds),
-		Updates: resource.FromResourcePropertyMap(updates),
+		Adds:    adds,
+		Updates: updates,
 		Deletes: slices.Clone(diff.Deletes),
 	}, nil
 }
@@ -78,7 +78,7 @@ func SerializeResourcePlan(
 	showSecrets bool,
 ) (apitype.ResourcePlanV1, error) {
 	ctx := context.TODO()
-	outs, err := SerializeProperties(ctx, resource.ToResourcePropertyMap(plan.Outputs), enc, showSecrets)
+	outs, err := SerializeProperties(ctx, plan.Outputs, enc, showSecrets)
 	if err != nil {
 		return apitype.ResourcePlanV1{}, err
 	}
@@ -185,7 +185,7 @@ func DeserializeResourcePlan(
 		if err != nil {
 			return nil, err
 		}
-		outputs = outs
+		outputs = resource.ToResourcePropertyMap(outs)
 	}
 
 	ops := slice.Cast[display.StepOp](plan.Steps)

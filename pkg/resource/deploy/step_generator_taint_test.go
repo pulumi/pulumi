@@ -110,12 +110,12 @@ func TestTaintedResourceDiff(t *testing.T) {
 	}
 
 	urn := resource.NewURN("test", "test", "", "test:test:Test", "myresource")
-	inputs := resource.PropertyMap{
-		"prop1": resource.NewProperty("value1"),
-	}
-	outputs := resource.PropertyMap{
-		"prop1": resource.NewProperty("value1"),
-	}
+	inputs := property.NewMap(map[string]property.Value{
+		"prop1": property.New("value1"),
+	})
+	outputs := property.NewMap(map[string]property.Value{
+		"prop1": property.New("value1"),
+	})
 
 	// Create a tainted resource
 	oldState := pkgresource.NewState{
@@ -161,7 +161,7 @@ func TestTaintedResourceDiff(t *testing.T) {
 			Type:                    urn.Type(),
 			Name:                    urn.Name(),
 			Custom:                  true,
-			Properties:              resource.FromResourcePropertyMap(inputs),
+			Properties:              inputs,
 			Parent:                  "",
 			Protect:                 nil,
 			Dependencies:            nil,
@@ -345,12 +345,12 @@ func TestDiffWithTaintedResource(t *testing.T) {
 				deployment: deployment,
 			}
 
-			inputs := resource.PropertyMap{
-				"prop1": resource.NewProperty("value1"),
-			}
-			outputs := resource.PropertyMap{
-				"prop1": resource.NewProperty("value1"),
-			}
+			inputs := property.NewMap(map[string]property.Value{
+				"prop1": property.New("value1"),
+			})
+			outputs := property.NewMap(map[string]property.Value{
+				"prop1": property.New("value1"),
+			})
 
 			// Create a tainted resource
 			oldState := pkgresource.NewState{
@@ -396,7 +396,7 @@ func TestDiffWithTaintedResource(t *testing.T) {
 					Type:                    urn.Type(),
 					Name:                    urn.Name(),
 					Custom:                  true,
-					Properties:              resource.FromResourcePropertyMap(inputs),
+					Properties:              inputs,
 					Parent:                  "",
 					Protect:                 nil,
 					Dependencies:            nil,

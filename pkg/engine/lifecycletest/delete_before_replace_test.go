@@ -73,42 +73,42 @@ func generateComplexTestDependencyGraph(
 	}
 
 	newResource := func(urn resource.URN, id resource.ID, provider string, dependencies []resource.URN,
-		propertyDeps propertyDependencies, outputs resource.PropertyMap,
+		propertyDeps propertyDependencies, outputs property.Map,
 	) *pkgresource.State {
 		return newResource(urn, "", id, provider, dependencies, propertyDeps, outputs, true)
 	}
 
 	old := &deploy.Snapshot{
 		Resources: []*pkgresource.State{
-			newResource(urnA, "0", "", nil, nil, resource.PropertyMap{"A": resource.NewProperty("foo")}),
-			newResource(urnB, "1", string(urnA)+"::0", nil, nil, nil),
+			newResource(urnA, "0", "", nil, nil, property.NewMap(map[string]property.Value{"A": property.New("foo")})),
+			newResource(urnB, "1", string(urnA)+"::0", nil, nil, property.Map{}),
 			newResource(urnC, "2", "",
 				[]resource.URN{urnA},
 				propertyDependencies{"A": []resource.URN{urnA}},
-				resource.PropertyMap{"A": resource.NewProperty("bar")}),
+				property.NewMap(map[string]property.Value{"A": property.New("bar")})),
 			newResource(urnD, "3", "",
 				[]resource.URN{urnA},
-				propertyDependencies{"B": []resource.URN{urnA}}, nil),
-			newResource(urnE, "4", string(urnC)+"::2", nil, nil, nil),
+				propertyDependencies{"B": []resource.URN{urnA}}, property.Map{}),
+			newResource(urnE, "4", string(urnC)+"::2", nil, nil, property.Map{}),
 			newResource(urnF, "5", "",
 				[]resource.URN{urnC},
-				propertyDependencies{"A": []resource.URN{urnC}}, nil),
+				propertyDependencies{"A": []resource.URN{urnC}}, property.Map{}),
 			newResource(urnG, "6", "",
 				[]resource.URN{urnC},
-				propertyDependencies{"B": []resource.URN{urnC}}, nil),
-			newResource(urnH, "4", string(urnD)+"::3", nil, nil, nil),
+				propertyDependencies{"B": []resource.URN{urnC}}, property.Map{}),
+			newResource(urnH, "4", string(urnD)+"::3", nil, nil, property.Map{}),
 			newResource(urnI, "5", "",
 				[]resource.URN{urnD},
-				propertyDependencies{"A": []resource.URN{urnD}}, nil),
+				propertyDependencies{"A": []resource.URN{urnD}}, property.Map{}),
 			newResource(urnJ, "6", "",
 				[]resource.URN{urnD},
-				propertyDependencies{"B": []resource.URN{urnD}}, nil),
+				propertyDependencies{"B": []resource.URN{urnD}}, property.Map{}),
 			newResource(urnK, "7", "",
 				[]resource.URN{urnF, urnG},
-				propertyDependencies{"A": []resource.URN{urnF, urnG}}, nil),
+				propertyDependencies{"A": []resource.URN{urnF, urnG}}, property.Map{}),
 			newResource(urnL, "8", "",
 				[]resource.URN{urnF, urnG},
-				propertyDependencies{"B": []resource.URN{urnF, urnG}}, nil),
+				propertyDependencies{"B": []resource.URN{urnF, urnG}}, property.Map{}),
 		},
 	}
 	require.NoError(t, old.VerifyIntegrity())

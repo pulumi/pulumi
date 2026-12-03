@@ -105,7 +105,7 @@ func TestRefreshTargetChildren(t *testing.T) {
 	var b resource.URN = "urn:pulumi:test::test::pkgA:m:typA$pkgA:m:typA::resB"
 	var c resource.URN = "urn:pulumi:test::test::pkgA:m:typA$pkgA:m:typA$pkgA:m:typA::resC"
 	var d resource.URN = "urn:pulumi:test::test::pkgA:m:typA$pkgA:m:typA$pkgA:m:typA$pkgA:m:typA::resD"
-	null := resource.NewPropertyValue(nil)
+	null := property.Value{}
 
 	require.Len(t, snap.Resources, 5)
 	assert.Equal(t, snap.Resources[1].URN, a)
@@ -122,13 +122,13 @@ func TestRefreshTargetChildren(t *testing.T) {
 
 	require.Len(t, snap.Resources, 5)
 	assert.Equal(t, snap.Resources[1].URN, a)
-	assert.Equal(t, snap.Resources[1].Outputs["count"], null)
+	assert.Equal(t, snap.Resources[1].Outputs.Get("count"), null)
 	assert.Equal(t, snap.Resources[2].URN, b)
-	assert.NotEqual(t, snap.Resources[2].Outputs["count"], null)
+	assert.NotEqual(t, snap.Resources[2].Outputs.Get("count"), null)
 	assert.Equal(t, snap.Resources[3].URN, c)
-	assert.NotEqual(t, snap.Resources[3].Outputs["count"], null)
+	assert.NotEqual(t, snap.Resources[3].Outputs.Get("count"), null)
 	assert.Equal(t, snap.Resources[4].URN, d)
-	assert.NotEqual(t, snap.Resources[4].Outputs["count"], null)
+	assert.NotEqual(t, snap.Resources[4].Outputs.Get("count"), null)
 
 	assert.Equal(t, callCount, int32(3))
 }
@@ -540,7 +540,7 @@ func TestRefreshExcludeTarget(t *testing.T) {
 	snap, err := lt.TestOp(Update).RunStep(project, p.GetTarget(t, nil), opts, false, p.BackendClient, nil, "0")
 	require.NoError(t, err)
 
-	null := resource.NewPropertyValue(nil)
+	null := property.Value{}
 
 	require.Len(t, snap.Resources, 5)
 	assert.Equal(t, snap.Resources[0].URN.Name(), "default")
@@ -558,13 +558,13 @@ func TestRefreshExcludeTarget(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Len(t, snap.Resources, 5)
-	assert.Equal(t, snap.Resources[2].Outputs["count"], null)
+	assert.Equal(t, snap.Resources[2].Outputs.Get("count"), null)
 
 	// Order isn't guaranteed because of parallelism, so we can't check that
 	// these are 1 + 2 + 3
-	assert.NotEqual(t, snap.Resources[1].Outputs["count"], null)
-	assert.NotEqual(t, snap.Resources[3].Outputs["count"], null)
-	assert.NotEqual(t, snap.Resources[4].Outputs["count"], null)
+	assert.NotEqual(t, snap.Resources[1].Outputs.Get("count"), null)
+	assert.NotEqual(t, snap.Resources[3].Outputs.Get("count"), null)
+	assert.NotEqual(t, snap.Resources[4].Outputs.Get("count"), null)
 }
 
 // We should be able to build an `A > B > C > D` and refresh the `A` target by
@@ -620,7 +620,7 @@ func TestRefreshExcludeChildren(t *testing.T) {
 	snap, err := lt.TestOp(Update).RunStep(project, p.GetTarget(t, nil), opts, false, p.BackendClient, nil, "0")
 	require.NoError(t, err)
 
-	null := resource.NewPropertyValue(nil)
+	null := property.Value{}
 
 	require.Len(t, snap.Resources, 5)
 	assert.Equal(t, snap.Resources[0].URN.Name(), "default")
@@ -639,10 +639,10 @@ func TestRefreshExcludeChildren(t *testing.T) {
 	require.NoError(t, err)
 
 	require.Len(t, snap.Resources, 5)
-	assert.Equal(t, snap.Resources[1].Outputs["count"], resource.NewProperty(1.0))
-	assert.Equal(t, snap.Resources[2].Outputs["count"], null)
-	assert.Equal(t, snap.Resources[3].Outputs["count"], null)
-	assert.Equal(t, snap.Resources[4].Outputs["count"], null)
+	assert.Equal(t, snap.Resources[1].Outputs.Get("count"), property.New(1.0))
+	assert.Equal(t, snap.Resources[2].Outputs.Get("count"), null)
+	assert.Equal(t, snap.Resources[3].Outputs.Get("count"), null)
+	assert.Equal(t, snap.Resources[4].Outputs.Get("count"), null)
 }
 
 func destroySpecificTargets(
@@ -1677,7 +1677,7 @@ func generateParentedTestDependencyGraph(t *testing.T, p *lt.TestPlan) (
 		dependencies []resource.URN, propertyDeps propertyDependencies,
 	) *pkgresource.State {
 		return newResource(urn, parent, id, "", dependencies, propertyDeps,
-			nil, urn.Type() != resTypeComponent)
+			property.Map{}, urn.Type() != resTypeComponent)
 	}
 
 	old := &deploy.Snapshot{
@@ -1859,14 +1859,11 @@ func destroySpecificTargetsWithChildren(
 }
 
 func newResource(urn, parent resource.URN, id resource.ID, provider string, dependencies []resource.URN,
-	propertyDeps propertyDependencies, outputs resource.PropertyMap, custom bool,
+	propertyDeps propertyDependencies, outputs property.Map, custom bool,
 ) *pkgresource.State {
-	inputs := resource.PropertyMap{}
+	inputs := map[string]property.Value{}
 	for k := range propertyDeps {
-		inputs[k] = resource.NewProperty("foo")
-	}
-	if outputs == nil {
-		outputs = resource.PropertyMap{}
+		inputs[string(k)] = property.New("foo")
 	}
 
 	return &pkgresource.State{
@@ -1875,7 +1872,7 @@ func newResource(urn, parent resource.URN, id resource.ID, provider string, depe
 		Custom:               custom,
 		Delete:               false,
 		ID:                   id,
-		Inputs:               inputs,
+		Inputs:               property.NewMap(inputs),
 		Outputs:              outputs,
 		Dependencies:         dependencies,
 		PropertyDependencies: propertyDeps,
@@ -2138,7 +2135,7 @@ func TestUntargetedSameWithInFlightTargetedDependency(t *testing.T) {
 	require.Less(t, iA, iB, "resA must precede its dependent resB in the snapshot")
 
 	resA := finalSnap.Resources[iA]
-	require.Equal(t, resource.NewProperty("v2"), resA.Inputs["foo"])
+	require.Equal(t, property.New("v2"), resA.Inputs.Get("foo"))
 }
 
 // TestUntargetedSameWithDependencyRemovedFromProgram checks that when a dependency is removed
@@ -2225,9 +2222,9 @@ func TestUntargetedSameWithDependencyRemovedFromProgram(t *testing.T) {
 
 	require.Equal(t, origA, finalA)
 	require.Equal(t, origB, finalB)
-	require.Equal(t, resource.NewProperty("from-a"), finalB.Inputs["prop"])
+	require.Equal(t, property.New("from-a"), finalB.Inputs.Get("prop"))
 	require.Equal(t, []resource.URN{resAURN}, finalB.Dependencies)
-	require.Equal(t, resource.NewProperty("v2"), finalC.Inputs["foo"])
+	require.Equal(t, property.New("v2"), finalC.Inputs.Get("foo"))
 
 	iA := slices.Index(finalSnap.Resources, finalA)
 	iB := slices.Index(finalSnap.Resources, finalB)
@@ -2313,7 +2310,7 @@ func TestUntargetedSameWithReversedProgramDependency(t *testing.T) {
 
 	require.Equal(t, origA, finalA)
 	require.Empty(t, finalA.Dependencies)
-	require.Equal(t, resource.NewProperty("v2"), finalB.Inputs["prop"])
+	require.Equal(t, property.New("v2"), finalB.Inputs.Get("prop"))
 	require.Empty(t, finalB.Dependencies)
 }
 
@@ -2394,7 +2391,7 @@ func TestUntargetedSameWithReversedProgramDependencyTargetingDependent(t *testin
 	finalB := findResourceByURN(finalSnap.Resources, resBURN)
 	require.NotNil(t, finalA)
 	require.NotNil(t, finalB)
-	require.Equal(t, resource.NewProperty("v1"), finalA.Inputs["p"])
+	require.Equal(t, property.New("v1"), finalA.Inputs.Get("p"))
 	require.Less(t, slices.Index(finalSnap.Resources, finalA), slices.Index(finalSnap.Resources, finalB),
 		"resA must precede its dependent resB in the snapshot")
 }
@@ -5634,7 +5631,7 @@ func TestTargetedUpdateAppliesNewInputs_Issue24303(t *testing.T) {
 	for _, r := range snap.Resources {
 		if strings.HasPrefix(r.URN.Name(), "rollback-") {
 			found++
-			require.Equal(t, resource.NewProperty("updated"), r.Inputs["value"],
+			require.Equal(t, property.New("updated"), r.Inputs.Get("value"),
 				"rollback resource %s did not receive updated inputs", r.URN)
 		}
 	}
@@ -5700,7 +5697,7 @@ func TestTargetDependentsThroughReadResource(t *testing.T) {
 
 	for _, r := range snap.Resources {
 		if r.URN.Name() == "resC" {
-			assert.Equal(t, resource.NewProperty("new"), r.Inputs["foo"])
+			assert.Equal(t, property.New("new"), r.Inputs.Get("foo"))
 			return
 		}
 	}

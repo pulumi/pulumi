@@ -495,10 +495,10 @@ func TestResourceRemediation(t *testing.T) {
 	// Ensure the rewritten properties have been applied to the inputs:
 	r := snap.Resources[1]
 	assert.Equal(t, "pkgA:m:typA", string(r.Type))
-	require.Len(t, r.Inputs, 3)
-	assert.Equal(t, "foo", r.Inputs["a"].StringValue())
-	assert.Equal(t, true, r.Inputs["fff"].BoolValue())
-	assert.Equal(t, "bar", r.Inputs["z"].StringValue())
+	require.Equal(t, 3, r.Inputs.Len())
+	assert.Equal(t, "foo", r.Inputs.Get("a").AsString())
+	assert.Equal(t, true, r.Inputs.Get("fff").AsBool())
+	assert.Equal(t, "bar", r.Inputs.Get("z").AsString())
 }
 
 // TestRemediationDiagnostic tests the case where a remediation issues a diagnostic rather than transforming

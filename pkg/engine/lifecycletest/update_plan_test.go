@@ -138,17 +138,17 @@ func TestPlannedUpdate(t *testing.T) {
 	// Check the resource's state.
 	require.Len(t, snap.Resources, 2)
 
-	expected := resource.NewPropertyMapFromMap(map[string]any{
-		"foo": "bar",
-		"baz": map[string]any{
-			"a": 42,
-			"b": "alpha",
-		},
-		"qux": []any{
-			"beta",
-			24,
-		},
-		"zed": "grr",
+	expected := property.NewMap(map[string]property.Value{
+		"foo": property.New("bar"),
+		"baz": property.New(map[string]property.Value{
+			"a": property.New(42.0),
+			"b": property.New("alpha"),
+		}),
+		"qux": property.New([]property.Value{
+			property.New("beta"),
+			property.New(24.0),
+		}),
+		"zed": property.New("grr"),
 	})
 	assert.Equal(t, expected, snap.Resources[1].Outputs)
 }
@@ -787,8 +787,8 @@ func TestResoucesWithSames(t *testing.T) {
 	// Check the resource's state.
 	require.Len(t, snap.Resources, 2)
 
-	expected := resource.NewPropertyMapFromMap(map[string]any{
-		"X": "Y",
+	expected := property.NewMap(map[string]property.Value{
+		"X": property.New("Y"),
 	})
 	assert.Equal(t, expected, snap.Resources[1].Outputs)
 
@@ -806,14 +806,14 @@ func TestResoucesWithSames(t *testing.T) {
 	// Check the resource's state.
 	require.Len(t, snap.Resources, 3)
 
-	expected = resource.NewPropertyMapFromMap(map[string]any{
-		"X": "Y",
+	expected = property.NewMap(map[string]property.Value{
+		"X": property.New("Y"),
 	})
 	assert.Equal(t, expected, snap.Resources[2].Outputs)
 
-	expected = resource.NewPropertyMapFromMap(map[string]any{
-		"foo": "bar",
-		"zed": 24,
+	expected = property.NewMap(map[string]property.Value{
+		"foo": property.New("bar"),
+		"zed": property.New(24.0),
 	})
 	assert.Equal(t, expected, snap.Resources[1].Outputs)
 }
@@ -997,9 +997,9 @@ func TestPlannedUpdateChangedStack(t *testing.T) {
 	// Check the resource's state we shouldn't of changed anything because the update failed
 	require.Len(t, snap.Resources, 2)
 
-	expected := resource.NewPropertyMapFromMap(map[string]any{
-		"foo": "bar",
-		"zed": 26,
+	expected := property.NewMap(map[string]property.Value{
+		"foo": property.New("bar"),
+		"zed": property.New(26.0),
 	})
 	assert.Equal(t, expected, snap.Resources[1].Outputs)
 }
@@ -1340,8 +1340,8 @@ func TestComputedCanBeDropped(t *testing.T) {
 	// Check the resource's state.
 	require.Len(t, snap.Resources, 3)
 
-	assert.Equal(t, partialPropertySet, resource.FromResourcePropertyMap(snap.Resources[1].Outputs))
-	assert.Equal(t, partialPropertySet, resource.FromResourcePropertyMap(snap.Resources[2].Outputs))
+	assert.Equal(t, partialPropertySet, snap.Resources[1].Outputs)
+	assert.Equal(t, partialPropertySet, snap.Resources[2].Outputs)
 
 	// Now run an update to set the values of the computed properties...
 	resourceInputs = fullPropertySet
@@ -1352,8 +1352,8 @@ func TestComputedCanBeDropped(t *testing.T) {
 	// Check the resource's state.
 	require.Len(t, snap.Resources, 3)
 
-	assert.Equal(t, fullPropertySet, resource.FromResourcePropertyMap(snap.Resources[1].Outputs))
-	assert.Equal(t, fullPropertySet, resource.FromResourcePropertyMap(snap.Resources[2].Outputs))
+	assert.Equal(t, fullPropertySet, snap.Resources[1].Outputs)
+	assert.Equal(t, fullPropertySet, snap.Resources[2].Outputs)
 
 	// ...and then build a new plan where they're computed updates (vs above where its computed creates)
 	resourceInputs = computedPropertySet
@@ -1369,8 +1369,8 @@ func TestComputedCanBeDropped(t *testing.T) {
 	// Check the resource's state.
 	require.Len(t, snap.Resources, 3)
 
-	assert.Equal(t, partialPropertySet, resource.FromResourcePropertyMap(snap.Resources[1].Outputs))
-	assert.Equal(t, partialPropertySet, resource.FromResourcePropertyMap(snap.Resources[2].Outputs))
+	assert.Equal(t, partialPropertySet, snap.Resources[1].Outputs)
+	assert.Equal(t, partialPropertySet, snap.Resources[2].Outputs)
 }
 
 func TestPlannedUpdateWithNondeterministicCheck(t *testing.T) {
@@ -1677,7 +1677,7 @@ func TestProviderDeterministicPreview(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, generatedName.IsString())
 	assert.NotEqual(t, "", generatedName.AsString())
-	expectedName := resource.ToResourcePropertyValue(generatedName)
+	expectedName := generatedName
 
 	// Run an update, we should get the same name as we saw in preview
 	p.Options.Plan = plan
@@ -1685,8 +1685,8 @@ func TestProviderDeterministicPreview(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, snap)
 	require.Len(t, snap.Resources, 2)
-	assert.Equal(t, expectedName, snap.Resources[1].Inputs["name"])
-	assert.Equal(t, expectedName, snap.Resources[1].Outputs["name"])
+	assert.Equal(t, expectedName, snap.Resources[1].Inputs.Get("name"))
+	assert.Equal(t, expectedName, snap.Resources[1].Outputs.Get("name"))
 
 	// Run a new update which will cause a replace and check we get a new name
 	ins = property.NewMap(map[string]property.Value{
@@ -1697,8 +1697,8 @@ func TestProviderDeterministicPreview(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, snap)
 	require.Len(t, snap.Resources, 2)
-	assert.NotEqual(t, expectedName, snap.Resources[1].Inputs["name"])
-	assert.NotEqual(t, expectedName, snap.Resources[1].Outputs["name"])
+	assert.NotEqual(t, expectedName, snap.Resources[1].Inputs.Get("name"))
+	assert.NotEqual(t, expectedName, snap.Resources[1].Outputs.Get("name"))
 }
 
 func TestPlannedUpdateWithDependentDelete(t *testing.T) {

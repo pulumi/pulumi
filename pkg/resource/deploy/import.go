@@ -254,8 +254,8 @@ func (i *importer) getOrCreateStackResource(ctx context.Context) (resource.URN, 
 		Custom:                  false,
 		Delete:                  false,
 		ID:                      "",
-		Inputs:                  resource.PropertyMap{},
-		Outputs:                 nil,
+		Inputs:                  property.Map{},
+		Outputs:                 property.Map{},
 		Parent:                  "",
 		Protect:                 false,
 		Taint:                   false,
@@ -451,8 +451,8 @@ func (i *importer) registerProviders(ctx context.Context) (map[resource.URN]stri
 			Custom:                  true,
 			Delete:                  false,
 			ID:                      "",
-			Inputs:                  resource.ToResourcePropertyMap(inputs),
-			Outputs:                 nil,
+			Inputs:                  inputs,
+			Outputs:                 property.Map{},
 			Parent:                  "",
 			Protect:                 false,
 			Taint:                   false,
@@ -545,8 +545,8 @@ func (i *importer) registerProviders(ctx context.Context) (map[resource.URN]stri
 			Custom:                  true,
 			Delete:                  false,
 			ID:                      "",
-			Inputs:                  resource.ToResourcePropertyMap(inputs),
-			Outputs:                 nil,
+			Inputs:                  inputs,
+			Outputs:                 property.Map{},
 			Parent:                  imp.Parent,
 			Protect:                 false,
 			Taint:                   false,
@@ -736,8 +736,6 @@ func (i *importer) importResources(ctx context.Context) error {
 			contract.Assertf(ok, "provider reference for URN %v not found", providerURN)
 		}
 
-		inputs := resource.ToResourcePropertyMap(imp.Inputs)
-
 		// Create the new desired state. Note that the resource is protected. Provider might be "" at this point.
 		new := pkgresource.NewState{
 			Type:                    urn.Type(),
@@ -745,8 +743,8 @@ func (i *importer) importResources(ctx context.Context) error {
 			Custom:                  !imp.Component,
 			Delete:                  false,
 			ID:                      "",
-			Inputs:                  inputs,
-			Outputs:                 resource.ToResourcePropertyMap(imp.Outputs),
+			Inputs:                  imp.Inputs,
+			Outputs:                 imp.Outputs,
 			Parent:                  parent,
 			Protect:                 imp.Protect,
 			Taint:                   false,

@@ -372,20 +372,16 @@ func TestDeleteBeforeReplaceWithProtectedPendingDeleteDependent(t *testing.T) {
 	old := &deploy.Snapshot{
 		Resources: []*pkgresource.State{
 			{
-				Type:    resAURN.Type(),
-				URN:     resAURN,
-				Custom:  true,
-				ID:      "resA-id",
-				Inputs:  resource.PropertyMap{},
-				Outputs: resource.PropertyMap{},
+				Type:   resAURN.Type(),
+				URN:    resAURN,
+				Custom: true,
+				ID:     "resA-id",
 			},
 			{
 				Type:        resBURN.Type(),
 				URN:         resBURN,
 				Custom:      true,
 				ID:          "resB-id",
-				Inputs:      resource.PropertyMap{},
-				Outputs:     resource.PropertyMap{},
 				Protect:     true,
 				Delete:      true,
 				DeletedWith: resAURN,

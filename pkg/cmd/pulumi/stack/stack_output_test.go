@@ -32,6 +32,7 @@ import (
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -41,18 +42,16 @@ import (
 func TestStackOutputCmd_plainText(t *testing.T) {
 	t.Parallel()
 
-	outputsWithSecret := resource.PropertyMap{
-		"bucketName": resource.NewProperty("mybucket-1234"),
-		"password": resource.NewProperty(&resource.Secret{
-			Element: resource.NewProperty("hunter2"),
-		}),
-	}
+	outputsWithSecret := property.NewMap(map[string]property.Value{
+		"bucketName": property.New("mybucket-1234"),
+		"password":   property.New("hunter2").WithSecret(true),
+	})
 
 	tests := []struct {
 		desc string
 
 		// Map of stack outputs.
-		outputs resource.PropertyMap
+		outputs property.Map
 
 		// Whether the --show-secrets flag is set.
 		showSecrets bool
@@ -149,18 +148,16 @@ func TestStackOutputCmd_plainText(t *testing.T) {
 func TestStackOutputCmd_json(t *testing.T) {
 	t.Parallel()
 
-	outputsWithSecret := resource.PropertyMap{
-		"bucketName": resource.NewProperty("mybucket-1234"),
-		"password": resource.NewProperty(&resource.Secret{
-			Element: resource.NewProperty("hunter2"),
-		}),
-	}
+	outputsWithSecret := property.NewMap(map[string]property.Value{
+		"bucketName": property.New("mybucket-1234"),
+		"password":   property.New("hunter2").WithSecret(true),
+	})
 
 	tests := []struct {
 		desc string
 
 		// Map of stack outputs.
-		outputs resource.PropertyMap
+		outputs property.Map
 
 		// Whether the --show-secrets flag is set.
 		showSecrets bool
@@ -257,18 +254,16 @@ func TestStackOutputCmd_json(t *testing.T) {
 func TestStackOutputCmd_shell(t *testing.T) {
 	t.Parallel()
 
-	outputsWithSecret := resource.PropertyMap{
-		"bucketName": resource.NewProperty("mybucket-1234"),
-		"password": resource.NewProperty(&resource.Secret{
-			Element: resource.NewProperty("hunter2"),
-		}),
-	}
+	outputsWithSecret := property.NewMap(map[string]property.Value{
+		"bucketName": property.New("mybucket-1234"),
+		"password":   property.New("hunter2").WithSecret(true),
+	})
 
 	tests := []struct {
 		desc string
 
 		// Map of stack outputs.
-		outputs resource.PropertyMap
+		outputs property.Map
 
 		// Whether the --show-secrets flag is set.
 		showSecrets bool
