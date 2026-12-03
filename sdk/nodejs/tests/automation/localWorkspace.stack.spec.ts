@@ -96,7 +96,9 @@ describe("LocalWorkspace - Stack", () => {
             runtime,
         };
         let workspace: LocalWorkspace;
-        beforeEach(async () => {
+        beforeEach(async function () {
+            // The automatic tags exist only in Pulumi Cloud.
+            requireSecret(this, "PULUMI_ACCESS_TOKEN");
             workspace = await LocalWorkspace.create(
                 withCloudBackend({
                     projectSettings: projectSettings,
@@ -105,23 +107,23 @@ describe("LocalWorkspace - Stack", () => {
             await workspace.createStack(stackName);
         });
 
-        it("lists tag values", async function () {
-            // The local backend doesn't support tags.
-            requireSecret(this, "PULUMI_ACCESS_TOKEN");
+        it("lists tag values", async () => {
             const result = await workspace.listTags(stackName);
             assert.strictEqual(result["pulumi:project"], projectName);
             assert.strictEqual(result["pulumi:runtime"], runtime);
         });
 
-        it("gets a single tag value", async function () {
-            // The local backend doesn't support tags.
-            requireSecret(this, "PULUMI_ACCESS_TOKEN");
+        it("gets a single tag value", async () => {
             const actualValue = await workspace.getTag(stackName, "pulumi:project");
             assert.strictEqual(actualValue, actualValue.trim());
             assert.strictEqual(actualValue, projectName);
         });
 
-        afterEach(async () => {
+        afterEach(async function () {
+            // Mocha runs afterEach even when beforeEach skips the test, and then there is no stack.
+            if (this.currentTest?.isPending()) {
+                return;
+            }
             await workspace.removeStack(stackName);
         });
     });
@@ -240,6 +242,7 @@ describe("LocalWorkspace - Stack", () => {
     });
 
     it(`Environment functions`, async function () {
+        requireSecret(this, "PULUMI_ACCESS_TOKEN");
         // Skipping test because the required environments are in the moolumi org.
         if (getCloudTestOrg() !== "moolumi") {
             this.skip();
@@ -335,7 +338,8 @@ describe("LocalWorkspace - Stack", () => {
         );
     });
 
-    it(`renames a stack`, async () => {
+    it(`renames a stack`, async function () {
+        requireSecret(this, "PULUMI_ACCESS_TOKEN");
         const program = async () => {
             class MyResource extends ComponentResource {
                 constructor(name: string, opts?: ComponentResourceOptions) {

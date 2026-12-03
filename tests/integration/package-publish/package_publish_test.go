@@ -25,6 +25,7 @@ import (
 
 func TestPackagePublishLifecycle(t *testing.T) {
 	t.Parallel()
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	name := "test-publish" + randomSuffix()
 	e := ptesting.NewEnvironment(t)

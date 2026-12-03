@@ -143,6 +143,7 @@ class TestLocalWorkspace(unittest.TestCase):
 
     @pytest.mark.usefixtures("cloud_backend")
     def test_stack_functions(self):
+        require_secret("PULUMI_ACCESS_TOKEN")
         project_settings = ProjectSettings(name="python_test", runtime="python")
         ws = LocalWorkspace(project_settings=project_settings)
         stack_1_name = get_cloud_test_org() + "/" + f"first_{get_test_suffix()}"
@@ -248,6 +249,7 @@ class TestLocalWorkspace(unittest.TestCase):
 
     @pytest.mark.usefixtures("cloud_backend")
     def test_config_env_functions(self):
+        require_secret("PULUMI_ACCESS_TOKEN")
         if get_cloud_test_org() != "moolumi":
             self.skipTest(
                 "Skipping test because the required environments are in the moolumi org."

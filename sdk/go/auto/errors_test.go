@@ -35,7 +35,7 @@ func TestConcurrentUpdateError(t *testing.T) {
 	ctx := t.Context()
 	pName := "conflict_error"
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, sName)
 
 	// The program blocks until this file is removed, letting us hold one update inside the program while a
 	// second update races to produce a concurrent update error.
@@ -82,7 +82,7 @@ func TestInlineConcurrentUpdateError(t *testing.T) {
 	ctx := t.Context()
 	pName := "inline_conflict_error"
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, sName)
 
 	block := make(chan struct{})
 
