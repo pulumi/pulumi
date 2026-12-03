@@ -846,3 +846,203 @@ func TestTranslateDetailedDiffRefreshInputDiff(t *testing.T) {
 
 	assert.Equal(t, map[string]property.Value{"oof": property.New("rab")}, diff.Adds)
 }
+
+func TestTranslateDetailedDiffOutputOnlyProperties(t *testing.T) {
+	t.Parallel()
+
+	bucketInputs := property.NewMap(map[string]property.Value{
+		"tags": property.New(map[string]property.Value{
+			"resource-only": property.New("keep-me"),
+			"shared":        property.New("from-resource"),
+		}),
+	})
+	bucketOutputs := property.NewMap(map[string]property.Value{
+		"id": property.New("test-id"),
+		"tags": property.New(map[string]property.Value{
+			"resource-only": property.New("keep-me"),
+			"shared":        property.New("from-resource"),
+		}),
+		"tagsAll": property.New(map[string]property.Value{
+			"env":           property.New("dev"),
+			"resource-only": property.New("keep-me"),
+			"shared":        property.New("from-resource"),
+		}),
+		"firewallStatus": property.New([]property.Value{
+			property.New(map[string]property.Value{
+				"az":         property.New("us-east-1a"),
+				"endpointId": property.New("vpce-123"),
+				"removed":    property.New("old"),
+			}),
+		}),
+	})
+
+	cases := []struct {
+		name         string
+		detailedDiff map[string]plugin.PropertyDiff
+		expected     *property.ObjectDiff
+	}{
+		{
+			name: "map child delete preserves surviving keys",
+			detailedDiff: map[string]plugin.PropertyDiff{
+				"tagsAll.env": {Kind: plugin.DiffDelete},
+			},
+			expected: &property.ObjectDiff{
+				Adds:    map[string]property.Value{},
+				Deletes: map[string]property.Value{},
+				Sames:   map[string]property.Value{},
+				Updates: map[string]property.ValueDiff{
+					"tagsAll": {
+						Object: &property.ObjectDiff{
+							Adds: map[string]property.Value{},
+							Deletes: map[string]property.Value{
+								"env": property.New("dev"),
+							},
+							Sames:   map[string]property.Value{},
+							Updates: map[string]property.ValueDiff{},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "map child add uses unknown value",
+			detailedDiff: map[string]plugin.PropertyDiff{
+				"tagsAll.other": {Kind: plugin.DiffAdd},
+			},
+			expected: &property.ObjectDiff{
+				Adds:    map[string]property.Value{},
+				Deletes: map[string]property.Value{},
+				Sames:   map[string]property.Value{},
+				Updates: map[string]property.ValueDiff{
+					"tagsAll": {
+						Object: &property.ObjectDiff{
+							Adds: map[string]property.Value{
+								"other": property.New(property.Computed),
+							},
+							Deletes: map[string]property.Value{},
+							Sames:   map[string]property.Value{},
+							Updates: map[string]property.ValueDiff{},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "map child update transitions old value to unknown",
+			detailedDiff: map[string]plugin.PropertyDiff{
+				"tagsAll.env": {Kind: plugin.DiffUpdate},
+			},
+			expected: &property.ObjectDiff{
+				Adds:    map[string]property.Value{},
+				Deletes: map[string]property.Value{},
+				Sames:   map[string]property.Value{},
+				Updates: map[string]property.ValueDiff{
+					"tagsAll": {
+						Object: &property.ObjectDiff{
+							Adds:    map[string]property.Value{},
+							Deletes: map[string]property.Value{},
+							Sames:   map[string]property.Value{},
+							Updates: map[string]property.ValueDiff{
+								"env": {
+									Old: property.New("dev"),
+									New: property.New(property.Computed),
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		{
+			name: "leaf scalar update transitions old value to unknown",
+			detailedDiff: map[string]plugin.PropertyDiff{
+				"id": {Kind: plugin.DiffUpdate},
+			},
+			expected: &property.ObjectDiff{
+				Adds:    map[string]property.Value{},
+				Deletes: map[string]property.Value{},
+				Sames:   map[string]property.Value{},
+				Updates: map[string]property.ValueDiff{
+					"id": {
+						Old: property.New("test-id"),
+						New: property.New(property.Computed),
+					},
+				},
+			},
+		},
+		{
+			name: "leaf scalar update replace transitions old value to unknown",
+			detailedDiff: map[string]plugin.PropertyDiff{
+				"id": {Kind: plugin.DiffUpdateReplace},
+			},
+			expected: &property.ObjectDiff{
+				Adds:    map[string]property.Value{},
+				Deletes: map[string]property.Value{},
+				Sames:   map[string]property.Value{},
+				Updates: map[string]property.ValueDiff{
+					"id": {
+						Old: property.New("test-id"),
+						New: property.New(property.Computed),
+					},
+				},
+			},
+		},
+		{
+			name: "list of objects child update and delete do not delete whole element",
+			detailedDiff: map[string]plugin.PropertyDiff{
+				"firewallStatus[0].endpointId": {Kind: plugin.DiffUpdate},
+				"firewallStatus[0].removed":    {Kind: plugin.DiffDelete},
+			},
+			expected: &property.ObjectDiff{
+				Adds:    map[string]property.Value{},
+				Deletes: map[string]property.Value{},
+				Sames:   map[string]property.Value{},
+				Updates: map[string]property.ValueDiff{
+					"firewallStatus": {
+						Array: &property.ArrayDiff{
+							Adds:    map[int]property.Value{},
+							Deletes: map[int]property.Value{},
+							Sames:   map[int]property.Value{},
+							Updates: map[int]property.ValueDiff{
+								0: {
+									Object: &property.ObjectDiff{
+										Adds: map[string]property.Value{},
+										Deletes: map[string]property.Value{
+											"removed": property.New("old"),
+										},
+										Sames: map[string]property.Value{},
+										Updates: map[string]property.ValueDiff{
+											"endpointId": {
+												Old: property.New("vpce-123"),
+												New: property.New(property.Computed),
+											},
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			diff, _ := TranslateDetailedDiff(&StepEventMetadata{
+				Old: &StepEventStateMetadata{
+					Inputs:  bucketInputs,
+					Outputs: bucketOutputs,
+				},
+				New: &StepEventStateMetadata{
+					Inputs: bucketInputs,
+				},
+				DetailedDiff: c.detailedDiff,
+			}, false)
+
+			assert.Equal(t, c.expected, diff)
+		})
+	}
+}

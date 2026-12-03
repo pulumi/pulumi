@@ -29,6 +29,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/display"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
+	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
@@ -569,4 +570,124 @@ func TestRenderSummaryEventColorizesErroredAndAwaiting(t *testing.T) {
 	}, 2, 9, true, Options{Color: colors.Never})
 
 	assert.Equal(t, "Resources:\n    8 unchanged\n    2 errored\n    9 awaiting\n", out)
+}
+
+func TestRenderDiffOutputOnlyDetailedDiff(t *testing.T) {
+	t.Parallel()
+
+	resURN := resource.URN("urn:pulumi:dev::project::aws:s3/bucket:Bucket::taggedBucket")
+	bucketInputs := property.NewMap(map[string]property.Value{
+		"tags": property.New(map[string]property.Value{
+			"resource-only": property.New("keep-me"),
+			"shared":        property.New("from-resource"),
+		}),
+	})
+	bucketOutputs := property.NewMap(map[string]property.Value{
+		"id": property.New("taggedbucket-1b1ad69"),
+		"tags": property.New(map[string]property.Value{
+			"resource-only": property.New("keep-me"),
+			"shared":        property.New("from-resource"),
+		}),
+		"tagsAll": property.New(map[string]property.Value{
+			"env":           property.New("dev"),
+			"resource-only": property.New("keep-me"),
+			"shared":        property.New("from-resource"),
+		}),
+	})
+
+	cases := []struct {
+		name         string
+		op           display.StepOp
+		detailedDiff map[string]plugin.PropertyDiff
+		expected     string
+	}{
+		{
+			name: "add child key to output-only map",
+			op:   deploy.OpUpdate,
+			detailedDiff: map[string]plugin.PropertyDiff{
+				"tagsAll.other": {Kind: plugin.DiffAdd},
+			},
+			expected: `~ urn:pulumi:dev::project::aws:s3/bucket:Bucket::taggedBucket: (update)
+    [id=taggedbucket-1b1ad69]
+  ~ tagsAll: {
+      + other: [unknown]
+    }
+`,
+		},
+		{
+			name: "delete child key from output-only map",
+			op:   deploy.OpUpdate,
+			detailedDiff: map[string]plugin.PropertyDiff{
+				"tagsAll.env": {Kind: plugin.DiffDelete},
+			},
+			expected: `~ urn:pulumi:dev::project::aws:s3/bucket:Bucket::taggedBucket: (update)
+    [id=taggedbucket-1b1ad69]
+  ~ tagsAll: {
+      - env: "dev"
+    }
+`,
+		},
+		{
+			name: "update child key in output-only map",
+			op:   deploy.OpUpdate,
+			detailedDiff: map[string]plugin.PropertyDiff{
+				"tagsAll.env": {Kind: plugin.DiffUpdate},
+			},
+			expected: `~ urn:pulumi:dev::project::aws:s3/bucket:Bucket::taggedBucket: (update)
+    [id=taggedbucket-1b1ad69]
+  ~ tagsAll: {
+      ~ env: "dev" => [unknown]
+    }
+`,
+		},
+		{
+			name: "update output-only scalar on replace",
+			op:   deploy.OpReplace,
+			detailedDiff: map[string]plugin.PropertyDiff{
+				"id": {Kind: plugin.DiffUpdate},
+			},
+			expected: `+-urn:pulumi:dev::project::aws:s3/bucket:Bucket::taggedBucket: (replace)
+    [id=taggedbucket-1b1ad69]
+  ~ id: "taggedbucket-1b1ad69" => [unknown]
+`,
+		},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			seen := map[resource.URN]engine.StepEventMetadata{}
+			newState := &engine.StepEventStateMetadata{
+				URN:    resURN,
+				Type:   resURN.Type(),
+				Inputs: bucketInputs,
+			}
+			event := engine.NewEvent(engine.ResourcePreEventPayload{
+				Metadata: engine.StepEventMetadata{
+					URN:  resURN,
+					Type: resURN.Type(),
+					Op:   c.op,
+					Old: &engine.StepEventStateMetadata{
+						URN:     resURN,
+						Type:    resURN.Type(),
+						ID:      "taggedbucket-1b1ad69",
+						Inputs:  bucketInputs,
+						Outputs: bucketOutputs,
+					},
+					New:          newState,
+					Res:          newState,
+					DetailedDiff: c.detailedDiff,
+				},
+				Planning: true,
+			})
+
+			actual := RenderDiffEvent(event, 0, 0, seen, Options{
+				Color:       colors.Never,
+				ShowURNs:    true,
+				SummaryDiff: false,
+			})
+			assert.Equal(t, c.expected, actual)
+		})
+	}
 }
