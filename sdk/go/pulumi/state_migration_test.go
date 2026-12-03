@@ -166,7 +166,6 @@ func TestStateMigrationsSentWithRegistration(t *testing.T) {
 	}
 
 	err := RunErr(func(ctx *Context) error {
-		ctx.state.callbacks = &callbackServer{functions: map[string]callbackFunction{}}
 		var component testComp
 		return ctx.RegisterComponentResource(
 			"example:index:Component",
