@@ -33,6 +33,7 @@ from google.protobuf import struct_pb2
 from semver import VersionInfo
 
 from .. import _types, log
+from ..errors import RunError
 from ..invoke import InvokeOptions, InvokeOutputOptions
 from ..output import _OutputData
 from ..runtime.proto import resource_pb2, source_pb2
@@ -311,6 +312,9 @@ def _invoke(
             log.debug(f"Invoke using provider {provider_ref}")
 
         monitor = get_monitor()
+        if monitor is None:
+            raise RunError(f"Cannot invoke {tok}: no resource monitor is available")
+
         # keep track of the dependencies of the inputs
         property_dependencies: dict[str, list[Resource]] = {}
         inputs = await rpc.serialize_properties(props, property_dependencies)
@@ -452,12 +456,13 @@ def _invoke(
             opts._depends_on_list() if isinstance(opts, InvokeOutputOptions) else []
         )
 
-        resp, exn = await _get_rpc_manager().do_rpc("invoke", do_invoke)()
+        rpc_result = await _get_rpc_manager().do_rpc("invoke", do_invoke)()
         # If there was an RPC level exception, we will raise it. Note that this will also crash the
         # process because it will have been considered "unhandled". For semantic level errors, such
         # as errors from the data source itself, we return that as part of the returned tuple instead.
-        if exn is not None:
-            raise exn
+        if rpc_result[1] is not None:
+            raise rpc_result[1]
+        resp, _ = rpc_result
         invokeResult, error = resp
         if error is not None:
             raise error
@@ -510,6 +515,8 @@ def call(
                 plugin_download_url = res._plugin_download_url or ""
 
             monitor = get_monitor()
+            if monitor is None:
+                raise RunError(f"Cannot call {tok}: no resource monitor is available")
 
             # Serialize out all props to their final values. In doing so, we'll also collect all the Resources pointed to
             # by any Dependency objects we encounter, adding them to 'implicit_dependencies'.
