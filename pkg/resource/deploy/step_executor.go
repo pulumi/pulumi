@@ -284,7 +284,10 @@ func (se *stepExecutor) executeRegisterResourceOutputs(
 			return fmt.Errorf("no plan for resource %v", urn)
 		}
 
-		if err := resourcePlan.checkOutputs(oldOuts, outs, se.deployment.opts.ShowSecrets); err != nil {
+		if err := resourcePlan.checkOutputs(
+			resource.FromResourcePropertyMap(oldOuts),
+			resource.FromResourcePropertyMap(outs),
+			se.deployment.opts.ShowSecrets); err != nil {
 			return fmt.Errorf("resource violates plan: %w", err)
 		}
 	}
@@ -297,7 +300,7 @@ func (se *stepExecutor) executeRegisterResourceOutputs(
 	if se.deployment.opts.GeneratePlan {
 		if resourcePlan, ok := se.deployment.newPlans.get(urn); ok {
 			resourcePlan.Goal.OutputDiff = NewPlanDiff(oldOuts.Diff(outs))
-			resourcePlan.Outputs = outs
+			resourcePlan.Outputs = resource.FromResourcePropertyMap(outs)
 		} else {
 			return fmt.Errorf(
 				"resource should already have a plan from when we called register resources [urn=%v]", urn)
@@ -628,7 +631,7 @@ func (se *stepExecutor) continueExecuteStep(payload any, workerID int, step Step
 		// If we're generating plans update the resource's outputs in the generated plan.
 		if se.deployment.opts.GeneratePlan {
 			if resourcePlan, ok := se.deployment.newPlans.get(newState.URN); ok {
-				resourcePlan.Outputs = newState.Outputs
+				resourcePlan.Outputs = resource.FromResourcePropertyMap(newState.Outputs)
 			}
 		}
 	}
