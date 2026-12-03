@@ -386,7 +386,7 @@ func TestStackOutputCmd_jsonAndShellConflict(t *testing.T) {
 			context.Context, diag.Sink, pkgWorkspace.Context, cmdBackend.LoginManager, string, LoadOption, display.Options,
 			string,
 		) (backend.Stack, error) {
-			t.Fatal("This function should not be called")
+			require.FailNow(t, "This function should not be called")
 			return nil, errors.New("should not be called")
 		},
 		shellOut: true,

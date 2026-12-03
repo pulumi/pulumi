@@ -1083,7 +1083,7 @@ func TestImportPlanSuppliedOutputs(t *testing.T) {
 				},
 				DiffF: diffImportResource,
 				ReadF: func(context.Context, plugin.ReadRequest) (plugin.ReadResponse, error) {
-					t.Fatal("Read should not be called when outputs are supplied")
+					assert.Fail(t, "Read should not be called when outputs are supplied")
 					return plugin.ReadResponse{}, nil
 				},
 			}, nil

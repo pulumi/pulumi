@@ -157,7 +157,7 @@ func TestCheckFailsWhenASecretCannotBeDecrypted(t *testing.T) {
 
 	prov := schemaProvider(`{"name":"aws","validateCredentialsOnNew":true}`)
 	prov.CheckConfigF = func(context.Context, plugin.CheckConfigRequest) (plugin.CheckConfigResponse, error) {
-		t.Fatal("the provider must not be checked without the stack's secrets")
+		require.FailNow(t, "the provider must not be checked without the stack's secrets")
 		return plugin.CheckConfigResponse{}, nil
 	}
 
@@ -204,7 +204,7 @@ func TestProbeFailures(t *testing.T) {
 			}}, nil
 		},
 		ConfigureF: func(context.Context, plugin.ConfigureRequest) (plugin.ConfigureResponse, error) {
-			t.Fatal("Configure must not be called when CheckConfig fails")
+			require.FailNow(t, "Configure must not be called when CheckConfig fails")
 			return plugin.ConfigureResponse{}, nil
 		},
 	}

@@ -156,7 +156,7 @@ linters:
     forbidigo:
       analyze-types: true
       forbid:
-        - pattern: ^testing\.(T|TB)\.Fatalf$
+        - pattern: ^testing\.(T|TB)\.Fatalf?$
           msg: "use a require assertion (require.NoError, require.Equal, ...) or require.FailNowf instead"
         - pattern: ^assert.NoError$
           msg: Use require.NoError instead

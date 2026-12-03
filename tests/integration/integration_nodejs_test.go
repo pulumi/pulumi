@@ -3569,6 +3569,6 @@ outer:
 		require.NoError(t, previewErr, "pulumi preview failed:\nstdout:\n%s\nstderr:\n%s",
 			previewStdout, previewStderr)
 	case <-time.After(60 * time.Second):
-		t.Fatal("timed out waiting for program to complete")
+		require.FailNow(t, "timed out waiting for program to complete")
 	}
 }

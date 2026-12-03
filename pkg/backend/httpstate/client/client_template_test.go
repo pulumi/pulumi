@@ -531,7 +531,8 @@ func TestDownloadTemplate(t *testing.T) {
 		defer presignedServer.Close()
 
 		client := newMockClient(httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			t.Fatal("Should not call client server for presigned URLs")
+			assert.Fail(t, "Should not call client server for presigned URLs")
+			w.WriteHeader(http.StatusInternalServerError)
 		})))
 
 		presignedURL := presignedServer.URL + "/file.tar.gz?X-Amz-Expires=3600&X-Amz-Signature=abc123"
@@ -561,7 +562,8 @@ func TestDownloadTemplate(t *testing.T) {
 		defer foreignServer.Close()
 
 		clientServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			t.Fatal("Should not call client server for foreign URLs")
+			assert.Fail(t, "Should not call client server for foreign URLs")
+			w.WriteHeader(http.StatusInternalServerError)
 		}))
 		defer clientServer.Close()
 
@@ -605,7 +607,8 @@ func TestDownloadTemplate(t *testing.T) {
 		defer presignedServer.Close()
 
 		client := newMockClient(httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			t.Fatal("Should not call client server for presigned URLs")
+			assert.Fail(t, "Should not call client server for presigned URLs")
+			w.WriteHeader(http.StatusInternalServerError)
 		})))
 
 		presignedURL := presignedServer.URL + "/file.tar.gz?X-Amz-Expires=3600&X-Amz-Signature=abc123"
@@ -620,7 +623,8 @@ func TestDownloadTemplate(t *testing.T) {
 		t.Parallel()
 
 		client := newMockClient(httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			t.Fatal("Should not call client server for presigned URLs")
+			assert.Fail(t, "Should not call client server for presigned URLs")
+			w.WriteHeader(http.StatusInternalServerError)
 		})))
 
 		presignedURL := "http://127.0.0.1:1/invalid?X-Amz-Expires=3600&X-Amz-Signature=abc123"
@@ -633,7 +637,8 @@ func TestDownloadTemplate(t *testing.T) {
 		t.Parallel()
 
 		client := newMockClient(httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			t.Fatal("Should not call client server for presigned URLs")
+			assert.Fail(t, "Should not call client server for presigned URLs")
+			w.WriteHeader(http.StatusInternalServerError)
 		})))
 
 		presignedURL := "://invalid-url?X-Amz-Expires=3600&X-Amz-Signature=abc123"

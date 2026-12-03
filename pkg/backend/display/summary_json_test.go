@@ -269,6 +269,6 @@ func TestTapSummaryJSON_ReturnsOnCancelEvent(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
-		t.Fatal("tap did not return after CancelEvent")
+		require.FailNow(t, "tap did not return after CancelEvent")
 	}
 }
