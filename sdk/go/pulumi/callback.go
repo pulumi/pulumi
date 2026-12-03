@@ -62,6 +62,15 @@ func newCallbackServer() (*callbackServer, error) {
 	return callbackServer, nil
 }
 
+// Close gracefully stops the callback server, releasing its listener and goroutines.
+func (s *callbackServer) Close() error {
+	close(s.stop)
+	if s.handle.Done != nil {
+		return <-s.handle.Done
+	}
+	return nil
+}
+
 func (s *callbackServer) RegisterCallback(function callbackFunction) (*pulumirpc.Callback, error) {
 	uuid, err := uuid.NewRandom()
 	if err != nil {
