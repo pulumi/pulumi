@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -42,7 +43,6 @@ import (
 	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
-	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -630,65 +630,55 @@ func TestStackImport_StripSecrets(t *testing.T) {
 		require.NotNil(t, imported)
 		require.Equal(t, "target", imported.SecretsProviders.Type)
 		require.Equal(t, map[string]any{
-			"secret": map[string]any{resource.SigKey: resource.SecretSig, "ciphertext": "null"},
+			"secret": nil,
 			"plain":  "hello",
 		}, imported.Resources[0].Outputs)
 		require.Contains(t, stderr, "Removed 1 encrypted secret value(s)")
-
-		sp := (&secrets.MockProvider{}).Add("target", func(json.RawMessage) (secrets.Manager, error) {
-			return &secrets.MockSecretsManager{
-				TypeF:      func() string { return "target" },
-				DecrypterF: func() config.Decrypter { return config.NopDecrypter },
-			}, nil
-		})
-		snapshot, err := stack.DeserializeDeploymentV3(t.Context(), *imported, sp)
-		require.NoError(t, err)
-		require.Equal(t, resource.PropertyMap{
-			"secret": resource.MakeSecret(resource.NewNullProperty()),
-			"plain":  resource.NewProperty("hello"),
-		}, snapshot.Resources[0].Outputs)
 	})
 }
 
-func TestDeserializeWithoutSecrets(t *testing.T) {
+func TestStripEncryptedSecrets(t *testing.T) {
 	t.Parallel()
 
-	encrypted := func(ct string) map[string]any {
-		return map[string]any{resource.SigKey: resource.SecretSig, "ciphertext": ct}
+	encrypted := func(ciphertext string) string {
+		return fmt.Sprintf(`{%q: %q, "ciphertext": %q}`, resource.SigKey, resource.SecretSig, ciphertext)
 	}
-	stripped := resource.MakeSecret(resource.NewNullProperty())
-
-	snapshot, n, err := deserializeWithoutSecrets(t.Context(), apitype.DeploymentV3{
-		Resources: []apitype.ResourceV3{{
-			URN:  "urn:pulumi:stk::proj::pkg:index:Res::res",
-			Type: "pkg:index:Res",
-			Inputs: map[string]any{
-				"list":   []any{"a", encrypted("ct1")},
-				"nested": map[string]any{"inner": encrypted("ct2")},
-				"shown":  map[string]any{resource.SigKey: resource.SecretSig, "plaintext": `"visible"`},
+	stripped, n, err := stripEncryptedSecrets(json.RawMessage(`{
+		"secrets_providers": {"type": "passphrase", "state": {"salt": "v1:abc"}},
+		"resources": [{
+			"inputs": {
+				"list": ["a", ` + encrypted("ct1") + `],
+				"nested": {"inner": ` + encrypted("ct2") + `},
+				"shown": {"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270", "plaintext": "\"visible\""},
+				"asset": {"4dabf18193072939515e22adb298388d": "c44067f5952c0a294b673a41bacd8c17", "text": "<a&b>"},
+				"big": 12345678901234567890
 			},
-			Outputs:            map[string]any{"out": encrypted("ct3")},
-			ReplacementTrigger: encrypted("ct4"),
-		}},
-		PendingOperations: []apitype.OperationV2{{
-			Resource: apitype.ResourceV3{
-				URN:     "urn:pulumi:stk::proj::pkg:index:Res::op",
-				Type:    "pkg:index:Res",
-				Outputs: map[string]any{"op": encrypted("ct5")},
-			},
-			Type: apitype.OperationTypeCreating,
-		}},
-	})
+			"outputs": {"out": ` + encrypted("ct3") + `},
+			"replacementTrigger": ` + encrypted("ct4") + `,
+			"someFutureField": {"value": ` + encrypted("ct5") + `}
+		}],
+		"pending_operations": [{
+			"resource": {"outputs": {"op": ` + encrypted("ct6") + `}}
+		}]
+	}`))
 	require.NoError(t, err)
-	require.Equal(t, 5, n)
-
-	res := snapshot.Resources[0]
-	require.Equal(t, resource.PropertyMap{
-		"list":   resource.NewProperty([]resource.PropertyValue{resource.NewProperty("a"), stripped}),
-		"nested": resource.NewProperty(resource.PropertyMap{"inner": stripped}),
-		"shown":  resource.MakeSecret(resource.NewProperty("visible")),
-	}, res.Inputs)
-	require.Equal(t, resource.PropertyMap{"out": stripped}, res.Outputs)
-	require.Equal(t, property.New(property.Null).WithSecret(true), res.ReplacementTrigger)
-	require.Equal(t, resource.PropertyMap{"op": stripped}, snapshot.PendingOperations[0].Resource.Outputs)
+	require.Equal(t, 6, n)
+	require.JSONEq(t, `{
+		"secrets_providers": {"type": "passphrase", "state": {"salt": "v1:abc"}},
+		"resources": [{
+			"inputs": {
+				"list": ["a", null],
+				"nested": {"inner": null},
+				"shown": {"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270", "plaintext": "\"visible\""},
+				"asset": {"4dabf18193072939515e22adb298388d": "c44067f5952c0a294b673a41bacd8c17", "text": "<a&b>"},
+				"big": 12345678901234567890
+			},
+			"outputs": {"out": null},
+			"replacementTrigger": null,
+			"someFutureField": {"value": null}
+		}],
+		"pending_operations": [{"resource": {"outputs": {"op": null}}}]
+	}`, string(stripped))
+	require.Contains(t, string(stripped), `"big":12345678901234567890`)
+	require.Contains(t, string(stripped), `"text":"<a&b>"`)
 }
