@@ -681,3 +681,5 @@ func getProjectPluginsSilently(
 	runtimeName := proj.Runtime.Name()
 	return engine.GetRequiredPlugins(ctx.Request(), ctx, runtimeName, programInfo)
 }
+
+// TEST
