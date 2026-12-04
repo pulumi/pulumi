@@ -24,6 +24,7 @@ import (
 	"io"
 	"log"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -32,6 +33,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -1134,32 +1136,39 @@ func isDevVersion(s semver.Version) bool {
 
 // We want to expose all the flags on all the commands as configurable with
 // environment variables. To do this, we walk the Cobra command tree, and
-// declare an environment variable for each flag. Because the Cobra arguments
-// have some basic type information, we can use it to do things like accepting 1
-// and 0 as boolean values.
+// declare an environment variable for each flag name. Because the Cobra
+// arguments have some basic type information, we can use it to do things like
+// accepting 1 and 0 as boolean values.
+//
+// Many commands share a flag name (e.g. --yes), so each environment variable is
+// declared once and then applied to every flag with that name.
 func declareFlagsAsEnvironmentVariables(cmd *cobra.Command) {
-	convertToEnvironmentVariable := func(name string) string {
-		name = strings.ReplaceAll(name, "-", "_")
-		name = "OPTION_" + strings.ToUpper(name)
-
-		return name
+	type flagUse struct {
+		path string
+		flag *pflag.Flag
 	}
-
-	exposeAsEnvironmentVariable := func(f *pflag.Flag) {
-		name := convertToEnvironmentVariable(f.Name)
-
-		var env declared.Value
-		switch f.Value.Type() {
-		case "int", "int32":
-			env = declared.Int(name, f.Usage)
-		case "bool":
-			env = declared.Bool(name, f.Usage)
-		default:
-			env = declared.String(name, f.Usage)
+	uses := map[string][]flagUse{}
+	seen := map[*pflag.Flag]bool{}
+	var walk func(cmd *cobra.Command)
+	walk = func(cmd *cobra.Command) {
+		collect := func(f *pflag.Flag) {
+			if seen[f] {
+				return
+			}
+			seen[f] = true
+			name := "OPTION_" + strings.ToUpper(strings.ReplaceAll(f.Name, "-", "_"))
+			uses[name] = append(uses[name], flagUse{path: cmd.CommandPath(), flag: f})
 		}
+		cmd.PersistentFlags().VisitAll(collect)
+		cmd.Flags().VisitAll(collect)
+		for _, command := range cmd.Commands() {
+			walk(command)
+		}
+	}
+	walk(cmd)
 
-		value, present := env.Underlying()
-		if f.Changed || !present {
+	setFromEnvironmentVariable := func(f *pflag.Flag, value string) {
+		if f.Changed {
 			return
 		}
 
@@ -1192,11 +1201,40 @@ func declareFlagsAsEnvironmentVariables(cmd *cobra.Command) {
 		f.Changed = true
 	}
 
-	cmd.PersistentFlags().VisitAll(exposeAsEnvironmentVariable)
-	cmd.Flags().VisitAll(exposeAsEnvironmentVariable)
+	for _, name := range slices.Sorted(maps.Keys(uses)) {
+		flags := uses[name]
+		slices.SortStableFunc(flags, func(a, b flagUse) int { return strings.Compare(a.path, b.path) })
 
-	for _, command := range cmd.Commands() {
-		declareFlagsAsEnvironmentVariables(command)
+		// Describe the variable with the most common usage string, breaking ties by
+		// the first command path (in sorted order) that uses it.
+		counts := map[string]int{}
+		for _, u := range flags {
+			counts[u.flag.Usage]++
+		}
+		chosen := flags[0].flag
+		for _, u := range flags {
+			if counts[u.flag.Usage] > counts[chosen.Usage] {
+				chosen = u.flag
+			}
+		}
+
+		var env declared.Value
+		switch chosen.Value.Type() {
+		case "int", "int32":
+			env = declared.Int(name, chosen.Usage)
+		case "bool":
+			env = declared.Bool(name, chosen.Usage)
+		default:
+			env = declared.String(name, chosen.Usage)
+		}
+
+		value, present := env.Underlying()
+		if !present {
+			continue
+		}
+		for _, u := range flags {
+			setFromEnvironmentVariable(u.flag, value)
+		}
 	}
 }
 

@@ -17,7 +17,10 @@ package main
 import (
 	"testing"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
+
+	declared "github.com/pulumi/pulumi/sdk/v3/go/common/util/env"
 )
 
 func TestDeclaredEnvironmentVariable(t *testing.T) {
@@ -166,4 +169,64 @@ func TestStringArrayNoSplitOnComma(t *testing.T) {
 	plaintext, err := config.PersistentFlags().GetStringArray("plaintext")
 	require.NoError(t, err)
 	require.Equal(t, []string{"a=foo,bar,baz"}, plaintext)
+}
+
+func declaredDescriptions(name string) []string {
+	var descriptions []string
+	for _, v := range declared.Variables() {
+		if v.Name() == name {
+			descriptions = append(descriptions, v.Description)
+		}
+	}
+	return descriptions
+}
+
+func TestSharedFlagsDeclareOneEnvironmentVariable(t *testing.T) {
+	t.Setenv("PULUMI_OPTION_TEST_SHARED_SAME", "x")
+
+	root := &cobra.Command{Use: "root"}
+	a := &cobra.Command{Use: "a"}
+	b := &cobra.Command{Use: "b"}
+	c := &cobra.Command{Use: "c"}
+	root.AddCommand(a, b, c)
+
+	same := map[*cobra.Command]*string{}
+	for _, cmd := range []*cobra.Command{a, b} {
+		same[cmd] = cmd.Flags().String("test-shared-same", "", "Same usage")
+	}
+	// The most common usage wins.
+	a.Flags().Bool("test-shared-common", false, "Rare usage")
+	b.Flags().Bool("test-shared-common", false, "Common usage")
+	c.Flags().Bool("test-shared-common", false, "Common usage")
+	// Ties are broken by the sorted command path.
+	c.Flags().Bool("test-shared-tie", false, "Usage from c")
+	b.Flags().Bool("test-shared-tie", false, "Usage from b")
+
+	declareFlagsAsEnvironmentVariables(root)
+
+	require.Equal(t, []string{"Same usage"}, declaredDescriptions("PULUMI_OPTION_TEST_SHARED_SAME"))
+	require.Equal(t, []string{"Common usage"}, declaredDescriptions("PULUMI_OPTION_TEST_SHARED_COMMON"))
+	require.Equal(t, []string{"Usage from b"}, declaredDescriptions("PULUMI_OPTION_TEST_SHARED_TIE"))
+
+	// The value still applies to every command with the flag.
+	require.Equal(t, "x", *same[a])
+	require.Equal(t, "x", *same[b])
+}
+
+//nolint:paralleltest // NewPulumiCmd registers env vars in a process-wide registry
+func TestNoDuplicateEnvironmentVariables(t *testing.T) {
+	counts := map[string]int{}
+	for _, v := range declared.Variables() {
+		counts[v.Name()]--
+	}
+	_, cleanup := NewPulumiCmd(nil)
+	defer cleanup()
+
+	for _, v := range declared.Variables() {
+		counts[v.Name()]++
+	}
+	for name, count := range counts {
+		require.LessOrEqual(t, count, 1, "%s declared %d times", name, count)
+	}
+	require.Equal(t, 1, counts["PULUMI_OPTION_YES"])
 }
