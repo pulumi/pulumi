@@ -213,6 +213,16 @@ func testLanguageWithConfig(t *testing.T, config languageTestConfig) {
 			})
 			require.NoError(t, err)
 
+			if config.typechecker == "pyrefly" {
+				// Generated projects inherit this config so Pyrefly runs more than its basic checks.
+				// The fallback search path lets each project import its own generated modules.
+				configPath := filepath.Join(rootDir, "pyrefly.toml")
+				pyreflyConfig := `preset = "default"
+enable-fallback-search-path = true
+`
+				require.NoError(t, os.WriteFile(configPath, []byte(pyreflyConfig), 0o600))
+			}
+
 			for _, tt := range tests.Tests {
 				t.Run(tt, func(t *testing.T) {
 					t.Parallel()
@@ -258,7 +268,7 @@ func testLanguageWithConfig(t *testing.T, config languageTestConfig) {
 // test that explicitly setting the input types works as expected, as well as the default. This shouldn't interact
 // with the project type so we vary both at once. We also want to test that the typechecker works, that doesn't vary
 // by project type but it will vary over classes-vs-dicts. We could run all combinations but we take some time/risk
-// tradeoff here only testing the old classes style with pyright.
+// tradeoff here by running each typechecker in a single variant.
 //
 // Python tests are split at the top level so that get-job-matrix.py can split them across multiple runners
 
@@ -293,7 +303,7 @@ func TestLanguageClasses(t *testing.T) {
 		snapshotDir: "classes",
 		useTOML:     false,
 		inputTypes:  "classes",
-		typechecker: "pyright",
+		typechecker: "pyrefly",
 		toolchain:   "uv",
 	})
 }
