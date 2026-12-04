@@ -42,8 +42,51 @@ All commands assume you're at the repo root.
 - **Tidy fix:** `mise exec -- make tidy_fix`
 - **Proto generation:** `mise exec -- make build_proto`
 - **Proto check:** `mise exec -- make check_proto`
-- **Changelog entry:** `mise exec -- make changelog` (interactive) (See also the changelog messages guidelines in CONTRIBUTING.md)
+- **Changelog entry:** `mise exec -- changie new` (see next section)
 - **Go workspace:** `mise exec -- make work`
+
+## Changelog
+
+To run `changie`, use:
+
+```sh
+mise exec -- changie new \
+    --interactive=false \
+    --kind [feat | fix | improvement | chore] \
+    --component <component> (see .changie.yaml for the list of components) \
+    --body <message>
+```
+
+### Message guidelines
+
+In addition to the changelog messages guidelines in CONTRIBUTING.md, changelog messages should NOT:
+
+- Include an example in the changelog message
+- Explain why something used to not work
+
+DO NOT write:
+
+```
+Fix Go SDKs for packages with a dash in their name, such as `static-page-component`, not building
+```
+
+INSTEAD write:
+
+```
+Fix Go SDKs for packages with a dash in their name not building
+```
+
+DO NOT write:
+
+```
+Fix Go SDKs for packages with a dash in their name failing to build because their imports used the dashed name instead of the generated directory
+```
+
+INSTEAD write:
+
+```
+Fix Go SDKs for packages with a dash in their name failing to build
+```
 
 ## Key invariants
 
@@ -51,7 +94,7 @@ All commands assume you're at the repo root.
   - Use `mise exec -- make work` to create a `go.work` file for cross-module development.
 - Proto-generated files must stay in sync with `proto/*.proto`. CI enforces via `mise exec -- make check_proto`.
 - `pkg/codegen/schema/pulumi.json` is the metaschema. It must be valid JSON Schema and pass biome formatting.
-- Changelog entries are required for most PRs. Run `mise exec -- make changelog` to create one. Try to keep changelog entries to one sentence and focus on user-visible changes. Do not include implementation details. Write them in the active imperative form ("Fix ...", "Add ...", not "Fixes ..." or "Added ..."). Do not end changelog entries with punctuation. Check style locally with `mise exec -- make lint_changelog_style`.
+- Changelog entries are required for most PRs. Try to keep changelog entries to one sentence and focus on user-visible changes. Do not include implementation details. Write them in the active imperative form ("Fix ...", "Add ...", not "Fixes ..." or "Added ..."). Do not end changelog entries with punctuation. Check style locally with `mise exec -- make lint_changelog_style`.
 - PRs are squash-merged — the PR description becomes the commit message.
 - Integration tests need the CLI and SDKs built first. `bin/` must be on `PATH`.
 - Copyright headers for new files should always be stamped with the current year.
