@@ -1095,7 +1095,17 @@ func isHookArgsTraversal(expr *model.ScopeTraversalExpression) bool {
 }
 
 func (g *generator) GenSplatExpression(w io.Writer, expr *model.SplatExpression) {
+	// A splat over a null list is an error, so cast away the option of an optional list.
+	if splatsOptionalCollection(expr) {
+		g.Fgenf(w, "[%.v for __item in typing.cast(typing.Iterable, %.v)]", expr.Each, expr.Source)
+		return
+	}
 	g.Fgenf(w, "[%.v for __item in %.v]", expr.Each, expr.Source)
+}
+
+// splatsOptionalCollection returns true if the source of the splat is a collection that can be null.
+func splatsOptionalCollection(expr *model.SplatExpression) bool {
+	return model.IsOptionalType(model.ResolveOutputs(expr.Source.Type()))
 }
 
 func (g *generator) GenTemplateExpression(w io.Writer, expr *model.TemplateExpression) {

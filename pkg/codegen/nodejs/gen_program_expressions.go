@@ -1056,6 +1056,11 @@ func (g *generator) GenScopeTraversalExpression(w io.Writer, expr *model.ScopeTr
 }
 
 func (g *generator) GenSplatExpression(w io.Writer, expr *model.SplatExpression) {
+	// A splat over a null list is an error, so assert that an optional list is not null.
+	if model.IsOptionalType(expr.Source.Type()) {
+		g.Fgenf(w, "%.20v!.map(__item => %.v)", expr.Source, expr.Each)
+		return
+	}
 	g.Fgenf(w, "%.20v.map(__item => %.v)", expr.Source, expr.Each)
 }
 
