@@ -1082,7 +1082,7 @@ export async function prepareResource(
     // manually setup in their constructors.
     let resolvers: OutputResolvers = {};
     if (remote || custom || opts.urn !== undefined) {
-        resolvers = transferProperties(res, label, props);
+        resolvers = transferProperties(res, label, props, custom);
     }
 
     /** IMPORTANT!  We should never await prior to this line, otherwise the Resource will be partly uninitialized. */

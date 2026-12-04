@@ -58,11 +58,17 @@ function safeToString(v: any): string {
  * actualy produced will be used to resolve all the unresolved promised placed
  * on `onto`.
  */
-export function transferProperties(onto: Resource, label: string, props: Inputs): OutputResolvers {
+export function transferProperties(
+    onto: Resource,
+    label: string,
+    props: Inputs,
+    custom: boolean = true,
+): OutputResolvers {
     const resolvers: OutputResolvers = {};
     for (const k of Object.keys(props)) {
-        // Skip "id" and "urn", since we handle those specially.
-        if (k === "id" || k === "urn") {
+        // Skip "urn", and "id" on custom resources, since we handle those specially. A component has no special "id",
+        // so an output named "id" is an ordinary output.
+        if (k === "urn" || (k === "id" && custom)) {
             continue;
         }
 
@@ -275,8 +281,9 @@ export function resolveProperties(
 
     // Now go ahead and resolve all properties present in the inputs and outputs set.
     for (const k of Object.keys(allProps)) {
-        // Skip "id" and "urn", since we handle those specially.
-        if (k === "id" || k === "urn") {
+        // Skip "urn", since we handle it specially. A custom resource's "id" has no resolver, so the check below
+        // skips it.
+        if (k === "urn") {
             continue;
         }
 
