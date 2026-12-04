@@ -34,6 +34,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/pulumi/pulumi/pkg/v3/util/atomicinstall"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/archive"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/httputil"
@@ -96,29 +97,38 @@ type latestCache struct {
 }
 
 func (f fetcher) fetch(ctx context.Context) (release, error) {
+	store := atomicinstall.NewStore(f.cacheDir)
 	latestPath := filepath.Join(f.cacheDir, "latest.json")
 	var cached latestCache
 	if raw, err := os.ReadFile(latestPath); err == nil && json.Unmarshal(raw, &cached) != nil {
 		cached = latestCache{}
 	}
 	if cached.Version != "" && f.now().Sub(cached.CheckedAt) < latestTTL {
-		return loadRelease(filepath.Join(f.cacheDir, cached.Version), cached.Version)
+		if dir, ok, err := store.Lookup(cached.Version); err == nil && ok {
+			return loadRelease(dir, cached.Version)
+		}
 	}
 
 	tag, err := f.latest(ctx)
+	var dir string
 	if err != nil {
 		err = fmt.Errorf("finding the latest release of %s: %w", repository, err)
-	} else if tag != cached.Version {
-		if err = f.extract(ctx, tag); err != nil {
+	} else {
+		dir, err = store.Install(ctx, tag, func(ctx context.Context, dir string) error {
+			return f.download(ctx, tag, dir)
+		})
+		if err != nil {
 			err = fmt.Errorf("downloading %s %s: %w", repository, tag, err)
 		}
 	}
 	if err != nil {
-		if cached.Version == "" {
-			return release{}, err
+		if cached.Version != "" {
+			if cachedDir, ok, lookupErr := store.Lookup(cached.Version); lookupErr == nil && ok {
+				slog.Info("using the cached agent skills release", "version", cached.Version, "err", err)
+				return loadRelease(cachedDir, cached.Version)
+			}
 		}
-		slog.Info("using the cached agent skills release", "version", cached.Version, "err", err)
-		return loadRelease(filepath.Join(f.cacheDir, cached.Version), cached.Version)
+		return release{}, err
 	}
 
 	raw, err := json.Marshal(latestCache{Version: tag, CheckedAt: f.now()})
@@ -126,40 +136,14 @@ func (f fetcher) fetch(ctx context.Context) (release, error) {
 	if err := os.WriteFile(latestPath, raw, 0o600); err != nil {
 		slog.Info("could not write the agent skills cache", "path", latestPath, "err", err)
 	}
-	return loadRelease(filepath.Join(f.cacheDir, tag), tag)
-}
-
-func (f fetcher) extract(ctx context.Context, tag string) error {
-	if err := os.MkdirAll(f.cacheDir, 0o700); err != nil {
-		return err
-	}
-	tmp, err := os.MkdirTemp(f.cacheDir, "."+tag+"-")
-	if err != nil {
-		return err
-	}
-	defer func() { contract.IgnoreError(os.RemoveAll(tmp)) }()
-	if err := f.download(ctx, tag, tmp); err != nil {
-		return err
-	}
-	dir := filepath.Join(f.cacheDir, tag)
-	if err := os.Rename(tmp, dir); err != nil { //nolint:forbidigo // same directory
-		// If the directory already exists, we assume another process won
-		// the race, and we can ignore the error.
-		if info, statErr := os.Stat(dir); statErr != nil || !info.IsDir() {
-			return err
+	if keys, err := store.List(); err == nil {
+		for _, key := range keys {
+			if key != tag {
+				contract.IgnoreError(store.Remove(ctx, key))
+			}
 		}
 	}
-
-	entries, err := os.ReadDir(f.cacheDir)
-	if err != nil {
-		return nil
-	}
-	for _, e := range entries {
-		if e.IsDir() && e.Name() != tag && !strings.HasPrefix(e.Name(), ".") {
-			contract.IgnoreError(os.RemoveAll(filepath.Join(f.cacheDir, e.Name())))
-		}
-	}
-	return nil
+	return loadRelease(dir, tag)
 }
 
 var httpClient = &http.Client{

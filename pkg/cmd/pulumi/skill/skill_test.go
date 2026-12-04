@@ -30,6 +30,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/pulumi/pulumi/pkg/v3/util/atomicinstall"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/archive"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 )
@@ -242,6 +243,21 @@ func TestFetcherRejectsReleasesWithoutSkills(t *testing.T) {
 	require.ErrorContains(t, err, "pulumi/agent-skills v1.0.0 has no skills")
 }
 
+func TestFetcherReinstallsAMissingCachedRelease(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	f := fetcher{cacheDir: t.TempDir(), baseURL: ts.URL, now: time.Now}
+	_, err := f.fetch(t.Context())
+	require.NoError(t, err)
+
+	require.NoError(t, os.RemoveAll(filepath.Join(f.cacheDir, "v1.0.0")))
+	rel, err := f.fetch(t.Context())
+	require.NoError(t, err)
+	require.Len(t, rel.Skills, 3)
+	require.Equal(t, 2, ts.latestCalls)
+	require.Equal(t, 2, ts.downloads)
+}
+
 func TestFetcherRetriesFailedDownloads(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
@@ -263,9 +279,11 @@ func TestFetcherLeavesNoPartialReleaseBehind(t *testing.T) {
 	_, err := f.fetch(t.Context())
 	require.ErrorContains(t, err, "downloading pulumi/agent-skills v1.0.0")
 
-	entries, err := os.ReadDir(f.cacheDir)
+	installed, err := atomicinstall.NewStore(f.cacheDir).List()
 	require.NoError(t, err)
-	require.Empty(t, entries)
+	require.Empty(t, installed)
+	require.NoDirExists(t, filepath.Join(f.cacheDir, "v1.0.0"))
+	require.NoFileExists(t, filepath.Join(f.cacheDir, "latest.json"))
 }
 
 func TestPrintList(t *testing.T) {
