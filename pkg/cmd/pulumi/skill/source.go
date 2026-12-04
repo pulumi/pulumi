@@ -34,6 +34,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/blang/semver"
 	"github.com/pulumi/pulumi/pkg/v3/util/atomicinstall"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/archive"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
@@ -50,10 +51,7 @@ const (
 	latestTTL   = time.Hour
 )
 
-var (
-	skillName  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
-	releaseTag = regexp.MustCompile(`^[0-9A-Za-z][0-9A-Za-z._+-]*$`)
-)
+var skillName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
 var defaultGroups = []string{"pulumi", "migration", "delegation"}
 
@@ -69,8 +67,8 @@ type skill struct {
 }
 
 type release struct {
-	// Version is the release's tag, such as "v2.0.11".
-	Version string
+	// Version is the release's version, such as 2.0.11 for the tag v2.0.11.
+	Version semver.Version
 	// Skills holds the release's skills, sorted by group and then by name.
 	Skills []skill
 }
@@ -90,8 +88,8 @@ func fetchRelease(ctx context.Context) (release, error) {
 }
 
 type latestCache struct {
-	// Version is the tag of the latest release when it was last checked.
-	Version string `json:"version"`
+	// Version is the version of the latest release when it was last checked.
+	Version semver.Version `json:"version"`
 	// CheckedAt is when the latest release was last checked.
 	CheckedAt time.Time `json:"checkedAt"`
 }
@@ -103,27 +101,27 @@ func (f fetcher) fetch(ctx context.Context) (release, error) {
 	if raw, err := os.ReadFile(latestPath); err == nil && json.Unmarshal(raw, &cached) != nil {
 		cached = latestCache{}
 	}
-	if cached.Version != "" && f.now().Sub(cached.CheckedAt) < latestTTL {
-		if dir, ok, err := store.Lookup(cached.Version); err == nil && ok {
+	if !cached.CheckedAt.IsZero() && f.now().Sub(cached.CheckedAt) < latestTTL {
+		if dir, ok, err := store.Lookup(cached.Version.String()); err == nil && ok {
 			return loadRelease(dir, cached.Version)
 		}
 	}
 
-	tag, err := f.latest(ctx)
+	latest, err := f.latest(ctx)
 	var dir string
 	if err != nil {
 		err = fmt.Errorf("finding the latest release of %s: %w", repository, err)
 	} else {
-		dir, err = store.Install(ctx, tag, func(ctx context.Context, dir string) error {
-			return f.download(ctx, tag, dir)
+		dir, err = store.Install(ctx, latest.String(), func(ctx context.Context, dir string) error {
+			return f.download(ctx, latest, dir)
 		})
 		if err != nil {
-			err = fmt.Errorf("downloading %s %s: %w", repository, tag, err)
+			err = fmt.Errorf("downloading %s v%s: %w", repository, latest, err)
 		}
 	}
 	if err != nil {
-		if cached.Version != "" {
-			if cachedDir, ok, lookupErr := store.Lookup(cached.Version); lookupErr == nil && ok {
+		if !cached.CheckedAt.IsZero() {
+			if cachedDir, ok, lookupErr := store.Lookup(cached.Version.String()); lookupErr == nil && ok {
 				slog.Info("using the cached agent skills release", "version", cached.Version, "err", err)
 				return loadRelease(cachedDir, cached.Version)
 			}
@@ -131,19 +129,19 @@ func (f fetcher) fetch(ctx context.Context) (release, error) {
 		return release{}, err
 	}
 
-	raw, err := json.Marshal(latestCache{Version: tag, CheckedAt: f.now()})
+	raw, err := json.Marshal(latestCache{Version: latest, CheckedAt: f.now()})
 	contract.AssertNoErrorf(err, "marshaling the latest agent skills release")
 	if err := os.WriteFile(latestPath, raw, 0o600); err != nil {
 		slog.Info("could not write the agent skills cache", "path", latestPath, "err", err)
 	}
 	if keys, err := store.List(); err == nil {
 		for _, key := range keys {
-			if key != tag {
+			if key != latest.String() {
 				contract.IgnoreError(store.Remove(ctx, key))
 			}
 		}
 	}
-	return loadRelease(dir, tag)
+	return loadRelease(dir, latest)
 }
 
 var httpClient = &http.Client{
@@ -165,31 +163,33 @@ func newRequest(ctx context.Context, method, url string) (*http.Request, error) 
 	return req, nil
 }
 
-func (f fetcher) latest(ctx context.Context) (string, error) {
+func (f fetcher) latest(ctx context.Context) (semver.Version, error) {
 	url := fmt.Sprintf("%s/%s/releases/latest", f.baseURL, repository)
 	req, err := newRequest(ctx, http.MethodHead, url)
 	if err != nil {
-		return "", err
+		return semver.Version{}, err
 	}
 	client := *httpClient
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := httputil.DoWithRetry(req, &client)
 	if err != nil {
-		return "", err
+		return semver.Version{}, err
 	}
 	defer contract.IgnoreClose(resp.Body)
 	_, tag, ok := strings.Cut(resp.Header.Get("Location"), "/releases/tag/")
 	if !ok {
-		return "", fmt.Errorf("HEAD %s: %s", url, resp.Status)
+		return semver.Version{}, fmt.Errorf("HEAD %s: %s", url, resp.Status)
 	}
-	if !releaseTag.MatchString(tag) || !filepath.IsLocal(tag) {
-		return "", fmt.Errorf("unexpected release name %q", tag)
+	v, ok := strings.CutPrefix(tag, "v")
+	version, err := semver.Parse(v)
+	if !ok || err != nil {
+		return semver.Version{}, fmt.Errorf("unexpected release tag %q", tag)
 	}
-	return tag, nil
+	return version, nil
 }
 
-func (f fetcher) download(ctx context.Context, tag, dir string) error {
-	url := fmt.Sprintf("%s/%s/archive/refs/tags/%s.tar.gz", f.baseURL, repository, tag)
+func (f fetcher) download(ctx context.Context, version semver.Version, dir string) error {
+	url := fmt.Sprintf("%s/%s/archive/refs/tags/v%s.tar.gz", f.baseURL, repository, version)
 	req, err := newRequest(ctx, http.MethodGet, url)
 	if err != nil {
 		return err
@@ -227,14 +227,14 @@ func skillPath(name string) string {
 	return filepath.FromSlash(rest)
 }
 
-func loadRelease(dir, tag string) (release, error) {
+func loadRelease(dir string, version semver.Version) (release, error) {
 	paths, err := filepath.Glob(filepath.Join(dir, "*", "skills", "*", "SKILL.md"))
 	contract.AssertNoErrorf(err, "matching skills in %s", dir)
 	skills := make([]skill, 0, len(paths))
 	for _, p := range paths {
 		md, err := os.ReadFile(p)
 		if err != nil {
-			return release{}, fmt.Errorf("reading %s %s: %w", repository, tag, err)
+			return release{}, fmt.Errorf("reading %s v%s: %w", repository, version, err)
 		}
 		skillDir := filepath.Dir(p)
 		skills = append(skills, skill{
@@ -245,7 +245,7 @@ func loadRelease(dir, tag string) (release, error) {
 		})
 	}
 	if len(skills) == 0 {
-		return release{}, fmt.Errorf("%s %s has no skills", repository, tag)
+		return release{}, fmt.Errorf("%s v%s has no skills", repository, version)
 	}
 
 	rank := func(group string) int {
@@ -261,7 +261,7 @@ func loadRelease(dir, tag string) (release, error) {
 			strings.Compare(a.Name, b.Name),
 		)
 	})
-	return release{Version: tag, Skills: skills}, nil
+	return release{Version: version, Skills: skills}, nil
 }
 
 func description(md []byte) string {

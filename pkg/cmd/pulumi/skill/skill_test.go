@@ -28,6 +28,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/blang/semver"
 	"github.com/stretchr/testify/require"
 
 	"github.com/pulumi/pulumi/pkg/v3/util/atomicinstall"
@@ -70,9 +71,9 @@ func tarball(t *testing.T, files map[string]string, links map[string]string) []b
 
 func testRelease(t *testing.T) release {
 	t.Helper()
-	dir := filepath.Join(t.TempDir(), "v1.0.0")
+	dir := filepath.Join(t.TempDir(), "1.0.0")
 	require.NoError(t, archive.ExtractTGZWithRemap(bytes.NewReader(tarball(t, testFiles, nil)), dir, skillPath))
-	rel, err := loadRelease(dir, "v1.0.0")
+	rel, err := loadRelease(dir, semver.MustParse("1.0.0"))
 	require.NoError(t, err)
 	return rel
 }
@@ -178,7 +179,7 @@ func latestVersion(t *testing.T, cacheDir string) string {
 	require.NoError(t, err)
 	var cached latestCache
 	require.NoError(t, json.Unmarshal(raw, &cached))
-	return cached.Version
+	return cached.Version.String()
 }
 
 func TestFetcherCachesRelease(t *testing.T) {
@@ -190,7 +191,7 @@ func TestFetcherCachesRelease(t *testing.T) {
 	for range 2 {
 		rel, err := f.fetch(t.Context())
 		require.NoError(t, err)
-		require.Equal(t, "v1.0.0", rel.Version)
+		require.Equal(t, "1.0.0", rel.Version.String())
 		require.Len(t, rel.Skills, 3)
 	}
 	require.Equal(t, 1, ts.latestCalls)
@@ -203,10 +204,10 @@ func TestFetcherCachesRelease(t *testing.T) {
 	ts.latest = "v1.0.1"
 	rel, err := f.fetch(t.Context())
 	require.NoError(t, err)
-	require.Equal(t, "v1.0.1", rel.Version)
+	require.Equal(t, "1.0.1", rel.Version.String())
 	require.Equal(t, 2, ts.downloads)
-	require.NoDirExists(t, filepath.Join(f.cacheDir, "v1.0.0"))
-	require.Equal(t, "v1.0.1", latestVersion(t, f.cacheDir))
+	require.NoDirExists(t, filepath.Join(f.cacheDir, "1.0.0"))
+	require.Equal(t, "1.0.1", latestVersion(t, f.cacheDir))
 }
 
 func TestFetcherFallsBackToTheCachedRelease(t *testing.T) {
@@ -221,16 +222,16 @@ func TestFetcherFallsBackToTheCachedRelease(t *testing.T) {
 	ts.latestStatus = http.StatusNotFound
 	rel, err := f.fetch(t.Context())
 	require.NoError(t, err)
-	require.Equal(t, "v1.0.0", rel.Version)
+	require.Equal(t, "1.0.0", rel.Version.String())
 	require.Equal(t, 2, ts.latestCalls)
 
 	ts.latestStatus, ts.latest, ts.body = 0, "v1.0.1", []byte("not a tarball")
 	rel, err = f.fetch(t.Context())
 	require.NoError(t, err)
-	require.Equal(t, "v1.0.0", rel.Version)
+	require.Equal(t, "1.0.0", rel.Version.String())
 	require.Equal(t, 3, ts.latestCalls)
-	require.Equal(t, "v1.0.0", latestVersion(t, f.cacheDir))
-	require.NoDirExists(t, filepath.Join(f.cacheDir, "v1.0.1"))
+	require.Equal(t, "1.0.0", latestVersion(t, f.cacheDir))
+	require.NoDirExists(t, filepath.Join(f.cacheDir, "1.0.1"))
 }
 
 func TestFetcherRejectsReleasesWithoutSkills(t *testing.T) {
@@ -250,7 +251,7 @@ func TestFetcherReinstallsAMissingCachedRelease(t *testing.T) {
 	_, err := f.fetch(t.Context())
 	require.NoError(t, err)
 
-	require.NoError(t, os.RemoveAll(filepath.Join(f.cacheDir, "v1.0.0")))
+	require.NoError(t, os.RemoveAll(filepath.Join(f.cacheDir, "1.0.0")))
 	rel, err := f.fetch(t.Context())
 	require.NoError(t, err)
 	require.Len(t, rel.Skills, 3)
@@ -282,7 +283,7 @@ func TestFetcherLeavesNoPartialReleaseBehind(t *testing.T) {
 	installed, err := atomicinstall.NewStore(f.cacheDir).List()
 	require.NoError(t, err)
 	require.Empty(t, installed)
-	require.NoDirExists(t, filepath.Join(f.cacheDir, "v1.0.0"))
+	require.NoDirExists(t, filepath.Join(f.cacheDir, "1.0.0"))
 	require.NoFileExists(t, filepath.Join(f.cacheDir, "latest.json"))
 }
 
@@ -312,7 +313,7 @@ func TestPrintListJSON(t *testing.T) {
 		Skills  []listedSkill `json:"skills"`
 	}
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &listed))
-	require.Equal(t, "v1.0.0", listed.Version)
+	require.Equal(t, "1.0.0", listed.Version)
 	require.Equal(t, listedSkill{
 		Name: "pulumi-overview", Group: "pulumi", Description: "Use this skill for Pulumi.",
 	}, listed.Skills[0])
@@ -321,11 +322,11 @@ func TestPrintListJSON(t *testing.T) {
 
 func TestFetcherRejectsUnexpectedReleaseNames(t *testing.T) {
 	t.Parallel()
-	for _, tag := range []string{".hidden", "C:v1", `..\v1`, "v1 2"} {
+	for _, tag := range []string{".hidden", "C:v1", `..\v1`, "v1 2", "2.0.11", "v2", "latest"} {
 		ts := newTestServer(t)
 		ts.latest = tag
 		f := fetcher{cacheDir: t.TempDir(), baseURL: ts.URL, now: time.Now}
 		_, err := f.fetch(t.Context())
-		require.ErrorContains(t, err, "unexpected release name", tag)
+		require.ErrorContains(t, err, "unexpected release tag", tag)
 	}
 }
