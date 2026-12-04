@@ -42,9 +42,14 @@ func init() {
 						}),
 					}), resource.FromResourcePropertyMap(sink.Inputs))
 
-					// A splat that projects an optional primitive keeps the null elements.
+					// A splat over a value that is not a list wraps the value in a list, and a splat over null
+					// gives an empty list. A splat that projects an optional primitive keeps the null elements.
 					stack := RequireSingleResource(l, res.Snap.Resources, "pulumi:pulumi:Stack")
 					assert.Equal(l, property.NewMap(map[string]property.Value{
+						"setOptionalSplat": property.New([]property.Value{
+							property.New("set"),
+						}),
+						"unsetOptionalSplat": property.New([]property.Value{}),
 						"listSplat": property.New([]property.Value{
 							property.New("set"),
 							property.New(property.Null),

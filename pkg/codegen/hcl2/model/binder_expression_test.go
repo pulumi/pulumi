@@ -732,6 +732,9 @@ func TestBindSplat(t *testing.T) {
 		//		"p": NewPromiseType(NewSetType(ot)),
 		//		"q": NewOutputType(NewTupleType(ot)),
 		//		"r": NewPromiseType(NewTupleType(ot)),
+		"s": ot,
+		"t": NewOptionalType(ot),
+		"u": NewOutputType(NewOptionalType(ot)),
 	})
 	scope := env.scope()
 
@@ -760,6 +763,11 @@ func TestBindSplat(t *testing.T) {
 		//		{x: `p[*].bar.baz`, t: NewPromiseType(NewListType(StringType))},
 		//		{x: `q[*].bar.baz`, t: NewOutputType(NewTupleType(StringType))},
 		//		{x: `r[*].bar.baz`, t: NewPromiseType(NewTupleType(StringType))},
+
+		// Operations over a single value
+		{x: `s[*].bar.baz`, t: NewListType(StringType)},
+		{x: `t[*].bar.baz`, t: NewListType(StringType)},
+		{x: `u[*].bar.baz`, t: NewOutputType(NewListType(StringType))},
 	}
 	for _, c := range cases {
 		t.Run(c.x, func(t *testing.T) {
@@ -771,6 +779,39 @@ func TestBindSplat(t *testing.T) {
 			_, ok := expr.(*SplatExpression)
 			assert.True(t, ok)
 			assert.Equal(t, c.x, fmt.Sprintf("%v", expr))
+		})
+	}
+}
+
+// A splat over a value that is not a list wraps the value in a list, and a splat over null gives an empty list.
+func TestEvaluateSplatOverNonList(t *testing.T) {
+	t.Parallel()
+
+	ot := cty.Object(map[string]cty.Type{"foo": cty.String})
+	scope := environment(map[string]any{
+		"a": NewOptionalType(NewObjectType(map[string]Type{"foo": StringType})),
+	}).scope()
+
+	expr, diags := BindExpressionText(`a[*].foo`, scope, hcl.Pos{})
+	require.Len(t, diags, 0)
+
+	cases := []struct {
+		name     string
+		a        cty.Value
+		expected cty.Value
+	}{
+		{"null", cty.NullVal(ot), cty.EmptyTupleVal},
+		{"object", cty.ObjectVal(map[string]cty.Value{"foo": cty.StringVal("x")}), cty.TupleVal([]cty.Value{
+			cty.StringVal("x"),
+		})},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			actual, diags := expr.Evaluate(&hcl.EvalContext{Variables: map[string]cty.Value{"a": c.a}})
+			require.Len(t, diags, 0)
+			assert.Equal(t, c.expected, actual)
 		})
 	}
 }
