@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -302,7 +303,8 @@ func TestPrintList(t *testing.T) {
 	require.NotContains(t, truncated.String(), strings.TrimSpace(rel.Skills[0].Description))
 	require.Contains(t, truncated.String(), "...")
 	require.Contains(t, full.String(), "pulumi-cdk-to-pulumi  migration")
-	require.True(t, strings.HasSuffix(full.String(), "\nSkills from pulumi/agent-skills v1.0.0.\n"))
+	require.True(t, strings.HasSuffix(full.String(),
+		"\nSkills from pulumi/agent-skills v1.0.0. Print one with `pulumi skill get <name>`.\n"))
 }
 
 func TestPrintListJSON(t *testing.T) {
@@ -354,4 +356,19 @@ func TestLoadReleaseFormat(t *testing.T) {
 
 	_, err = load(`not json`)
 	require.ErrorContains(t, err, "reading the format of pulumi/agent-skills v1.0.0")
+}
+
+func TestPrintSkill(t *testing.T) {
+	t.Parallel()
+	rel := testRelease(t)
+
+	var stdout, stderr bytes.Buffer
+	require.NoError(t, printSkill(&stdout, &stderr, rel, "pulumi-overview"))
+	require.Contains(t, stdout.String(), "# Pulumi")
+	require.Equal(t, "\nBase directory for this skill: "+rel.Skills[0].Dir+"\n"+
+		"Paths in SKILL.md, such as references/ and scripts/, are relative to it.\n", stderr.String())
+	require.FileExists(t, filepath.Join(rel.Skills[0].Dir, "scripts", "run.sh"))
+
+	err := printSkill(io.Discard, io.Discard, rel, "nope")
+	require.ErrorContains(t, err, `unknown skill "nope"; run `+"`pulumi skill list`")
 }
