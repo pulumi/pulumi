@@ -708,7 +708,7 @@ describe("LocalWorkspace", () => {
                 await stack.setAllConfig(stackConfig);
 
                 // pulumi up
-                const upRes = await stack.up({ userAgent }); // pulumi up
+                const upRes = await stack.up({ userAgent, showSecrets: false }); // pulumi up
                 assert.strictEqual(Object.keys(upRes.outputs).length, 3);
                 assert.strictEqual(upRes.outputs["exp_static"].value, "foo");
                 assert.strictEqual(upRes.outputs["exp_static"].secret, false);
@@ -724,12 +724,12 @@ describe("LocalWorkspace", () => {
                 assert.strictEqual(preRes.changeSummary.same, 1);
 
                 // pulumi refresh
-                const refRes = await stack.refresh({ userAgent });
+                const refRes = await stack.refresh({ userAgent, showSecrets: false });
                 assert.strictEqual(refRes.summary.kind, "refresh");
                 assert.strictEqual(refRes.summary.result, "succeeded");
 
                 // pulumi destroy
-                const destroyRes = await stack.destroy({ userAgent });
+                const destroyRes = await stack.destroy({ userAgent, showSecrets: false });
                 assert.strictEqual(destroyRes.summary.kind, "destroy");
                 assert.strictEqual(destroyRes.summary.result, "succeeded");
             });
