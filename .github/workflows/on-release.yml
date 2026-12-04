@@ -55,6 +55,33 @@ jobs:
       run-dispatch-commands: true
     secrets: inherit
 
+  # PyPI Trusted Publishing does not work from a reusable workflow, so this job
+  # must stay in this file. PyPI trusts this file and the publish-pypi
+  # environment.
+  publish-python:
+    name: publish python
+    needs: [info]
+    runs-on: ubuntu-latest
+    environment: publish-pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+      - name: Download the wheel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULUMI_VERSION: ${{ needs.info.outputs.version }}
+        run: |
+          bash .github/scripts/download-release-artifacts --dir ./dist --pattern 'sdk-python-*.whl'
+          for file in dist/sdk-python-*.whl; do
+            mv -vT "$file" "dist/${file#dist/sdk-python-}"
+          done
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
+
   update-dotnet-automation-api:
     name: update-dotnet-automation-api
     runs-on: ubuntu-latest
