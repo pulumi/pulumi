@@ -2270,6 +2270,8 @@ type resourceState struct {
 	pluginDownloadURL string
 	name              string
 	transformations   []ResourceTransformation
+	// custom is true for custom and provider resources, whose "id" comes from the engine rather than from outputs.
+	custom bool
 }
 
 var errTransformationsCannotChangeParent = errors.New(
@@ -2494,6 +2496,7 @@ func (ctx *Context) makeResourceState(t, name string, resourceV Resource, provid
 		rs = &crs.ResourceState
 		crs.id = IDOutput{ctx.newOutputState(idType, resourceV)}
 		state.outputs["id"] = crs.id
+		state.custom = true
 	}
 
 	rawOutputState := ctx.newOutputState(anyType, resourceV)
@@ -2566,10 +2569,13 @@ func (state *resourceState) resolve(ctx *Context, err error, inputs *resourceInp
 	}
 
 	outprops["urn"] = resource.NewProperty(urn)
-	if id != "" || !keepUnknowns {
-		outprops["id"] = resource.NewProperty(id)
-	} else {
-		outprops["id"] = resource.MakeComputed(resource.PropertyValue{})
+	// A component has no engine-assigned ID, so an "id" in its outputs is an ordinary output and must be kept.
+	if state.custom {
+		if id != "" || !keepUnknowns {
+			outprops["id"] = resource.NewProperty(id)
+		} else {
+			outprops["id"] = resource.MakeComputed(resource.PropertyValue{})
+		}
 	}
 
 	if _, hasRemainingOutput := state.outputs[""]; hasRemainingOutput {

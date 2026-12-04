@@ -1,0 +1,3 @@
+component: sdk/go
+kind: fix
+body: Fix component outputs named `id` resolving to an empty string

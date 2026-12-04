@@ -659,6 +659,36 @@ func TestRemoteComponent(t *testing.T) {
 	require.NoError(t, err)
 }
 
+type testRemoteComponentWithID struct {
+	ResourceState
+
+	ID StringOutput `pulumi:"id"`
+}
+
+func TestRemoteComponentOutputNamedID(t *testing.T) {
+	t.Parallel()
+
+	mocks := &testMonitor{
+		NewResourceF: func(args MockResourceArgs) (string, resource.PropertyMap, error) {
+			return "", resource.PropertyMap{"id": resource.NewProperty("acme-dev-app")}, nil
+		},
+	}
+
+	err := RunErr(func(ctx *Context) error {
+		var component testRemoteComponentWithID
+		err := ctx.RegisterRemoteComponentResource(
+			"pkg:index:Labeler", "label", &testMyRemoteComponentInputs{Inprop: String("x")}, &component)
+		require.NoError(t, err)
+
+		val, known, _, _, err := await(component.ID)
+		require.NoError(t, err)
+		assert.True(t, known)
+		assert.Equal(t, "acme-dev-app", val, "a component's id output must come from its outputs, not the engine ID")
+		return nil
+	}, WithMocks("project", "stack", mocks))
+	require.NoError(t, err)
+}
+
 func TestWaitOrphanedApply(t *testing.T) {
 	t.Parallel()
 
