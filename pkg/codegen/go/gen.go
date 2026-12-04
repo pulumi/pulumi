@@ -5571,7 +5571,8 @@ func GeneratePackage(tool string,
 		err = gomod.AddGoStmt("1.25")
 		contract.AssertNoErrorf(err, "could not add Go statement to go.mod")
 		pulumiPackagePath := "github.com/pulumi/pulumi/sdk/v3"
-		// This must be at least the first SDK release that provides every API the generated code calls.
+		// The generated code calls the Pulumi Go SDK, and this is the oldest version it allows. Raise it when codegen
+		// starts calling an API that's new or changed in a later release, or the generated module won't compile.
 		pulumiVersion := "v3.274.0"
 		err = gomod.AddRequire(pulumiPackagePath, pulumiVersion)
 		contract.AssertNoErrorf(err, "could not add require statement to go.mod")
