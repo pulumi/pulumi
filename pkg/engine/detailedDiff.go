@@ -93,9 +93,7 @@ func addDiff(path resource.PropertyPath, kind plugin.DiffKind, parent *property.
 			case plugin.DiffDelete, plugin.DiffDeleteReplace:
 				parent.Array.Deletes[element] = valueOrUnknown(old, hasOld)
 			case plugin.DiffUpdate, plugin.DiffUpdateReplace:
-				if hasOld && !hasNew {
-					new = property.New(property.Computed)
-				}
+				new = valueOrUnknown(new, hasNew)
 				valueDiff := property.ValueDiff{Old: old, New: new}
 				if d := old.Diff(new); d != nil {
 					valueDiff = *d
@@ -134,9 +132,7 @@ func addDiff(path resource.PropertyPath, kind plugin.DiffKind, parent *property.
 			case plugin.DiffDelete, plugin.DiffDeleteReplace:
 				parent.Object.Deletes[element] = valueOrUnknown(old, hasOld)
 			case plugin.DiffUpdate, plugin.DiffUpdateReplace:
-				if hasOld && !hasNew {
-					new = property.New(property.Computed)
-				}
+				new = valueOrUnknown(new, hasNew)
 				valueDiff := property.ValueDiff{Old: old, New: new}
 				if d := old.Diff(new); d != nil {
 					valueDiff = *d

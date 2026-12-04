@@ -371,7 +371,7 @@ func TestTranslateDetailedDiff(t *testing.T) {
 							Updates: map[int]property.ValueDiff{
 								100: {
 									Old: property.Value{},
-									New: property.Value{},
+									New: property.New(property.Computed),
 								},
 							},
 						},
@@ -414,7 +414,7 @@ func TestTranslateDetailedDiff(t *testing.T) {
 										Updates: map[int]property.ValueDiff{
 											200: {
 												Old: property.Value{},
-												New: property.Value{},
+												New: property.New(property.Computed),
 											},
 										},
 									},
@@ -638,7 +638,7 @@ func TestTranslateDetailedDiff(t *testing.T) {
 							Updates: map[string]property.ValueDiff{
 								"missing": {
 									Old: property.Value{},
-									New: property.Value{},
+									New: property.New(property.Computed),
 								},
 							},
 						},
@@ -681,7 +681,7 @@ func TestTranslateDetailedDiff(t *testing.T) {
 										Updates: map[string]property.ValueDiff{
 											"missing": {
 												Old: property.Value{},
-												New: property.Value{},
+												New: property.New(property.Computed),
 											},
 										},
 									},
@@ -737,7 +737,9 @@ func TestTranslateDetailedDiff(t *testing.T) {
 				Deletes: map[string]property.Value{},
 				Sames:   map[string]property.Value{},
 				Updates: map[string]property.ValueDiff{
-					"foo[something.wonky]probably/miscalculated.by.provider": {},
+					"foo[something.wonky]probably/miscalculated.by.provider": {
+						New: property.New(property.Computed),
+					},
 				},
 			},
 		},
@@ -766,7 +768,7 @@ func TestTranslateDetailedDiff(t *testing.T) {
 						Deletes: map[string]property.Value{},
 						Sames:   map[string]property.Value{},
 						Updates: map[string]property.ValueDiff{
-							"bar": {},
+							"bar": {New: property.New(property.Computed)},
 						},
 					}},
 					"fizzbuzz": {Object: &property.ObjectDiff{
@@ -774,7 +776,7 @@ func TestTranslateDetailedDiff(t *testing.T) {
 						Deletes: map[string]property.Value{},
 						Sames:   map[string]property.Value{},
 						Updates: map[string]property.ValueDiff{
-							"other": {},
+							"other": {New: property.New(property.Computed)},
 						},
 					}},
 				},
