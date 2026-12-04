@@ -1374,6 +1374,35 @@ class DependencyResource(CustomResource):
         self.__dict__["urn"] = Output._from_data(urn_data)
 
 
+class _DependencyComponentResource(ComponentResource):
+    def __init__(self, urn: str) -> None:
+        Resource.__init__(
+            self, t="", name="", custom=False, props={}, opts=None, dependency=True
+        )
+
+        urn_data: asyncio.Future[_OutputData[str]] = asyncio.Future()
+        urn_data.set_result(
+            _OutputData(resources={self}, value=urn, is_known=True, is_secret=False)
+        )
+        self.__dict__["urn"] = Output._from_data(urn_data)
+
+
+class _DependencyCustomResource(DependencyResource):
+    def __init__(self, urn: str, resource_id: Optional[str]) -> None:
+        super().__init__(urn)
+
+        id_data: asyncio.Future[_OutputData[Optional[str]]] = asyncio.Future()
+        id_data.set_result(
+            _OutputData(
+                resources={self},
+                value=resource_id,
+                is_known=resource_id is not None,
+                is_secret=False,
+            )
+        )
+        self.__dict__["id"] = Output._from_data(id_data)
+
+
 class DependencyProviderResource(ProviderResource):
     """
     A DependencyProviderResource is a resource that is used by the provider SDK as a stand-in for a provider that
