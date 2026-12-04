@@ -1,0 +1,4 @@
+component: sdk/nodejs
+kind: fix
+body: Compile TypeScript component plugins with the `tsconfig.json` in the plugin directory instead of the one in the consuming project
+time: 2026-12-03T00:00:00+00:00
