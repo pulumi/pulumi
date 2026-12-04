@@ -49,7 +49,15 @@ const (
 	// The release archive is about 230 KiB, so anything larger than this 64 MiB limit is not a skills release.
 	maxDownload = 64 << 20
 	latestTTL   = time.Hour
+	// formatFile marks the format of a release's layout. Releases without it use format 1.
+	formatFile = "pulumi-agent-skills.json"
 )
+
+// releaseFormat is the content of a release's formatFile.
+type releaseFormat struct {
+	// FormatVersion is the version of the release's layout. Format 1 puts each skill in <group>/skills/<name>/.
+	FormatVersion int `json:"formatVersion"`
+}
 
 var skillName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 
@@ -214,6 +222,9 @@ func skillPath(name string) string {
 	if !ok {
 		return ""
 	}
+	if rest == formatFile {
+		return formatFile
+	}
 	parts := strings.SplitN(rest, "/", 4)
 	if len(parts) < 4 || parts[1] != "skills" {
 		return ""
@@ -228,6 +239,17 @@ func skillPath(name string) string {
 }
 
 func loadRelease(dir string, version semver.Version) (release, error) {
+	if raw, err := os.ReadFile(filepath.Join(dir, formatFile)); err == nil {
+		var format releaseFormat
+		if err := json.Unmarshal(raw, &format); err != nil {
+			return release{}, fmt.Errorf("reading the format of %s v%s: %w", repository, version, err)
+		}
+		if format.FormatVersion > 1 {
+			return release{}, fmt.Errorf("%s v%s uses format %d, which this version of the Pulumi CLI doesn't support; "+
+				"upgrade the Pulumi CLI", repository, version, format.FormatVersion)
+		}
+	}
+
 	paths, err := filepath.Glob(filepath.Join(dir, "*", "skills", "*", "SKILL.md"))
 	contract.AssertNoErrorf(err, "matching skills in %s", dir)
 	skills := make([]skill, 0, len(paths))
