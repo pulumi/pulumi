@@ -85,7 +85,7 @@ func printListJSON(w io.Writer, rel release) error {
 		Version string `json:"version"`
 		// Skills holds the release's skills.
 		Skills []listedSkill `json:"skills"`
-	}{Version: rel.Version, Skills: []listedSkill{}}
+	}{Version: rel.Version.String(), Skills: []listedSkill{}}
 	for _, s := range rel.Skills {
 		listed.Skills = append(listed.Skills, listedSkill{Name: s.Name, Group: s.Group, Description: s.Description})
 	}
@@ -106,7 +106,7 @@ func printList(w io.Writer, rel release, truncateDescriptions bool) error {
 	if err := cmdutil.FprintTable(w, table); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintf(w, "\nSkills from %s %s.\n", repository, rel.Version)
+	_, err := fmt.Fprintf(w, "\nSkills from %s v%s.\n", repository, rel.Version)
 	return err
 }
 
