@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -304,7 +305,8 @@ func TestPrintList(t *testing.T) {
 	require.NotContains(t, truncated.String(), strings.TrimSpace(rel.Skills[0].Description))
 	require.Contains(t, truncated.String(), "...")
 	require.Contains(t, full.String(), "pulumi-cdk-to-pulumi  migration")
-	require.True(t, strings.HasSuffix(full.String(), "\nSkills from pulumi/agent-skills v1.0.0.\n"))
+	require.True(t, strings.HasSuffix(full.String(),
+		"\nSkills from pulumi/agent-skills v1.0.0. Print one with `pulumi skill get <name>`.\n"))
 }
 
 func TestPrintListJSON(t *testing.T) {
@@ -356,4 +358,42 @@ func TestLoadReleaseFormat(t *testing.T) {
 
 	_, err = load(`not json`)
 	require.ErrorContains(t, err, "reading the format of pulumi/agent-skills v1.0.0")
+}
+
+func TestPrintSkill(t *testing.T) {
+	t.Parallel()
+	rel := testRelease(t)
+
+	var stdout, stderr bytes.Buffer
+	require.NoError(t, printSkill(&stdout, &stderr, rel, "pulumi-overview", "SKILL.md"))
+	require.Contains(t, stdout.String(), "# Pulumi")
+	require.Equal(t, "\nThe pulumi-overview skill has these other files; print one with "+
+		"`pulumi skill get pulumi-overview --file <file>`:\n  scripts/run.sh\n", stderr.String())
+
+	stdout.Reset()
+	stderr.Reset()
+	require.NoError(t, printSkill(&stdout, &stderr, rel, "pulumi-overview", "./scripts/run.sh"))
+	require.Equal(t, "#!/bin/sh\n", stdout.String())
+	require.Empty(t, stderr.String())
+
+	stdout.Reset()
+	require.NoError(t, printSkill(&stdout, &stderr, rel, "pulumi-cdk-to-pulumi", "SKILL.md"))
+	require.Contains(t, stdout.String(), "Migrate CDK.")
+	require.Empty(t, stderr.String())
+}
+
+func TestPrintSkillErrors(t *testing.T) {
+	t.Parallel()
+	rel := testRelease(t)
+
+	err := printSkill(io.Discard, io.Discard, rel, "nope", "SKILL.md")
+	require.ErrorContains(t, err, `unknown skill "nope"; run `+"`pulumi skill list`")
+
+	err = printSkill(io.Discard, io.Discard, rel, "pulumi-overview", "nope.md")
+	require.ErrorContains(t, err, `skill pulumi-overview has no file "nope.md"; its files are: SKILL.md, scripts/run.sh`)
+
+	for _, file := range []string{"../../../README.md", filepath.Join(rel.Skills[0].Dir, "SKILL.md")} {
+		err = printSkill(io.Discard, io.Discard, rel, "pulumi-overview", file)
+		require.ErrorContains(t, err, "escapes", file)
+	}
 }
