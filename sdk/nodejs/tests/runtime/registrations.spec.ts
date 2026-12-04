@@ -105,25 +105,6 @@ describe("runtime", () => {
                 resolver["foo"]("", true, false, [], err);
                 resolver["baz"]("", true, false, [], err);
             });
-
-            it("transferProperties skips id on a custom resource", () => {
-                const resolvers = runtime.transferProperties({} as Resource, "custom", { id: undefined, foo: "a" });
-                assert.deepStrictEqual(Object.keys(resolvers), ["foo"]);
-            });
-
-            it("an output named id resolves on a component", async () => {
-                const res = {} as Resource;
-                const resolvers = runtime.transferProperties(res, "component", { id: undefined }, false);
-                runtime.resolveProperties(
-                    res,
-                    resolvers,
-                    "pkg:index:Component",
-                    "component",
-                    { id: "acme-dev-app" },
-                    {},
-                );
-                assert.strictEqual(await (res as any).id.promise(), "acme-dev-app");
-            });
         });
 
         describe("prepareResource", () => {

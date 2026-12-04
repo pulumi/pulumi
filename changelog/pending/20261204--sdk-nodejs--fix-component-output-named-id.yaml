@@ -1,3 +1,0 @@
-component: sdk/nodejs
-kind: fix
-body: Fix component outputs named `id` resolving to `undefined`

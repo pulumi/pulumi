@@ -66,8 +66,7 @@ export function transferProperties(
 ): OutputResolvers {
     const resolvers: OutputResolvers = {};
     for (const k of Object.keys(props)) {
-        // Skip "urn", and "id" on custom resources, since we handle those specially. A component has no special "id",
-        // so an output named "id" is an ordinary output.
+        // Skip "urn" on all resources and "id" on custom resources.
         if (k === "urn" || (k === "id" && custom)) {
             continue;
         }
@@ -281,8 +280,7 @@ export function resolveProperties(
 
     // Now go ahead and resolve all properties present in the inputs and outputs set.
     for (const k of Object.keys(allProps)) {
-        // Skip "urn", since we handle it specially. A custom resource's "id" has no resolver, so the check below
-        // skips it.
+        // Skip "urn", since we handle it specially.
         if (k === "urn") {
             continue;
         }
