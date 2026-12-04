@@ -53,7 +53,13 @@ from pulumi.resource import (
     ResourceOptions,
 )
 
-from .test_utils import get_test_org, get_test_suffix, stack_cleanup, stack_namer
+from .test_utils import (
+    get_cloud_test_org,
+    get_test_org,
+    get_test_suffix,
+    stack_cleanup,
+    stack_namer,
+)
 
 extensions = ["json", "yaml", "yml"]
 
@@ -134,26 +140,17 @@ class TestLocalWorkspace(unittest.TestCase):
         plugin_list = ws.list_plugins()
         self.assertFalse(found_plugin(plugin_list, "aws", "6.1.0"))
 
+    @pytest.mark.usefixtures("cloud_backend")
     def test_stack_functions(self):
         project_settings = ProjectSettings(name="python_test", runtime="python")
         ws = LocalWorkspace(project_settings=project_settings)
-        stack_1_name = get_test_org() + "/" + f"first_{get_test_suffix()}"
-        stack_2_name = get_test_org() + "/" + f"second_{get_test_suffix()}"
-        listed_stack_1_name = (
-            stack_1_name
-            if os.getenv("PULUMI_ACCESS_TOKEN")
-            else stack_1_name.rsplit("/", 1)[-1]
-        )
-        listed_stack_2_name = (
-            stack_2_name
-            if os.getenv("PULUMI_ACCESS_TOKEN")
-            else stack_2_name.rsplit("/", 1)[-1]
-        )
+        stack_1_name = get_cloud_test_org() + "/" + f"first_{get_test_suffix()}"
+        stack_2_name = get_cloud_test_org() + "/" + f"second_{get_test_suffix()}"
 
         # Create a stack
         ws.create_stack(stack_1_name)
         stacks = ws.list_stacks()
-        stack_1 = get_stack(stacks, listed_stack_1_name)
+        stack_1 = get_stack(stacks, stack_1_name)
 
         # Check the stack exists
         self.assertIsNotNone(stack_1)
@@ -163,8 +160,8 @@ class TestLocalWorkspace(unittest.TestCase):
         # Create another stack
         ws.create_stack(stack_2_name)
         stacks = ws.list_stacks()
-        stack_1 = get_stack(stacks, listed_stack_1_name)
-        stack_2 = get_stack(stacks, listed_stack_2_name)
+        stack_1 = get_stack(stacks, stack_1_name)
+        stack_2 = get_stack(stacks, stack_2_name)
 
         # Check the second stack exists
         self.assertIsNotNone(stack_2)
@@ -175,7 +172,7 @@ class TestLocalWorkspace(unittest.TestCase):
         # Select the first stack again
         ws.select_stack(stack_1_name)
         stacks = ws.list_stacks()
-        stack_1 = get_stack(stacks, listed_stack_1_name)
+        stack_1 = get_stack(stacks, stack_1_name)
 
         # Check the first stack is now current
         self.assertTrue(stack_1.current)
@@ -184,14 +181,14 @@ class TestLocalWorkspace(unittest.TestCase):
         current_stack = ws.stack()
 
         # Check that the name matches stack 1
-        self.assertEqual(current_stack.name, listed_stack_1_name)
+        self.assertEqual(current_stack.name, stack_1_name)
 
         # Remove both stacks
         ws.remove_stack(stack_1_name)
         ws.remove_stack(stack_2_name)
         stacks = ws.list_stacks()
-        stack_1 = get_stack(stacks, listed_stack_1_name)
-        stack_2 = get_stack(stacks, listed_stack_2_name)
+        stack_1 = get_stack(stacks, stack_1_name)
+        stack_2 = get_stack(stacks, stack_2_name)
 
         # Check that they were both removed
         self.assertIsNone(stack_1)
@@ -207,6 +204,7 @@ class TestLocalWorkspace(unittest.TestCase):
         not os.getenv("PULUMI_ACCESS_TOKEN"),
         reason="the local backend does not support organizations",
     )
+    @pytest.mark.usefixtures("cloud_backend")
     def test_org_get_set_default_integration(self):
         ws = LocalWorkspace()
 
@@ -249,15 +247,16 @@ class TestLocalWorkspace(unittest.TestCase):
         # This will throw if the renamed stack doesn't exist.
         ws.remove_stack(stack_name + "_renamed")
 
+    @pytest.mark.usefixtures("cloud_backend")
     def test_config_env_functions(self):
-        if get_test_org() != "moolumi":
+        if get_cloud_test_org() != "moolumi":
             self.skipTest(
                 "Skipping test because the required environments are in the moolumi org."
             )
         project_name = "python_env_test"
         project_settings = ProjectSettings(name=project_name, runtime="python")
         ws = LocalWorkspace(project_settings=project_settings)
-        stack_name = stack_namer(project_name)
+        stack_name = stack_namer(project_name, get_cloud_test_org())
         stack = Stack.create(stack_name, ws)
         with stack_cleanup(stack, destroy=False):
             # Ensure an env that doesn't exist errors
@@ -613,6 +612,7 @@ class TestLocalWorkspace(unittest.TestCase):
         # because it requires the Pulumi.dev.yaml file to be present, and we'll re-use this stack
         # name in other tests.
 
+    @pytest.mark.usefixtures("cloud_backend")
     def test_tag_methods(self):
         if not os.getenv("PULUMI_ACCESS_TOKEN"):
             self.skipTest(
@@ -622,7 +622,7 @@ class TestLocalWorkspace(unittest.TestCase):
         runtime = "python"
         project_settings = ProjectSettings(name=project_name, runtime=runtime)
         ws = LocalWorkspace(project_settings=project_settings)
-        stack_name = stack_namer(project_name)
+        stack_name = stack_namer(project_name, get_cloud_test_org())
         stack = Stack.create(stack_name, ws)
         with stack_cleanup(stack, destroy=False):
             # Lists tag values

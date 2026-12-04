@@ -27,7 +27,7 @@ import {
     ProjectSettings,
 } from "../../automation";
 import { CustomResource, ComponentResource, ComponentResourceOptions, Config, output, ResourceHook } from "../../index";
-import { getTestOrg, getTestSuffix, withStack, withTestBackend } from "./util";
+import { getCloudTestOrg, getTestOrg, getTestSuffix, withCloudBackend, withStack, withTestBackend } from "./util";
 
 const userAgent = "pulumi/pulumi/test";
 
@@ -916,8 +916,8 @@ describe("LocalWorkspace", () => {
 
     it("can import resources into a stack using resource definitions", async () => {
         const workDir = upath.joinSafe(__dirname, "data", "import");
-        const stackName = fullyQualifiedStackName(getTestOrg(), "node_test", `int_test${getTestSuffix()}`);
-        const stack = await LocalWorkspace.createStack({ workDir, stackName }, withTestBackend({}));
+        const stackName = fullyQualifiedStackName(getCloudTestOrg(), "node_test", `int_test${getTestSuffix()}`);
+        const stack = await LocalWorkspace.createStack({ workDir, stackName }, withCloudBackend({}));
         const pulumiRandomVersion = "4.16.3";
         await stack.workspace.installPlugin("random", pulumiRandomVersion);
         await withStack(
@@ -933,12 +933,8 @@ describe("LocalWorkspace", () => {
                         },
                     ],
                 });
-                let kind = "resource-import";
-                if (process.env.PULUMI_ACCESS_TOKEN) {
-                    // The service handles this slightly differently, and we just get "update" as "kind"
-                    kind = "update";
-                }
-                assert.strictEqual(result.summary.kind, kind);
+                // The service reports "update" as the kind of an import.
+                assert.strictEqual(result.summary.kind, "update");
                 assert.strictEqual(result.summary.result, "succeeded");
 
                 const expectedGeneratedCode = fs.readFileSync(
@@ -954,8 +950,8 @@ describe("LocalWorkspace", () => {
 
     it("can import resources into a stack without generating code", async () => {
         const workDir = upath.joinSafe(__dirname, "data", "import");
-        const stackName = fullyQualifiedStackName(getTestOrg(), "node_test", `int_test${getTestSuffix()}`);
-        const stack = await LocalWorkspace.createStack({ workDir, stackName }, withTestBackend({}));
+        const stackName = fullyQualifiedStackName(getCloudTestOrg(), "node_test", `int_test${getTestSuffix()}`);
+        const stack = await LocalWorkspace.createStack({ workDir, stackName }, withCloudBackend({}));
         const pulumiRandomVersion = "4.16.3";
         await stack.workspace.installPlugin("random", pulumiRandomVersion);
         await withStack(
@@ -972,12 +968,8 @@ describe("LocalWorkspace", () => {
                         },
                     ],
                 });
-                let kind = "resource-import";
-                if (process.env.PULUMI_ACCESS_TOKEN) {
-                    // The service handles this slightly differently, and we just get "update" as "kind"
-                    kind = "update";
-                }
-                assert.strictEqual(result.summary.kind, kind);
+                // The service reports "update" as the kind of an import.
+                assert.strictEqual(result.summary.kind, "update");
                 assert.strictEqual(result.summary.result, "succeeded");
                 assert.strictEqual(result.generatedCode, "");
             },

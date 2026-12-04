@@ -24,37 +24,27 @@ export function getTestSuffix() {
     return randomUUID();
 }
 
-/** @internal */
+/**
+ * The organization for stacks in the file backend, which accepts only this name.
+ *
+ * @internal
+ */
 export function getTestOrg() {
-    if (process.env.PULUMI_TEST_ORG) {
-        return process.env.PULUMI_TEST_ORG;
-    }
-    if (process.env.PULUMI_ACCESS_TOKEN) {
-        return "pulumi-test";
-    }
     return "organization";
+}
+
+/** @internal */
+export function getCloudTestOrg() {
+    return process.env.PULUMI_TEST_ORG || "pulumi-test";
 }
 
 /**
  * Augments the provided {@link LocalWorkspaceOptions} so that they reference a
- * either a file backend or a cloud backend, depending on whether PULUMI_ACCESS_TOKEN
- * is set in the environment.
+ * Pulumi Cloud backend. Use this only for tests that depend on Pulumi Cloud.
  *
  * @internal
  */
-export function withTestBackend(
-    opts?: LocalWorkspaceOptions,
-    name?: string,
-    description?: string,
-    runtime?: string,
-): LocalWorkspaceOptions {
-    if (process.env.PULUMI_ACCESS_TOKEN) {
-        return withCloudBackend(opts, name, description, runtime);
-    }
-    return withTemporaryFileBackend(opts, name, description, runtime);
-}
-
-function withCloudBackend(
+export function withCloudBackend(
     opts?: LocalWorkspaceOptions,
     name?: string,
     description?: string,
@@ -89,7 +79,13 @@ function withCloudBackend(
     };
 }
 
-function withTemporaryFileBackend(
+/**
+ * Augments the provided {@link LocalWorkspaceOptions} so that they reference a
+ * new temporary file backend.
+ *
+ * @internal
+ */
+export function withTestBackend(
     opts?: LocalWorkspaceOptions,
     name?: string,
     description?: string,

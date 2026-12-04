@@ -39,7 +39,10 @@ import (
 
 //nolint:paralleltest // changes directory for process
 func TestRegress13774(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	orgName := ""
 	projectName := genUniqueName(t)
@@ -72,13 +75,16 @@ func TestRegress13774(t *testing.T) {
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingStackWithArgsSpecifiedName(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
 
-	fullStackName := fmt.Sprintf("%s/%s/%s", currentUser(t), filepath.Base(tempdir), stackName)
-	orgStackName := fmt.Sprintf("%s/%s", currentUser(t), stackName)
+	fullStackName := fmt.Sprintf("organization/%s/%s", filepath.Base(tempdir), stackName)
+	orgStackName := "organization/" + stackName
 
 	args := newArgs{
 		interactive:       false,
@@ -101,7 +107,10 @@ func TestCreatingStackWithArgsSpecifiedName(t *testing.T) {
 //nolint:paralleltest // changes directory for process
 func TestCreatingStackWithNumericName(t *testing.T) {
 	t.Skip("https://github.com/pulumi/pulumi/issues/20410")
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
@@ -112,8 +121,8 @@ func TestCreatingStackWithNumericName(t *testing.T) {
 	// instead of a constant.
 	unixTsNanos := time.Now().UnixNano()
 	numericProjectName := strconv.Itoa(int(unixTsNanos))
-	fullStackName := fmt.Sprintf("%s/%s/%s", currentUser(t), numericProjectName, stackName)
-	orgStackName := fmt.Sprintf("%s/%s", currentUser(t), stackName)
+	fullStackName := fmt.Sprintf("organization/%s/%s", numericProjectName, stackName)
+	orgStackName := "organization/" + stackName
 
 	args := newArgs{
 		interactive:       false,
@@ -140,14 +149,17 @@ func TestCreatingStackWithNumericName(t *testing.T) {
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingStackWithPromptedName(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
 	uniqueProjectName := filepath.Base(tempdir)
 
-	fullStackName := fmt.Sprintf("%s/%s/%s", currentUser(t), filepath.Base(tempdir), stackName)
-	orgStackName := fmt.Sprintf("%s/%s", currentUser(t), stackName)
+	fullStackName := fmt.Sprintf("organization/%s/%s", filepath.Base(tempdir), stackName)
+	orgStackName := "organization/" + stackName
 
 	args := newArgs{
 		interactive:       true,
@@ -166,7 +178,10 @@ func TestCreatingStackWithPromptedName(t *testing.T) {
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingProjectWithDefaultName(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
@@ -310,13 +325,10 @@ func loadProject(t *testing.T, dir string) *workspace.Project {
 	return proj
 }
 
-func currentUser(t *testing.T) string {
-	ctx := t.Context()
-	b, err := backend.CurrentBackend(ctx, pkgWorkspace.Instance, backend.DefaultLoginManager, nil, display.Options{})
-	require.NoError(t, err)
-	currentUser, _, _, err := b.CurrentUser()
-	require.NoError(t, err)
-	return currentUser
+// useFileBackend points the test at a fresh local file backend.
+func useFileBackend(t *testing.T) {
+	t.Setenv("PULUMI_CONFIG_PASSPHRASE", "correct horse battery staple")
+	t.Setenv(env.BackendURL.Var().Name(), "file://"+filepath.ToSlash(t.TempDir()))
 }
 
 func loadStackName(t *testing.T) string {

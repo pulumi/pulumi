@@ -25,7 +25,7 @@ import {
     RemoteWorkspace,
     RemoteWorkspaceOptions,
 } from "../../automation";
-import { getTestOrg, getTestSuffix } from "./util";
+import { getCloudTestOrg, getTestSuffix } from "./util";
 
 const testRepo = "https://github.com/pulumi/test-repo.git";
 
@@ -408,7 +408,7 @@ function testErrors(fn: (args: RemoteGitProgramArgs, opts?: RemoteWorkspaceOptio
 }
 
 async function testLifecycle(fn: (args: RemoteGitProgramArgs, opts?: RemoteWorkspaceOptions) => Promise<RemoteStack>) {
-    const stackName = fullyQualifiedStackName(getTestOrg(), "go_remote_proj", `int_test${getTestSuffix()}`);
+    const stackName = fullyQualifiedStackName(getCloudTestOrg(), "go_remote_proj", `int_test${getTestSuffix()}`);
     const stack = await fn(
         {
             stackName,
