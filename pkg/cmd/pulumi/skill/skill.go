@@ -16,12 +16,10 @@ package skill
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"os"
-	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -29,7 +27,6 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 )
 
 // NewSkillCmd creates the `pulumi skill` command group.
@@ -118,70 +115,45 @@ func printList(w io.Writer, rel release, truncateDescriptions bool) error {
 }
 
 func newGetCmd() *cobra.Command {
-	var file string
 	cmd := &cobra.Command{
 		Use:   "get",
 		Short: "Print an agent skill",
 		Long: "Print an agent skill.\n" +
 			"\n" +
-			"Prints the skill's SKILL.md, so a coding agent can use the skill without installing it. " +
-			"Skills can link to other files, such as references/cli-contract.md; print those with --file.",
-		Example: "  pulumi skill get pulumi-overview\n" +
-			"  pulumi skill get pulumi-create-agent --file references/cli-contract.md",
+			"Prints the skill's SKILL.md, so a coding agent can use the skill without installing it, followed by " +
+			"the skill's base directory. Paths in SKILL.md, such as references/ and scripts/, are relative to that " +
+			"directory.",
+		Example: "  pulumi skill get pulumi-overview",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			rel, err := fetchRelease(cmd.Context())
 			if err != nil {
 				return err
 			}
-			return printSkill(cmd.OutOrStdout(), cmd.ErrOrStderr(), rel, args[0], file)
+			return printSkill(cmd.OutOrStdout(), cmd.ErrOrStderr(), rel, args[0])
 		},
 	}
 	constrictor.AttachArguments(cmd, &constrictor.Arguments{
 		Arguments: []constrictor.Argument{{Name: "skill"}},
 		Required:  1,
 	})
-	cmd.Flags().StringVar(&file, "file", "SKILL.md", "The file in the skill to print, relative to the skill's directory")
 	return cmd
 }
 
-func printSkill(stdout, stderr io.Writer, rel release, name, file string) error {
+func printSkill(stdout, stderr io.Writer, rel release, name string) error {
 	i := slices.IndexFunc(rel.Skills, func(s skill) bool { return s.Name == name })
 	if i < 0 {
 		return fmt.Errorf("unknown skill %q; run `pulumi skill list` to see the available skills", name)
 	}
-	root, err := os.OpenRoot(rel.Skills[i].Dir)
+	dir := rel.Skills[i].Dir
+	data, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
 	if err != nil {
-		return err
-	}
-	defer contract.IgnoreClose(root)
-
-	var files []string
-	err = fs.WalkDir(root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			files = append(files, p)
-		}
-		return err
-	})
-	if err != nil {
-		return err
-	}
-
-	data, err := root.ReadFile(file)
-	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("skill %s has no file %q; its files are: %s", name, file, strings.Join(files, ", "))
-	} else if err != nil {
 		return err
 	}
 	if _, err := stdout.Write(data); err != nil {
 		return err
 	}
-
-	others := slices.DeleteFunc(files, func(f string) bool { return f == "SKILL.md" })
-	if path.Clean(file) != "SKILL.md" || len(others) == 0 {
-		return nil
-	}
-	_, err = fmt.Fprintf(stderr, "\nThe %s skill has these other files; print one with "+
-		"`pulumi skill get %s --file <file>`:\n  %s\n", name, name, strings.Join(others, "\n  "))
+	_, err = fmt.Fprintf(stderr, "\nBase directory for this skill: %s\n"+
+		"Paths in SKILL.md, such as references/ and scripts/, are relative to it.\n", dir)
 	return err
 }
 
