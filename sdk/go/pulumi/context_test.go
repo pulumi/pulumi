@@ -1497,3 +1497,27 @@ func TestInvokeSourceContext(t *testing.T) {
 		}
 	}
 }
+
+// Regression test for https://github.com/pulumi/pulumi/issues/26008: the callback server started for transforms and
+// hooks must be stopped when the run finishes, otherwise every run leaks a gRPC listener and its goroutines.
+func TestCallbackServerStoppedAfterRun(t *testing.T) {
+	t.Parallel()
+
+	var callbacks *callbackServer
+	err := RunErr(func(ctx *Context) error {
+		_, err := ctx.registerTransform(func(context.Context, *ResourceTransformArgs) *ResourceTransformResult {
+			return nil
+		})
+		callbacks = ctx.state.callbacks
+		return err
+	}, WithMocks("project", "stack", &testMonitor{}))
+	require.NoError(t, err)
+	require.NotNil(t, callbacks)
+
+	select {
+	case _, ok := <-callbacks.handle.Done:
+		assert.False(t, ok, "callback server should have finished serving")
+	case <-time.After(5 * time.Second):
+		require.FailNow(t, "callback server is still serving after the run finished")
+	}
+}
