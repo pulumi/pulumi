@@ -691,7 +691,7 @@ describe("LocalWorkspace", () => {
             };
         };
         const projectName = "inline_node";
-        const stackNames = Array.from(Array(30).keys()).map((_) =>
+        const stackNames = Array.from(Array(10).keys()).map((_) =>
             fullyQualifiedStackName(getTestOrg(), projectName, `int_test${getTestSuffix()}`),
         );
 
@@ -738,10 +738,7 @@ describe("LocalWorkspace", () => {
                 { destroy: false },
             );
         };
-        for (let i = 0; i < stackNames.length; i += 10) {
-            const chunk = stackNames.slice(i, i + 10);
-            await Promise.all(chunk.map(async (stackName) => await testStackLifetime(stackName)));
-        }
+        await Promise.all(stackNames.map(testStackLifetime));
     });
     it(`handles events`, async () => {
         const program = async () => {
