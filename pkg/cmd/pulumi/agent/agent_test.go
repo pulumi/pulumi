@@ -39,24 +39,41 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
-// mockAgentClient serves agents and the role role-1, and records what it's asked for.
+// mockAgentClient serves agents, the role role-1, pages of tasks in order, one task and its events, and records what
+// it's asked for.
 type mockAgentClient struct {
-	agents []cloudapitype.AgentDefinition
-	// err fails every call. writeErr fails only the calls that change something.
-	err      error
-	writeErr error
+	agents    []cloudapitype.AgentDefinition
+	taskPages []cloudapitype.ListAgentTasksResponse
+	task      cloudapitype.AgentTask
+	events    []apitype.AgentConsoleEvent
+	stack     backend.StackReference
+	// err fails every call. writeErr fails only the calls that change something, and agentsErr only the listing of
+	// agents.
+	err       error
+	writeErr  error
+	agentsErr error
 
-	gotOrg     string
-	gotCreated []cloudapitype.CreateAgentDefinitionRequest
-	gotUpdated map[string]cloudapitype.CreateAgentDefinitionRequest
-	gotDeleted []string
+	gotOrg       string
+	gotCreated   []cloudapitype.CreateAgentDefinitionRequest
+	gotUpdated   map[string]cloudapitype.CreateAgentDefinitionRequest
+	gotDeleted   []string
+	gotTasks     []startedTaskRequest
+	gotTaskLists []client.ListAgentTasksOptions
+	gotEvents    []any
+	gotTaskIDs   []string
+	gotStackRef  string
+}
+
+type startedTaskRequest struct {
+	prompt, stack, project string
+	opts                   client.CreateNeoTaskOptions
 }
 
 func (m *mockAgentClient) ListAgentDefinitions(
 	_ context.Context, org string,
 ) (cloudapitype.ListAgentDefinitionsResponse, error) {
 	m.gotOrg = org
-	return cloudapitype.ListAgentDefinitionsResponse{Definitions: m.agents}, m.err
+	return cloudapitype.ListAgentDefinitionsResponse{Definitions: m.agents}, cmp.Or(m.agentsErr, m.err)
 }
 
 func (m *mockAgentClient) CreateAgentDefinition(
@@ -89,14 +106,61 @@ func (m *mockAgentClient) GetOrgRole(_ context.Context, org, id string) (apitype
 	return apitype.Role{ID: id, Name: "Reader"}, m.err
 }
 
+func (m *mockAgentClient) CreateNeoTask(
+	_ context.Context, org, prompt, stack, project string, opts client.CreateNeoTaskOptions,
+) (*client.NeoTaskResponse, error) {
+	m.gotOrg = org
+	m.gotTasks = append(m.gotTasks, startedTaskRequest{prompt, stack, project, opts})
+	return &client.NeoTaskResponse{TaskID: "task-new"}, cmp.Or(m.writeErr, m.err)
+}
+
+func (m *mockAgentClient) ListAgentTasks(
+	_ context.Context, org string, opts client.ListAgentTasksOptions,
+) (cloudapitype.ListAgentTasksResponse, error) {
+	m.gotOrg = org
+	m.gotTaskLists = append(m.gotTaskLists, opts)
+	if m.err != nil || len(m.taskPages) < len(m.gotTaskLists) {
+		return cloudapitype.ListAgentTasksResponse{}, m.err
+	}
+	return m.taskPages[len(m.gotTaskLists)-1], nil
+}
+
+func (m *mockAgentClient) GetAgentTask(_ context.Context, org, id string) (cloudapitype.AgentTask, error) {
+	m.gotOrg = org
+	m.gotTaskIDs = append(m.gotTaskIDs, id)
+	return m.task, m.err
+}
+
+func (m *mockAgentClient) GetNeoTaskEvents(
+	_ context.Context, org, id string,
+) ([]apitype.AgentConsoleEvent, string, error) {
+	m.gotOrg = org
+	m.gotTaskIDs = append(m.gotTaskIDs, id)
+	return m.events, "", m.err
+}
+
+func (m *mockAgentClient) PostNeoTaskUserEvent(_ context.Context, org, id string, body any) error {
+	m.gotOrg = org
+	m.gotTaskIDs = append(m.gotTaskIDs, id)
+	m.gotEvents = append(m.gotEvents, body)
+	return cmp.Or(m.writeErr, m.err)
+}
+
+func (m *mockAgentClient) URL() string { return "https://api.pulumi.com" }
+
+func (m *mockAgentClient) ParseStackReference(s string) (backend.StackReference, error) {
+	m.gotStackRef = s
+	return m.stack, nil
+}
+
 // runAgentCmd runs an agent subcommand against the mock, in the organization acme unless --org is passed.
 func runAgentCmd(
 	t *testing.T, newCmd func(agentClientFactory) *cobra.Command, c *mockAgentClient, stdin io.Reader, args ...string,
 ) (string, string, error) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	cmd := newCmd(func(_ context.Context, orgFlag string) (agentClient, string, error) {
-		return c, cmp.Or(orgFlag, "acme"), nil
+	cmd := newCmd(func(_ context.Context, orgFlag string) (agentClients, string, error) {
+		return agentClients{c, c}, cmp.Or(orgFlag, "acme"), nil
 	})
 	cmd.SetArgs(args)
 	cmd.SetIn(stdin)
