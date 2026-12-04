@@ -1,5 +1,5 @@
-# Builds a custom golangci-lint binary that includes the requiredfield and
-# noosexit linters as module plugins. The version below must match
+# Builds a custom golangci-lint binary that includes the requiredfield,
+# noosexit and testifymsg linters as module plugins. The version below must match
 # GOLANGCI_LINT_VERSION in .github/workflows/ci-lint.yml.
 #
 # Build with: golangci-lint custom
@@ -12,3 +12,5 @@ plugins:
     path: ./.golangci/plugins/requiredfield
   - module: github.com/pulumi/pulumi/.golangci/plugins/noosexit
     path: ./.golangci/plugins/noosexit
+  - module: github.com/pulumi/pulumi/.golangci/plugins/testifymsg
+    path: ./.golangci/plugins/testifymsg

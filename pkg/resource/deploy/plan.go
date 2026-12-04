@@ -194,29 +194,29 @@ func isInternalPlanKey(key string) bool {
 	return strings.HasPrefix(key, "_")
 }
 
-func NewPlanDiff(inputDiff *resource.ObjectDiff) PlanDiff {
+func NewPlanDiff(inputDiff *property.ObjectDiff) PlanDiff {
 	var diff PlanDiff
 	if inputDiff != nil {
 		adds := make(map[string]property.Value)
 		for k, v := range inputDiff.Adds {
-			if isInternalPlanKey(string(k)) {
+			if isInternalPlanKey(k) {
 				continue
 			}
-			adds[string(k)] = resource.FromResourcePropertyValue(v)
+			adds[k] = v
 		}
 		updates := make(map[string]property.Value)
 		for k := range inputDiff.Updates {
-			if isInternalPlanKey(string(k)) {
+			if isInternalPlanKey(k) {
 				continue
 			}
-			updates[string(k)] = resource.FromResourcePropertyValue(inputDiff.Updates[k].New)
+			updates[k] = inputDiff.Updates[k].New
 		}
 		deletes := make([]string, 0, len(inputDiff.Deletes))
 		for k := range inputDiff.Deletes {
-			if isInternalPlanKey(string(k)) {
+			if isInternalPlanKey(k) {
 				continue
 			}
-			deletes = append(deletes, string(k))
+			deletes = append(deletes, k)
 		}
 
 		diff = PlanDiff{Adds: property.NewMap(adds), Deletes: deletes, Updates: property.NewMap(updates)}
@@ -225,7 +225,7 @@ func NewPlanDiff(inputDiff *resource.ObjectDiff) PlanDiff {
 	return diff
 }
 
-func NewGoalPlan(inputDiff *resource.ObjectDiff, goal *pkgresource.Goal) *GoalPlan {
+func NewGoalPlan(inputDiff *property.ObjectDiff, goal *pkgresource.Goal) *GoalPlan {
 	if goal == nil {
 		return nil
 	}
@@ -262,7 +262,7 @@ func NewGoalPlan(inputDiff *resource.ObjectDiff, goal *pkgresource.Goal) *GoalPl
 type ResourcePlan struct {
 	Goal    *GoalPlan
 	Ops     []display.StepOp
-	Outputs resource.PropertyMap
+	Outputs property.Map
 	// The random byte seed used for resource goal.
 	Seed []byte
 }
@@ -365,7 +365,7 @@ func (rp *ResourcePlan) diffAliases(a, b []resource.Alias) (message string, chan
 // This simple checks that we're not changing anything.
 func checkMissingPlan(
 	oldState *pkgresource.State,
-	newInputs resource.PropertyMap,
+	newInputs property.Map,
 	programGoal *pkgresource.Goal,
 	showSecrets bool,
 ) error {
@@ -390,13 +390,10 @@ func checkMissingPlan(
 	}
 
 	rp := ResourcePlan{Goal: goal}
-	return rp.checkGoal(oldState.Inputs, newInputs, programGoal, showSecrets)
+	return rp.checkGoal(resource.FromResourcePropertyMap(oldState.Inputs), newInputs, programGoal, showSecrets)
 }
 
-func checkDiff(oldsR, newsR resource.PropertyMap, planDiff PlanDiff, showSecrets bool) error {
-	olds := resource.FromResourcePropertyMap(oldsR)
-	news := resource.FromResourcePropertyMap(newsR)
-
+func checkDiff(olds, news property.Map, planDiff PlanDiff, showSecrets bool) error {
 	equals := func(a, b property.Value) bool {
 		return a.Equals(b, property.EqualRelaxComputed)
 	}
@@ -562,8 +559,8 @@ func checkDiff(oldsR, newsR resource.PropertyMap, planDiff PlanDiff, showSecrets
 }
 
 func (rp *ResourcePlan) checkOutputs(
-	oldOutputs resource.PropertyMap,
-	newOutputs resource.PropertyMap,
+	oldOutputs property.Map,
+	newOutputs property.Map,
 	showSecrets bool,
 ) error {
 	contract.Assertf(rp.Goal != nil, "resource plan goal must be set")
@@ -573,8 +570,8 @@ func (rp *ResourcePlan) checkOutputs(
 }
 
 func (rp *ResourcePlan) checkGoal(
-	oldInputs resource.PropertyMap,
-	newInputs resource.PropertyMap,
+	oldInputs property.Map,
+	newInputs property.Map,
 	programGoal *pkgresource.Goal,
 	showSecrets bool,
 ) error {

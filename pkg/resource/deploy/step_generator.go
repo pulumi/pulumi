@@ -1465,7 +1465,7 @@ func (sg *stepGenerator) continueStepsFromImport(
 		if recreating || wasExternal || sg.isTargetedReplace(urn, old) || old == nil {
 			oldInputs = nil
 		}
-		inputDiff := oldInputs.Diff(inputs)
+		inputDiff := resource.FromResourceObjectDiff(oldInputs.Diff(inputs))
 
 		// Generate the output goal plan, if we're recreating or imported this it should already exist
 		if recreating || imported {
@@ -1494,11 +1494,17 @@ func (sg *stepGenerator) continueStepsFromImport(
 		if !ok {
 			if old == nil {
 				// We could error here, but we'll trigger an error later on anyway that Create isn't valid here
-			} else if err := checkMissingPlan(old, inputs, goal, sg.deployment.opts.ShowSecrets); err != nil {
+			} else if err := checkMissingPlan(
+				old,
+				resource.FromResourcePropertyMap(inputs),
+				goal, sg.deployment.opts.ShowSecrets); err != nil {
 				return nil, false, fmt.Errorf("resource %s violates plan: %w", urn, err)
 			}
 		} else {
-			if err := resourcePlan.checkGoal(oldInputs, inputs, goal, sg.deployment.opts.ShowSecrets); err != nil {
+			if err := resourcePlan.checkGoal(
+				resource.FromResourcePropertyMap(oldInputs),
+				resource.FromResourcePropertyMap(inputs),
+				goal, sg.deployment.opts.ShowSecrets); err != nil {
 				return nil, false, fmt.Errorf("resource %s violates plan: %w", urn, err)
 			}
 		}

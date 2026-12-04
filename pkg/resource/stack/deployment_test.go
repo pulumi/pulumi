@@ -647,9 +647,7 @@ func TestCustomSerialization(t *testing.T) {
 		t.Parallel()
 
 		b, err := json.Marshal(propMap)
-		if err != nil {
-			t.Fatalf("Marshalling PropertyMap: %v", err)
-		}
+		require.NoError(t, err)
 		json := string(b)
 
 		// Look for the specific JSON serialization of the properties.
@@ -701,9 +699,7 @@ func TestCustomSerialization(t *testing.T) {
 
 		// Now JSON encode the results?
 		b, err := json.Marshal(serializedPropMap)
-		if err != nil {
-			t.Fatalf("Marshalling PropertyMap: %v", err)
-		}
+		require.NoError(t, err)
 		json := string(b)
 
 		// Look for the specific JSON serialization of the properties.

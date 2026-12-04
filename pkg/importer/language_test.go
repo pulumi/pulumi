@@ -78,9 +78,7 @@ func TestGenerateLanguageDefinition(t *testing.T) {
 				require.Len(t, p.Nodes, 1)
 
 				res, isResource := p.Nodes[0].(*pcl.Resource)
-				if !assert.True(t, isResource) {
-					t.Fatal()
-				}
+				require.True(t, isResource)
 
 				actualState = renderResource(t, res)
 				return nil

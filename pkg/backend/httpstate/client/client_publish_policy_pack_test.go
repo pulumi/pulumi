@@ -58,6 +58,7 @@ func TestPublishPolicyPack_AllAnalyzerInfoFieldsAreSent(t *testing.T) {
 				Tags:             []string{"tagging", "governance"},
 				RemediationSteps: "Add the required tags to the resource",
 				URL:              "https://example.com/policies/required-tags",
+				ID:               "required-tags",
 				ConfigSchema: &plugin.AnalyzerPolicyConfigSchema{
 					Properties: map[string]plugin.JSONSchema{
 						"requiredTags": {
@@ -156,6 +157,7 @@ func TestPublishPolicyPack_AllAnalyzerInfoFieldsAreSent(t *testing.T) {
 	assert.Equal(t, expectedPolicy.Tags, policy.Tags)
 	assert.Equal(t, expectedPolicy.RemediationSteps, policy.RemediationSteps)
 	assert.Equal(t, expectedPolicy.URL, policy.URL)
+	assert.Equal(t, expectedPolicy.ID, policy.ID)
 
 	// Verify compliance framework conversion
 	require.NotNil(t, policy.Framework)

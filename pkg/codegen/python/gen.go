@@ -2727,7 +2727,12 @@ func (mod *modContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef)
 		case schema.DocRefKindType, schema.DocRefKindTypeProperty:
 			switch t := ref.Type.(type) {
 			case *schema.ObjectType:
-				base = tokenToName(t.Token) + "Args"
+				// Prefer the input class. An output-only type has no input class.
+				if !mod.details(t.InputShape).inputType && mod.details(t).outputType {
+					base = mod.unqualifiedObjectTypeName(t, false)
+				} else {
+					base = mod.unqualifiedObjectTypeName(t.InputShape, true)
+				}
 			case *schema.EnumType:
 				base = tokenToName(t.Token)
 			}

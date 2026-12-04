@@ -763,7 +763,7 @@ func TestUvWindowsError(t *testing.T) {
 	case <-done:
 		require.Contains(t, stdout, "Duplicate resource URN")
 	case <-time.After(3 * time.Minute):
-		t.Fatal("Timed out waiting for TestUvWindowsError")
+		require.FailNow(t, "Timed out waiting for TestUvWindowsError")
 	}
 }
 

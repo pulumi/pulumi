@@ -23,7 +23,7 @@ func MultiWord(ctx *pulumi.Context, args *MultiWordArgs, opts ...pulumi.InvokeOp
 }
 
 type MultiWordArgs struct {
-	// Will be used to set MultiWord.Out.
+	// Will be used to set MultiWordResult.Out.
 	In bool `pulumi:"in"`
 }
 
@@ -38,7 +38,7 @@ func MultiWordOutput(ctx *pulumi.Context, args MultiWordOutputArgs, opts ...pulu
 }
 
 type MultiWordOutputArgs struct {
-	// Will be used to set MultiWord.Out.
+	// Will be used to set MultiWordResult.Out.
 	In pulumi.BoolInput `pulumi:"in"`
 }
 

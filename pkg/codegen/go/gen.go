@@ -1151,7 +1151,7 @@ func (pkg *pkgContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef)
 		case schema.DocRefKindFunctionInputProperty:
 			base = pkg.docRefFunctionName(ref.Function) + "Args"
 		case schema.DocRefKindFunctionOutputProperty:
-			base = pkg.docRefFunctionName(ref.Function)
+			base = pkg.docRefFunctionName(ref.Function) + "Result"
 		case schema.DocRefKindType, schema.DocRefKindTypeProperty:
 			base = pkg.tokenToType(ref.Type.String())
 		case schema.DocRefKindProvider, schema.DocRefKindProviderProperty:
