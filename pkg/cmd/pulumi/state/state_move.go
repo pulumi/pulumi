@@ -356,8 +356,8 @@ func (cmd *stateMoveCmd) Run(
 	// that are going to be moved.
 	remainingResources := make(map[string]*pkgresource.State)
 	var resourcesToMoveOrdered []*pkgresource.State
-	// destOrder also holds the providers to copy, at their source position, so that each one comes
-	// after its parent and its dependencies in the destination.
+	// destOrder holds all the resources to move plus the providers to copy, in source order, so that
+	// each provider comes after its parent and its dependencies in the destination.
 	var destOrder []*pkgresource.State
 	for _, res := range sourceSnapshot.Resources {
 		if _, ok := resourcesToMove[string(res.URN)]; ok {
