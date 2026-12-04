@@ -1,0 +1,4 @@
+component: sdk
+kind: fix
+body: Fix resource transforms changing references to unregistered resources into strings
+time: 2026-12-04T16:56:40Z

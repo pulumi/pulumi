@@ -232,13 +232,17 @@ export async function serializePropertiesReturnDeps(label: string, props: Inputs
 /**
  * Fetches the raw outputs and deserializes them from a gRPC call result.
  */
-export function deserializeProperties(outputsStruct: gstruct.Struct, keepUnknowns?: boolean): Inputs {
+export function deserializeProperties(
+    outputsStruct: gstruct.Struct,
+    keepUnknowns?: boolean,
+    keepUnregisteredResourceReferences = false,
+): Inputs {
     const props: Inputs = {};
     const outputs = outputsStruct.toJavaScript();
     for (const k of Object.keys(outputs)) {
         // We treat properties with undefined values as if they do not exist.
         if (outputs[k] !== undefined) {
-            props[k] = deserializeProperty(outputs[k], keepUnknowns);
+            props[k] = deserializeProperty(outputs[k], keepUnknowns, keepUnregisteredResourceReferences);
         }
     }
     return props;
@@ -386,6 +390,44 @@ export const specialResourceSig = "5cf8f73096256a8f31e491e813e4eb8e";
  * @see sdk/go/common/resource/properties.go.
  */
 export const specialOutputValueSig = "d0e6a833031e9bbcd3f4e8bde6ca49a4";
+
+let unregisteredComponentResourceType: (new (urn: string) => Resource) | undefined;
+
+// resource.ts circularly imports this module, so defer extending Resource until deserialization.
+function createUnregisteredComponentResource(urn: string): Resource {
+    if (unregisteredComponentResourceType === undefined) {
+        unregisteredComponentResourceType = class extends Resource {
+            // ComponentResource.isInstance uses this structural marker.
+            public readonly __pulumiComponentResource = true;
+
+            constructor(resourceURN: string) {
+                super("", "", false, {}, {}, false, true);
+
+                (<any>this).urn = new Output(
+                    this,
+                    Promise.resolve(resourceURN),
+                    Promise.resolve(true),
+                    Promise.resolve(false),
+                    Promise.resolve([]),
+                );
+            }
+        };
+    }
+
+    return new unregisteredComponentResourceType!(urn);
+}
+
+function createUnregisteredCustomResource(urn: string, id: string | undefined): CustomResource {
+    const resource = new DependencyResource(urn);
+    (<any>resource).id = new Output(
+        resource,
+        Promise.resolve(id),
+        Promise.resolve(id !== undefined),
+        Promise.resolve(false),
+        Promise.resolve([]),
+    );
+    return resource;
+}
 
 /** @internal */
 export function serializeSecretValue(value: any): any {
@@ -732,7 +774,11 @@ export function unwrapSecretValues(value: unknown): [unknown, boolean] {
  * Unpacks some special types, reversing the process undertaken by
  * {@link serializeProperty}.
  */
-export function deserializeProperty(prop: any, keepUnknowns?: boolean): any {
+export function deserializeProperty(
+    prop: any,
+    keepUnknowns?: boolean,
+    keepUnregisteredResourceReferences = false,
+): any {
     if (prop === undefined) {
         throw new Error("unexpected undefined property value during deserialization");
     } else if (prop === unknownValue) {
@@ -746,7 +792,7 @@ export function deserializeProperty(prop: any, keepUnknowns?: boolean): any {
         let hadSecret = false;
         const elems: any[] = [];
         for (const e of prop) {
-            prop = deserializeProperty(e, keepUnknowns);
+            prop = deserializeProperty(e, keepUnknowns, keepUnregisteredResourceReferences);
             hadSecret = hadSecret || isRpcSecret(prop);
             elems.push(unwrapRpcSecret(prop));
         }
@@ -778,7 +824,11 @@ export function deserializeProperty(prop: any, keepUnknowns?: boolean): any {
                     if (prop["assets"]) {
                         const assets: asset.AssetMap = {};
                         for (const name of Object.keys(prop["assets"])) {
-                            const a = deserializeProperty(prop["assets"][name], keepUnknowns);
+                            const a = deserializeProperty(
+                                prop["assets"][name],
+                                keepUnknowns,
+                                keepUnregisteredResourceReferences,
+                            );
                             if (!asset.Asset.isInstance(a) && !asset.Archive.isInstance(a)) {
                                 throw new Error(
                                     "Expected an AssetArchive's assets to be unmarshaled Asset or Archive objects",
@@ -797,7 +847,7 @@ export function deserializeProperty(prop: any, keepUnknowns?: boolean): any {
                 case specialSecretSig:
                     return {
                         [specialSigKey]: specialSecretSig,
-                        value: deserializeProperty(prop["value"], keepUnknowns),
+                        value: deserializeProperty(prop["value"], keepUnknowns, keepUnregisteredResourceReferences),
                     };
                 case specialResourceSig:
                     // Deserialize the resource into a live Resource reference
@@ -832,18 +882,31 @@ export function deserializeProperty(prop: any, keepUnknowns?: boolean): any {
                         }
                     }
 
-                    // If we've made it here, deserialize the reference as either a URN or an ID (if present).
-                    if (prop["id"]) {
-                        const id = prop["id"];
-                        return deserializeProperty(id === "" ? unknownValue : id, keepUnknowns);
+                    // If we've made it here, there is no registered resource class for this reference. Resource
+                    // transforms need a dependency-resource-like object so serializing it preserves the reference.
+                    if (!keepUnregisteredResourceReferences) {
+                        if (prop["id"]) {
+                            const id = prop["id"];
+                            return deserializeProperty(id === "" ? unknownValue : id, keepUnknowns);
+                        }
+                        return urn;
                     }
-                    return urn;
+
+                    if (prop["id"] !== undefined) {
+                        const rawID = prop["id"];
+                        const id =
+                            rawID === "" || rawID === unknownValue
+                                ? undefined
+                                : deserializeProperty(rawID, keepUnknowns, true);
+                        return createUnregisteredCustomResource(urn, id);
+                    }
+                    return createUnregisteredComponentResource(urn);
 
                 case specialOutputValueSig:
                     let value = prop["value"];
                     const isKnown = value !== undefined;
                     if (isKnown) {
-                        value = deserializeProperty(value, keepUnknowns);
+                        value = deserializeProperty(value, keepUnknowns, keepUnregisteredResourceReferences);
                     }
 
                     const isSecret = prop["secret"] === true;
@@ -873,7 +936,7 @@ export function deserializeProperty(prop: any, keepUnknowns?: boolean): any {
         let hadSecrets = false;
 
         for (const k of Object.keys(prop)) {
-            const o = deserializeProperty(prop[k], keepUnknowns);
+            const o = deserializeProperty(prop[k], keepUnknowns, keepUnregisteredResourceReferences);
             hadSecrets = hadSecrets || isRpcSecret(o);
             obj[k] = unwrapRpcSecret(o);
         }
