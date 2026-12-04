@@ -33,6 +33,7 @@ import (
 	git "github.com/go-git/go-git/v6"
 	"github.com/go-git/go-git/v6/config"
 	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/plumbing/transport"
 	"github.com/go-git/go-git/v6/plumbing/transport/http"
 	gitssh "github.com/go-git/go-git/v6/plumbing/transport/ssh"
 	"github.com/stretchr/testify/assert"
@@ -941,4 +942,74 @@ func TestGetLatestTagOrHash(t *testing.T) {
 			assert.Equal(t, c.expected.String(), v.String())
 		})
 	}
+}
+
+func TestWithCredentialsHint(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		endpoint    string
+		err         error
+		contains    []string
+		notContains []string
+	}{
+		{
+			name:     "github auth required names GITHUB_TOKEN",
+			endpoint: "https://github.com/acme/private.git",
+			err:      transport.ErrAuthenticationRequired,
+			contains: []string{"GITHUB_TOKEN", "insteadOf"},
+		},
+		{
+			name:     "gitlab authorization failed names GITLAB_TOKEN",
+			endpoint: "https://gitlab.com/acme/private.git",
+			err:      transport.ErrAuthorizationFailed,
+			contains: []string{"GITLAB_TOKEN"},
+		},
+		{
+			name:     "azure devops repository not found names AZURE_DEV_OPS_TOKEN",
+			endpoint: "https://dev.azure.com/acme/project/_git/private",
+			err:      transport.ErrRepositoryNotFound,
+			contains: []string{"AZURE_DEV_OPS_TOKEN"},
+		},
+		{
+			name:     "bitbucket auth required names BITBUCKET_TOKEN",
+			endpoint: "https://bitbucket.org/acme/private.git",
+			err:      transport.ErrAuthenticationRequired,
+			contains: []string{"BITBUCKET_TOKEN"},
+		},
+		{
+			name:        "unknown host names the generic options",
+			endpoint:    "https://git.example.com/acme/private.git",
+			err:         transport.ErrAuthenticationRequired,
+			contains:    []string{"GENERIC_VCS_TOKEN", "GIT_USERNAME", "GIT_PASSWORD"},
+			notContains: []string{"GITHUB_TOKEN"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := withCredentialsHint(tt.endpoint, fmt.Errorf("cloning: %w", tt.err))
+			require.ErrorIs(t, err, tt.err, "the original error must stay in the chain")
+			for _, s := range tt.contains {
+				assert.Contains(t, err.Error(), s)
+			}
+			for _, s := range tt.notContains {
+				assert.NotContains(t, err.Error(), s)
+			}
+		})
+	}
+}
+
+func TestWithCredentialsHintLeavesOtherErrorsAlone(t *testing.T) {
+	t.Parallel()
+
+	other := errors.New("connection reset")
+	assert.Same(t, other, withCredentialsHint("https://github.com/acme/repo.git", other),
+		"a non-auth error must be returned unchanged")
+
+	assert.Same(t, transport.ErrAuthenticationRequired,
+		withCredentialsHint("git@github.com:acme/repo.git", transport.ErrAuthenticationRequired),
+		"an SSH remote must not get the token hint")
 }

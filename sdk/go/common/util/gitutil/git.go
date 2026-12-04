@@ -475,6 +475,38 @@ func getAuthForURL(url string) (string, clientOption, error) {
 	return endpoint, auth, nil
 }
 
+// withCredentialsHint adds a hint naming the credentials getAuthForURL reads when an HTTP(S) remote refuses a
+// request or says the repository doesn't exist, which is how hosts answer an unauthenticated request for a private
+// repository. go-git's own message never says credentials are missing, so the failure looks like a broken URL.
+func withCredentialsHint(endpoint string, err error) error {
+	if !strings.HasPrefix(endpoint, "https://") && !strings.HasPrefix(endpoint, "http://") {
+		return err
+	}
+	if !errors.Is(err, transport.ErrAuthenticationRequired) &&
+		!errors.Is(err, transport.ErrAuthorizationFailed) &&
+		!errors.Is(err, transport.ErrRepositoryNotFound) {
+		return err
+	}
+
+	sshHint := "To use SSH keys, add a git url.<base>.insteadOf rule that rewrites the URL to SSH."
+	var tokenVar string
+	switch {
+	case strings.Contains(endpoint, "github"):
+		tokenVar = "GITHUB_TOKEN"
+	case strings.Contains(endpoint, "gitlab"):
+		tokenVar = "GITLAB_TOKEN"
+	case strings.Contains(endpoint, "dev.azure.com") || strings.Contains(endpoint, "visualstudio.com"):
+		tokenVar = "AZURE_DEV_OPS_TOKEN"
+	case strings.Contains(endpoint, "bitbucket"):
+		tokenVar = "BITBUCKET_TOKEN"
+	default:
+		return fmt.Errorf("%w\n\nhint: if this is a private repository, set GENERIC_VCS_TOKEN to a token that "+
+			"can read it, or set GIT_USERNAME and GIT_PASSWORD. %s", err, sshHint)
+	}
+	return fmt.Errorf("%w\n\nhint: if this is a private repository, set %s to a token that can read it. "+
+		"GENERIC_VCS_TOKEN, or GIT_USERNAME and GIT_PASSWORD, also work. %s", err, tokenVar, sshHint)
+}
+
 // sshUserSettings allows us to ingect mock SSH config.
 type sshUserSettings interface {
 	GetStrict(alias, key string) (string, error)
@@ -632,7 +664,7 @@ func GitCloneAndCheckoutCommit(ctx context.Context, url string, commit plumbing.
 		ClientOptions: gitClientOptions(auth),
 	})
 	if err != nil {
-		return err
+		return withCredentialsHint(u, err)
 	}
 
 	w, err := repo.Worktree()
@@ -660,7 +692,7 @@ func GitCloneAndCheckoutRevision(ctx context.Context, url string, revision plumb
 		ClientOptions: gitClientOptions(auth),
 	})
 	if err != nil {
-		return err
+		return withCredentialsHint(u, err)
 	}
 
 	hash, err := repo.ResolveRevision(revision)
@@ -822,7 +854,7 @@ func gitCloneOrPull(
 			strings.Join(messages, "\n"))
 	}
 
-	return cloneErr
+	return withCredentialsHint(u, cloneErr)
 }
 
 // We currently accept Gist URLs in the form: https://gist.github.com/owner/id.
@@ -1067,9 +1099,13 @@ func gitListRefs(ctx context.Context, url string) ([]*plumbing.Reference, error)
 		return nil, err
 	}
 
-	return remote.List(&git.ListOptions{
+	refs, err := remote.List(&git.ListOptions{
 		ClientOptions: gitClientOptions(auth),
 	})
+	if err != nil {
+		return nil, withCredentialsHint(endpoint, err)
+	}
+	return refs, nil
 }
 
 // GitListBranchesAndTags fetches a remote Git repository's branch and tag references
