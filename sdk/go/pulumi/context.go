@@ -2270,7 +2270,7 @@ type resourceState struct {
 	pluginDownloadURL string
 	name              string
 	transformations   []ResourceTransformation
-	// custom is true for custom and provider resources, whose "id" comes from the engine rather than from outputs.
+	// custom is true for custom resources, whose "id" is assigned by the engine rather than read from outputs.
 	custom bool
 }
 
