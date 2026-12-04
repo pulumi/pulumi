@@ -3359,6 +3359,57 @@ func (pc *Client) PostNeoTaskUserEvent(
 	}{Event: body}, nil)
 }
 
+// ListAgentDefinitions lists an organization's agents (GET /api/preview/agents/{orgName}/definitions).
+func (pc *Client) ListAgentDefinitions(
+	ctx context.Context, orgName string,
+) (cloudapitype.ListAgentDefinitionsResponse, error) {
+	path := fmt.Sprintf("/api/preview/agents/%s/definitions", url.PathEscape(orgName))
+
+	var resp cloudapitype.ListAgentDefinitionsResponse
+	if err := pc.restCall(ctx, http.MethodGet, path, nil, nil, &resp); err != nil {
+		return resp, fmt.Errorf("listing agents: %w", err)
+	}
+	return resp, nil
+}
+
+// CreateAgentDefinition creates an agent (POST /api/preview/agents/{orgName}/definitions).
+func (pc *Client) CreateAgentDefinition(
+	ctx context.Context, orgName string, req cloudapitype.CreateAgentDefinitionRequest,
+) (cloudapitype.AgentDefinition, error) {
+	path := fmt.Sprintf("/api/preview/agents/%s/definitions", url.PathEscape(orgName))
+
+	var resp cloudapitype.AgentDefinition
+	if err := pc.restCall(ctx, http.MethodPost, path, nil, req, &resp); err != nil {
+		return cloudapitype.AgentDefinition{}, fmt.Errorf("creating agent: %w", err)
+	}
+	return resp, nil
+}
+
+// UpdateAgentDefinition replaces an agent's configuration
+// (PUT /api/preview/agents/{orgName}/definitions/{definitionID}).
+func (pc *Client) UpdateAgentDefinition(
+	ctx context.Context, orgName, definitionID string, req cloudapitype.CreateAgentDefinitionRequest,
+) (cloudapitype.AgentDefinition, error) {
+	path := fmt.Sprintf("/api/preview/agents/%s/definitions/%s",
+		url.PathEscape(orgName), url.PathEscape(definitionID))
+
+	var resp cloudapitype.AgentDefinition
+	if err := pc.restCall(ctx, http.MethodPut, path, nil, req, &resp); err != nil {
+		return cloudapitype.AgentDefinition{}, fmt.Errorf("updating agent: %w", err)
+	}
+	return resp, nil
+}
+
+// DeleteAgentDefinition deletes an agent (DELETE /api/preview/agents/{orgName}/definitions/{definitionID}).
+func (pc *Client) DeleteAgentDefinition(ctx context.Context, orgName, definitionID string) error {
+	path := fmt.Sprintf("/api/preview/agents/%s/definitions/%s",
+		url.PathEscape(orgName), url.PathEscape(definitionID))
+	if err := pc.restCall(ctx, http.MethodDelete, path, nil, nil, nil); err != nil {
+		return fmt.Errorf("removing agent: %w", err)
+	}
+	return nil
+}
+
 func (pc *Client) callCopilot(ctx context.Context, requestBody any) (string, error) {
 	jsonData, err := json.Marshal(requestBody)
 	if err != nil {
