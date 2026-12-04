@@ -17,7 +17,6 @@ package org
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"strconv"
@@ -26,7 +25,6 @@ import (
 	"github.com/jedib0t/go-pretty/v6/text"
 	"github.com/spf13/cobra"
 
-	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cloud"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
@@ -86,7 +84,7 @@ type orgUsageGetArgs struct {
 
 // newOrgUsageGetCmd builds `pulumi org usage get`. factory produces the cloud
 // client and resolves the effective org; pass nil to use the production
-// factory backed by [cloud.ResolveContext].
+// factory backed by [resolveCloudClient].
 func newOrgUsageGetCmd(factory orgUsageGetClientFactory) *cobra.Command {
 	if factory == nil {
 		factory = defaultUsageGetClientFactory
@@ -165,30 +163,12 @@ func runOrgUsageGet(
 	return args.render(w, resp)
 }
 
-// defaultUsageGetClientFactory is the production wiring: resolve the cloud
-// context, require a logged-in cloud session, and hand back the underlying
-// *client.Client.
+// defaultUsageGetClientFactory is the production wiring, backed by
+// [resolveCloudClient].
 func defaultUsageGetClientFactory(
 	ctx context.Context, orgOverride string,
 ) (orgUsageGetClient, string, error) {
-	resolved, err := cloud.ResolveContext(ctx)
-	if err != nil {
-		return nil, "", fmt.Errorf("resolving cloud context: %w", err)
-	}
-	if !resolved.LoggedIn {
-		return nil, "", errors.New("not logged in to Pulumi Cloud; run `pulumi login` first")
-	}
-
-	org := orgOverride
-	if org == "" {
-		org = resolved.OrgName
-	}
-	if org == "" {
-		return nil, "", errors.New(
-			"no organization available; pass --org or set a default with `pulumi org set-default`")
-	}
-
-	return resolved.Client, org, nil
+	return resolveCloudClient(ctx, orgOverride)
 }
 
 // renderUsageGetTable prints the summary as a compact table. The period
