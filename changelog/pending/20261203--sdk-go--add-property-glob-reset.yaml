@@ -1,0 +1,4 @@
+component: sdk/go
+kind: chore
+body: Add `Reset` method to `property.Glob` for resetting values along a path
+time: 2026-12-03T12:00:00.000000-08:00

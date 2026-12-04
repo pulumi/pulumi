@@ -1856,9 +1856,9 @@ func (s *RefreshStep) Apply() (resource.Status, StepCompleteFunc, error) {
 				s.deployment.Diag(),
 				s.new.URN, s.new.ID,
 				// pass new inputs/outputs as old inputs/outputs
-				s.new.Inputs, s.new.Outputs,
+				resource.FromResourcePropertyMap(s.new.Inputs), resource.FromResourcePropertyMap(s.new.Outputs),
 				// pass old inputs as new inputs
-				s.old.Inputs,
+				resource.FromResourcePropertyMap(s.old.Inputs),
 				prov, s.deployment.opts.DryRun, s.old.IgnoreChanges,
 			)
 			if err != nil {
@@ -2359,8 +2359,11 @@ func (s *ImportStep) Apply() (_ resource.Status, _ StepCompleteFunc, err error) 
 	}
 
 	// Set inputs back to their old values (if any) for any "ignored" properties
-	processedInputs := processIgnoreChanges(s.deployment.Diag(), s.new.URN, s.new.Inputs, s.old.Inputs, s.ignoreChanges)
-	s.new.Inputs = processedInputs
+	processedInputs := processIgnoreChanges(s.deployment.Diag(), s.new.URN,
+		resource.FromResourcePropertyMap(s.new.Inputs),
+		resource.FromResourcePropertyMap(s.old.Inputs),
+		s.ignoreChanges)
+	s.new.Inputs = resource.ToResourcePropertyMap(processedInputs)
 
 	// If we were asked to replace an existing, non-External resource, pend the deletion here.
 	if s.replacing {
@@ -2646,7 +2649,11 @@ func (s *DiffStep) Apply() (resource.Status, StepCompleteFunc, error) {
 
 	diff, err := diffResource(
 		s.deployment.Diag(),
-		s.new.URN, s.old.ID, s.old.Inputs, s.old.Outputs, s.new.Inputs, prov, s.deployment.opts.DryRun, s.ignoreChanges,
+		s.new.URN, s.old.ID,
+		resource.FromResourcePropertyMap(s.old.Inputs),
+		resource.FromResourcePropertyMap(s.old.Outputs),
+		resource.FromResourcePropertyMap(s.new.Inputs),
+		prov, s.deployment.opts.DryRun, s.ignoreChanges,
 	)
 	if err != nil {
 		s.pcs.Reject(err)
