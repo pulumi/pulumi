@@ -101,8 +101,12 @@ export class Analyzer {
         const config = ts.readConfigFile(configPath, ts.sys.readFile);
         const parsedConfig = ts.parseJsonConfigFileContent(config.config, ts.sys, path.dirname(configPath));
         parsedConfig.options["strictNullChecks"] = true;
+        const entryPoint = this.findProgramEntryPoint();
+        const additionalRootNames = parsedConfig.fileNames.filter(
+            (fileName) => fileName !== entryPoint && (parsedConfig.options.noResolve || fileName.endsWith(".d.ts")),
+        );
         this.program = ts.createProgram({
-            rootNames: parsedConfig.fileNames,
+            rootNames: entryPoint ? [entryPoint, ...additionalRootNames] : [],
             options: parsedConfig.options,
         });
         this.checker = this.program.getTypeChecker();
@@ -112,7 +116,13 @@ export class Analyzer {
 
     public analyze(): AnalyzeResult {
         // Find the entry point file
-        const entryPoint = this.findProgramEntryPoint();
+        const entryPointPath = this.program.getRootFileNames()[0];
+        const entryPoint = entryPointPath ? this.program.getSourceFile(entryPointPath) : undefined;
+        if (!entryPoint) {
+            throw new Error(
+                `No entry points found in ${this.dir}. Expected either 'exports' or 'main' in package.json, or an index.ts file in root or src directory.`,
+            );
+        }
         // Track remaining files we need to process
         const filesToProcess: typescript.SourceFile[] = [entryPoint];
         // Track which files we've already processed
@@ -174,18 +184,14 @@ Please ensure these components are properly imported to your package's entry poi
         };
     }
 
-    private findProgramEntryPoint(): typescript.SourceFile {
+    private findProgramEntryPoint(): string | undefined {
         // Helper to convert JS paths to TS paths and resolve them
-        const tryResolveSourceFile = (jsPath: string): typescript.SourceFile | undefined => {
+        const tryResolveSourcePath = (jsPath: string): string | undefined => {
             let tsPath = jsPath.replace(/\.js$/, ".ts");
             if (!path.isAbsolute(tsPath)) {
                 tsPath = path.join(this.dir, tsPath);
             }
-            const sourceFile = this.program.getSourceFile(tsPath);
-            if (sourceFile) {
-                return sourceFile;
-            }
-            return undefined;
+            return ts.sys.fileExists(tsPath) ? tsPath : undefined;
         };
 
         // 1. Check package.json for exports field
@@ -204,34 +210,31 @@ Please ensure these components are properly imported to your package's entry poi
             }
 
             if (entryPath) {
-                const sourceFile = tryResolveSourceFile(entryPath);
-                if (sourceFile) {
-                    return sourceFile;
+                const sourcePath = tryResolveSourcePath(entryPath);
+                if (sourcePath) {
+                    return sourcePath;
                 }
             }
         }
 
         // 2. Check package.json for main field
         if (this.packageJSON.main) {
-            const sourceFile = tryResolveSourceFile(this.packageJSON.main);
-            if (sourceFile) {
-                return sourceFile;
+            const sourcePath = tryResolveSourcePath(this.packageJSON.main);
+            if (sourcePath) {
+                return sourcePath;
             }
         }
 
         // 3. Default to index.ts in root or src directory
         const defaultPaths = ["index.ts", "src/index.ts"];
         for (const relativePath of defaultPaths) {
-            const fullPath = path.join(this.dir, relativePath);
-            const sourceFile = this.program.getSourceFile(fullPath);
-            if (sourceFile) {
-                return sourceFile;
+            const sourcePath = tryResolveSourcePath(relativePath);
+            if (sourcePath) {
+                return sourcePath;
             }
         }
 
-        throw new Error(
-            `No entry points found in ${this.dir}. Expected either 'exports' or 'main' in package.json, or an index.ts file in root or src directory.`,
-        );
+        return undefined;
     }
 
     private collectImportedFiles(sourceFile: typescript.SourceFile): typescript.SourceFile[] {
