@@ -81,6 +81,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/project/newcmd"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/rattler"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/schema"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/skill"
 	cmdStack "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/stack"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/state"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/templatecmd"
@@ -604,6 +605,7 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 			Name: "AI Commands",
 			Commands: []*cobra.Command{
 				neo.NewNeoCmd(),
+				skill.NewSkillCmd(),
 			},
 		},
 	})
