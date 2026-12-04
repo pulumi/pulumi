@@ -70,6 +70,9 @@ func main() {
 	if err != nil {
 		cmd.DisplayErrorMessage(pulumiCmd.Context(), err, pulumiCmd.ErrOrStderr())
 	}
+	if wd, wdErr := os.Getwd(); wdErr == nil {
+		hm.OfferAgentSkillsForAgents(wd)
+	}
 	hm.Flush(pulumiCmd.ErrOrStderr())
 	cleanup()
 	if err != nil {
