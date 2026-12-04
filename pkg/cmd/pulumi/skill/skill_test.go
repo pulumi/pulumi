@@ -19,6 +19,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -103,6 +104,8 @@ func TestSkillPath(t *testing.T) {
 		{"top/pulumi/skills/good/SKILL.md", filepath.Join("pulumi", "skills", "good", "SKILL.md")},
 		{"top/pulumi/skills/good/references/more.md", filepath.Join("pulumi", "skills", "good", "references", "more.md")},
 		{"pax_global_header", ""},
+		{"top/pulumi-agent-skills.json", "pulumi-agent-skills.json"},
+		{"top/pulumi/pulumi-agent-skills.json", ""},
 		{"top/README.md", ""},
 		{"top/pulumi/skills/good/", ""},
 		{"top/pulumi/skills/good/../../escape", ""},
@@ -329,4 +332,26 @@ func TestFetcherRejectsUnexpectedReleaseNames(t *testing.T) {
 		_, err := f.fetch(t.Context())
 		require.ErrorContains(t, err, "unexpected release tag", tag)
 	}
+}
+
+func TestLoadReleaseFormat(t *testing.T) {
+	t.Parallel()
+	load := func(format string) (release, error) {
+		files := maps.Clone(testFiles)
+		files["agent-skills-1.0.0/pulumi-agent-skills.json"] = format
+		dir := filepath.Join(t.TempDir(), "1.0.0")
+		require.NoError(t, archive.ExtractTGZWithRemap(bytes.NewReader(tarball(t, files, nil)), dir, skillPath))
+		return loadRelease(dir, semver.MustParse("1.0.0"))
+	}
+
+	rel, err := load(`{"formatVersion": 1}`)
+	require.NoError(t, err)
+	require.Len(t, rel.Skills, 3)
+
+	_, err = load(`{"formatVersion": 2}`)
+	require.ErrorContains(t, err, "pulumi/agent-skills v1.0.0 uses format 2, which this version of the Pulumi CLI "+
+		"doesn't support; upgrade the Pulumi CLI")
+
+	_, err = load(`not json`)
+	require.ErrorContains(t, err, "reading the format of pulumi/agent-skills v1.0.0")
 }
