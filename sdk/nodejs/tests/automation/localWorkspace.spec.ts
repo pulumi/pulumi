@@ -27,7 +27,15 @@ import {
     ProjectSettings,
 } from "../../automation";
 import { CustomResource, ComponentResource, ComponentResourceOptions, Config, output, ResourceHook } from "../../index";
-import { getCloudTestOrg, getTestOrg, getTestSuffix, withCloudBackend, withStack, withTestBackend } from "./util";
+import {
+    getCloudTestOrg,
+    getTestOrg,
+    getTestSuffix,
+    requireSecret,
+    withCloudBackend,
+    withStack,
+    withTestBackend,
+} from "./util";
 
 const userAgent = "pulumi/pulumi/test";
 
@@ -914,7 +922,8 @@ describe("LocalWorkspace", () => {
         });
     });
 
-    it("can import resources into a stack using resource definitions", async () => {
+    it("can import resources into a stack using resource definitions", async function () {
+        requireSecret(this, "PULUMI_ACCESS_TOKEN");
         const workDir = upath.joinSafe(__dirname, "data", "import");
         const stackName = fullyQualifiedStackName(getCloudTestOrg(), "node_test", `int_test${getTestSuffix()}`);
         const stack = await LocalWorkspace.createStack({ workDir, stackName }, withCloudBackend({}));
@@ -948,7 +957,8 @@ describe("LocalWorkspace", () => {
         await stack.workspace.removePlugin("random", pulumiRandomVersion);
     });
 
-    it("can import resources into a stack without generating code", async () => {
+    it("can import resources into a stack without generating code", async function () {
+        requireSecret(this, "PULUMI_ACCESS_TOKEN");
         const workDir = upath.joinSafe(__dirname, "data", "import");
         const stackName = fullyQualifiedStackName(getCloudTestOrg(), "node_test", `int_test${getTestSuffix()}`);
         const stack = await LocalWorkspace.createStack({ workDir, stackName }, withCloudBackend({}));

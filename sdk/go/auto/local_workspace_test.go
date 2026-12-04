@@ -52,7 +52,12 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi/config"
 )
 
-var pulumiOrg = getTestOrg()
+// cloudOrg returns the organization for tests that depend on Pulumi Cloud. These tests need PULUMI_ACCESS_TOKEN.
+func cloudOrg(t testing.TB) string {
+	t.Helper()
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
+	return getTestOrg()
+}
 
 // localOrg is the only organization that the file backend accepts.
 const localOrg = "organization"
@@ -189,7 +194,7 @@ func TestWorkspaceSecretsProvider(t *testing.T) {
 func TestRemoveWithForce(t *testing.T) {
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -269,7 +274,7 @@ func TestRemoveWithForce(t *testing.T) {
 func TestNewStackLocalSource(t *testing.T) {
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -901,7 +906,7 @@ func TestNewStackInlineSource(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -1487,7 +1492,7 @@ func TestGetAllConfigCorrectArgs(t *testing.T) {
 	require.NoError(t, err)
 
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 
 	err = workspace.CreateStack(ctx, stackName)
 	require.NoError(t, err)
@@ -2348,7 +2353,7 @@ func TestEnvFunctions(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, ptesting.RandomStackName())
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, ptesting.RandomStackName())
 
 	pDir := filepath.Join(".", "test", pName)
 	s, err := UpsertStackLocalSource(ctx, stackName, pDir)
@@ -2412,7 +2417,7 @@ func TestTagFunctions(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, ptesting.RandomStackName())
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, ptesting.RandomStackName())
 
 	pDir := filepath.Join(".", "test", "testproj")
 	s, err := UpsertStackLocalSource(ctx, stackName, pDir)
@@ -2672,7 +2677,7 @@ func TestSupportsStackOutputs(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -3675,6 +3680,7 @@ func TestInstallWithUseLanguageVersionTools(t *testing.T) {
 
 func TestOrgGetSetDefault(t *testing.T) {
 	t.Parallel()
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 
