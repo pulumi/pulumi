@@ -1,0 +1,4 @@
+component: sdkgen/nodejs
+kind: fix
+body: Fix reinstalling a local Node.js SDK when an object type references a resource
+time: 2026-11-30T11:00:00.000000000+00:00
