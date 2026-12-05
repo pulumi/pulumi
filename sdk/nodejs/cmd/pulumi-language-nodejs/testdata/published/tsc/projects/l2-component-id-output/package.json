@@ -1,0 +1,11 @@
+{
+	"name": "l2-component-id-output",
+	"devDependencies": {
+		"@types/node": "^20"
+	},
+	"dependencies": {
+		"typescript": "^4.7.0",
+		"@pulumi/pulumi": "ROOT/artifacts/pulumi-pulumi-CORE.VERSION.tgz",
+		"@pulumi/componentid": "ROOT/artifacts/pulumi-componentid-66.0.0.tgz"
+	}
+}
