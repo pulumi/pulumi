@@ -59,7 +59,7 @@ For the NodeJS tests, for instance:
 To run a single test, you can use the `-run` flag:
 
 ```bash
-(cd sdk/python/cmd/pulumi-language-python && go test ./... -count 1 -run TestLanguage/default/l1-output-string)
+(cd sdk/python/cmd/pulumi-language-python && go test ./... -count 1 -run 'TestLanguageDefault/.*/l1-output-string')
 ```
 
 Test names typically follow the pattern `TestLanguage/${VARIANT}/${TEST_NAME}`,
@@ -67,16 +67,16 @@ where `TEST_NAME` is the name of the test and `VARIANT` represents
 language-specific variations in the conditions under which the test runs. For
 instance, Python can generate SDKs in multiple ways, either using `setup.py` or
 `pyproject.toml` to hold package metadata, or using different input types
-(`classes-and-dicts` or `classes`). Python also supports both Mypy and Pyright
+(`classes-and-dicts` or `classes`). Python supports mypy, Pyright, and Pyrefly
 as typecheckers. Each test is thus currently run three times, with the following
 variants:
 
 * `default`, which uses `setup.py`, Mypy, and the default input types.
 * `toml`, which uses `pyproject.toml`, Pyright, and `classes-and-dicts`.
-* `classes`, which uses `setup.py`, Pyright, and `classes`.
+* `classes`, which uses `setup.py`, Pyrefly's `default` preset, and `classes`.
 
-Python tests can thus be run as `TestLanguage/default/${TEST_NAME}`,
-`TestLanguage/toml/${TEST_NAME}`, and `TestLanguage/classes/${TEST_NAME}`. For
+Python tests can thus be run as `TestLanguageDefault/.*/${TEST_NAME}`,
+`TestLanguageTOML/.*/${TEST_NAME}`, and `TestLanguageClasses/.*/${TEST_NAME}`. For
 NodeJS, there are two variants: TypeScript (`forceTsc=false`) and plain
 JavaScript (`forceTsc=true`; so named because the test setup runs `tsc` on the
 project so it's runnable as plain JavaScript). Tests are thus named for example
