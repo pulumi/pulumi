@@ -1,6 +1,6 @@
 module example.com/pulumi-plaincomponent/sdk/go/v36
 
-go 1.25
+go 1.26
 
 require github.com/pulumi/pulumi/sdk/v3 v3.274.0
 

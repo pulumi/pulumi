@@ -1,6 +1,6 @@
 module example.com/pulumi-read-id-rewrite/sdk/go/v58
 
-go 1.25
+go 1.26
 
 require github.com/pulumi/pulumi/sdk/v3 v3.274.0
 
