@@ -8322,7 +8322,7 @@ func (a *API) EnvSetupAws(
 //
 // Examples:
 //
-//	pulumi env setup azure --policy Owner
+//	pulumi env setup azure --policy Contributor
 //	pulumi env setup azure --policy Reader --subscription <sub-id> --yes
 func (a *API) EnvSetupAzure(
 	ctx context.Context,
@@ -8436,7 +8436,7 @@ func (a *API) EnvSetupAzure(
 //
 // Examples:
 //
-//	pulumi env setup gcp --policy roles/owner
+//	pulumi env setup gcp --policy roles/editor
 //	pulumi env setup gcp --policy roles/viewer --project-id my-project --yes
 func (a *API) EnvSetupGcp(
 	ctx context.Context,

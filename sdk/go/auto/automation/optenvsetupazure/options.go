@@ -52,7 +52,7 @@ type Options struct {
 	Organization string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
-	// the role assigned per subscription: Owner for Pulumi programs, Reader for Pulumi Discovery, or any other role definition ID; prompted for when omitted
+	// the role assigned per subscription: Contributor for Pulumi programs that don't manage IAM, Owner for programs that do, Reader for Pulumi Discovery, or any other role definition ID; prompted for when omitted
 	Policy string
 	// Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
 	Profiling string
