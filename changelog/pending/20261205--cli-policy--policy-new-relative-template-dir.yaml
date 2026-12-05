@@ -1,0 +1,3 @@
+component: cli/policy
+kind: fix
+body: Fix `pulumi policy new` not finding a relative local template path when `--dir` is set
