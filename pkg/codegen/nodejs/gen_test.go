@@ -174,6 +174,53 @@ func TestGenerateSelfReferencingResource(t *testing.T) {
 	}
 }
 
+// Imports of the root module must not resolve through package.json, whose "main" points at the compiled output of a
+// local SDK.
+func TestGenerateRootModuleImports(t *testing.T) {
+	t.Parallel()
+
+	widget := schema.TypeSpec{Ref: "#/resources/example:index:Widget"}
+	pkg, err := schema.ImportSpec(schema.PackageSpec{
+		Name: "example",
+		Resources: map[string]schema.ResourceSpec{
+			"example:index:Widget": {},
+			"example:index:Gadget": {
+				InputProperties: map[string]schema.PropertySpec{
+					"widgetRef": {TypeSpec: schema.TypeSpec{Ref: "#/types/example:index:WidgetRef"}},
+				},
+			},
+			"example:nested:Holder": {
+				InputProperties: map[string]schema.PropertySpec{"widget": {TypeSpec: widget}},
+			},
+			"example:deep/er:Holder": {
+				InputProperties: map[string]schema.PropertySpec{"widget": {TypeSpec: widget}},
+			},
+		},
+		Types: map[string]schema.ComplexTypeSpec{
+			"example:index:WidgetRef": {
+				ObjectTypeSpec: schema.ObjectTypeSpec{
+					Type:       "object",
+					Properties: map[string]schema.PropertySpec{"widget": {TypeSpec: widget}},
+				},
+			},
+		},
+	}, nil, schema.NewNullLoader(), schema.ValidationOptions{})
+	require.NoError(t, err)
+
+	files, err := GeneratePackage("test", pkg, nil, nil, true, nil)
+	require.NoError(t, err)
+
+	for file, want := range map[string]string{
+		"types/input.ts":    `import {Widget} from "../index";`,
+		"types/output.ts":   `import {Widget} from "../index";`,
+		"nested/holder.ts":  `import {Widget} from "../index";`,
+		"deep/er/holder.ts": `import {Widget} from "../../index";`,
+	} {
+		require.Contains(t, files, file)
+		require.Contains(t, string(files[file]), want, file)
+	}
+}
+
 func TestPascalCases(t *testing.T) {
 	t.Parallel()
 
