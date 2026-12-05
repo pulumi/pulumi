@@ -2463,7 +2463,8 @@ func (g *generator) genConfigVariable(w io.Writer, v *pcl.ConfigVariable) {
 		getType = "Object"
 		useObjectConfig = true
 	default:
-		if _, ok := configType.(*model.ObjectType); ok {
+		switch configType.(type) {
+		case *model.ObjectType, *model.ListType, *model.MapType:
 			getType = "Object"
 			useObjectConfig = true
 		}
@@ -2513,6 +2514,14 @@ func (g *generator) genConfigVariable(w io.Writer, v *pcl.ConfigVariable) {
 			default:
 				g.Fgenf(w, "%s := %.3v;\n", name, expr)
 			}
+		}
+		if useObjectConfig {
+			// GetObject decodes the value into the variable, and leaves the default in place
+			// when the key is not set.
+			g.Fgenf(w, "if err := cfg.GetObject(\"%s\", &%s); err != nil {\n", v.LogicalName(), name)
+			g.Fgenf(w, "return err\n")
+			g.Fgen(w, "}\n")
+			return
 		}
 		switch configType {
 		case model.StringType:
