@@ -1,0 +1,4 @@
+component: sdk/python
+kind: improvement
+body: Support ty as a Python project type checker
+time: 2026-12-03T09:30:35.316838+01:00
