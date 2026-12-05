@@ -1,0 +1,3 @@
+component: cli
+kind: feat
+body: Add `pulumi agent` commands to manage agents in Pulumi Cloud
