@@ -1,4 +1,4 @@
 package "componentid" {
   baseProviderName    = "componentid"
-  baseProviderVersion = "64.0.0"
+  baseProviderVersion = "66.0.0"
 }

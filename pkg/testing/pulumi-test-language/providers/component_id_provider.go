@@ -48,7 +48,7 @@ func (p *ComponentIDProvider) SignalCancellation(context.Context) error {
 }
 
 func (p *ComponentIDProvider) GetPluginInfo(context.Context) (plugin.PluginInfo, error) {
-	ver := semver.Version{Major: 64}
+	ver := semver.Version{Major: 66}
 	return plugin.PluginInfo{Version: &ver}, nil
 }
 
@@ -57,7 +57,7 @@ func (p *ComponentIDProvider) GetSchema(
 ) (plugin.GetSchemaResponse, error) {
 	pkg := schema.PackageSpec{
 		Name:    "componentid",
-		Version: "64.0.0",
+		Version: "66.0.0",
 		Resources: map[string]schema.ResourceSpec{
 			"componentid:index:Component": {
 				IsComponent: true,
@@ -110,9 +110,9 @@ func (p *ComponentIDProvider) CheckConfig(
 			Failures: makeCheckConfigFailure("version", "version is not a string"),
 		}, nil
 	}
-	if version.AsString() != "64.0.0" {
+	if version.AsString() != "66.0.0" {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckConfigFailure("version", "version is not 64.0.0"),
+			Failures: makeCheckConfigFailure("version", "version is not 66.0.0"),
 		}, nil
 	}
 	if req.News.Len() != 1 {
