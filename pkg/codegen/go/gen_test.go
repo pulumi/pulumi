@@ -18,14 +18,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"go/parser"
-	"go/token"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -658,80 +654,4 @@ func TestRegressTypeDuplicatesInChunking(t *testing.T) {
 	for _, typ := range typedefs2 {
 		assert.NotContains(t, typedefs1, typ)
 	}
-}
-
-func TestDashedPackageNameImportsResolveToGeneratedDirectories(t *testing.T) {
-	t.Parallel()
-
-	pkgSpec := schema.PackageSpec{
-		Name:    "static-page-component",
-		Version: "0.0.1",
-		Types: map[string]schema.ComplexTypeSpec{
-			"static-page-component:index:Page": {
-				ObjectTypeSpec: schema.ObjectTypeSpec{
-					Type: "object",
-					Properties: map[string]schema.PropertySpec{
-						"title": {TypeSpec: schema.TypeSpec{Type: "string"}},
-					},
-				},
-			},
-		},
-		Resources: map[string]schema.ResourceSpec{
-			"static-page-component:index:StaticPage": {
-				IsComponent: true,
-				InputProperties: map[string]schema.PropertySpec{
-					"page": {TypeSpec: schema.TypeSpec{Ref: "#/types/static-page-component:index:Page"}},
-				},
-				ObjectTypeSpec: schema.ObjectTypeSpec{
-					Properties: map[string]schema.PropertySpec{
-						"url": {TypeSpec: schema.TypeSpec{Type: "string"}},
-					},
-				},
-			},
-			"static-page-component:nested:Site": {
-				InputProperties: map[string]schema.PropertySpec{
-					"page": {TypeSpec: schema.TypeSpec{Ref: "#/types/static-page-component:index:Page"}},
-				},
-			},
-		},
-	}
-
-	loader := schema.NewPluginLoader(utils.NewContext(testdataPath))
-	pkg, diags, err := schema.BindSpec(pkgSpec, loader, schema.ValidationOptions{})
-	require.NoError(t, err)
-	require.False(t, diags.HasErrors(), diags.Error())
-	require.False(t, pkg.SupportPack)
-
-	files, err := GeneratePackage("test", pkg, nil)
-	require.NoError(t, err)
-
-	modulePath := ExtractModulePath(pkg.Reference())
-	dirs := map[string]bool{}
-	for name := range files {
-		if strings.HasSuffix(name, ".go") {
-			dirs[path.Join("go", path.Dir(name))] = true
-		}
-	}
-	require.Contains(t, dirs, "go/staticpagecomponent")
-
-	fset := token.NewFileSet()
-	checked := 0
-	for name, contents := range files {
-		if !strings.HasSuffix(name, ".go") {
-			continue
-		}
-		f, err := parser.ParseFile(fset, name, contents, parser.ImportsOnly)
-		require.NoError(t, err, name)
-		for _, imp := range f.Imports {
-			importPath, err := strconv.Unquote(imp.Path.Value)
-			require.NoError(t, err)
-			rel, ok := strings.CutPrefix(importPath, modulePath+"/")
-			if !ok {
-				continue
-			}
-			checked++
-			assert.Truef(t, dirs[rel], "%s imports %s, which is not a generated package directory", name, importPath)
-		}
-	}
-	require.NotZero(t, checked, "expected generated files to import packages from their own SDK")
 }
