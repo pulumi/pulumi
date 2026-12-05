@@ -12,8 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import asyncio
-from typing import TypeVar
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Iterator
+from contextlib import contextmanager
+from typing import Optional, TypeVar
 
 T = TypeVar("T")
 
@@ -65,12 +66,41 @@ def _sync_await(awaitable: Awaitable[T]) -> T:
     return fut.result()
 
 
-def _ensure_event_loop():
-    """Ensures an asyncio event loop exists for the current thread."""
-    loop = None
+def _find_event_loop() -> Optional[asyncio.AbstractEventLoop]:
+    """Returns the current thread's event loop, or None when it does not have one."""
     try:
-        loop = asyncio.get_event_loop()
+        return asyncio.get_event_loop()
     except RuntimeError:
+        return None
+
+
+def _ensure_event_loop() -> asyncio.AbstractEventLoop:
+    """Ensures an asyncio event loop exists for the current thread."""
+    loop = _find_event_loop()
+    if loop is None:
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
     return loop
+
+
+@contextmanager
+def _scoped_event_loop() -> Iterator[asyncio.AbstractEventLoop]:
+    """Yields the current thread's event loop, closing it on exit if this scope created it.
+
+    Work that runs off the main thread, such as the mock monitor's RPC handlers, needs an
+    event loop because deserializing resource references creates outputs. A loop created
+    there outlives the call that needed it and is reported as unclosed once the worker
+    thread exits, so it is closed again as soon as the scope is done with it.
+    """
+    loop = _find_event_loop()
+    if loop is not None:
+        yield loop
+        return
+
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        yield loop
+    finally:
+        asyncio.set_event_loop(None)
+        loop.close()
