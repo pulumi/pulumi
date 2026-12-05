@@ -208,6 +208,75 @@ async def test_callback_servicer_transform_keeps_output_value_dependencies():
             await servicer.shutdown()
 
 
+@pytest.mark.asyncio
+@pytest.mark.timeout(60)
+async def test_callback_servicer_transform_keeps_unregistered_resource_references():
+    """
+    Tests that an identity transform keeps resource references whose types have no
+    registered resource module.
+
+    TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL
+    supports transforms.
+    """
+    test_settings = Settings(project="project", stack="stack", dry_run=True)
+    test_settings.monitor_features = {
+        resource_pb2.RESOURCE_MONITOR_FEATURE_RESOURCE_REFERENCES
+    }
+    settings.configure(test_settings)
+
+    component_urn = "urn:pulumi:stack::project::my:index:Component::comp"
+    custom_urn = "urn:pulumi:stack::project::my:index:Custom::res"
+    props = struct_pb2.Struct()
+    props.update(
+        {
+            "component": {
+                rpc._special_sig_key: rpc._special_resource_sig,
+                "urn": component_urn,
+            },
+            "custom": {
+                rpc._special_sig_key: rpc._special_resource_sig,
+                "urn": custom_urn,
+                "id": "res-id",
+            },
+        }
+    )
+    transform_request = resource_pb2.TransformRequest(
+        type="test:index:Component",
+        name="component",
+        properties=props,
+        options=resource_pb2.TransformResourceOptions(),
+    )
+
+    def identity(args: ResourceTransformArgs):
+        return pulumi.ResourceTransformResult(props=args.props, opts=args.opts)
+
+    async with monitor_servicer_stub(ResourceMonitorServicer()) as monitor_stub:
+        servicer = _untracked_callback_servicer(monitor_stub)
+        callback = servicer.register_transform(identity)
+
+        async with callback_servicer_stub(servicer) as stub:
+            result = await stub.Invoke(
+                CallbackInvokeRequest(
+                    token=callback.token,
+                    request=transform_request.SerializeToString(),
+                )
+            )
+            response = resource_pb2.TransformResponse.FromString(result.response)
+            assert json_format.MessageToDict(response.properties) == {
+                "component": {
+                    rpc._special_sig_key: rpc._special_resource_sig,
+                    "urn": component_urn,
+                },
+                "custom": {
+                    rpc._special_sig_key: rpc._special_resource_sig,
+                    "urn": custom_urn,
+                    "id": "res-id",
+                },
+            }
+
+            await servicer.shutdown()
+
+
 async def _identity_transform_options(
     options: resource_pb2.TransformResourceOptions,
 ) -> resource_pb2.TransformResourceOptions:

@@ -189,7 +189,9 @@ class _CallbackServicer(callback_pb2_grpc.CallbacksServicer):
                 custom=request.custom,
                 type_=request.type,
                 name=request.name,
-                props=deserialize_properties(request.properties),
+                props=deserialize_properties(
+                    request.properties, keep_unregistered_resource_references=True
+                ),
                 opts=self._resource_options(request),
             )
 
