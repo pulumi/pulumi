@@ -160,6 +160,7 @@ func TestProviderFromPathHandshakesOnce(t *testing.T) {
 		SendsOldOutputsToCheck:      true,
 		AcceptsOutputsInInvoke:      true,
 		AcceptsOutputsInCall:        true,
+		AcceptsOutputsInCheck:       true,
 	}}, recorder.handshakes)
 }
 
