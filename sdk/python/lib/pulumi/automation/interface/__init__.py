@@ -8403,7 +8403,7 @@ class API:
         :param browser: force browser sign-in instead of using existing credentials
         :param org: the Pulumi organization to configure OIDC for
         :param organization: the Pulumi organization to configure OIDC for
-        :param policy: the role assigned per subscription: Owner for Pulumi programs, Reader for Pulumi Discovery, or any other role definition ID; prompted for when omitted
+        :param policy: the role assigned per subscription: Contributor for Pulumi programs that don't manage IAM, Owner for programs that do, Reader for Pulumi Discovery, or any other role definition ID; prompted for when omitted
         :param project: the ESC project that per-subscription environments are created in
         :param subscription: an Azure `subscription` to set up (repeatable; prompted for when omitted)
         :param tenant: the Azure tenant to configure, which only its own subscriptions are visible through (prompted for when omitted)
@@ -8509,7 +8509,7 @@ class API:
         :param env: The name of the environment to operate on.
         :param org: the Pulumi organization to configure OIDC for
         :param organization: the Pulumi organization to configure OIDC for
-        :param policy: the role granted to the service account: roles/owner for Pulumi programs, roles/viewer for Pulumi Discovery, or any other role; prompted for when omitted
+        :param policy: the role granted to the service account: roles/editor for Pulumi programs that don't manage IAM, roles/owner for programs that do, roles/viewer for Pulumi Discovery, or any other role; prompted for when omitted
         :param project: the ESC project that per-project environments are created in
         :param project_id: a GCP `project` to set up (repeatable; prompted for when omitted)
         :param cwd: Working directory to run the command in.

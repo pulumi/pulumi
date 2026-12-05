@@ -17835,7 +17835,7 @@ export interface PulumiEnvSetupAzureOptions extends BaseOptions {
     org?: string;
     /** the Pulumi organization to configure OIDC for */
     organization?: string;
-    /** the role assigned per subscription: Owner for Pulumi programs, Reader for Pulumi Discovery, or any other role definition ID; prompted for when omitted */
+    /** the role assigned per subscription: Contributor for Pulumi programs that don't manage IAM, Owner for programs that do, Reader for Pulumi Discovery, or any other role definition ID; prompted for when omitted */
     policy?: string;
     /** the ESC project that per-subscription environments are created in */
     project?: string;
@@ -17875,7 +17875,7 @@ export interface PulumiEnvSetupGcpOptions extends BaseOptions {
     org?: string;
     /** the Pulumi organization to configure OIDC for */
     organization?: string;
-    /** the role granted to the service account: roles/owner for Pulumi programs, roles/viewer for Pulumi Discovery, or any other role; prompted for when omitted */
+    /** the role granted to the service account: roles/editor for Pulumi programs that don't manage IAM, roles/owner for programs that do, roles/viewer for Pulumi Discovery, or any other role; prompted for when omitted */
     policy?: string;
     /** the ESC project that per-project environments are created in */
     project?: string;
