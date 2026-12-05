@@ -1,0 +1,3 @@
+component: sdk
+kind: fix
+body: Fix component outputs named `id` reading as empty in Node.js, Go, and PCL programs

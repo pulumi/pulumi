@@ -56,6 +56,7 @@ All commands assume you're at the repo root.
 - Integration tests need the CLI and SDKs built first. `bin/` must be on `PATH`.
 - Copyright headers for new files should always be stamped with the current year.
 - Use comments judiciously, only add them where they are necessary to explain why something is happening, and for exported methods.
+- Test behavior that every language SDK must share in a language conformance test (`pkg/testing/pulumi-test-language/tests/`), not in per-SDK unit tests. A conformance test runs against every language host, including the .NET, Java, and YAML hosts in other repos, so it catches languages a unit test misses. Write the test program in PCL under `tests/testdata/<test-name>/`, add a provider under `providers/` if no existing one fits, and record each language's snapshots by running its language tests with `PULUMI_ACCEPT=true`.
 - Split changes into multiple PRs if possible, smaller PRs are preferred for reviewability. If a PR has more than one changelog it's doing too many things at once and should be split up.
 
 ## Forbidden actions

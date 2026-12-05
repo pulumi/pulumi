@@ -1903,11 +1903,14 @@ func (i *Interpreter) registerResourceWith(
 
 	// During previews a created resource has no ID yet, and a skipped create never gets
 	// one; represent it as unknown rather than a known empty string so it can't be
-	// observed as a real value.
-	if id := resp.GetId(); id == "" && (i.info.DryRun || unknown) {
-		outputs = outputs.Set("id", property.New(property.Computed))
-	} else {
-		outputs = outputs.Set("id", property.New(id))
+	// observed as a real value. A component has no engine-assigned ID, so an "id" in its
+	// outputs is an ordinary output and must be kept.
+	if _, hasID := outputs.GetOk("id"); custom || !hasID {
+		if id := resp.GetId(); id == "" && (i.info.DryRun || unknown) {
+			outputs = outputs.Set("id", property.New(property.Computed))
+		} else {
+			outputs = outputs.Set("id", property.New(id))
+		}
 	}
 	outputs = outputs.
 		Set("urn", property.New(resp.GetUrn())).

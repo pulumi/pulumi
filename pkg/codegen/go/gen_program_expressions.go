@@ -1292,6 +1292,10 @@ func (g *generator) genScopeTraversalExpression(
 			if attr, ok := last.(hcl.TraverseAttr); ok {
 				switch attr.Name {
 				case "id":
+					// Only custom resources have ID(). A component's "id" is an ordinary output field.
+					if root.Schema != nil && root.Schema.IsComponent {
+						break
+					}
 					genIDCall = true
 					expr.Traversal = expr.Traversal[:len(expr.Traversal)-1]
 				case "urn":
@@ -1910,7 +1914,7 @@ func (g *generator) genRelativeTraversal(w io.Writer,
 						shouldConvert = true
 					}
 				}
-				if key.AsString() == "id" && shouldConvert {
+				if key.AsString() == "id" && shouldConvert && !isComponentResourceOutputs(parts[i]) {
 					g.Fgenf(w, ".ID()")
 				} else {
 					g.Fgenf(w, ".%s", structFieldName(key.AsString()))
@@ -2468,4 +2472,27 @@ func isResourceReference(t model.Type) bool {
 	}
 	_, ok = model.GetObjectTypeAnnotation[*pcl.ResourceAnnotation](obj)
 	return ok
+}
+
+// isComponentResourceOutputs reports whether t is the output type of a component resource. Only custom resources have
+// ID(), so a component's "id" is an ordinary output field.
+func isComponentResourceOutputs(t model.Traversable) bool {
+	if r, ok := t.(pcl.BaseResource); ok {
+		return r.GetSchema() != nil && r.GetSchema().IsComponent
+	}
+	if output, ok := t.(*model.OutputType); ok {
+		t = output.ElementType
+	}
+	obj, ok := t.(*model.ObjectType)
+	if !ok {
+		return false
+	}
+	for _, a := range obj.Annotations {
+		if ra, ok := a.(*pcl.ResourceAnnotation); ok {
+			if r := ra.Node.GetSchema(); r != nil && r.IsComponent {
+				return true
+			}
+		}
+	}
+	return false
 }
