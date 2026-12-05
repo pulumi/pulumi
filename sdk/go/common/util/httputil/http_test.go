@@ -562,7 +562,6 @@ func TestRetryAfterHeaderDelay(t *testing.T) {
 	check("2", 2*time.Second, true)
 	// The uncapped form is what 503 maintenance waits use.
 	check("3000", 3000*time.Second, true)
-	// More seconds than a Duration holds saturates rather than wrapping.
 	check("9223372036", 9223372036*time.Second, true)
 	check("9223372037", time.Duration(math.MaxInt64), true)
 	check("99999999999999999999", time.Duration(math.MaxInt64), true)
@@ -619,7 +618,6 @@ func TestRetryOnRetryWaitCalledForServerDirectedWaits(t *testing.T) {
 
 			assert.Equal(t, http.StatusOK, res.StatusCode)
 			require.Len(t, calls, 1)
-			// A maintenance wait replaces the client backoff; a rate-limit wait is followed by it.
 			want := time.Second
 			if status == http.StatusTooManyRequests {
 				want += delay
