@@ -990,7 +990,7 @@ func TestWithCredentialsHint(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			err := withCredentialsHint(tt.endpoint, fmt.Errorf("cloning: %w", tt.err))
+			err := withCredentialsHint(tt.endpoint, nil, fmt.Errorf("cloning: %w", tt.err))
 			require.ErrorIs(t, err, tt.err, "the original error must stay in the chain")
 			for _, s := range tt.contains {
 				assert.Contains(t, err.Error(), s)
@@ -1006,10 +1006,15 @@ func TestWithCredentialsHintLeavesOtherErrorsAlone(t *testing.T) {
 	t.Parallel()
 
 	other := errors.New("connection reset")
-	assert.Same(t, other, withCredentialsHint("https://github.com/acme/repo.git", other),
+	assert.Same(t, other, withCredentialsHint("https://github.com/acme/repo.git", nil, other),
 		"a non-auth error must be returned unchanged")
 
 	assert.Same(t, transport.ErrAuthenticationRequired,
-		withCredentialsHint("git@github.com:acme/repo.git", transport.ErrAuthenticationRequired),
+		withCredentialsHint("git@github.com:acme/repo.git", nil, transport.ErrAuthenticationRequired),
 		"an SSH remote must not get the token hint")
+
+	supplied := httpAuth{&http.BasicAuth{Username: "x-access-token", Password: "rejected"}}
+	assert.Same(t, transport.ErrAuthorizationFailed,
+		withCredentialsHint("https://github.com/acme/repo.git", supplied, transport.ErrAuthorizationFailed),
+		"a remote that rejected supplied credentials must not get the token hint")
 }

@@ -435,50 +435,68 @@ func getAuthForURL(url string) (string, clientOption, error) {
 	if err != nil {
 		return "", nil, err
 	}
-	// If we have no auth, try to get it from the environment.
 	if auth == nil {
-		if strings.Contains(endpoint, "github") && os.Getenv("GITHUB_TOKEN") != "" {
-			auth = httpAuth{&http.BasicAuth{
-				Username: "x-access-token",
-				Password: os.Getenv("GITHUB_TOKEN"),
-			}}
-		} else if strings.Contains(endpoint, "gitlab") && os.Getenv("GITLAB_TOKEN") != "" {
-			auth = httpAuth{&http.BasicAuth{
-				Username: "oauth2",
-				Password: os.Getenv("GITLAB_TOKEN"),
-			}}
-		} else if (strings.Contains(endpoint, "dev.azure.com") ||
-			strings.Contains(endpoint, "visualstudio.com")) &&
-			os.Getenv("AZURE_DEV_OPS_TOKEN") != "" {
-			auth = httpAuth{&http.BasicAuth{
-				Username: "x-access-token",
-				Password: os.Getenv("AZURE_DEV_OPS_TOKEN"),
-			}}
-		} else if strings.Contains(endpoint, "bitbucket") && os.Getenv("BITBUCKET_TOKEN") != "" {
-			auth = httpAuth{&http.BasicAuth{
-				Username: "x-token-auth",
-				Password: os.Getenv("BITBUCKET_TOKEN"),
-			}}
-		} else if os.Getenv("GENERIC_VCS_TOKEN") != "" {
-			auth = httpAuth{&http.BasicAuth{
-				Username: "x-access-token",
-				Password: os.Getenv("GENERIC_VCS_TOKEN"),
-			}}
-		} else if os.Getenv("GIT_USERNAME") != "" || os.Getenv("GIT_PASSWORD") != "" {
-			auth = httpAuth{&http.BasicAuth{
-				Username: os.Getenv("GIT_USERNAME"),
-				Password: os.Getenv("GIT_PASSWORD"),
-			}}
-		}
+		auth = authFromEnv(endpoint)
 	}
 
 	return endpoint, auth, nil
 }
 
-// withCredentialsHint adds a hint naming the credentials getAuthForURL reads when an HTTP(S) remote refuses a
-// request or says the repository doesn't exist, which is how hosts answer an unauthenticated request for a private
-// repository. go-git's own message never says credentials are missing, so the failure looks like a broken URL.
-func withCredentialsHint(endpoint string, err error) error {
+// vcsHosts lists the hosts that have their own token variable, and the username each host expects alongside the
+// token. getAuthForURL reads these variables, and withCredentialsHint names them.
+var vcsHosts = []struct {
+	hosts    []string
+	envVar   string
+	username string
+}{
+	{[]string{"github"}, "GITHUB_TOKEN", "x-access-token"},
+	{[]string{"gitlab"}, "GITLAB_TOKEN", "oauth2"},
+	{[]string{"dev.azure.com", "visualstudio.com"}, "AZURE_DEV_OPS_TOKEN", "x-access-token"},
+	{[]string{"bitbucket"}, "BITBUCKET_TOKEN", "x-token-auth"},
+}
+
+func endpointMatchesHost(endpoint string, hosts []string) bool {
+	for _, host := range hosts {
+		if strings.Contains(endpoint, host) {
+			return true
+		}
+	}
+	return false
+}
+
+// authFromEnv returns basic auth for endpoint from the environment, or nil if no variable that applies is set.
+func authFromEnv(endpoint string) clientOption {
+	for _, h := range vcsHosts {
+		if endpointMatchesHost(endpoint, h.hosts) && os.Getenv(h.envVar) != "" {
+			return httpAuth{&http.BasicAuth{
+				Username: h.username,
+				Password: os.Getenv(h.envVar),
+			}}
+		}
+	}
+	if os.Getenv("GENERIC_VCS_TOKEN") != "" {
+		return httpAuth{&http.BasicAuth{
+			Username: "x-access-token",
+			Password: os.Getenv("GENERIC_VCS_TOKEN"),
+		}}
+	}
+	if os.Getenv("GIT_USERNAME") != "" || os.Getenv("GIT_PASSWORD") != "" {
+		return httpAuth{&http.BasicAuth{
+			Username: os.Getenv("GIT_USERNAME"),
+			Password: os.Getenv("GIT_PASSWORD"),
+		}}
+	}
+	return nil
+}
+
+// withCredentialsHint names the variables authFromEnv reads when an HTTP(S) remote that was sent no credentials
+// refuses a request or says the repository doesn't exist, which is how hosts answer an unauthenticated request for a
+// private repository. go-git's own message never says credentials are missing, so the failure looks like a broken
+// URL. When credentials were sent, go-git's message is enough on its own.
+func withCredentialsHint(endpoint string, auth clientOption, err error) error {
+	if auth != nil {
+		return err
+	}
 	if !strings.HasPrefix(endpoint, "https://") && !strings.HasPrefix(endpoint, "http://") {
 		return err
 	}
@@ -489,22 +507,14 @@ func withCredentialsHint(endpoint string, err error) error {
 	}
 
 	sshHint := "To use SSH keys, add a git url.<base>.insteadOf rule that rewrites the URL to SSH."
-	var tokenVar string
-	switch {
-	case strings.Contains(endpoint, "github"):
-		tokenVar = "GITHUB_TOKEN"
-	case strings.Contains(endpoint, "gitlab"):
-		tokenVar = "GITLAB_TOKEN"
-	case strings.Contains(endpoint, "dev.azure.com") || strings.Contains(endpoint, "visualstudio.com"):
-		tokenVar = "AZURE_DEV_OPS_TOKEN"
-	case strings.Contains(endpoint, "bitbucket"):
-		tokenVar = "BITBUCKET_TOKEN"
-	default:
-		return fmt.Errorf("%w\n\nhint: if this is a private repository, set GENERIC_VCS_TOKEN to a token that "+
-			"can read it, or set GIT_USERNAME and GIT_PASSWORD. %s", err, sshHint)
+	for _, h := range vcsHosts {
+		if endpointMatchesHost(endpoint, h.hosts) {
+			return fmt.Errorf("%w\n\nIf this is a private repository, set %s to a token that can read it. "+
+				"GENERIC_VCS_TOKEN, or GIT_USERNAME and GIT_PASSWORD, also work. %s", err, h.envVar, sshHint)
+		}
 	}
-	return fmt.Errorf("%w\n\nhint: if this is a private repository, set %s to a token that can read it. "+
-		"GENERIC_VCS_TOKEN, or GIT_USERNAME and GIT_PASSWORD, also work. %s", err, tokenVar, sshHint)
+	return fmt.Errorf("%w\n\nIf this is a private repository, set GENERIC_VCS_TOKEN to a token that "+
+		"can read it, or set GIT_USERNAME and GIT_PASSWORD. %s", err, sshHint)
 }
 
 // sshUserSettings allows us to ingect mock SSH config.
@@ -664,7 +674,7 @@ func GitCloneAndCheckoutCommit(ctx context.Context, url string, commit plumbing.
 		ClientOptions: gitClientOptions(auth),
 	})
 	if err != nil {
-		return withCredentialsHint(u, err)
+		return withCredentialsHint(u, auth, err)
 	}
 
 	w, err := repo.Worktree()
@@ -692,7 +702,7 @@ func GitCloneAndCheckoutRevision(ctx context.Context, url string, revision plumb
 		ClientOptions: gitClientOptions(auth),
 	})
 	if err != nil {
-		return withCredentialsHint(u, err)
+		return withCredentialsHint(u, auth, err)
 	}
 
 	hash, err := repo.ResolveRevision(revision)
@@ -854,7 +864,7 @@ func gitCloneOrPull(
 			strings.Join(messages, "\n"))
 	}
 
-	return withCredentialsHint(u, cloneErr)
+	return withCredentialsHint(u, auth, cloneErr)
 }
 
 // We currently accept Gist URLs in the form: https://gist.github.com/owner/id.
@@ -1103,7 +1113,7 @@ func gitListRefs(ctx context.Context, url string) ([]*plumbing.Reference, error)
 		ClientOptions: gitClientOptions(auth),
 	})
 	if err != nil {
-		return nil, withCredentialsHint(endpoint, err)
+		return nil, withCredentialsHint(endpoint, auth, err)
 	}
 	return refs, nil
 }
