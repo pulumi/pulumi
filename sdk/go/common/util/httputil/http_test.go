@@ -299,8 +299,9 @@ func TestRetry503HonorsRetryAfter(t *testing.T) {
 	assert.Equal(t, 2, tries)
 	assert.Equal(t, http.StatusOK, res.StatusCode)
 	// The Retry-After delay replaces the 500ms client backoff rather than adding to it.
-	assert.GreaterOrEqual(t, time.Since(start), time.Second)
-	assert.Less(t, time.Since(start), 1400*time.Millisecond)
+	elapsed := time.Since(start)
+	assert.GreaterOrEqual(t, elapsed, time.Second)
+	assert.Less(t, elapsed, time.Second+delay)
 }
 
 func TestRetry503NotRetriedUnderHandshakeTimeoutsOnly(t *testing.T) {
@@ -562,6 +563,8 @@ func TestRetryAfterHeaderDelay(t *testing.T) {
 	// The uncapped form is what 503 maintenance waits use.
 	check("3000", 3000*time.Second, true)
 	// More seconds than a Duration holds saturates rather than wrapping.
+	check("9223372036", 9223372036*time.Second, true)
+	check("9223372037", time.Duration(math.MaxInt64), true)
 	check("99999999999999999999", time.Duration(math.MaxInt64), true)
 
 	// HTTP-date form, second precision.

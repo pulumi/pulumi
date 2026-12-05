@@ -52,13 +52,14 @@ func retryAfterHeaderDelay(res *http.Response, now time.Time) (time.Duration, bo
 	}
 	var delay time.Duration
 	if seconds, err := strconv.ParseInt(header, 10, 64); err == nil || errors.Is(err, strconv.ErrRange) {
-		// delay-seconds is 1*DIGIT per the RFC; negative is malformed. More seconds than a Duration holds
-		// saturates, as a far-future HTTP-date does.
+		// delay-seconds is 1*DIGIT per the RFC; negative is malformed. On ErrRange ParseInt clamps to
+		// ±MaxInt64, so a huge negative value still fails this check.
 		if seconds < 0 {
 			return 0, false
 		}
+		// More seconds than a Duration holds saturates, as a far-future HTTP-date does.
 		delay = time.Duration(math.MaxInt64)
-		if seconds < int64(math.MaxInt64/time.Second) {
+		if seconds <= int64(math.MaxInt64/time.Second) {
 			delay = time.Duration(seconds) * time.Second
 		}
 	} else if date, err := http.ParseTime(header); err == nil {
@@ -184,10 +185,10 @@ func doWithRetry(req *http.Request, client *http.Client, opts RetryOpts) (*http.
 				return true, res, resErr
 			}
 
-			// A 503 with Retry-After signals planned unavailability: wait out the delay
-			// uncapped, within the maintenance budget. The delay replaces the client
-			// backoff rather than adding to it; the backoff only floors it, so
-			// Retry-After: 0 doesn't spin.
+			// A 503 with Retry-After signals planned unavailability: wait out the full delay,
+			// not capped at maxRetryAfterDelay as on a 429, up to the maintenance budget. The
+			// delay replaces the client backoff rather than adding to it; the backoff only
+			// floors it, so Retry-After: 0 doesn't spin.
 			if opts.PulumiServiceSignals && resErr == nil && res.StatusCode == http.StatusServiceUnavailable {
 				if delay, ok := retryAfterHeaderDelay(res, time.Now()); ok {
 					maintenanceRounds++
