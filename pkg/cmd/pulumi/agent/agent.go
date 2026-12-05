@@ -18,18 +18,24 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
+	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
+	cmdCmd "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
 type agentClient interface {
@@ -42,26 +48,72 @@ type agentClient interface {
 	) (cloudapitype.AgentDefinition, error)
 	DeleteAgentDefinition(ctx context.Context, orgName, definitionID string) error
 	GetOrgRole(ctx context.Context, orgName, roleID string) (apitype.Role, error)
+
+	CreateNeoTask(
+		ctx context.Context, orgName, content, stackName, projectName string, opts client.CreateNeoTaskOptions,
+	) (*client.NeoTaskResponse, error)
+	ListAgentTasks(
+		ctx context.Context, orgName string, opts client.ListAgentTasksOptions,
+	) (cloudapitype.ListAgentTasksResponse, error)
+	GetAgentTask(ctx context.Context, orgName, taskID string) (cloudapitype.AgentTask, error)
+	GetNeoTaskEvents(ctx context.Context, orgName, taskID string) ([]apitype.AgentConsoleEvent, string, error)
+	PostNeoTaskUserEvent(ctx context.Context, orgName, taskID string, body any) error
+
+	// URL is the Pulumi Cloud API URL, which console links are derived from.
+	URL() string
 }
 
-// agentClientFactory returns the client and the organization to use: orgFlag, else the default organization, else the
+// stackParser resolves a --stack value against the current project and the default organization.
+type stackParser interface {
+	ParseStackReference(s string) (backend.StackReference, error)
+}
+
+type agentClients struct {
+	agentClient
+	stacks stackParser
+}
+
+// resolveStack returns the project and name of the stack that a --stack value names. The stack has to belong to org.
+func (c agentClients) resolveStack(stack, org string) (string, string, error) {
+	// A stack name without an organization would get the default organization, which --org can differ from.
+	if !strings.Contains(stack, "/") {
+		stack = org + "/" + stack
+	}
+	ref, err := c.stacks.ParseStackReference(stack)
+	if err != nil {
+		return "", "", err
+	}
+	if owned, ok := ref.(interface{ Organization() (string, bool) }); ok {
+		if owner, ok := owned.Organization(); ok && owner != org {
+			return "", "", cmdCmd.ConfigurationError{Message: fmt.Sprintf(
+				"stack %s belongs to organization %s, not %s; pass --org %s",
+				ref.FullyQualifiedName(), owner, org, owner)}
+		}
+	}
+	project, _ := ref.Project()
+	return project.String(), ref.Name().String(), nil
+}
+
+// agentClientFactory returns the clients and the organization to use: orgFlag, else the default organization, else the
 // user's own.
-type agentClientFactory func(ctx context.Context, orgFlag string) (agentClient, string, error)
+type agentClientFactory func(ctx context.Context, orgFlag string) (agentClients, string, error)
 
 // NewAgentCmd creates the `pulumi agent` command.
 func NewAgentCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent",
-		Short: "Manage agents in Pulumi Cloud",
-		Long: "Manage agents in Pulumi Cloud.\n" +
+		Short: "Manage agents and the tasks they run in Pulumi Cloud",
+		Long: "Manage agents and the tasks they run in Pulumi Cloud.\n" +
 			"\n" +
 			"An agent is a saved configuration that tasks run as: its instructions, the role that sets\n" +
-			"what it can access, and the integrations it can use.\n" +
+			"what it can access, and the integrations it can use. A task is one piece of work that runs\n" +
+			"in Pulumi Cloud, where you can follow it and reply to it.\n" +
 			"\n" +
 			"To work with Neo interactively in your terminal, see `pulumi neo`.",
 		Example: "  pulumi agent list\n" +
 			"  pulumi agent new drift-fixer --instructions-file ./instructions.md\n" +
-			"  pulumi agent get drift-fixer",
+			"  pulumi agent task new --agent drift-fixer --prompt \"Fix the drift in web/prod\"\n" +
+			"  pulumi agent task get <task-id>",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return cmd.Help()
 		},
@@ -75,29 +127,34 @@ func NewAgentCmd() *cobra.Command {
 	cmd.AddCommand(newAgentNewCmd(factory))
 	cmd.AddCommand(newAgentEditCmd(factory))
 	cmd.AddCommand(newAgentRemoveCmd(factory))
+	cmd.AddCommand(newAgentTaskCmd(factory))
 	return cmd
 }
 
 func newAgentClientFactory(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) agentClientFactory {
-	return func(ctx context.Context, orgFlag string) (agentClient, string, error) {
+	return func(ctx context.Context, orgFlag string) (agentClients, string, error) {
+		project, _, err := ws.ReadProject("")
+		if err != nil && !errors.Is(err, workspace.ErrProjectNotFound) {
+			return agentClients{}, "", err
+		}
 		opts := display.Options{Color: cmdutil.GetGlobalColorization()}
-		be, err := cmdBackend.CurrentBackend(ctx, ws, lm, nil, opts)
+		be, err := cmdBackend.CurrentBackend(ctx, ws, lm, project, opts)
 		if err != nil {
-			return nil, "", err
+			return agentClients{}, "", err
 		}
 		cloudBackend, ok := be.(httpstate.Backend)
 		if !ok {
-			return nil, "", errors.New("agents require the Pulumi Cloud backend; run `pulumi login`")
+			return agentClients{}, "", errors.New("agents require the Pulumi Cloud backend; run `pulumi login`")
 		}
 		userName, orgs, _, err := cloudBackend.CurrentUser()
 		if err != nil {
-			return nil, "", err
+			return agentClients{}, "", err
 		}
 		org := orgFlag
 		if org == "" {
 			defaultOrg, err := cloudBackend.GetDefaultOrg(ctx)
 			if err != nil {
-				return nil, "", err
+				return agentClients{}, "", err
 			}
 			org = defaultOrg
 		}
@@ -105,9 +162,9 @@ func newAgentClientFactory(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) 
 			org = userName
 		}
 		if !slices.Contains(orgs, org) && org != userName {
-			return nil, "", fmt.Errorf("user %s is not a member of organization %s", userName, org)
+			return agentClients{}, "", fmt.Errorf("user %s is not a member of organization %s", userName, org)
 		}
-		return cloudBackend.Client(), org, nil
+		return agentClients{cloudBackend.Client(), cloudBackend}, org, nil
 	}
 }
 
@@ -119,6 +176,13 @@ var agentNameArgument = &constrictor.Arguments{
 	Arguments: []constrictor.Argument{{Name: "name"}},
 	Required:  1,
 }
+
+func hasStatus(err error, code int) bool {
+	apiErr, ok := errors.AsType[*apitype.ErrorResponse](err)
+	return ok && apiErr.Code == code
+}
+
+func isNotFound(err error) bool { return hasStatus(err, http.StatusNotFound) }
 
 // findAgent returns the agent with the given name. The API addresses agents by ID, so an ID is accepted too.
 func findAgent(ctx context.Context, c agentClient, org, name string) (cloudapitype.AgentDefinition, error) {
@@ -135,6 +199,44 @@ func findAgent(ctx context.Context, c agentClient, org, name string) (cloudapity
 		}
 	}
 	return cloudapitype.AgentDefinition{}, agentNotFoundError(name, org)
+}
+
+// listAgentNames maps the ID of each of the organization's agents to its name.
+func listAgentNames(ctx context.Context, c agentClient, org string) (map[string]string, error) {
+	resp, err := c.ListAgentDefinitions(ctx, org)
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[string]string, len(resp.Definitions))
+	for _, a := range resp.Definitions {
+		names[a.ID] = a.Name
+	}
+	return names, nil
+}
+
+// agentIDByName returns the ID of the agent with the given name. As in findAgent, an ID is accepted too.
+func agentIDByName(agentNames map[string]string, name, org string) (string, error) {
+	for id, n := range agentNames {
+		if n == name {
+			return id, nil
+		}
+	}
+	if _, ok := agentNames[name]; ok {
+		return name, nil
+	}
+	return "", agentNotFoundError(name, org)
+}
+
+// agentLabel returns the name of the agent with the given ID, or "" for a nil ID. A deleted agent has no name, so its
+// ID stands in.
+func agentLabel(agentID *string, agentNames map[string]string) string {
+	if agentID == nil {
+		return ""
+	}
+	if name, ok := agentNames[*agentID]; ok {
+		return name
+	}
+	return *agentID
 }
 
 func agentNotFoundError(name, org string) error {
