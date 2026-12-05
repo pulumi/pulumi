@@ -4230,7 +4230,7 @@ func ExtractImportBasePath(extPkg schema.PackageReference) string {
 		return fmt.Sprintf("%s/%s", modpath, goPackage(name))
 	}
 
-	return fmt.Sprintf("%s/go/%s", modpath, name)
+	return fmt.Sprintf("%s/go/%s", modpath, goPackage(name))
 }
 
 // ModuleAndImportPath returns the Go module path and the root import path of the SDK that
