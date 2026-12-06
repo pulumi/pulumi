@@ -1369,8 +1369,11 @@ func (sg *stepGenerator) continueStepsFromImport(
 	inputs := new.Inputs
 	if old != nil {
 		// Set inputs back to their old values (if any) for any "ignored" properties
-		processedInputs := processIgnoreChanges(sg.deployment.Diag(), urn, inputs, old.Inputs, goal.IgnoreChanges)
-		inputs = processedInputs
+		processedInputs := processIgnoreChanges(sg.deployment.Diag(), urn,
+			resource.FromResourcePropertyMap(inputs),
+			resource.FromResourcePropertyMap(old.Inputs),
+			goal.IgnoreChanges)
+		inputs = resource.ToResourcePropertyMap(processedInputs)
 	}
 
 	// We only allow unknown property values to be exposed to the provider if we are performing an update preview.
@@ -3096,7 +3099,11 @@ func (sg *stepGenerator) diff(
 		// If parallel diff isn't enabled just do the diff directly.
 		diff, err := diffResource(
 			sg.deployment.Diag(),
-			urn, old.ID, oldInputs, old.Outputs, newInputs, prov, sg.deployment.opts.DryRun, goal.IgnoreChanges,
+			urn, old.ID,
+			resource.FromResourcePropertyMap(oldInputs),
+			resource.FromResourcePropertyMap(old.Outputs),
+			resource.FromResourcePropertyMap(newInputs),
+			prov, sg.deployment.opts.DryRun, goal.IgnoreChanges,
 		)
 		return diff, nil, err
 	}
@@ -3124,7 +3131,7 @@ func (sg *stepGenerator) diff(
 
 // diffResource invokes the Diff function for the given custom resource's provider and returns the result.
 func diffResource(d diag.Sink, urn resource.URN, id resource.ID, oldInputs, oldOutputs,
-	newInputs resource.PropertyMap, prov plugin.Provider, allowUnknowns bool,
+	newInputs property.Map, prov plugin.Provider, allowUnknowns bool,
 	ignoreChanges []string,
 ) (plugin.DiffResult, error) {
 	contract.Requiref(prov != nil, "prov", "must not be nil")
@@ -3136,9 +3143,9 @@ func diffResource(d diag.Sink, urn resource.URN, id resource.ID, oldInputs, oldO
 		Name:          urn.Name(),
 		Type:          urn.Type(),
 		ID:            id,
-		OldInputs:     resource.FromResourcePropertyMap(oldInputs),
-		OldOutputs:    resource.FromResourcePropertyMap(oldOutputs),
-		NewInputs:     resource.FromResourcePropertyMap(newInputs),
+		OldInputs:     oldInputs,
+		OldOutputs:    oldOutputs,
+		NewInputs:     newInputs,
 		AllowUnknowns: allowUnknowns,
 		IgnoreChanges: ignoreChanges,
 	})
@@ -3148,10 +3155,13 @@ func diffResource(d diag.Sink, urn resource.URN, id resource.ID, oldInputs, oldO
 	if diff.Changes == plugin.DiffUnknown {
 		new := processIgnoreChanges(d, urn, newInputs, oldInputs, ignoreChanges)
 		tmp := unwrapResourceSecretsAndOutputs(oldInputs).Diff(unwrapResourceSecretsAndOutputs(new))
-		if tmp.AnyChanges() {
+		if tmp != nil && tmp.AnyChanges() {
 			diff.Changes = plugin.DiffSome
-			diff.ChangedKeys = tmp.ChangedKeys()
-			diff.DetailedDiff = plugin.NewDetailedDiffFromObjectDiff(tmp, true /* inputDiff */)
+			for _, k := range tmp.ChangedKeys() {
+				diff.ChangedKeys = append(diff.ChangedKeys, resource.PropertyKey(k))
+			}
+			diff.DetailedDiff = plugin.NewDetailedDiffFromObjectDiff(
+				resource.ToResourceObjectDiff(tmp), true /* inputDiff */)
 		} else {
 			diff.Changes = plugin.DiffNone
 		}
@@ -3159,37 +3169,30 @@ func diffResource(d diag.Sink, urn resource.URN, id resource.ID, oldInputs, oldO
 	return diff, nil
 }
 
-func unwrapResourceSecretsAndOutputs(properties resource.PropertyMap) resource.PropertyMap {
-	unwrapped := make(resource.PropertyMap, len(properties))
-	for k, v := range properties {
+func unwrapResourceSecretsAndOutputs(properties property.Map) property.Map {
+	unwrapped := make(map[string]property.Value, properties.Len())
+	for k, v := range properties.All() {
 		unwrapped[k] = unwrapResourcePropertySecretsAndOutputs(v)
 	}
-	return unwrapped
+	return property.NewMap(unwrapped)
 }
 
-func unwrapResourcePropertySecretsAndOutputs(value resource.PropertyValue) resource.PropertyValue {
+func unwrapResourcePropertySecretsAndOutputs(value property.Value) property.Value {
+	value = value.WithSecret(false).WithDependencies(nil)
 	switch {
-	case value.IsSecret():
-		return unwrapResourcePropertySecretsAndOutputs(value.SecretValue().Element)
-	case value.IsOutput():
-		return unwrapResourcePropertySecretsAndOutputs(value.OutputValue().Element)
-	case value.IsComputed():
-		return resource.NewProperty(resource.Computed{
-			Element: unwrapResourcePropertySecretsAndOutputs(value.Input().Element),
-		})
 	case value.IsArray():
-		elements := value.ArrayValue()
-		unwrapped := make([]resource.PropertyValue, len(elements))
+		elements := value.AsArray().AsSlice()
+		unwrapped := make([]property.Value, len(elements))
 		for i, element := range elements {
 			unwrapped[i] = unwrapResourcePropertySecretsAndOutputs(element)
 		}
-		return resource.NewProperty(unwrapped)
-	case value.IsObject():
-		return resource.NewProperty(unwrapResourceSecretsAndOutputs(value.ObjectValue()))
+		return property.New(unwrapped)
+	case value.IsMap():
+		return property.New(unwrapResourceSecretsAndOutputs(value.AsMap()))
 	case value.IsResourceReference():
-		ref := value.ResourceReferenceValue()
+		ref := value.AsResourceReference()
 		ref.ID = unwrapResourcePropertySecretsAndOutputs(ref.ID)
-		return resource.NewProperty(ref)
+		return property.New(ref)
 	default:
 		return value
 	}
@@ -3237,17 +3240,18 @@ func issueCheckFailures(printf func(*diag.Diag, ...any), new *pkgresource.State,
 
 // processIgnoreChanges sets the value for each ignoreChanges property in inputs to the value from oldInputs.  This has
 // the effect of ensuring that no changes will be made for the corresponding property.
-func processIgnoreChanges(d diag.Sink, urn resource.URN, inputs, oldInputs resource.PropertyMap,
+func processIgnoreChanges(d diag.Sink, urn resource.URN, inputs, oldInputs property.Map,
 	ignoreChanges []string,
-) resource.PropertyMap {
-	ignoredInputs := inputs.Copy()
+) property.Map {
+	ignoredInputs := inputs
 	var invalidPaths []string
 	for _, ignoreChange := range ignoreChanges {
-		path, err := resource.ParsePropertyPath(ignoreChange)
-		if err != nil {
+		var g property.Glob
+		if err := g.UnmarshalText([]byte(ignoreChange)); err != nil {
 			continue
 		}
-		ok := path.Reset(oldInputs, ignoredInputs)
+		var ok bool
+		ignoredInputs, ok = g.Reset(oldInputs, ignoredInputs)
 		if !ok {
 			invalidPaths = append(invalidPaths, ignoreChange)
 		}
@@ -3532,7 +3536,11 @@ func (sg *stepGenerator) calculateDependentReplacements(root *pkgresource.State)
 		// Call the provider's `Diff` method and return.
 		diff, err := diffResource(
 			sg.deployment.Diag(),
-			r.URN, r.ID, r.Inputs, r.Outputs, inputsForDiff, prov, true, r.IgnoreChanges,
+			r.URN, r.ID,
+			resource.FromResourcePropertyMap(r.Inputs),
+			resource.FromResourcePropertyMap(r.Outputs),
+			resource.FromResourcePropertyMap(inputsForDiff),
+			prov, true, r.IgnoreChanges,
 		)
 		if err != nil {
 			return false, nil, err
