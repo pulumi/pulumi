@@ -856,3 +856,23 @@ func TestWriteCLICommandHint(t *testing.T) {
 		"ListPolicyIssues has a dedicated command; run `pulumi policy issue list` instead of `pulumi api`.\n",
 		buf.String())
 }
+
+// TestResolveAPIArg_BareHTTPVerbRequiresPath pins that a lone HTTP verb is
+// rejected with a "path required" error instead of being treated as an
+// operation ID (which would match an unrelated operation named "Get").
+func TestResolveAPIArg_BareHTTPVerbRequiresPath(t *testing.T) {
+	t.Parallel()
+	idx := buildTestIndex(&Operation{
+		Method:      "GET",
+		Path:        "/api/thing",
+		OperationID: "Get",
+	})
+	for _, arg := range []string{"GET", "get", "Post", "DELETE"} {
+		_, _, _, err := resolveAPIArg(idx, arg, &apiCommand{}, false)
+		require.Error(t, err) //nolint:forbidigo // matches surrounding tests
+		apiErr, ok := errors.AsType[*APIError](err)
+		require.True(t, ok, arg)
+		assert.Equal(t, ErrInvalidFlags, apiErr.Envelope.Error.Code, arg)
+		assert.Contains(t, apiErr.Error(), "path", arg)
+	}
+}
