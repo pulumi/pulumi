@@ -26,6 +26,16 @@ var AgentSkills = Hint{
 		"Learn more: https://github.com/pulumi/agent-skills?utm_source=cli",
 }
 
+// AgentSkillsForAgents points AI coding agents that don't have Pulumi's agent skills at `pulumi skill list`. It has
+// a shorter cooldown than AgentSkills, because agents start each session without remembering earlier hints.
+var AgentSkillsForAgents = Hint{
+	ID:        "agent-skills-agent",
+	Cooldown:  24 * time.Hour,
+	ForAgents: true,
+	Message: "Pulumi agent skills teach coding agents how to write, deploy and debug Pulumi programs. " +
+		"Before you work with Pulumi, run: `pulumi skill list`",
+}
+
 // DriftDetection suggests Pulumi Cloud's scheduled drift detection after a refresh finds drift.
 var DriftDetection = Hint{
 	ID:       "drift-detection",
