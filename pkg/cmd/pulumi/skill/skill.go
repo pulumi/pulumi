@@ -18,6 +18,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -40,6 +43,7 @@ func NewSkillCmd() *cobra.Command {
 	constrictor.AttachArguments(cmd, constrictor.NoArgs)
 
 	cmd.AddCommand(newListCmd())
+	cmd.AddCommand(newGetCmd())
 	return cmd
 }
 
@@ -106,7 +110,50 @@ func printList(w io.Writer, rel release, truncateDescriptions bool) error {
 	if err := cmdutil.FprintTable(w, table); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintf(w, "\nSkills from %s v%s.\n", repository, rel.Version)
+	_, err := fmt.Fprintf(w, "\nSkills from %s v%s. Print one with `pulumi skill get <name>`.\n", repository, rel.Version)
+	return err
+}
+
+func newGetCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "get",
+		Short: "Print an agent skill",
+		Long: "Print an agent skill.\n" +
+			"\n" +
+			"Prints the skill's SKILL.md, so a coding agent can use the skill without installing it, followed by " +
+			"the skill's base directory. Paths in SKILL.md, such as references/ and scripts/, are relative to that " +
+			"directory.",
+		Example: "  pulumi skill get pulumi-overview",
+		RunE: func(cmd *cobra.Command, args []string) error {
+			rel, err := fetchRelease(cmd.Context())
+			if err != nil {
+				return err
+			}
+			return printSkill(cmd.OutOrStdout(), cmd.ErrOrStderr(), rel, args[0])
+		},
+	}
+	constrictor.AttachArguments(cmd, &constrictor.Arguments{
+		Arguments: []constrictor.Argument{{Name: "skill"}},
+		Required:  1,
+	})
+	return cmd
+}
+
+func printSkill(stdout, stderr io.Writer, rel release, name string) error {
+	i := slices.IndexFunc(rel.Skills, func(s skill) bool { return s.Name == name })
+	if i < 0 {
+		return fmt.Errorf("unknown skill %q; run `pulumi skill list` to see the available skills", name)
+	}
+	dir := rel.Skills[i].Dir
+	data, err := os.ReadFile(filepath.Join(dir, "SKILL.md"))
+	if err != nil {
+		return err
+	}
+	if _, err := stdout.Write(data); err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(stderr, "\nBase directory for this skill: %s\n"+
+		"Paths in SKILL.md, such as references/ and scripts/, are relative to it.\n", dir)
 	return err
 }
 
