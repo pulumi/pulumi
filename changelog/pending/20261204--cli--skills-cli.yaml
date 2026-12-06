@@ -1,0 +1,4 @@
+component: cli
+kind: feat
+body: Add `pulumi skill list` command
+time: 2026-12-04T13:15:27.640402800+01:00
