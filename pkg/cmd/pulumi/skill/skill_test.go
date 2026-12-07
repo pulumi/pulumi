@@ -125,11 +125,13 @@ func TestSkillPath(t *testing.T) {
 
 func TestExtractRejectsEscapingSymlinks(t *testing.T) {
 	t.Parallel()
-	body := tarball(t, testFiles, map[string]string{
-		"agent-skills-1.0.0/pulumi/skills/pulumi-overview/secrets": "/etc/passwd",
-	})
-	err := archive.ExtractTGZWithRemap(bytes.NewReader(body), t.TempDir(), skillPath)
-	require.ErrorContains(t, err, "points outside the extraction directory")
+	for _, target := range []string{filepath.Join(t.TempDir(), "outside"), "../../../../../outside"} {
+		body := tarball(t, testFiles, map[string]string{
+			"agent-skills-1.0.0/pulumi/skills/pulumi-overview/secrets": target,
+		})
+		err := archive.ExtractTGZWithRemap(bytes.NewReader(body), t.TempDir(), skillPath)
+		require.ErrorContains(t, err, "points outside the extraction directory", target)
+	}
 }
 
 type testServer struct {
