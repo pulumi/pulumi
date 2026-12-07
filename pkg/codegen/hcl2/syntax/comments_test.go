@@ -230,9 +230,7 @@ func TestComments(t *testing.T) {
 	t.Parallel()
 
 	contents, err := os.ReadFile("./testdata/comments_all.hcl")
-	if err != nil {
-		t.Fatalf("failed to read test data: %v", err)
-	}
+	require.NoError(t, err)
 
 	parser := NewParser()
 	err = parser.ParseFile(bytes.NewReader(contents), "comments_all.hcl")

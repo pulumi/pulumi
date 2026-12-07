@@ -2023,7 +2023,7 @@ func TestStuckEventLoop(t *testing.T) {
 	}()
 	select {
 	case <-time.After(10 * time.Minute):
-		t.Fatal("Test timed out")
+		require.FailNow(t, "Test timed out")
 	case <-done:
 		require.Contains(t, stderr.String(), "delay failed", "stderr = %s", stderr.String())
 	}

@@ -1,0 +1,3 @@
+component: cli/policy
+kind: feat
+body: Publish the policy IDs that policy packs declare to Pulumi Cloud

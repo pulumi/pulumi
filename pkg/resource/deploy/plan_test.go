@@ -259,8 +259,8 @@ func TestResourcePlan(t *testing.T) {
 				Goal: &GoalPlan{},
 			}
 			err := rp.checkGoal(
-				resource.PropertyMap{},
-				resource.PropertyMap{},
+				property.Map{},
+				property.Map{},
 				&pkgresource.Goal{}, false)
 			require.NoError(t, err)
 		})
@@ -273,8 +273,8 @@ func TestResourcePlan(t *testing.T) {
 					},
 				}
 				err := rp.checkGoal(
-					resource.PropertyMap{},
-					resource.PropertyMap{},
+					property.Map{},
+					property.Map{},
 					&pkgresource.Goal{
 						Custom: false,
 					}, false)
@@ -290,8 +290,8 @@ func TestResourcePlan(t *testing.T) {
 						},
 					}
 					err := rp.checkGoal(
-						resource.PropertyMap{},
-						resource.PropertyMap{},
+						property.Map{},
+						property.Map{},
 						&pkgresource.Goal{
 							Provider: "urn:pulumi:dev::random::pulumi:providers:random::default_4_13_2::provider-foo",
 						}, false)
@@ -305,8 +305,8 @@ func TestResourcePlan(t *testing.T) {
 						},
 					}
 					err := rp.checkGoal(
-						resource.PropertyMap{},
-						resource.PropertyMap{},
+						property.Map{},
+						property.Map{},
 						&pkgresource.Goal{
 							Provider: "bad-provider",
 						}, false)
@@ -321,8 +321,8 @@ func TestResourcePlan(t *testing.T) {
 					},
 				}
 				err := rp.checkGoal(
-					resource.PropertyMap{},
-					resource.PropertyMap{},
+					property.Map{},
+					property.Map{},
 					&pkgresource.Goal{
 						Provider: "urn:pulumi:dev::random::pulumi:providers:random::default_4_13_2::provider-foo",
 					}, false)
@@ -336,8 +336,8 @@ func TestResourcePlan(t *testing.T) {
 					},
 				}
 				err := rp.checkGoal(
-					resource.PropertyMap{},
-					resource.PropertyMap{},
+					property.Map{},
+					property.Map{},
 					&pkgresource.Goal{
 						Parent: "bar",
 					}, false)
@@ -351,8 +351,8 @@ func TestResourcePlan(t *testing.T) {
 					},
 				}
 				err := rp.checkGoal(
-					resource.PropertyMap{},
-					resource.PropertyMap{},
+					property.Map{},
+					property.Map{},
 					&pkgresource.Goal{
 						Protect: nil,
 					}, false)
@@ -370,8 +370,8 @@ func TestResourcePlan(t *testing.T) {
 						},
 					}
 					err := rp.checkGoal(
-						resource.PropertyMap{},
-						resource.PropertyMap{},
+						property.Map{},
+						property.Map{},
 						&pkgresource.Goal{
 							DeleteBeforeReplace: &goalRef,
 						}, false)
@@ -386,8 +386,8 @@ func TestResourcePlan(t *testing.T) {
 						},
 					}
 					err := rp.checkGoal(
-						resource.PropertyMap{},
-						resource.PropertyMap{},
+						property.Map{},
+						property.Map{},
 						&pkgresource.Goal{}, false)
 					assert.ErrorContains(t, err, "deleteBeforeReplace changed (expected false)")
 				})
@@ -398,8 +398,8 @@ func TestResourcePlan(t *testing.T) {
 						Goal: &GoalPlan{},
 					}
 					err := rp.checkGoal(
-						resource.PropertyMap{},
-						resource.PropertyMap{},
+						property.Map{},
+						property.Map{},
 						&pkgresource.Goal{
 							DeleteBeforeReplace: &goalRef,
 						}, false)
@@ -414,8 +414,8 @@ func TestResourcePlan(t *testing.T) {
 					},
 				}
 				err := rp.checkGoal(
-					resource.PropertyMap{},
-					resource.PropertyMap{},
+					property.Map{},
+					property.Map{},
 					&pkgresource.Goal{
 						ID: "bar",
 					}, false)
@@ -432,8 +432,8 @@ func TestResourcePlan(t *testing.T) {
 						},
 					}
 					err := rp.checkGoal(
-						resource.PropertyMap{},
-						resource.PropertyMap{},
+						property.Map{},
+						property.Map{},
 						&pkgresource.Goal{
 							CustomTimeouts: resource.CustomTimeouts{
 								Create: 5,
@@ -451,8 +451,8 @@ func TestResourcePlan(t *testing.T) {
 						},
 					}
 					err := rp.checkGoal(
-						resource.PropertyMap{},
-						resource.PropertyMap{},
+						property.Map{},
+						property.Map{},
 						&pkgresource.Goal{
 							CustomTimeouts: resource.CustomTimeouts{
 								Update: 5,
@@ -470,8 +470,8 @@ func TestResourcePlan(t *testing.T) {
 						},
 					}
 					err := rp.checkGoal(
-						resource.PropertyMap{},
-						resource.PropertyMap{},
+						property.Map{},
+						property.Map{},
 						&pkgresource.Goal{
 							CustomTimeouts: resource.CustomTimeouts{
 								Delete: 5,
@@ -490,8 +490,8 @@ func TestResourcePlan(t *testing.T) {
 					},
 				}
 				err := rp.checkGoal(
-					resource.PropertyMap{},
-					resource.PropertyMap{},
+					property.Map{},
+					property.Map{},
 					&pkgresource.Goal{
 						IgnoreChanges: []string{
 							"bar",
@@ -509,8 +509,8 @@ func TestResourcePlan(t *testing.T) {
 					},
 				}
 				err := rp.checkGoal(
-					resource.PropertyMap{},
-					resource.PropertyMap{},
+					property.Map{},
+					property.Map{},
 					&pkgresource.Goal{
 						AdditionalSecretOutputs: []resource.PropertyKey{
 							"bar",
@@ -528,8 +528,8 @@ func TestResourcePlan(t *testing.T) {
 					},
 				}
 				err := rp.checkGoal(
-					resource.PropertyMap{},
-					resource.PropertyMap{},
+					property.Map{},
+					property.Map{},
 					&pkgresource.Goal{
 						Dependencies: []resource.URN{
 							"bar",
@@ -547,8 +547,8 @@ func TestResourcePlan(t *testing.T) {
 					},
 				}
 				err := rp.checkGoal(
-					resource.PropertyMap{},
-					resource.PropertyMap{},
+					property.Map{},
+					property.Map{},
 					&pkgresource.Goal{
 						Aliases: []resource.Alias{
 							{Name: "bar"},
@@ -567,8 +567,8 @@ func TestCheckDiff(t *testing.T) {
 		t.Run("ok", func(t *testing.T) {
 			t.Parallel()
 			err := checkDiff(
-				resource.PropertyMap{},
-				resource.PropertyMap{},
+				property.Map{},
+				property.Map{},
 				PlanDiff{
 					Deletes: []string{"should-be-here"},
 				}, false)
@@ -579,8 +579,8 @@ func TestCheckDiff(t *testing.T) {
 			t.Run("add", func(t *testing.T) {
 				t.Parallel()
 				err := checkDiff(
-					resource.PropertyMap{},
-					resource.PropertyMap{"should-delete": resource.NewProperty("test")},
+					property.Map{},
+					property.NewMap(map[string]property.Value{"should-delete": property.New("test")}),
 					PlanDiff{
 						Deletes: []string{"should-delete"},
 					}, false)
@@ -589,8 +589,8 @@ func TestCheckDiff(t *testing.T) {
 			t.Run("update", func(t *testing.T) {
 				t.Parallel()
 				err := checkDiff(
-					resource.PropertyMap{"should-delete": resource.NewProperty("test")},
-					resource.PropertyMap{"should-delete": resource.NewProperty("new-test")},
+					property.NewMap(map[string]property.Value{"should-delete": property.New("test")}),
+					property.NewMap(map[string]property.Value{"should-delete": property.New("new-test")}),
 					PlanDiff{
 						Deletes: []string{"should-delete"},
 					}, false)
@@ -607,8 +607,8 @@ func TestCheckDiff(t *testing.T) {
 		t.Run("ok", func(t *testing.T) {
 			t.Parallel()
 			err := checkDiff(
-				resource.PropertyMap{},
-				resource.PropertyMap{"should-update": resource.NewProperty("new-test")},
+				property.Map{},
+				property.NewMap(map[string]property.Value{"should-update": property.New("new-test")}),
 				PlanDiff{
 					Adds: property.NewMap(map[string]property.Value{"should-update": property.New("new-test")}),
 				}, false)
@@ -624,8 +624,8 @@ func TestCheckDiff(t *testing.T) {
 		t.Run("ok", func(t *testing.T) {
 			t.Parallel()
 			err := checkDiff(
-				resource.PropertyMap{"should-update": resource.NewProperty("old-test")},
-				resource.PropertyMap{"should-update": resource.NewProperty("new-test")},
+				property.NewMap(map[string]property.Value{"should-update": property.New("old-test")}),
+				property.NewMap(map[string]property.Value{"should-update": property.New("new-test")}),
 				PlanDiff{
 					Updates: property.NewMap(map[string]property.Value{"should-update": property.New("new-test")}),
 				}, false)
@@ -634,8 +634,8 @@ func TestCheckDiff(t *testing.T) {
 		t.Run("ok same", func(t *testing.T) {
 			t.Parallel()
 			err := checkDiff(
-				resource.PropertyMap{"should-update": resource.NewProperty("new-test")},
-				resource.PropertyMap{"should-update": resource.NewProperty("new-test")},
+				property.NewMap(map[string]property.Value{"should-update": property.New("new-test")}),
+				property.NewMap(map[string]property.Value{"should-update": property.New("new-test")}),
 				PlanDiff{
 					Updates: property.NewMap(map[string]property.Value{"should-update": property.New("new-test")}),
 				}, false)
@@ -646,8 +646,8 @@ func TestCheckDiff(t *testing.T) {
 			t.Run("add", func(t *testing.T) {
 				t.Parallel()
 				err := checkDiff(
-					resource.PropertyMap{},
-					resource.PropertyMap{"should-update": resource.NewProperty("new-test")},
+					property.Map{},
+					property.NewMap(map[string]property.Value{"should-update": property.New("new-test")}),
 					PlanDiff{
 						Updates: property.NewMap(map[string]property.Value{"should-update": property.New("new-test")}),
 					}, false)
@@ -657,8 +657,8 @@ func TestCheckDiff(t *testing.T) {
 			t.Run("same", func(t *testing.T) {
 				t.Parallel()
 				err := checkDiff(
-					resource.PropertyMap{"should-update": resource.NewProperty("new-test")},
-					resource.PropertyMap{"should-update": resource.NewProperty("new-test")},
+					property.NewMap(map[string]property.Value{"should-update": property.New("new-test")}),
+					property.NewMap(map[string]property.Value{"should-update": property.New("new-test")}),
 					PlanDiff{
 						Updates: property.NewMap(map[string]property.Value{"should-update": property.New("new-new-test")}),
 					}, false)
@@ -669,8 +669,8 @@ func TestCheckDiff(t *testing.T) {
 				t.Run("deleted, instead of updated", func(t *testing.T) {
 					t.Parallel()
 					err := checkDiff(
-						resource.PropertyMap{"should-update": resource.NewProperty("new-test")},
-						resource.PropertyMap{},
+						property.NewMap(map[string]property.Value{"should-update": property.New("new-test")}),
+						property.Map{},
 						PlanDiff{
 							Updates: property.NewMap(map[string]property.Value{
 								"should-update": property.New("new-new-test"),
@@ -682,8 +682,8 @@ func TestCheckDiff(t *testing.T) {
 				t.Run("computed", func(t *testing.T) {
 					t.Parallel()
 					err := checkDiff(
-						resource.PropertyMap{"should-update": resource.NewProperty("new-test")},
-						resource.PropertyMap{},
+						property.NewMap(map[string]property.Value{"should-update": property.New("new-test")}),
+						property.Map{},
 						PlanDiff{
 							Updates: property.NewMap(map[string]property.Value{
 								"should-update": property.New(property.Computed),

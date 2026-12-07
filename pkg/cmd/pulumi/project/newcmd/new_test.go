@@ -109,13 +109,16 @@ func TestFailIfProjectNameDoesNotMatch(t *testing.T) {
 //nolint:paralleltest // changes directory for process
 func TestCreatingStackWithArgsSpecifiedOrgName(t *testing.T) {
 	t.Skip("https://github.com/pulumi/pulumi/issues/20410")
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
 
-	orgStackName := fmt.Sprintf("%s/%s", currentUser(t), stackName)
-	fullStackName := fmt.Sprintf("%s/%s/%s", currentUser(t), filepath.Base(tempdir), stackName)
+	orgStackName := "organization/" + stackName
+	fullStackName := fmt.Sprintf("organization/%s/%s", filepath.Base(tempdir), stackName)
 
 	args := newArgs{
 		interactive:       false,
@@ -136,14 +139,17 @@ func TestCreatingStackWithArgsSpecifiedOrgName(t *testing.T) {
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingStackWithPromptedOrgName(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
 
 	uniqueProjectName := filepath.Base(tempdir)
-	orgStackName := fmt.Sprintf("%s/%s", currentUser(t), stackName)
-	fullStackName := fmt.Sprintf("%s/%s/%s", currentUser(t), filepath.Base(tempdir), stackName)
+	orgStackName := "organization/" + stackName
+	fullStackName := fmt.Sprintf("organization/%s/%s", filepath.Base(tempdir), stackName)
 
 	args := newArgs{
 		interactive:       true,
@@ -162,14 +168,17 @@ func TestCreatingStackWithPromptedOrgName(t *testing.T) {
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingStackWithArgsSpecifiedFullNameSucceeds(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
 
 	// the project name and the project name in the stack name must match
 	uniqueProjectName := filepath.Base(tempdir)
-	fullStackName := fmt.Sprintf("%s/%s/%s", currentUser(t), uniqueProjectName, stackName)
+	fullStackName := fmt.Sprintf("organization/%s/%s", uniqueProjectName, stackName)
 
 	args := newArgs{
 		interactive:       false,
@@ -190,7 +199,10 @@ func TestCreatingStackWithArgsSpecifiedFullNameSucceeds(t *testing.T) {
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingProjectWithArgsSpecifiedName(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
@@ -218,7 +230,10 @@ func TestCreatingProjectWithArgsSpecifiedName(t *testing.T) {
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingProjectWithPromptedName(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
@@ -352,7 +367,10 @@ func TestGeneratingProjectWithExistingPromptedNameSucceeds(t *testing.T) {
 //nolint:paralleltest // changes directory for process
 func TestCreatingProjectWithEmptyConfig(t *testing.T) {
 	// Regression test for https://github.com/pulumi/pulumi/issues/4081
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)

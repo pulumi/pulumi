@@ -35,7 +35,6 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 
 	"github.com/blang/semver"
-	multierror "github.com/hashicorp/go-multierror"
 	opentracing "github.com/opentracing/opentracing-go"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -656,17 +655,7 @@ func ExecPlugin(ctx *Context, bin, prefix string, kind apitype.PluginKind,
 		}
 
 		// We failed to clean up the process within the allocated time.  Shut it down forcibly.
-		var result *multierror.Error
-
-		if err := cmdutil.KillChildren(cmd.Process.Pid); err != nil {
-			result = multierror.Append(result, err)
-		}
-
-		if err := cmd.Process.Kill(); err != nil {
-			result = multierror.Append(result, err)
-		}
-
-		return result.ErrorOrNil()
+		return errors.Join(cmdutil.KillChildren(cmd.Process.Pid), cmd.Process.Kill())
 	})
 
 	return &Plugin{

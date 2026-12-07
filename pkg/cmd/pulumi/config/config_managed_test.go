@@ -29,6 +29,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/esc/cli/client"
@@ -467,7 +468,7 @@ func TestManagedConfigImportedKeys(t *testing.T) {
 			set:  []string{"app:new", "v"},
 			checkErr: &client.EnvironmentErrorResponse{Diagnostics: []client.EnvironmentDiagnostic{
 				{
-					Range:   &esc.Range{Environment: "proj/renamed", Begin: esc.Pos{Line: 2, Column: 7}},
+					Range:   &cloudapitype.EscRange{Environment: "proj/renamed", Begin: cloudapitype.EscPos{Line: 2, Column: 7}},
 					Summary: "environment 'acme/proj/gone' not found",
 				},
 			}},

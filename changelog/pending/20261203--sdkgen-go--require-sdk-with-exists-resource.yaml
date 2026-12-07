@@ -1,0 +1,4 @@
+component: sdkgen/go
+kind: fix
+body: Fix generated Go SDKs not compiling
+time: 2026-12-03T15:57:08.621843-08:00

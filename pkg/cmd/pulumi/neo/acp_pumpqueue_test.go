@@ -63,7 +63,7 @@ func TestPumpQueuePopBlocksUntilPush(t *testing.T) {
 	// The pop above must be blocked: nothing has been pushed yet.
 	select {
 	case <-got:
-		t.Fatal("pop returned before anything was pushed")
+		require.FailNow(t, "pop returned before anything was pushed")
 	case <-time.After(20 * time.Millisecond):
 	}
 
@@ -73,7 +73,7 @@ func TestPumpQueuePopBlocksUntilPush(t *testing.T) {
 		require.True(t, r.ok)
 		assert.Equal(t, acp.StopReason("x"), r.a.finish.reason)
 	case <-time.After(2 * time.Second):
-		t.Fatal("pop did not observe the push")
+		require.FailNow(t, "pop did not observe the push")
 	}
 }
 
@@ -137,6 +137,6 @@ func TestPumpQueueCloseUnblocksWaitingPop(t *testing.T) {
 	case ok := <-done:
 		assert.False(t, ok, "close must wake a blocked pop and report done")
 	case <-time.After(2 * time.Second):
-		t.Fatal("close did not unblock the waiting pop")
+		require.FailNow(t, "close did not unblock the waiting pop")
 	}
 }

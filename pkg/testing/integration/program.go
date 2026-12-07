@@ -42,7 +42,6 @@ import (
 	"github.com/go-git/go-git/v6/config"
 	"github.com/go-git/go-git/v6/plumbing"
 	"github.com/go-git/go-git/v6/storage/memory"
-	multierror "github.com/hashicorp/go-multierror"
 	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/module"
 	"gopkg.in/yaml.v3"
@@ -1183,7 +1182,7 @@ func (pt *ProgramTester) runPulumiCommand(name string, args []string, wd string,
 	})
 	if postFn != nil {
 		if postErr := postFn(err); postErr != nil {
-			return multierror.Append(err, postErr)
+			return errors.Join(err, postErr)
 		}
 	}
 	return err
@@ -3230,7 +3229,7 @@ func setupComponent(t *testing.T, dir, runtime string) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for lock on %s", lockfile)
+			require.FailNowf(t, "timed out waiting for lock", "timed out waiting for lock on %s", lockfile)
 		}
 		time.Sleep(time.Second)
 	}

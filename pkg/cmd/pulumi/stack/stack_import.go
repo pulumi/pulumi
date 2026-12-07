@@ -15,6 +15,8 @@
 package stack
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,11 +28,13 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
+	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/stack"
 	"github.com/pulumi/pulumi/pkg/v3/secrets"
 	"github.com/pulumi/pulumi/pkg/v3/secrets/service"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/deepcopy"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
@@ -38,6 +42,7 @@ import (
 
 func newStackImportCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager, sp secrets.Provider) *cobra.Command {
 	var force bool
+	var stripSecrets bool
 	var file string
 	var stackName string
 	cmd := &cobra.Command{
@@ -93,14 +98,23 @@ func newStackImportCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager, sp s
 			// We do, however, now want to unmarshal the json.RawMessage into a real, typed deployment.  We do this so
 			// we can check that the deployment doesn't contain resources from a stack other than the selected one. This
 			// catches errors wherein someone imports the wrong stack's deployment (which can seriously hork things).
-			snapshot, err := stack.DeserializeUntypedDeployment(ctx, deployment, sp)
+			snapshot, strippedSecrets, err := deserializeDeployment(ctx, deployment, sp, stripSecrets)
 			if err != nil {
-				return stack.FormatDeploymentDeserializationError(err, s.Ref().Name().String())
+				err = stack.FormatDeploymentDeserializationError(err, s.Ref().Name().String())
+				if stripSecrets {
+					return err
+				}
+				if _, n, stripErr := deserializeDeployment(ctx, deployment, sp, true); stripErr == nil && n > 0 {
+					return fmt.Errorf("%w\n\nThe secrets in this deployment could not be decrypted. "+
+						"Export the source stack again with `pulumi stack export --show-secrets`, "+
+						"or pass --strip-secrets to import the deployment without its encrypted secret values", err)
+				}
+				return err
 			}
 
 			// If this snapshot is using the service secret manager but for a _different_ stack, we need to
 			// reconfigure it for the target stack we're importing into.
-			if snapshot.SecretsManager != nil && snapshot.SecretsManager.Type() == service.Type {
+			if stripSecrets || (snapshot.SecretsManager != nil && snapshot.SecretsManager.Type() == service.Type) {
 				var loadErr error
 				project, _, loadErr := ws.ReadProject("")
 				var ps *workspace.ProjectStack
@@ -135,6 +149,11 @@ func newStackImportCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager, sp s
 				return err
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "Import complete.")
+			if strippedSecrets > 0 {
+				fmt.Fprintf(cmd.ErrOrStderr(),
+					"Removed %d encrypted secret value(s). Run `pulumi refresh` followed by `pulumi up` to restore them.\n",
+					strippedSecrets)
+			}
 			return nil
 		},
 	}
@@ -148,6 +167,13 @@ func newStackImportCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager, sp s
 		"Force the import to occur, even if apparent errors are discovered beforehand (not recommended)")
 	cmd.PersistentFlags().StringVarP(
 		&file, "file", "", "", "A filename to read stack input from")
+	cmd.PersistentFlags().BoolVar(
+		&stripSecrets, "strip-secrets", false,
+		"Replace encrypted secret values with null instead of decrypting them. Use this only when the "+
+			"deployment's secrets can no longer be decrypted. Secret outputs that `pulumi refresh` cannot read "+
+			"back from the provider are lost, and resources with secret inputs may be updated or replaced on the next "+
+			"`pulumi up`",
+	)
 
 	return cmd
 }
@@ -175,4 +201,69 @@ func readDeployment(reader io.Reader) (*apitype.UntypedDeployment, error) {
 		deployment.Deployment = checkpoint.Latest
 	}
 	return &deployment, nil
+}
+
+func deserializeDeployment(
+	ctx context.Context, deployment *apitype.UntypedDeployment, sp secrets.Provider, stripSecrets bool,
+) (*deploy.Snapshot, int, error) {
+	stripped := 0
+	if stripSecrets {
+		raw, n, err := stripEncryptedSecrets(deployment.Deployment)
+		if err != nil {
+			return nil, 0, err
+		}
+		copied := *deployment
+		copied.Deployment = raw
+		deployment, stripped = &copied, n
+	}
+	v3deployment, err := stack.UnmarshalUntypedDeployment(ctx, deployment)
+	if err != nil {
+		return nil, 0, err
+	}
+	if stripSecrets {
+		v3deployment.SecretsProviders = nil
+	}
+	snapshot, err := stack.DeserializeDeploymentV3(ctx, *v3deployment, sp)
+	return snapshot, stripped, err
+}
+
+func stripEncryptedSecrets(raw json.RawMessage) (json.RawMessage, int, error) {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	var value any
+	if err := decoder.Decode(&value); err != nil {
+		return nil, 0, err
+	}
+
+	count := 0
+	value = stripEncryptedSecretsFromValue(value, &count)
+
+	var buf bytes.Buffer
+	encoder := json.NewEncoder(&buf)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(value); err != nil {
+		return nil, 0, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), count, nil
+}
+
+func stripEncryptedSecretsFromValue(value any, count *int) any {
+	switch value := value.(type) {
+	case []any:
+		for i, elem := range value {
+			value[i] = stripEncryptedSecretsFromValue(elem, count)
+		}
+	case map[string]any:
+		if value[resource.SigKey] == resource.SecretSig {
+			if ciphertext, ok := value["ciphertext"].(string); ok && ciphertext != "" {
+				*count++
+				return nil
+			}
+			return value
+		}
+		for key, elem := range value {
+			value[key] = stripEncryptedSecretsFromValue(elem, count)
+		}
+	}
+	return value
 }

@@ -108,9 +108,7 @@ func TestRemoteLifecycle(t *testing.T) {
 	// Set PULUMI_ACCESS_TOKEN to an access token with access to Pulumi Deployments,
 	// set PULUMI_TEST_OWNER to the organization to use for the fully qualified stack,
 	// and set PULUMI_TEST_DEPLOYMENTS_API to any value to enable the test.
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 	if os.Getenv("PULUMI_TEST_OWNER") == "" {
 		t.Skipf("Skipping: PULUMI_TEST_OWNER is not set")
 	}

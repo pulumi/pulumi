@@ -37,6 +37,32 @@ jobs:
       version: ${{ needs.info.outputs.version }}
     secrets: inherit
 
+  # PyPI Trusted Publishing does not work from a reusable workflow, so this job
+  # must stay in this file. PyPI trusts this file and the publish-pypi
+  # environment.
+  publish-python-dev:
+    name: publish python dev
+    needs: [dev-release]
+    if: needs.dev-release.outputs.python-release == 'true'
+    runs-on: ubuntu-latest
+    environment: publish-pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+      - name: Download the wheel
+        uses: ./.github/actions/retry
+        with:
+          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+          with: |
+            name: artifacts-python-sdk
+            path: dist
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
+
   update-dev-version:
     name: update-dev-version
     needs: [dev-release, info]
@@ -92,16 +118,19 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           ref: ${{ github.sha }}
-          fetch-depth: 2
+          fetch-depth: 0
       - name: Detect a freeze
         id: freeze
+        env:
+          BEFORE: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          VERSION=$(git show HEAD^:sdk/.version | tr -d '[:space:]')
+          VERSION=$(git show "${BEFORE}:sdk/.version" | tr -d '[:space:]')
           CURRENT=$(tr -d '[:space:]' < sdk/.version)
           if [ "$VERSION" != "$CURRENT" ] &&
               [ "$(printf '%s\n' "$VERSION" "$CURRENT" | sort -V | head -n1)" = "$VERSION" ]; then
             echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+            echo "commit=$(git log --format=%H "${BEFORE}..HEAD" -- sdk/.version | tail -n1)" >> "$GITHUB_OUTPUT"
           fi
       - name: Authenticate with Pulumi Cloud
         if: steps.freeze.outputs.version != ''
@@ -126,9 +155,10 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.esc-secrets.outputs.PULUMI_BOT_TOKEN }}
           VERSION: ${{ steps.freeze.outputs.version }}
+          FREEZE_COMMIT: ${{ steps.freeze.outputs.commit }}
         run: |
           set -euo pipefail
-          EXPECTED=$(git rev-parse HEAD^)
+          EXPECTED=$(git rev-parse "${FREEZE_COMMIT}^")
           TARGET=$(gh release view "v${VERSION}" --json targetCommitish --jq .targetCommitish)
           if [ "$TARGET" != "$EXPECTED" ]; then
             echo "::error::Draft v${VERSION} targets ${TARGET}, expected ${EXPECTED}."

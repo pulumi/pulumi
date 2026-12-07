@@ -105,11 +105,6 @@ description: A test for protecting and unprotecting resources
 	t.Logf("Found %d URNs: %v", len(urns), urns)
 	require.Len(t, urns, 3, "Expected to find 3 resource URNs")
 
-	// Add safety check to prevent panic if we don't have enough URNs
-	if len(urns) < 2 {
-		t.Fatalf("Not enough resource URNs found, expected at least 2, got %d", len(urns))
-	}
-
 	// STEP 1: Protect multiple resources in one command by passing all URNs
 	protectArgs := append([]string{"pulumi", "state", "protect", "--yes"}, urns[:2]...)
 	protectOutput, _ := e.RunCommand(protectArgs[0], protectArgs[1:]...)

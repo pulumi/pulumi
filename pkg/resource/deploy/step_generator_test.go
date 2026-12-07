@@ -1078,7 +1078,7 @@ func TestStepGenerator(t *testing.T) {
 			assert.Equal(t, expectedURN, cev.URN())
 			require.NoError(t, cev.Error())
 		case <-time.After(2 * time.Second):
-			t.Fatal("timed out waiting for continueExtensionEvent")
+			require.FailNow(t, "timed out waiting for continueExtensionEvent")
 		}
 	})
 }

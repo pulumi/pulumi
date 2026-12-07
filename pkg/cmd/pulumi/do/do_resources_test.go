@@ -76,7 +76,7 @@ func TestDoCmdShowResourcesHelp(t *testing.T) {
 	// A backend that panics if opened — proves --help never reaches the stack loader.
 	panicWs := &pkgWorkspace.MockContext{
 		ReadProjectF: func(string) (*workspace.Project, string, error) {
-			t.Fatal("--help must not read the project")
+			require.FailNow(t, "--help must not read the project")
 			return nil, "", nil
 		},
 	}
@@ -85,7 +85,7 @@ func TestDoCmdShowResourcesHelp(t *testing.T) {
 			context.Context, pkgWorkspace.Context, diag.Sink,
 			string, *workspace.Project, bool,
 		) (backend.Backend, error) {
-			t.Fatal("--help must not open the backend")
+			require.FailNow(t, "--help must not open the backend")
 			return nil, nil
 		},
 	}

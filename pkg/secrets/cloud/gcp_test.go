@@ -22,6 +22,7 @@ import (
 
 	kms "cloud.google.com/go/kms/apiv1"
 	"cloud.google.com/go/kms/apiv1/kmspb"
+	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -69,15 +70,13 @@ func skipIfNoCredentials(t *testing.T) {
 
 	// In CI we always set GOOGLE_APPLICATION_CREDENTIALS to a filename, but that file might be
 	// empty if we have no credentials.  Check for that here.
-	if os.Getenv("GOOGLE_APPLICATION_CREDENTIALS") == "" {
-		t.Skip("Skipping test because GOOGLE_APPLICATION_CREDENTIALS is not set")
-	}
-	st, err := os.Stat(os.Getenv("GOOGLE_APPLICATION_CREDENTIALS"))
+	path := ptesting.RequireSecret(t, "GOOGLE_APPLICATION_CREDENTIALS")
+	st, err := os.Stat(path)
 	if err != nil {
-		t.Skipf("Skipping test because GOOGLE_APPLICATION_CREDENTIALS is not set: %v", err)
+		ptesting.SecretUnavailablef(t, "could not read GOOGLE_APPLICATION_CREDENTIALS: %v", err)
 	}
 	if st.Size() == 0 {
-		t.Skip("Skipping test because GOOGLE_APPLICATION_CREDENTIALS is set to an empty file")
+		ptesting.SecretUnavailablef(t, "GOOGLE_APPLICATION_CREDENTIALS is an empty file")
 	}
 }
 

@@ -210,13 +210,11 @@ func TestStackProjectName(t *testing.T) {
 }
 
 func TestRemoveWithResourcesBlocked(t *testing.T) {
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
 	t.Parallel()
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
+	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
 
 	stackName, err := resource.NewUniqueHex("rm-test-", 8, -1)
 	contract.AssertNoErrorf(err, "resource.NewUniqueHex should not fail with no maximum length is set")
@@ -481,7 +479,7 @@ func TestStackParenting(t *testing.T) {
 					// disabled so they won't have a parent for now.
 					assert.Equal(t, resource.URN(""), res.Parent)
 				default:
-					t.Fatalf("unexpected name %s", res.URN.Name())
+					require.FailNowf(t, "unexpected resource", "unexpected name %s", res.URN.Name())
 				}
 			}
 		},
@@ -3569,6 +3567,6 @@ outer:
 		require.NoError(t, previewErr, "pulumi preview failed:\nstdout:\n%s\nstderr:\n%s",
 			previewStdout, previewStderr)
 	case <-time.After(60 * time.Second):
-		t.Fatal("timed out waiting for program to complete")
+		require.FailNow(t, "timed out waiting for program to complete")
 	}
 }

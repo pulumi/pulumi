@@ -36,6 +36,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
+	"google.golang.org/protobuf/types/known/structpb"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
@@ -1224,6 +1225,99 @@ func TestTransformKeepsOutputValueDependencies(t *testing.T) {
 		return nil
 	}, WithMocks("project", "stack", &testMonitor{}))
 	require.NoError(t, err)
+}
+
+// identityTransformOptions sends options through a transform that returns its arguments
+// unchanged, and returns the options of the response.
+func identityTransformOptions(
+	t *testing.T, options *pulumirpc.TransformResourceOptions,
+) *pulumirpc.TransformResourceOptions {
+	request, err := proto.Marshal(&pulumirpc.TransformRequest{
+		Type:    "test:index:Resource",
+		Name:    "resource",
+		Custom:  true,
+		Options: options,
+	})
+	require.NoError(t, err)
+
+	var actual *pulumirpc.TransformResourceOptions
+	err = RunErr(func(ctx *Context) error {
+		ctx.state.supportsTransforms = true
+		callback, err := ctx.registerTransform(
+			func(_ context.Context, args *ResourceTransformArgs) *ResourceTransformResult {
+				return &ResourceTransformResult{Props: args.Props, Opts: args.Opts}
+			})
+		require.NoError(t, err)
+
+		response, err := ctx.state.callbacks.functions[callback.Token](t.Context(), request)
+		require.NoError(t, err)
+		actual = response.(*pulumirpc.TransformResponse).Options
+		return nil
+	}, WithMocks("project", "stack", &testMonitor{}))
+	require.NoError(t, err)
+	return actual
+}
+
+// TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL supports transforms.
+func TestTransformKeepsHideDiffs(t *testing.T) {
+	t.Parallel()
+
+	actual := identityTransformOptions(t, &pulumirpc.TransformResourceOptions{
+		HideDiff: []string{"foo"},
+	})
+	assert.Equal(t, &pulumirpc.TransformResourceOptions{
+		Protect:        new(false),
+		RetainOnDelete: new(false),
+		HideDiff:       []string{"foo"},
+	}, actual)
+}
+
+// TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL supports transforms.
+func TestTransformKeepsDeletedWith(t *testing.T) {
+	t.Parallel()
+
+	actual := identityTransformOptions(t, &pulumirpc.TransformResourceOptions{
+		DeletedWith: "urn:pulumi:stack::project::test:index:Resource::other",
+	})
+	assert.Equal(t, &pulumirpc.TransformResourceOptions{
+		Protect:        new(false),
+		RetainOnDelete: new(false),
+		DeletedWith:    "urn:pulumi:stack::project::test:index:Resource::other",
+	}, actual)
+}
+
+// TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL supports transforms.
+func TestTransformKeepsReplaceWith(t *testing.T) {
+	t.Parallel()
+
+	actual := identityTransformOptions(t, &pulumirpc.TransformResourceOptions{
+		ReplaceWith: []string{
+			"urn:pulumi:stack::project::test:index:Resource::a",
+			"urn:pulumi:stack::project::test:index:Resource::b",
+		},
+	})
+	assert.Equal(t, &pulumirpc.TransformResourceOptions{
+		Protect:        new(false),
+		RetainOnDelete: new(false),
+		ReplaceWith: []string{
+			"urn:pulumi:stack::project::test:index:Resource::a",
+			"urn:pulumi:stack::project::test:index:Resource::b",
+		},
+	}, actual)
+}
+
+// TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL supports transforms.
+func TestTransformKeepsReplacementTrigger(t *testing.T) {
+	t.Parallel()
+
+	actual := identityTransformOptions(t, &pulumirpc.TransformResourceOptions{
+		ReplacementTrigger: structpb.NewStringValue("trigger"),
+	})
+	assert.Equal(t, &pulumirpc.TransformResourceOptions{
+		Protect:            new(false),
+		RetainOnDelete:     new(false),
+		ReplacementTrigger: structpb.NewStringValue("trigger"),
+	}, actual)
 }
 
 func TestMockInvokeTransformExposed(t *testing.T) {

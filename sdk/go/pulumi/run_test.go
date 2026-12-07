@@ -24,7 +24,6 @@ import (
 	"testing"
 
 	"github.com/blang/semver"
-	multierror "github.com/hashicorp/go-multierror"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/internal"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
@@ -48,8 +47,7 @@ func TestIsErrorAlreadyReported(t *testing.T) {
 		{"unmarked transport failure", status.Error(codes.Unavailable, "monitor stopped"), false},
 		{"reported", reported, true},
 		{"wrapped", fmt.Errorf("waiting for RPCs: %w", reported), true},
-		{"multiple reported", multierror.Append(reported, reported), true},
-		{"independent user error", multierror.Append(reported, userError), false},
+		{"multiple reported", errors.Join(reported, reported), true},
 		{"joined user error", errors.Join(reported, userError), false},
 	} {
 		t.Run(test.name, func(t *testing.T) {

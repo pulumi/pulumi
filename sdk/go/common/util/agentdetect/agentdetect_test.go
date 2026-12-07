@@ -237,3 +237,27 @@ func TestDetectModel(t *testing.T) {
 		assert.Empty(t, DetectModel("cursor", func(string) string { return "" }))
 	})
 }
+
+func TestInstalled(t *testing.T) {
+	t.Parallel()
+
+	home := t.TempDir()
+	for _, dir := range []string{".claude", "codex-home", "xdg/opencode", ".cursor"} {
+		require.NoError(t, os.MkdirAll(filepath.Join(home, dir), 0o700))
+	}
+	require.NoError(t, os.WriteFile(filepath.Join(home, ".gemini"), nil, 0o600))
+	env := map[string]string{
+		"CODEX_HOME":      filepath.Join(home, "codex-home"),
+		"XDG_CONFIG_HOME": filepath.Join(home, "xdg"),
+	}
+	getEnv := func(key string) string { return env[key] }
+
+	require.Equal(t, map[string]string{
+		"claude":   filepath.Join(home, ".claude"),
+		"codex":    filepath.Join(home, "codex-home"),
+		"cursor":   filepath.Join(home, ".cursor"),
+		"opencode": filepath.Join(home, "xdg", "opencode"),
+	}, Installed(getEnv, home))
+
+	require.Empty(t, Installed(func(string) string { return "" }, t.TempDir()))
+}

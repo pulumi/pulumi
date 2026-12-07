@@ -409,7 +409,7 @@ func writeManifest(t *testing.T, dir string, filename string) {
 	case "package.yaml":
 		writeFile(t, filepath.Join(dir, filename), "name: test\nversion: 1.0.0\n")
 	default:
-		t.Fatalf("unknown manifest filename: %s", filename)
+		require.FailNowf(t, "unknown manifest filename", "filename: %s", filename)
 	}
 }
 

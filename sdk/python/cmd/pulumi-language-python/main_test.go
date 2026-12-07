@@ -224,7 +224,7 @@ func getOptions(t *testing.T, name, cwd string) toolchain.PythonOptions {
 			ProgramDir: cwd,
 		}
 	}
-	t.Fatalf("unknown toolchain: %s", name)
+	require.FailNowf(t, "unknown toolchain", "name: %s", name)
 	return toolchain.PythonOptions{}
 }
 

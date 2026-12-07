@@ -1,0 +1,4 @@
+component: cli/display
+kind: fix
+body: Fix `pulumi preview` and `pulumi up` taking minutes to display large changed strings
+time: 2026-12-07T10:00:00+01:00

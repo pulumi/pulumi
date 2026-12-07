@@ -82,6 +82,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/project/newcmd"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/rattler"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/schema"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/skill"
 	cmdStack "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/stack"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/state"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/templatecmd"
@@ -444,6 +445,10 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 		PersistentPostRun: func(cmd *cobra.Command, args []string) {
 			agentauth.MaybePrintClaimWarning(cmd.Context(), cmd.ErrOrStderr())
 
+			if wd, err := os.Getwd(); err == nil {
+				hm.OfferAgentSkillsForAgents(wd)
+			}
+
 			// Before exiting, if there is a new version of the CLI available, print it out.
 			jsonFlag := cmd.Flag("json")
 			isJSON := jsonFlag != nil && jsonFlag.Value.String() == "true"
@@ -606,6 +611,7 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 			Commands: []*cobra.Command{
 				neo.NewNeoCmd(),
 				agent.NewAgentCmd(),
+				skill.NewSkillCmd(hm),
 			},
 		},
 	})

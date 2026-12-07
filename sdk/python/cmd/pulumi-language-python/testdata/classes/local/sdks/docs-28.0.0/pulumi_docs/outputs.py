@@ -16,14 +16,14 @@ __all__ = [
 @pulumi.output_type
 class ResourceData(dict):
     """
-    ResourceDataArgs is a basic type used in Resource.
+    ResourceData is a basic type used in Resource.
     """
     def __init__(__self__, *,
                  state: _builtins.str):
         """
-        ResourceDataArgs is a basic type used in Resource.
+        ResourceData is a basic type used in Resource.
 
-        :param _builtins.str state: A property of ResourceDataArgs.
+        :param _builtins.str state: A property of ResourceData.
         """
         pulumi.set(__self__, "state", state)
 
@@ -31,7 +31,7 @@ class ResourceData(dict):
     @pulumi.getter
     def state(self) -> _builtins.str:
         """
-        A property of ResourceDataArgs.
+        A property of ResourceData.
         """
         return pulumi.get(self, "state")
 

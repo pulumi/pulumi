@@ -20,6 +20,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 )
 
 // regenerate runs the in-process generator with the shared fixture and the
@@ -31,20 +33,14 @@ func regenerate(t *testing.T) string {
 	t.Helper()
 
 	dir, err := generatorDir()
-	if err != nil {
-		t.Fatalf("resolving generator directory: %v", err)
-	}
+	require.NoError(t, err, "resolving generator directory")
 
 	fixture := filepath.Join(dir, "tests", "fixture.json")
 	os.Args = []string{"automation-codegen", fixture, "boilerplate/testing"}
-	if code := run(); code != 0 {
-		t.Fatalf("generator returned non-zero exit code: %d", code)
-	}
+	require.Equal(t, 0, run(), "generator exit code")
 
 	outDir, err := defaultOutputDir()
-	if err != nil {
-		t.Fatalf("resolving output directory: %v", err)
-	}
+	require.NoError(t, err, "resolving output directory")
 	return outDir
 }
 
@@ -59,23 +55,15 @@ func regenerate(t *testing.T) string {
 func TestDeterminism(t *testing.T) {
 	outDir := regenerate(t)
 	first, err := readTree(outDir)
-	if err != nil {
-		t.Fatalf("reading first generation: %v", err)
-	}
+	require.NoError(t, err, "reading first generation")
 
 	// Remove and regenerate to exercise the full pipeline again.
-	if err := os.RemoveAll(outDir); err != nil {
-		t.Fatalf("cleaning up first generation: %v", err)
-	}
+	require.NoError(t, os.RemoveAll(outDir), "cleaning up first generation")
 	regenerate(t)
 	second, err := readTree(outDir)
-	if err != nil {
-		t.Fatalf("reading second generation: %v", err)
-	}
+	require.NoError(t, err, "reading second generation")
 
-	if len(first) != len(second) {
-		t.Fatalf("different file sets: %d vs %d", len(first), len(second))
-	}
+	require.Len(t, second, len(first), "different file sets")
 	for path, content := range first {
 		other, ok := second[path]
 		if !ok {
@@ -101,9 +89,7 @@ func TestGeneratedCompiles(t *testing.T) {
 	cmd := exec.Command("go", "build", "./...")
 	cmd.Dir = outDir
 	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("go build failed: %v\n%s", err, out)
-	}
+	require.NoError(t, err, "go build failed:\n%s", out)
 }
 
 // TestRuntimeCommands regenerates the output and then invokes the tagged
@@ -122,17 +108,13 @@ func TestRuntimeCommands(t *testing.T) {
 	regenerate(t)
 
 	dir, err := generatorDir()
-	if err != nil {
-		t.Fatalf("resolving generator directory: %v", err)
-	}
+	require.NoError(t, err, "resolving generator directory")
 
 	cmd := exec.Command("go", "test", "-tags=automation_runtime", "-v", "./...")
 	cmd.Dir = filepath.Join(dir, "tests", "runtime")
 	cmd.Env = append(os.Environ(), "GOWORK=off")
 	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("runtime tests failed: %v\n%s", err, out)
-	}
+	require.NoError(t, err, "runtime tests failed:\n%s", out)
 	t.Log(string(out))
 }
 

@@ -175,7 +175,7 @@ func TestTerminate_forceKill(t *testing.T) {
 			case <-time.After(200 * time.Millisecond):
 				// If the process is not killed,
 				// cmd.Wait() will block until it exits.
-				t.Fatal("Took too long to kill child process")
+				require.FailNow(t, "Took too long to kill child process")
 			}
 
 			require.NoError(t,
@@ -233,7 +233,7 @@ func TestTerminate_forceKill_processGroup(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 		// If the child process is not killed,
 		// cmd.Wait() will block until it exits.
-		t.Fatal("Took too long to kill child process")
+		require.FailNow(t, "Took too long to kill child process")
 	}
 
 	for _, pid := range []int{pid, childPid} {
@@ -293,7 +293,7 @@ func TestTerminate_unhandledInterrupt(t *testing.T) {
 
 			case <-time.After(2 * time.Second):
 				// Took too long to kill the child process.
-				t.Fatal("Took too long to kill child process")
+				require.FailNow(t, "Took too long to kill child process")
 			}
 
 			require.NoError(t,
@@ -409,7 +409,7 @@ func (p testProgram) Build(t *testing.T) (cmd *exec.Cmd) {
 		return exec.Command(pythonBin, append([]string{src}, p.args...)...)
 
 	default:
-		t.Fatalf("unknown test program kind: %v", p.kind)
+		require.FailNowf(t, "unknown test program kind", "kind: %v", p.kind)
 		return nil
 	}
 }
