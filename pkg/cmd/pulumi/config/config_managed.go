@@ -26,7 +26,6 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/cmd/esc/cli/client"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/esc/pulumiconfig"
 	cmdStack "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/stack"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
@@ -374,9 +373,7 @@ func (m *managedStore) importedConfig(ctx context.Context) (values map[string]es
 	}
 	env, diags, err := envs.CheckYAMLEnvironment(ctx, m.org, imports)
 	if errResp, ok := errors.AsType[*client.EnvironmentErrorResponse](err); ok {
-		for _, d := range errResp.Diagnostics {
-			diags = append(diags, apitype.EnvironmentDiagnostic{Range: client.DiagnosticRange(d), Summary: d.Summary})
-		}
+		diags = append(diags, errResp.Diagnostics...)
 	}
 	if len(diags) != 0 {
 		return nil, errors.New(oneLineESCDiagnostics(diags))

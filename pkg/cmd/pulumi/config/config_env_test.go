@@ -23,6 +23,7 @@ import (
 
 	survey "github.com/AlecAivazis/survey/v2"
 	"github.com/charmbracelet/x/ansi"
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
@@ -169,19 +170,19 @@ func mapEvalDiags(diags syntax.Diagnostics) apitype.EnvironmentDiagnostics {
 
 	api := make(apitype.EnvironmentDiagnostics, len(diags))
 	for i, d := range diags {
-		var rng *esc.Range
+		var rng *cloudapitype.EscRange
 		if d.Subject != nil {
-			begin := esc.Pos{
+			begin := cloudapitype.EscPos{
 				Line:   d.Subject.Start.Line,
 				Column: d.Subject.Start.Column,
 				Byte:   d.Subject.Start.Byte,
 			}
-			end := esc.Pos{
+			end := cloudapitype.EscPos{
 				Line:   d.Subject.End.Line,
 				Column: d.Subject.End.Column,
 				Byte:   d.Subject.End.Byte,
 			}
-			rng = &esc.Range{
+			rng = &cloudapitype.EscRange{
 				Environment: d.Subject.Filename,
 				Begin:       begin,
 				End:         end,

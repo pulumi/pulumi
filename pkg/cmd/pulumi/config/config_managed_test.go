@@ -470,11 +470,12 @@ func TestManagedConfigImportedKeys(t *testing.T) {
 				{
 					Range:   &cloudapitype.EscRange{Environment: "proj/renamed", Begin: cloudapitype.EscPos{Line: 2, Column: 7}},
 					Summary: "environment 'acme/proj/gone' not found",
+					Path:    "imports[0]",
 				},
 			}},
 			expected: importingStackFile + "      app:new: v\n",
 			warning: "could not check imported environments for app:new: " +
-				"proj/renamed:2:7: environment 'acme/proj/gone' not found; writing it to the local definition\n",
+				"proj/renamed:2:7: environment 'acme/proj/gone' not found at imports[0]; writing it to the local definition\n",
 		},
 		{
 			name:     "diagnostics warn and write even an imported key",
