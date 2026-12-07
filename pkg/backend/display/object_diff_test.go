@@ -16,6 +16,7 @@ package display
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -532,4 +533,50 @@ func TestGetResourceOutputsPropertiesString(t *testing.T) {
 			require.Equal(t, tt.expected, s)
 		})
 	}
+}
+
+func TestDiffCost(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, 0, diffCost([]rune("abc"), []rune("abc")))
+	assert.Equal(t, 0, diffCost([]rune("abc"), []rune("abXYZc")))
+	assert.Equal(t, 4, diffCost([]rune("abcd"), []rune("aXYd")))
+	assert.Equal(t, 9, diffCost([]rune("abc"), []rune("xyz")))
+}
+
+func TestPrintTextDiffCostly(t *testing.T) {
+	t.Parallel()
+
+	render := func(old, new string) string {
+		var b strings.Builder
+		(&propertyPrinter{dest: &b, op: deploy.OpUpdate}).printTextDiff(old, new)
+		return b.String()
+	}
+	lines := func(n int, format string) string {
+		var b strings.Builder
+		for i := range n {
+			fmt.Fprintf(&b, format, i)
+		}
+		return b.String()
+	}
+
+	// A few changes far apart are still diffed exactly.
+	old := lines(6000, "line %d\n")
+	new := strings.Replace(strings.Replace(old, "line 0\n", "first\n", 1), "line 5999\n", "last\n", 1)
+	out := render(old, new)
+	for _, want := range []string{"- line 0<", "+ first<", "- line 5999<", "+ last<"} {
+		assert.Contains(t, out, want)
+	}
+	assert.NotContains(t, out, "line 3000")
+
+	// Texts with nothing in common are shown as replaced.
+	old, new = lines(30000, "old %d\n"), lines(30000, "new %d\n")
+	out = render(old, new)
+	assert.Contains(t, out, "- old 15000<")
+	assert.Contains(t, out, "+ new 15000<")
+
+	old, new = strings.Repeat("ab", 100000), strings.Repeat("cd", 100000)
+	out = render(old, new)
+	assert.Contains(t, out, old)
+	assert.Contains(t, out, new)
 }
