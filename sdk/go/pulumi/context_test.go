@@ -1271,6 +1271,20 @@ func TestTransformKeepsHideDiffs(t *testing.T) {
 	}, actual)
 }
 
+// TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL supports transforms.
+func TestTransformKeepsDeletedWith(t *testing.T) {
+	t.Parallel()
+
+	actual := identityTransformOptions(t, &pulumirpc.TransformResourceOptions{
+		DeletedWith: "urn:pulumi:stack::project::test:index:Resource::other",
+	})
+	assert.Equal(t, &pulumirpc.TransformResourceOptions{
+		Protect:        new(false),
+		RetainOnDelete: new(false),
+		DeletedWith:    "urn:pulumi:stack::project::test:index:Resource::other",
+	}, actual)
+}
+
 func TestMockInvokeTransformExposed(t *testing.T) {
 	t.Parallel()
 
