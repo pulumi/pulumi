@@ -36,7 +36,7 @@ func NewSkillCmd(hm *hints.Manager) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "skill",
 		Short: "Work with Pulumi's agent skills for AI coding agents",
-		Long: "Work with Pulumi's agent skills for AI coding agents.\n" +
+		Long: "[EXPERIMENTAL] Work with Pulumi's agent skills for AI coding agents.\n" +
 			"\n" +
 			"Agent skills teach coding agents such as Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot and " +
 			"OpenCode how to write, deploy and debug Pulumi programs. They come from " +
@@ -53,9 +53,10 @@ func NewSkillCmd(hm *hints.Manager) *cobra.Command {
 func newListCmd(hm *hints.Manager) *cobra.Command {
 	var output string
 	cmd := &cobra.Command{
-		Use:     "list",
-		Short:   "List the agent skills Pulumi offers",
-		Long:    "List the agent skills Pulumi offers, from the latest release of https://github.com/" + repository + ".",
+		Use:   "list",
+		Short: "[EXPERIMENTAL] List the agent skills Pulumi offers",
+		Long: "[EXPERIMENTAL] List the agent skills Pulumi offers, from the latest release of " +
+			"https://github.com/" + repository + ".",
 		Example: "  pulumi skill list\n  pulumi skill list --output json",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			hm.Suppress()
@@ -130,8 +131,8 @@ func printList(w io.Writer, rel release, truncateDescriptions bool) error {
 func newGetCmd(hm *hints.Manager) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "get",
-		Short: "Print an agent skill",
-		Long: "Print an agent skill.\n" +
+		Short: "[EXPERIMENTAL] Print an agent skill",
+		Long: "[EXPERIMENTAL] Print an agent skill.\n" +
 			"\n" +
 			"Prints the skill's SKILL.md, so a coding agent can use the skill without installing it, followed by " +
 			"the skill's base directory. Paths in SKILL.md, such as references/ and scripts/, are relative to that " +
@@ -182,8 +183,8 @@ func newInstallCmd(hm *hints.Manager) *cobra.Command {
 	var scope string
 	cmd := &cobra.Command{
 		Use:   "install",
-		Short: "Install Pulumi's agent skills for AI coding agents",
-		Long: "Install Pulumi's agent skills for AI coding agents.\n" +
+		Short: "[EXPERIMENTAL] Install Pulumi's agent skills for AI coding agents",
+		Long: "[EXPERIMENTAL] Install Pulumi's agent skills for AI coding agents.\n" +
 			"\n" +
 			"Without arguments, this installs Pulumi's default skills; name skills to install only those. " +
 			"The skills go into .agents/skills, which most coding agents read, and into Claude Code's " +
