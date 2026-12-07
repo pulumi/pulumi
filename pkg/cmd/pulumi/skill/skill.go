@@ -15,7 +15,6 @@
 package skill
 
 import (
-	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -188,9 +187,9 @@ func newInstallCmd() *cobra.Command {
 			".claude/skills. Running it again updates the skills to the latest release. Skills that were " +
 			"changed since they were installed, or that Pulumi didn't install, are left alone.\n" +
 			"\n" +
-			"With --scope global (the default), the skills are installed in your home directory, and for " +
-			"Claude Code only if it is installed. With --scope project, they are installed into the current " +
-			"Pulumi project, so they can be committed with it.\n" +
+			"With --scope global (the default), the skills are installed in your home directory, only for the " +
+			"agents that are installed there. With --scope project, they are installed into the current Pulumi " +
+			"project for all agents, so they can be committed with it.\n" +
 			"\n" +
 			"Agents load skills when a session starts, so start a new agent session to use them.",
 		Example: "  pulumi skill install\n" +
@@ -217,11 +216,7 @@ func runInstall(cmd *cobra.Command, names []string, scope string) error {
 		if err != nil {
 			return fmt.Errorf("finding your home directory: %w", err)
 		}
-		targets = []target{{dir: filepath.Join(home, ".agents", "skills"), label: "most coding agents"}}
-		claudeDir := cmp.Or(os.Getenv("CLAUDE_CONFIG_DIR"), filepath.Join(home, ".claude"))
-		if _, err := os.Stat(claudeDir); err == nil {
-			targets = append(targets, target{dir: filepath.Join(claudeDir, "skills"), label: "Claude Code"})
-		}
+		targets = globalTargets(home)
 	case "project":
 		cwd, err := os.Getwd()
 		if err != nil {

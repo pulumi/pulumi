@@ -27,6 +27,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/agentdetect"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 )
 
@@ -47,6 +48,24 @@ type target struct {
 	dir string
 	// label names the agents that read dir, for the command's output.
 	label string
+}
+
+// globalTargets returns the skills directories in home to install into. Claude Code gets its own skills directory if
+// it is installed. Every other agent that agentdetect finds reads ~/.agents/skills, which is only created when one of
+// them is installed, or when Claude Code isn't, so that users of only Claude Code don't get a directory no agent reads.
+func globalTargets(home string) []target {
+	installed := agentdetect.Installed(os.Getenv, home)
+	claudeDir, claude := installed["claude"]
+	_, err := os.Stat(filepath.Join(home, ".agents"))
+
+	var targets []target
+	if err == nil || !claude || len(installed) > 1 {
+		targets = append(targets, target{dir: filepath.Join(home, ".agents", "skills"), label: "most coding agents"})
+	}
+	if claude {
+		targets = append(targets, target{dir: filepath.Join(claudeDir, "skills"), label: "Claude Code"})
+	}
+	return targets
 }
 
 func (r release) find(names []string) ([]skill, error) {
