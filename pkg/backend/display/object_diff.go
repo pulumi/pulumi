@@ -1244,6 +1244,7 @@ func (p *propertyPrinter) printTextDiff(old, new string) {
 	singleLine := !strings.ContainsRune(old, '\n') && !strings.ContainsRune(new, '\n')
 	if singleLine {
 		var diffs []diffmatchpatch.Diff
+		// DiffMain has no work limit and can take minutes on large texts; textdiff caps its search.
 		if diffCost([]rune(old), []rune(new)) > maxDiffCost {
 			diffs = editsToDiffs(old, textdiff.Text(old, new))
 		} else {
