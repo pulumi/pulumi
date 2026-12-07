@@ -15,7 +15,7 @@
     "build": "tsc -p .",
     "patch-types": "node scripts/patch-pulumi-types.js",
     "typecheck": "tsc -p examples/direct && tsc -p examples/classic",
-    "test": "npm run build && npm run patch-types && npm run typecheck && node scripts/compare.js && node scripts/edge.js"
+    "test": "npm run build && npm run patch-types && npm run typecheck && node scripts/compare.js && node scripts/edge.js && node scripts/deferred.js"
   },
   "license": "Apache-2.0"
 }

@@ -210,7 +210,40 @@ registered twice, so that case surfaces the error.
 | P6 general-purpose code | Plain types, template literals, `JSON.stringify`, helper functions, components and collections all work. Control flow is covered in 3.5. |
 | P7 plans, stack outputs, stack references, MLCs | Nothing on the wire changes. Exports are still Outputs at runtime. |
 
-### 3.7 Language host integration
+### 3.7 Detecting resources that would be missing from preview
+
+Declaring resources inside an `apply` is poor form, because those resources are missing from preview whenever
+the value is unknown. Direct style makes that pattern easy to write by accident, so the runtime detects it.
+Unlike today, it can: every deferral (deferred `if`s, `?:`/`&&`/`||`/`??`, lifted calls and callbacks, re-run
+helpers, and explicit `.apply` calls) goes through one function. That function runs the deferred code inside
+an `AsyncLocalStorage` context that records why the code was deferred.
+
+- **During update,** registering a resource inside that context reports it:
+
+  > Resource 'alerts' (aws:sns/topic:Topic) is declared inside the 'if' at index.ts:11, which waits for a value
+  > that is only known after deployment. Previews will not show it while that value is unknown.
+
+- **During preview,** the deferred code never runs, so nothing registers. Instead the transform records, for
+  each deferred `if`, `?:` and function, which constructors it may run: `new X(...)` inside it, plus
+  constructors reached through functions it calls by name in the same module, transitively. If such a block
+  is skipped because its value is unknown, preview says what is missing and what it waits on:
+
+  > Preview is incomplete: the 'if' at index.ts:11 may declare aws.sns.Topic, but it waits on outputs of
+  > 'site', which will not be known until deployment.
+
+- **Modes:** `warn` (the default), `error` (the program fails), or `ignore`. The prototype reads
+  `PULUMI_DIRECT_DEFERRED_RESOURCES`; the real setting would be a runtime option in `Pulumi.yaml`.
+- **Resource names derived from outputs** (`` new aws.s3.Bucket(`copy-${site.bucket}`) ``) are rejected when
+  the resource is declared. Today's types already forbid them, and in direct mode the types would otherwise
+  allow them.
+- Code under a *known* condition stays eager and silent, and so does a deferred block that declares nothing.
+
+The update-time check is exact. The preview-time check is approximate in one direction: it can miss
+resources created through functions imported from other modules or libraries. The update-time check still
+catches those. In the real SDK, `Output.apply` itself would enter the deferred context, so the update check
+would cover hand-written applies in classic programs too.
+
+### 3.8 Language host integration
 
 - `sdk/nodejs/cmd/run/run.ts` already builds the ts-node options. In direct mode it adds the transform
   through ts-node's `transformers` option. Because the transform is syntactic, it does not need ts-node's
@@ -239,11 +272,15 @@ running under Pulumi's own mock monitor. It intercepts the raw `RegisterResource
 3. **Types.** The direct program type-checks under `strict` against the real AWS typings once the one-line
    alias change is applied. Without the change it fails with the familiar errors (`Output<string>` is not
    assignable to `string`, operator `>` cannot be applied to `OutputInstance<number>`, and so on).
-4. **Edge cases** (`examples/edge`): a component written in direct style; legacy `.apply` inside a direct
+4. **Preview gaps detected** (`examples/deferred`): resources declared under a deferred `if` (through a
+   helper), a `?:`, a `.map` callback over an eventual array, and a hand-written `.apply` are each reported in
+   preview as missing, and in update as declared late. A resource under a known condition is not reported.
+   Error mode fails the program, and an output-derived resource name is rejected.
+5. **Edge cases** (`examples/edge`): a component written in direct style; legacy `.apply` inside a direct
    program; object spread; `push` and `Map.set` of eventual values followed by `join`; a helper that loops
    over an eventual array (re-run once known, absent from preview just as with `apply`); and the error for a
    top-level loop over an eventual array.
-5. **Overhead.** In a micro-benchmark of a tight loop of about 1M iterations with roughly 6 operations each,
+6. **Overhead.** In a micro-benchmark of a tight loop of about 1M iterations with roughly 6 operations each,
    the transformed loop took 1.0 s against 23 ms untransformed, or about 150 ns per operation. A typical
    program performs thousands of operations, not billions, so the cost is milliseconds against minutes of
    cloud API calls. A later optimization pass can use type information, when it is available, to leave
@@ -251,10 +288,11 @@ running under Pulumi's own mock monitor. It intercepts the raw `RegisterResource
 
 ## 5. Limitations and open questions
 
-- **Conditional resources in preview.** A resource declared under an unknown condition is not shown in
-  preview. That matches `apply` today, but direct style makes the pattern easier to write. The engine could
-  render "N resources pending on `site.region`", because the runtime knows *which* Output a deferred block
-  waits on. This would be a shared improvement that helps every language.
+- **Conditional resources in preview.** A resource declared under an unknown condition is still not shown in
+  preview, as with `apply` today. It is now reported, though (see 3.7). A further step is for the engine and
+  CLI to render those blocks in the preview tree ("1 resource pending on `site`") instead of as warnings.
+  That needs a protocol change, and it would help every language. Only the `if` diagnostics carry a source
+  line so far; the real SDK would reuse the source positions it already records for resources.
 - **Dependencies of resources created in deferred blocks.** As with `apply` today, a resource created inside a
   deferred branch does not depend on the resources behind the condition. The runtime knows that context
   and could add it as an implicit `dependsOn`. That fixes a long-standing gap, but it changes the engine's

@@ -20,6 +20,7 @@ npm test   # build, simulate the SDK type change, type-check, run the equivalenc
 | `examples/edge` | Components, legacy `apply`, collections of eventual values, control flow |
 | `scripts/compare.js` | Asserts that the direct and classic programs send identical requests in preview and update |
 | `scripts/edge.js` | Assertions for the edge cases |
+| `examples/deferred` / `scripts/deferred.js` | Resources declared after waiting for an unknown value: reported in preview and update |
 
 To see what the transform emits, run `DUMP_JS=1 node dist/harness.js examples/direct/index.ts update direct`
 and open `examples/direct/index.out.js`.

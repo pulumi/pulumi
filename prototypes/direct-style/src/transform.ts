@@ -40,12 +40,24 @@ export function directStyle(runtimeModule: string): ts.TransformerFactory<ts.Sou
     return (context) => (sourceFile) => {
         const f = context.factory;
         const awareRoots = collectPulumiImports(sourceFile);
+        const declares = declaresAnalysis(sourceFile);
+        const file = sourceFile.fileName.split(/[\\/]/).pop();
+        const at = (n: ts.Node) =>
+            `${file}:${sourceFile.getLineAndCharacterOfPosition(n.getStart(sourceFile)).line + 1}`;
+        const strs = (xs: string[]) => f.createArrayLiteralExpression(xs.map(str));
+        // Mark a generated function as output-aware and record what it may declare.
+        const marked = (fnExpr: ts.Expression, original: ts.Node) => {
+            const d = declares(original);
+            return rtCall("fn", d.length > 0 ? [fnExpr, strs(d)] : [fnExpr]);
+        };
 
         const rt = (name: string) => f.createPropertyAccessExpression(f.createIdentifier(RT), name);
         const rtCall = (name: string, args: ts.Expression[]) => f.createCallExpression(rt(name), undefined, args);
         const str = (s: string) => f.createStringLiteral(s);
-        const thunk = (e: ts.Expression) =>
-            f.createArrowFunction(undefined, undefined, [], undefined, f.createToken(ts.SyntaxKind.EqualsGreaterThanToken), e);
+        const thunk = (e: ts.Expression, original?: ts.Node) => {
+            const t = f.createArrowFunction(undefined, undefined, [], undefined, f.createToken(ts.SyntaxKind.EqualsGreaterThanToken), e);
+            return original && declares(original).length > 0 ? marked(t, original) : t;
+        };
         const blockThunk = (s: ts.Statement) =>
             f.createArrowFunction(
                 undefined,
@@ -89,7 +101,7 @@ export function directStyle(runtimeModule: string): ts.TransformerFactory<ts.Sou
             for (const s of stmts) {
                 if (ts.isFunctionDeclaration(s) && s.name && s.body) {
                     // Function declarations are hoisted, so mark them before anything can call them.
-                    marks.push(f.createExpressionStatement(rtCall("fn", [f.createIdentifier(s.name.text)])));
+                    marks.push(f.createExpressionStatement(marked(f.createIdentifier(s.name.text), s)));
                 }
                 out.push(...visitStatement(s));
                 if (ts.isClassDeclaration(s) && s.name && !isAmbient(s)) {
@@ -134,7 +146,7 @@ export function directStyle(runtimeModule: string): ts.TransformerFactory<ts.Sou
 
             // Functions and classes become output-aware.
             if (ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
-                return rtCall("fn", [ts.visitEachChild(node, visit, context)]);
+                return marked(ts.visitEachChild(node, visit, context) as ts.Expression, node);
             }
             if (ts.isClassExpression(node)) {
                 return rtCall("cls", [ts.visitEachChild(node, visit, context)]);
@@ -146,10 +158,14 @@ export function directStyle(runtimeModule: string): ts.TransformerFactory<ts.Sou
                 const then = ts.visitNode(node.thenStatement, visit) as ts.Statement;
                 const otherwise = node.elseStatement && (ts.visitNode(node.elseStatement, visit) as ts.Statement);
                 if (isDeferrable(node.thenStatement) && (!node.elseStatement || isDeferrable(node.elseStatement))) {
-                    const args = [cond, blockThunk(then)];
-                    if (otherwise) {
-                        args.push(blockThunk(otherwise));
-                    }
+                    const d = [...new Set([...declares(node.thenStatement), ...(node.elseStatement ? declares(node.elseStatement) : [])])];
+                    const args = [
+                        cond,
+                        blockThunk(then),
+                        otherwise ? blockThunk(otherwise) : f.createIdentifier("undefined"),
+                        str(at(node)),
+                        strs(d),
+                    ];
                     return f.createExpressionStatement(rtCall("when", args));
                 }
                 return f.updateIfStatement(node, rtCall("sync", [cond, str("condition of an 'if'")]), then, otherwise);
@@ -213,7 +229,7 @@ export function directStyle(runtimeModule: string): ts.TransformerFactory<ts.Sou
                     k === ts.SyntaxKind.BarBarToken ||
                     k === ts.SyntaxKind.QuestionQuestionToken
                 ) {
-                    return rtCall("logical", [str(ts.tokenToString(k)!), visitExpr(node.left), thunk(visitExpr(node.right))]);
+                    return rtCall("logical", [str(ts.tokenToString(k)!), visitExpr(node.left), thunk(visitExpr(node.right), node.right)]);
                 }
                 const name = ts.tokenToString(k);
                 if (name && BINARY.has(name)) {
@@ -250,8 +266,8 @@ export function directStyle(runtimeModule: string): ts.TransformerFactory<ts.Sou
             if (ts.isConditionalExpression(node)) {
                 return rtCall("cond", [
                     visitExpr(node.condition),
-                    thunk(visitExpr(node.whenTrue)),
-                    thunk(visitExpr(node.whenFalse)),
+                    thunk(visitExpr(node.whenTrue), node.whenTrue),
+                    thunk(visitExpr(node.whenFalse), node.whenFalse),
                 ]);
             }
             if (ts.isTemplateExpression(node)) {
@@ -323,7 +339,13 @@ export function directStyle(runtimeModule: string): ts.TransformerFactory<ts.Sou
             }
             if (ts.isNewExpression(node)) {
                 if (rootedInPulumi(node.expression)) {
-                    return f.updateNewExpression(node, node.expression, node.typeArguments, node.arguments?.map(visitExpr));
+                    // Resource names must be known when the resource is declared.
+                    const args = (node.arguments ?? []).map(visitExpr);
+                    const first = node.arguments?.[0];
+                    if (first && !ts.isStringLiteralLike(first)) {
+                        args[0] = rtCall("name", [args[0], str(node.expression.getText(sourceFile))]);
+                    }
+                    return f.updateNewExpression(node, node.expression, node.typeArguments, args);
                 }
                 return rtCall("construct", [visitExpr(node.expression), visitArgs(node.arguments)]);
             }
@@ -363,6 +385,58 @@ const COMPOUND = new Map<ts.SyntaxKind, string>([
     [ts.SyntaxKind.SlashEqualsToken, "/"],
     [ts.SyntaxKind.PercentEqualsToken, "%"],
 ]);
+
+// For any node, the constructors it may run: `new X(...)` inside it, plus everything declared by functions
+// of this module that it calls by name (transitively). Used only for diagnostics, so approximate is fine.
+function declaresAnalysis(sf: ts.SourceFile): (n: ts.Node) => string[] {
+    const text = (e: ts.Node) => e.getText(sf);
+    const direct = (n: ts.Node) => {
+        const news = new Set<string>();
+        const calls = new Set<string>();
+        const walk = (x: ts.Node) => {
+            if (ts.isNewExpression(x)) {
+                news.add(text(x.expression));
+            } else if (ts.isCallExpression(x) && ts.isIdentifier(x.expression)) {
+                calls.add(x.expression.text);
+            }
+            ts.forEachChild(x, walk);
+        };
+        walk(n);
+        return { news, calls };
+    };
+    const fns = new Map<string, { news: Set<string>; calls: Set<string> }>();
+    const findFns = (x: ts.Node) => {
+        if (ts.isFunctionDeclaration(x) && x.name && x.body) {
+            fns.set(x.name.text, direct(x.body));
+        } else if (
+            ts.isVariableDeclaration(x) &&
+            ts.isIdentifier(x.name) &&
+            x.initializer &&
+            (ts.isArrowFunction(x.initializer) || ts.isFunctionExpression(x.initializer))
+        ) {
+            fns.set(x.name.text, direct(x.initializer.body));
+        }
+        ts.forEachChild(x, findFns);
+    };
+    findFns(sf);
+    return (n) => {
+        const { news, calls } = direct(n);
+        const out = new Set(news);
+        const seen = new Set<string>();
+        const queue = [...calls];
+        while (queue.length > 0) {
+            const c = queue.pop()!;
+            const info = fns.get(c);
+            if (!info || seen.has(c)) {
+                continue;
+            }
+            seen.add(c);
+            info.news.forEach((x) => out.add(x));
+            queue.push(...info.calls);
+        }
+        return [...out].sort();
+    };
+}
 
 function isAmbient(n: ts.Node): boolean {
     return (

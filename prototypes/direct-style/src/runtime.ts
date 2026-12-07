@@ -20,6 +20,7 @@
 // secretness, unknowns during preview, and parallelism are inherited unchanged.
 
 import * as pulumi from "@pulumi/pulumi";
+import { AsyncLocalStorage } from "async_hooks";
 
 // ---------------------------------------------------------------------------------------------------------
 // Awareness: which callees understand Outputs natively (and so must receive them un-lifted)?
@@ -30,8 +31,15 @@ import * as pulumi from "@pulumi/pulumi";
 // to a function that creates resources would hide those resources from preview whenever an argument is unknown.
 const aware = new WeakSet<Function>();
 
-export function fn<F extends Function>(f: F): F {
+// What a function may declare (resource types it constructs, directly or through other functions in its
+// module), as computed by the transform. Used to tell users which resources a skipped block hides from preview.
+const declaresOf = new WeakMap<Function, string[]>();
+
+export function fn<F extends Function>(f: F, declares?: string[]): F {
     aware.add(f);
+    if (declares && declares.length > 0) {
+        declaresOf.set(f, declares);
+    }
     return f;
 }
 
@@ -104,9 +112,76 @@ let registrations = 0;
         const orig = resmod[name];
         resmod[name] = function (this: any, ...args: any[]) {
             registrations++;
+            checkDeferredRegistration(args[2], args[3]);
             return orig.apply(this, args);
         };
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Deferred contexts: code that only runs once a value that is only known after deployment is available.
+// Every deferral in this model goes through `defer` below, so the runtime always knows when a resource is being
+// declared late, and why. (In the real SDK, `Output.apply` itself would enter this context, so hand-written
+// applies in classic programs would be covered too.)
+// ---------------------------------------------------------------------------------------------------------
+
+type DeferredResourcesMode = "warn" | "error" | "ignore";
+const mode = (): DeferredResourcesMode =>
+    (process.env.PULUMI_DIRECT_DEFERRED_RESOURCES as DeferredResourcesMode | undefined) ?? "warn";
+
+const deferredContext = new AsyncLocalStorage<string>();
+
+export class DeferredResourceError extends Error {}
+
+function checkDeferredRegistration(type: string, name: string) {
+    const reason = deferredContext.getStore();
+    if (reason === undefined || mode() === "ignore") {
+        return;
+    }
+    const message =
+        `Resource '${name}' (${type}) is declared inside ${reason}, which waits for a value that is only known ` +
+        `after deployment. Previews will not show it while that value is unknown.`;
+    if (mode() === "error") {
+        throw new DeferredResourceError(message);
+    }
+    pulumi.log.warn(message);
+}
+
+// Run `body` over the values of `outs` once they are known, inside a deferred context described by `reason`.
+// During preview, if the values are unknown and `bodies` would have declared resources, say so: those resources
+// are missing from this preview.
+function defer<R>(outs: pulumi.Output<any>[], reason: string, bodies: any[], body: (vals: any[]) => R): pulumi.Output<R> {
+    const all = pulumi.all(outs);
+    const declares = [...new Set(bodies.flatMap((b) => (typeof b === "function" ? declaresOf.get(b) ?? [] : [])))];
+    if (declares.length > 0 && pulumi.runtime.isDryRun() && mode() !== "ignore") {
+        reportSkipped(all, reason, declares);
+    }
+    return all.apply((vals: any[]) => deferredContext.run(reason, () => body(vals))) as any;
+}
+
+async function reportSkipped(o: pulumi.Output<any>, reason: string, declares: string[]) {
+    const [known, resources] = await Promise.all([(o as any).isKnown, (o as any).allResources()]);
+    if (known) {
+        return;
+    }
+    const names = [...resources].map((r: any) => `'${r.__name}'`).sort();
+    const waitsOn = names.length > 0 ? `outputs of ${names.join(", ")}` : "a value only known after deployment";
+    pulumi.log.warn(
+        `Preview is incomplete: ${reason} may declare ${declares.join(", ")}, but it waits on ${waitsOn}, ` +
+            `which will not be known until deployment.`,
+    );
+}
+
+/** The name of a resource must be a plain string when the resource is declared. */
+export function name(n: any, type: string): any {
+    if (isOut(n)) {
+        throw new Error(
+            `The name of this ${type} depends on a value that is only known after deployment. Resource names must be ` +
+                `known when the resource is declared so that it can appear in preview; derive the name from ` +
+                `configuration or other known values instead.`,
+        );
+    }
+    return n;
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -166,17 +241,24 @@ function outputsIn(...vs: any[]): pulumi.Output<any>[] {
 // Run `f` over `operands` with every Output inside them replaced by its value. If there are no Outputs this is
 // a plain synchronous call; otherwise the result is an Output whose dependencies and secretness are the union
 // of the operands' (that is exactly what `pulumi.all(...).apply(...)` provides).
-function lift<R>(operands: any[], f: (...resolved: any[]) => R): R | pulumi.Output<R> {
+function lift<R>(
+    operands: any[],
+    f: (...resolved: any[]) => R,
+    reason = "a computation",
+    bodies: any[] = operands,
+): R | pulumi.Output<R> {
     const outs = outputsIn(...operands);
     if (outs.length === 0) {
         return f(...operands);
     }
-    return pulumi.all(outs).apply((vals: any[]) => {
+    return defer(outs, reason, bodies, (vals) => {
         const m = new Map<pulumi.Output<any>, any>();
         outs.forEach((o, i) => m.set(o, vals[i]));
         return f(...operands.map((x) => substitute(x, m)));
-    }) as any;
+    });
 }
+
+const describe = (f: any) => (typeof f === "function" && f.name ? `'${f.name}'` : "an anonymous function");
 
 // Call an output-aware function directly; if it needs a value that is not available yet and has not
 // registered any resources, re-run it once the values are known.
@@ -186,7 +268,12 @@ function callAware(f: Function, thisArg: any, args: any[], construct: boolean): 
         return construct ? Reflect.construct(f, args) : Reflect.apply(f, thisArg, args);
     } catch (e) {
         if (e instanceof NeedsValue && registrations === before && outputsIn(...args).length > 0) {
-            return lift(args, (...a) => (construct ? Reflect.construct(f, a) : Reflect.apply(f, thisArg, a)));
+            return lift(
+                args,
+                (...a) => (construct ? Reflect.construct(f, a) : Reflect.apply(f, thisArg, a)),
+                `the call to ${describe(f)}`,
+                [f],
+            );
         }
         throw e;
     }
@@ -245,12 +332,12 @@ export function un(o: string, a: any): any {
 /** `a && b`, `a || b`, `a ?? b` with `b` evaluated lazily, preserving short-circuiting. */
 export function logical(o: "&&" | "||" | "??", a: any, b: () => any): any {
     const pick = (v: any) => (o === "&&" ? (v ? b() : v) : o === "||" ? (v ? v : b()) : (v ?? b()));
-    return isOut(a) ? a.apply(pick) : pick(a);
+    return isOut(a) ? defer([a], `a '${o}' expression`, [b], ([v]) => pick(v)) : pick(a);
 }
 
 /** `c ? a : b` */
 export function cond(c: any, a: () => any, b: () => any): any {
-    return isOut(c) ? c.apply((v: any) => (v ? a() : b())) : c ? a() : b();
+    return isOut(c) ? defer([c], "a '?:' expression", [a, b], ([v]) => (v ? a() : b())) : c ? a() : b();
 }
 
 /** A template literal: `` `${x}-${y}` `` */
@@ -278,10 +365,18 @@ export function get(o: any, k: any, optional = false): any {
 /** `o.k(...args)` */
 export function invoke(o: any, k: any, args: any[], optional = false): any {
     if (isOut(o)) {
+        if (k === "apply" && typeof args[0] === "function") {
+            const cb = args[0];
+            return defer([o], `the callback of ${describe(cb)} passed to .apply()`, [cb], ([v]) => cb(v));
+        }
         if (typeof k === "string" && OUTPUT_MEMBERS.has(k)) {
             return (o as any)[k](...args);
         }
-        return lift([o, ...args], (ov, ...av) => (ov === undefined || ov === null ? undefined : ov[k](...av)));
+        return lift(
+            [o, ...args],
+            (ov, ...av) => (ov === undefined || ov === null ? undefined : ov[k](...av)),
+            `the call to .${String(k)}()`,
+        );
     }
     if (optional && (o === undefined || o === null)) {
         return undefined;
@@ -294,20 +389,20 @@ export function invoke(o: any, k: any, args: any[], optional = false): any {
     // Outputs runs once they are known. Any other receiver keeps its identity (it may be `JSON`, `Math`, a
     // class instance, ...) and only the arguments are unwrapped.
     if (isPlainContainer(o) && outputsIn(o).length > 0) {
-        return lift([o, ...args], (ov, ...av) => f.apply(ov, av));
+        return lift([o, ...args], (ov, ...av) => f.apply(ov, av), `the call to .${String(k)}()`, args);
     }
-    return lift(args, (...av) => f.apply(o, av));
+    return lift(args, (...av) => f.apply(o, av), `the call to .${String(k)}()`);
 }
 
 /** `f(...args)` */
 export function call(f: any, args: any[]): any {
     if (isOut(f)) {
-        return lift([f, ...args], (fv, ...av) => fv(...av));
+        return lift([f, ...args], (fv, ...av) => fv(...av), "a call");
     }
     if (isAware(f)) {
         return callAware(f, undefined, args, false);
     }
-    return lift(args, (...av) => f(...av));
+    return lift(args, (...av) => f(...av), `the call to ${describe(f)}`, [f, ...args]);
 }
 
 /** `new C(...args)` */
@@ -315,14 +410,14 @@ export function construct(C: any, args: any[]): any {
     if (isAware(C)) {
         return callAware(C, undefined, args, true);
     }
-    return lift(args, (...av) => new C(...av));
+    return lift(args, (...av) => new C(...av), `the construction of ${describe(C)}`, [C, ...args]);
 }
 
 /**
  * `if (c) { then } else { otherwise }` where neither branch returns, breaks, awaits or assigns to an outer
  * variable. If `c` is an Output the branch runs once it is known, exactly like a hand-written `apply`.
  */
-export function when(c: any, then: () => void, otherwise?: () => void): void {
+export function when(c: any, then: () => void, otherwise?: () => void, at = "an 'if'", declares: string[] = []): void {
     const run = (v: any) => {
         if (v) {
             then();
@@ -331,7 +426,8 @@ export function when(c: any, then: () => void, otherwise?: () => void): void {
         }
     };
     if (isOut(c)) {
-        c.apply(run);
+        const marker = fn(() => {}, declares);
+        defer([c], `the 'if' at ${at}`, [marker], ([v]) => run(v));
     } else {
         run(c);
     }
