@@ -148,9 +148,7 @@ func TestMassageBlobPath(t *testing.T) {
 		t.Parallel()
 
 		usr, err := user.Current()
-		if err != nil {
-			t.Fatalf("Unable to get current user: %v", err)
-		}
+		require.NoError(t, err, "Unable to get current user")
 
 		homeDir := usr.HomeDir
 
@@ -320,9 +318,7 @@ func TestDrillError(t *testing.T) {
 
 	// Get a non-existent stack and expect a nil error because it won't be found.
 	stackRef, err := b.ParseStackReference("organization/project/dev")
-	if err != nil {
-		t.Fatalf("unexpected error %v when parsing stack reference", err)
-	}
+	require.NoError(t, err, "parsing stack reference")
 	_, err = b.GetStack(ctx, stackRef)
 	require.NoError(t, err)
 }

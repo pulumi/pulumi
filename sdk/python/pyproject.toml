@@ -53,7 +53,6 @@ dev = [
     'wheel>=0.45.1',
     'ruff==0.15.22',
     "build>=1.2.2.post1",
-    "twine>=6.0.1",
     "types-grpcio>=1.0.0.20250703",
 ]
 

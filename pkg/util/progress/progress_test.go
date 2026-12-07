@@ -103,7 +103,7 @@ func within(t *testing.T, d time.Duration, what string, fn func() error) {
 	case err := <-done:
 		require.NoError(t, err, what)
 	case <-time.After(d):
-		t.Fatalf("%s did not return within %v", what, d)
+		require.FailNowf(t, "timed out", "%s did not return within %v", what, d)
 	}
 }
 

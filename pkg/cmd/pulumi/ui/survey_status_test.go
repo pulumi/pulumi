@@ -79,7 +79,7 @@ func TestAskOneTerminalStatus(t *testing.T) {
 				require.NoError(t, err)
 				assert.Equal(t, want, string(got))
 			case <-time.After(5 * time.Second):
-				t.Fatal("timed out waiting for prompt status reports")
+				require.FailNow(t, "timed out waiting for prompt status reports")
 			}
 		})
 	}

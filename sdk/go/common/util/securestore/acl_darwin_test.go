@@ -93,7 +93,7 @@ func TestACLStoreRoundTrip(t *testing.T) {
 		if errors.Is(err, ErrUnavailable) {
 			t.Skipf("keychain not usable in this environment: %v", err)
 		}
-		t.Fatalf("available() = %v", err)
+		require.NoError(t, err, "available()")
 	}
 
 	_, err := store.get()

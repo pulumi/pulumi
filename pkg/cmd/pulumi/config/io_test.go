@@ -81,7 +81,7 @@ func TestGetStackConfigurationDoesNotGetLatestConfiguration(t *testing.T) {
 			BackendF: func() backend.Backend {
 				return &backend.MockBackend{
 					GetLatestConfigurationF: func(context.Context, backend.Stack) (backend.LatestConfiguration, error) {
-						t.Fatalf("GetLatestConfiguration should not be called in typical getStackConfiguration calls.")
+						require.FailNow(t, "GetLatestConfiguration should not be called in typical getStackConfiguration calls.")
 						return backend.LatestConfiguration{}, nil
 					},
 				}
@@ -129,9 +129,7 @@ func TestGetStackConfigurationOrLatest(t *testing.T) {
 		"",
 		nil,
 	)
-	if !called {
-		t.Fatalf("GetLatestConfiguration should be called in getStackConfigurationOrLatest.")
-	}
+	require.True(t, called, "GetLatestConfiguration should be called in getStackConfigurationOrLatest.")
 }
 
 func TestNeedsCrypter(t *testing.T) {

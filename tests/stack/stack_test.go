@@ -62,10 +62,6 @@ func TestStackCommands(t *testing.T) {
 		stacks, current := integration.GetStacks(e)
 		require.Len(t, stacks, 1)
 		require.NotNil(t, current)
-		if current == nil {
-			t.Logf("stacks: %v, current: %v", stacks, current)
-			t.Fatalf("No current stack?")
-		}
 
 		assert.Equal(t, "foo", *current)
 		assert.Contains(t, stacks, "foo")
@@ -90,20 +86,14 @@ func TestStackCommands(t *testing.T) {
 
 		// Last one created is always selected.
 		stacks, current := integration.GetStacks(e)
-		if current == nil {
-			t.Fatalf("No stack was labeled as current among: %v", stacks)
-		} else {
-			assert.Equal(t, "lothric", *current)
-		}
+		require.NotNil(t, current, "No stack was labeled as current among: %v", stacks)
+		assert.Equal(t, "lothric", *current)
 
 		// Select works
 		e.RunCommand("pulumi", "stack", "select", "blighttown")
 		stacks, current = integration.GetStacks(e)
-		if current == nil {
-			t.Fatalf("No stack was labeled as current among: %v", stacks)
-		} else {
-			assert.Equal(t, "blighttown", *current)
-		}
+		require.NotNil(t, current, "No stack was labeled as current among: %v", stacks)
+		assert.Equal(t, "blighttown", *current)
 
 		// Error
 		out, err := e.RunCommandExpectError("pulumi", "stack", "select", "anor-londo")
@@ -127,21 +117,15 @@ func TestStackCommands(t *testing.T) {
 
 		// Last one created is always selected.
 		stacks, current := integration.GetStacks(e)
-		if current == nil {
-			t.Fatalf("No stack was labeled as current among: %v", stacks)
-		} else {
-			assert.Equal(t, "second", *current)
-		}
+		require.NotNil(t, current, "No stack was labeled as current among: %v", stacks)
+		assert.Equal(t, "second", *current)
 
 		// Specifying `--no-select` prevents selection.
 		e.RunCommand("pulumi", "stack", "init", "third", "--no-select")
 		stacks, current = integration.GetStacks(e)
-		if current == nil {
-			t.Fatalf("No stack was labeled as current among: %v", stacks)
-		} else {
-			// "second" should still be selected.
-			assert.Equal(t, "second", *current)
-		}
+		require.NotNil(t, current, "No stack was labeled as current among: %v", stacks)
+		// "second" should still be selected.
+		assert.Equal(t, "second", *current)
 
 		require.Len(t, stacks, 3)
 		assert.Contains(t, stacks, "first")
@@ -162,17 +146,12 @@ func TestStackCommands(t *testing.T) {
 
 		// Last one created is always selected.
 		stacks, current := integration.GetStacks(e)
-		if current == nil {
-			t.Fatalf("No stack was labeled as current among: %v", stacks)
-		} else {
-			assert.Equal(t, "two", *current)
-		}
+		require.NotNil(t, current, "No stack was labeled as current among: %v", stacks)
+		assert.Equal(t, "two", *current)
 
 		e.RunCommand("pulumi", "stack", "unselect")
 		_, updatedCurrentStack := integration.GetStacks(e)
-		if updatedCurrentStack != nil {
-			t.Fatal("No stack should be selected after unselect was executed")
-		}
+		require.Nil(t, updatedCurrentStack, "No stack should be selected after unselect was executed")
 	})
 
 	t.Run("StackRm", func(t *testing.T) {
@@ -562,9 +541,7 @@ func TestStackRenameAfterCreate(t *testing.T) {
 //nolint:paralleltest // TODO: https://github.com/pulumi/pulumi-service/issues/31668
 func TestStackRenameAfterCreateServiceBackend(t *testing.T) {
 	t.Skip("https://github.com/pulumi/pulumi/issues/20410")
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -599,9 +576,7 @@ func TestStackRenameAfterCreateServiceBackend(t *testing.T) {
 func TestStackRemoteConfig(t *testing.T) {
 	t.Skip("https://github.com/pulumi/pulumi/issues/20410")
 	// This test requires the service, as only the service supports orgs.
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	createRemoteConfigStack := func(t *testing.T) (*ptesting.Environment, string, string, string) {
 		t.Helper()
@@ -865,9 +840,7 @@ func TestLocalStateGzip(t *testing.T) {
 	// Check stack history is still good even with mixed gzip / json files
 	rawHistory, _ := e.RunCommand("pulumi", "stack", "history", "--json")
 	var history []any
-	if err := json.Unmarshal([]byte(rawHistory), &history); err != nil {
-		t.Fatalf("Can't unmarshall history json")
-	}
+	require.NoError(t, json.Unmarshal([]byte(rawHistory), &history))
 	require.Len(t, history, 6, "Stack history doesn't match reality")
 }
 
@@ -923,9 +896,7 @@ func addRandomSuffix(s string) string {
 //nolint:paralleltest // TODO: https://github.com/pulumi/pulumi-service/issues/31668
 func TestStackTags(t *testing.T) {
 	// This test requires the service, as only the service supports stack tags.
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 	if os.Getenv("PULUMI_TEST_OWNER") == "" {
 		t.Skipf("Skipping: PULUMI_TEST_OWNER is not set")
 	}
@@ -971,9 +942,7 @@ func TestStackTags(t *testing.T) {
 //nolint:paralleltest // pulumi new is not parallel safe
 func TestNewStackConflictingOrg(t *testing.T) {
 	// This test requires the service, as only the service supports orgs.
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -1007,9 +976,7 @@ func TestNewStackConflictingOrg(t *testing.T) {
 //nolint:paralleltest // pulumi new is not parallel safe
 func TestEmptyStackRm(t *testing.T) {
 	// This test requires the service, as we're comparing the service and diy backends.
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()

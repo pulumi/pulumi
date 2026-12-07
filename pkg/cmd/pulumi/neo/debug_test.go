@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
@@ -83,7 +84,7 @@ func TestLatestOperationID_BestEffort(t *testing.T) {
 	be.GetHistoryF = func(
 		_ context.Context, _ backend.StackReference, _ int, _ int,
 	) ([]backend.UpdateInfo, error) {
-		t.Fatal("GetHistory must not be called when the stack reference is nil")
+		require.FailNow(t, "GetHistory must not be called when the stack reference is nil")
 		return nil, nil
 	}
 	assert.Equal(t, "", debugUpdate.latestID(t.Context(), be, nil))

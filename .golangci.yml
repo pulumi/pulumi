@@ -26,6 +26,7 @@ linters:
     - gocritic
     - requiredfield
     - noosexit
+    - testifymsg
   settings:
     modernize:
       disable:
@@ -40,6 +41,9 @@ linters:
       noosexit:
         type: module
         description: Forbids process-terminating calls (os.Exit, cmdutil.Exit, cmdutil.ExitError) outside of main and TestMain
+      testifymsg:
+        type: module
+        description: Reports testify messages that are a lone "%v" or "%s" format with one argument
     usetesting:
       os-temp-dir: true
       context-background: true
@@ -154,7 +158,10 @@ linters:
     nolintlint:
       allow-unused: false
     forbidigo:
+      analyze-types: true
       forbid:
+        - pattern: ^testing\.(T|TB)\.Fatalf?$
+          msg: "use a require assertion (require.NoError, require.Equal, ...) or require.FailNowf instead"
         - pattern: ^assert.NoError$
           msg: Use require.NoError instead
         - pattern: ^assert\.Error$

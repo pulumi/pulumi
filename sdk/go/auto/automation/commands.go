@@ -16378,7 +16378,7 @@ func (a *API) Version(
 //
 // Displays the username of the currently logged in user.
 //
-// When the current token is a Pulumi Cloud organization token, the command returns the name of the organization with which the token is associated. When it is a team token, the command returns the login of the team's service principal, in the form team-account:<team-id>.
+// When the current token is a Pulumi Cloud organization token, the command returns the name of the organization with which the token is associated. When it is a team token, the command returns the login of the team's service principal, in the form team-account:<team-id>. When it is a service principal token, the command returns the login of the service principal, in the form service-principal:<id>. Use --verbose to show the token type and its organization.
 func (a *API) Whoami(
 	ctx context.Context,
 	opts ...optwhoami.Option,

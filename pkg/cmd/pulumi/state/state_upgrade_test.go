@@ -145,7 +145,7 @@ func TestStateUpgradeCommand_Run_upgradeRejected(t *testing.T) {
 	ws := &pkgWorkspace.MockContext{}
 	be := &stubDIYBackend{
 		UpgradeF: func(context.Context, *diy.UpgradeOptions) error {
-			t.Fatal("Upgrade should not be called")
+			require.FailNow(t, "Upgrade should not be called")
 			return nil
 		},
 	}

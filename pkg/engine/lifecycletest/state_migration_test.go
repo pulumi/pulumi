@@ -664,7 +664,7 @@ func TestStateMigrationAfterRefresh(t *testing.T) {
 			return
 		}
 	}
-	t.Fatal("migrated child is missing from the snapshot")
+	require.FailNow(t, "migrated child is missing from the snapshot")
 }
 
 // TestStateMigrationChained exercises two callbacks in sequence:

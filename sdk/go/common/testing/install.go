@@ -100,7 +100,7 @@ func InstallDependencies(t *testing.T, dir string) {
 	case "python":
 		installPythonDependencies(t, dir)
 	default:
-		t.Fatalf("InstallDependencies: could not detect runtime in %s", dir)
+		require.FailNowf(t, "InstallDependencies: could not detect runtime", "dir: %s", dir)
 	}
 }
 
@@ -197,7 +197,7 @@ func retry(t *testing.T, dir, what string, fn func() ([]byte, error)) {
 		}
 		t.Logf("%s in %s failed (attempt %d/3): %v\noutput: %s", what, dir, i+1, err, out)
 	}
-	t.Fatalf("%s in %s failed after 3 retries: %v\noutput: %s", what, dir, err, out)
+	require.FailNowf(t, what+" failed after 3 retries", "dir: %s\nerror: %v\noutput: %s", dir, err, out)
 }
 
 // installPythonDependencies installs the python dependencies in dir and then layers the locally-built core SDK on top.

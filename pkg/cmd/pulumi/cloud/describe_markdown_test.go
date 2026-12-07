@@ -19,6 +19,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 // loadMarkdownOp resolves an op from the embedded spec for renderer tests.
@@ -28,9 +29,7 @@ func loadMarkdownOp(t *testing.T, id string) *Operation {
 	t.Helper()
 	idx := loadTestIndex(t)
 	res, err := MatchByOperationID(idx, id)
-	if err != nil {
-		t.Fatalf("match %s: %v", id, err)
-	}
+	require.NoError(t, err, "match %s", id)
 	return res.Op
 }
 

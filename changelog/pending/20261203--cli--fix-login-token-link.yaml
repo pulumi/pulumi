@@ -1,0 +1,3 @@
+component: cli
+kind: fix
+body: Fix the access token link in the login prompt including a trailing colon
