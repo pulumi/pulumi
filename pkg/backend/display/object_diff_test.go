@@ -558,7 +558,7 @@ func TestPrintTextDiffCostly(t *testing.T) {
 		select {
 		case out := <-done:
 			return out
-		case <-time.After(20 * time.Second):
+		case <-time.After(10 * time.Second):
 			require.FailNow(t, "text diff did not finish")
 			return ""
 		}
