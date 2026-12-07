@@ -35,6 +35,8 @@ import (
 	"github.com/google/go-querystring/query"
 	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi/pkg/v3/auth/credentialhelper"
+	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
+	httpstateclient "github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/version"
 
@@ -2122,7 +2124,7 @@ func (pc *client) httpCall(
 
 	// Provide a better error if using an authenticated call without having logged in first.
 	if resp.StatusCode == 401 && pc.apiToken == "" {
-		return nil, errors.New("this command requires logging in; try running `pulumi login` first")
+		return nil, errors.New(backenderr.LoginRequiredMessage(httpstateclient.LoginHelpFor(pc.apiURL)))
 	}
 
 	// Provide a better error if rate-limit is exceeded(429: Too Many Requests)
