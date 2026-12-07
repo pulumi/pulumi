@@ -1,0 +1,21 @@
+{
+  "name": "pulumi-direct-style-prototype",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Prototype of a direct-style (no visible Output<T>) programming model for Pulumi TypeScript",
+  "dependencies": {
+    "@pulumi/aws": "^7.0.0",
+    "@pulumi/pulumi": "^3.200.0",
+    "typescript": "^5.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7"
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "patch-types": "node scripts/patch-pulumi-types.js",
+    "typecheck": "tsc -p examples/direct && tsc -p examples/classic",
+    "test": "npm run build && npm run patch-types && npm run typecheck && node scripts/compare.js && node scripts/edge.js"
+  },
+  "license": "Apache-2.0"
+}
