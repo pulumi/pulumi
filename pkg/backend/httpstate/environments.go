@@ -30,20 +30,6 @@ var (
 	_ = backend.ManagedEnvironmentsBackend((*cloudBackend)(nil))
 )
 
-func convertESCDiags(diags []client.EnvironmentDiagnostic) apitype.EnvironmentDiagnostics {
-	if len(diags) == 0 {
-		return nil
-	}
-	apiDiags := make(apitype.EnvironmentDiagnostics, len(diags))
-	for i, d := range diags {
-		apiDiags[i] = apitype.EnvironmentDiagnostic{
-			Range:   client.DiagnosticRange(d),
-			Summary: d.Summary,
-		}
-	}
-	return apiDiags
-}
-
 func (b *cloudBackend) CreateEnvironment(
 	ctx context.Context,
 	org string,
@@ -55,7 +41,7 @@ func (b *cloudBackend) CreateEnvironment(
 		return nil, err
 	}
 	diags, _, err := b.escClient.UpdateEnvironment(ctx, org, projectName, envName, yaml, "")
-	return convertESCDiags(diags), err
+	return diags, err
 }
 
 func (b *cloudBackend) CheckYAMLEnvironment(
@@ -64,7 +50,7 @@ func (b *cloudBackend) CheckYAMLEnvironment(
 	yaml []byte,
 ) (*esc.Environment, apitype.EnvironmentDiagnostics, error) {
 	env, diags, err := b.escClient.CheckYAMLEnvironment(ctx, org, yaml)
-	return env, convertESCDiags(diags), err
+	return env, diags, err
 }
 
 func (b *cloudBackend) OpenYAMLEnvironment(
@@ -77,7 +63,7 @@ func (b *cloudBackend) OpenYAMLEnvironment(
 	id, diags, err := b.escClient.OpenYAMLEnvironment(ctx, org, yaml, duration,
 		client.OpenYAMLOption{EnvironmentOverrides: environmentOverrides})
 	if err != nil || len(diags) != 0 {
-		return nil, convertESCDiags(diags), err
+		return nil, diags, err
 	}
 	env, err := b.escClient.GetAnonymousOpenEnvironment(ctx, org, id)
 	return env, nil, err
@@ -92,7 +78,7 @@ func (b *cloudBackend) EvaluateManagedEnvironment(
 ) (*backend.ManagedEnvironmentEvaluation, apitype.EnvironmentDiagnostics, error) {
 	evaluation, diags, err := stackenv.Evaluate(ctx, b.escClient, org, project, name, definition, 2*time.Hour)
 	if evaluation == nil {
-		return nil, convertESCDiags(diags), err
+		return nil, diags, err
 	}
 	return &backend.ManagedEnvironmentEvaluation{
 		Environment:         evaluation.Environment,
@@ -100,7 +86,7 @@ func (b *cloudBackend) EvaluateManagedEnvironment(
 		PublishedDefinition: evaluation.PublishedDefinition,
 		ChangeRequestID:     evaluation.ChangeRequestID,
 		DraftRevision:       evaluation.DraftRevision,
-	}, convertESCDiags(diags), err
+	}, diags, err
 }
 
 func (b *cloudBackend) EncryptEnvironmentSecrets(

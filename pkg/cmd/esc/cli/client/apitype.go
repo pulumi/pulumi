@@ -21,7 +21,6 @@ import (
 	"time"
 
 	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
 )
 
 const (
@@ -30,18 +29,6 @@ const (
 )
 
 type EnvironmentDiagnostic = cloudapitype.EnvironmentDiagnostic
-
-// DiagnosticRange returns the source range of the given diagnostic, or nil if it has none.
-func DiagnosticRange(d EnvironmentDiagnostic) *esc.Range {
-	if d.Range == nil {
-		return nil
-	}
-	return &esc.Range{
-		Environment: d.Range.Environment,
-		Begin:       esc.Pos(d.Range.Begin),
-		End:         esc.Pos(d.Range.End),
-	}
-}
 
 func DiagnosticsHaveErrors(diags []EnvironmentDiagnostic) bool {
 	for _, d := range diags {

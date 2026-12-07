@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	cmdStack "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/stack"
@@ -1667,7 +1668,8 @@ func TestConfigManagedEnvironmentDiagnostics(t *testing.T) {
 	diagsFrom := func(summary string) apitype.EnvironmentDiagnostics {
 		return apitype.EnvironmentDiagnostics{{
 			Summary: summary,
-			Range:   &esc.Range{Environment: "proj/dev", Begin: esc.Pos{Line: 5, Column: 20}},
+			Range:   &cloudapitype.EscRange{Environment: "proj/dev", Begin: cloudapitype.EscPos{Line: 5, Column: 20}},
+			Path:    "values.pulumiConfig.region",
 		}}
 	}
 
@@ -1675,8 +1677,8 @@ func TestConfigManagedEnvironmentDiagnostics(t *testing.T) {
 		open     bool
 		expected string
 	}{
-		{true, "opening environment:\nproj/dev:5:20: evaluate failed"},
-		{false, "opening environment:\nproj/dev:5:20: check failed"},
+		{true, "opening environment:\nproj/dev:5:20: evaluate failed\n    at values.pulumiConfig.region"},
+		{false, "opening environment:\nproj/dev:5:20: check failed\n    at values.pulumiConfig.region"},
 	}
 	for _, c := range cases {
 		t.Run(fmt.Sprintf("open=%v", c.open), func(t *testing.T) {

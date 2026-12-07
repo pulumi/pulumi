@@ -18,14 +18,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 )
 
-type EnvironmentDiagnostic struct {
-	Range   *esc.Range `json:"range,omitempty"`
-	Summary string     `json:"summary,omitempty"`
-	Detail  string     `json:"detail,omitempty"`
-}
+type EnvironmentDiagnostic = cloudapitype.EnvironmentDiagnostic
 
 type EnvironmentDiagnostics []EnvironmentDiagnostic
 

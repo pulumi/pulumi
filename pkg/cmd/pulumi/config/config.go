@@ -1643,7 +1643,8 @@ func environmentDiagnosticsError(diags []apitype.EnvironmentDiagnostic) error {
 func oneLineESCDiagnostics(diags []apitype.EnvironmentDiagnostic) string {
 	var b strings.Builder
 	printESCDiagnostics(&b, diags)
-	return strings.ReplaceAll(strings.TrimSuffix(b.String(), "\n"), "\n", "; ")
+	oneLine := strings.ReplaceAll(strings.TrimSuffix(b.String(), "\n"), "\n    at ", " at ")
+	return strings.ReplaceAll(oneLine, "\n", "; ")
 }
 
 func printESCDiagnostics(out io.Writer, diags []apitype.EnvironmentDiagnostic) {
@@ -1652,5 +1653,8 @@ func printESCDiagnostics(out io.Writer, diags []apitype.EnvironmentDiagnostic) {
 			fmt.Fprint(out, client.DiagnosticLocation(d.Range.Environment, d.Range.Begin.Line, d.Range.Begin.Column))
 		}
 		fmt.Fprintf(out, "%v\n", d.Summary)
+		if d.Path != "" {
+			fmt.Fprintf(out, "    at %v\n", d.Path)
+		}
 	}
 }

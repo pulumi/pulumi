@@ -1,0 +1,3 @@
+component: sdk/go
+kind: improvement
+body: Make `apitype.EnvironmentDiagnostic` an alias of the generated Pulumi Cloud type, which adds `Path` and `Severity`, changes the type of `Range` and removes `Detail`
