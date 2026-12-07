@@ -25,6 +25,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -71,13 +72,18 @@ func tarball(t *testing.T, files map[string]string, links map[string]string) []b
 	return buf.Bytes()
 }
 
-func testRelease(t *testing.T) release {
+func releaseFrom(t *testing.T, version string, files map[string]string) release {
 	t.Helper()
-	dir := filepath.Join(t.TempDir(), "1.0.0")
-	require.NoError(t, archive.ExtractTGZWithRemap(bytes.NewReader(tarball(t, testFiles, nil)), dir, skillPath))
-	rel, err := loadRelease(dir, semver.MustParse("1.0.0"))
+	dir := filepath.Join(t.TempDir(), version)
+	require.NoError(t, archive.ExtractTGZWithRemap(bytes.NewReader(tarball(t, files, nil)), dir, skillPath))
+	rel, err := loadRelease(dir, semver.MustParse(version))
 	require.NoError(t, err)
 	return rel
+}
+
+func testRelease(t *testing.T) release {
+	t.Helper()
+	return releaseFrom(t, "1.0.0", testFiles)
 }
 
 func TestLoadRelease(t *testing.T) {
@@ -305,8 +311,9 @@ func TestPrintList(t *testing.T) {
 	require.NotContains(t, truncated.String(), strings.TrimSpace(rel.Skills[0].Description))
 	require.Contains(t, truncated.String(), "...")
 	require.Contains(t, full.String(), "pulumi-cdk-to-pulumi  migration")
-	require.True(t, strings.HasSuffix(full.String(),
-		"\nSkills from pulumi/agent-skills v1.0.0. Print one with `pulumi skill get <name>`.\n"))
+	require.Contains(t, full.String(), "pulumi-cdk-to-pulumi  migration            yes")
+	require.True(t, strings.HasSuffix(full.String(), "\nSkills from pulumi/agent-skills v1.0.0. Print one with "+
+		"`pulumi skill get <name>`, or install them for your coding agents with `pulumi skill install [<skill>...]`.\n"))
 }
 
 func TestPrintListJSON(t *testing.T) {
@@ -322,8 +329,9 @@ func TestPrintListJSON(t *testing.T) {
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &listed))
 	require.Equal(t, "1.0.0", listed.Version)
 	require.Equal(t, listedSkill{
-		Name: "pulumi-overview", Group: "pulumi", Description: "Use this skill for Pulumi.",
+		Name: "pulumi-overview", Group: "pulumi", Description: "Use this skill for Pulumi.", Default: true,
 	}, listed.Skills[0])
+	require.False(t, listed.Skills[2].Default)
 	require.Len(t, listed.Skills, 3)
 }
 
@@ -373,4 +381,187 @@ func TestPrintSkill(t *testing.T) {
 
 	err := printSkill(io.Discard, io.Discard, rel, "nope")
 	require.ErrorContains(t, err, `unknown skill "nope"; run `+"`pulumi skill list`")
+}
+
+func TestFindSkills(t *testing.T) {
+	t.Parallel()
+	rel := testRelease(t)
+
+	defaults, err := rel.find(nil)
+	require.NoError(t, err)
+	require.Len(t, defaults, 2)
+
+	named, err := rel.find([]string{"upstream-patches"})
+	require.NoError(t, err)
+	require.Equal(t, "upstream-patches", named[0].Name)
+
+	_, err = rel.find([]string{"nope"})
+	require.ErrorContains(t, err, `unknown skill "nope"`)
+
+	onlyMaintenance := releaseFrom(t, "9.0.0", map[string]string{
+		"agent-skills-9.0.0/package-maintenance/skills/upstream-patches/SKILL.md": "---\ndescription: x\n---\n",
+	})
+	_, err = onlyMaintenance.find(nil)
+	require.ErrorContains(t, err, "has no skills this version of the Pulumi CLI installs by default")
+}
+
+func installSkills(t *testing.T, dir string, rel release, skills []skill) (int, string) {
+	t.Helper()
+	hashes := make(map[string]string, len(skills))
+	for _, s := range skills {
+		hash, err := hashDir(s.Dir)
+		require.NoError(t, err)
+		hashes[s.Name] = hash
+	}
+	var out bytes.Buffer
+	installed, err := install(&out, dir, rel, skills, hashes)
+	require.NoError(t, err)
+	return installed, out.String()
+}
+
+func TestInstall(t *testing.T) {
+	t.Parallel()
+	rel := testRelease(t)
+	dir := t.TempDir()
+
+	foreign := filepath.Join(dir, "pulumi-cdk-to-pulumi", "SKILL.md")
+	require.NoError(t, os.MkdirAll(filepath.Dir(foreign), 0o755))
+	require.NoError(t, os.WriteFile(foreign, []byte("mine"), 0o600))
+
+	skills, err := rel.find(nil)
+	require.NoError(t, err)
+	installed, out := installSkills(t, dir, rel, skills)
+	require.Equal(t, 1, installed)
+	require.Equal(t, "  skipped pulumi-cdk-to-pulumi: it already exists and wasn't installed by Pulumi\n", out)
+
+	content, err := os.ReadFile(foreign)
+	require.NoError(t, err)
+	require.Equal(t, "mine", string(content))
+
+	info, err := os.Stat(filepath.Join(dir, "pulumi-overview", "scripts", "run.sh"))
+	require.NoError(t, err)
+	if runtime.GOOS != "windows" {
+		require.NotZero(t, info.Mode().Perm()&0o100)
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "pulumi-overview", markerFile))
+	require.NoError(t, err)
+	var m marker
+	require.NoError(t, json.Unmarshal(raw, &m))
+	require.Equal(t, "1.0.0", m.Version)
+	require.Len(t, m.Hash, 64)
+
+	installed, _ = installSkills(t, dir, rel, skills)
+	require.Equal(t, 1, installed)
+
+	edited := filepath.Join(dir, "pulumi-overview", "SKILL.md")
+	require.NoError(t, os.WriteFile(edited, []byte("my edits"), 0o600))
+	installed, out = installSkills(t, dir, rel, skills)
+	require.Equal(t, 0, installed)
+	require.Contains(t, out,
+		"  skipped pulumi-overview: it was changed since Pulumi installed it; remove it to reinstall\n")
+	content, err = os.ReadFile(edited)
+	require.NoError(t, err)
+	require.Equal(t, "my edits", string(content))
+
+	entries, err := os.ReadDir(dir)
+	require.NoError(t, err)
+	require.Len(t, entries, 2)
+}
+
+func TestInstallRemovesSkillsDroppedFromTheRelease(t *testing.T) {
+	t.Parallel()
+	files := maps.Clone(testFiles)
+	files["agent-skills-0.9.0/pulumi/skills/renamed/SKILL.md"] = "---\ndescription: old\n---\n"
+	files["agent-skills-0.9.0/pulumi/skills/edited/SKILL.md"] = "---\ndescription: old\n---\n"
+	old := releaseFrom(t, "0.9.0", files)
+	rel := testRelease(t)
+	dir := t.TempDir()
+
+	oldSkills, err := old.find([]string{"renamed", "edited"})
+	require.NoError(t, err)
+	installSkills(t, dir, old, oldSkills)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "edited", "SKILL.md"), []byte("mine"), 0o600))
+
+	_, out := installSkills(t, dir, rel, rel.Skills[:1])
+	require.Equal(t, "  kept edited: it is no longer part of pulumi/agent-skills, but was changed since Pulumi "+
+		"installed it\n  removed renamed: it is no longer part of pulumi/agent-skills\n", out)
+	require.NoDirExists(t, filepath.Join(dir, "renamed"))
+	require.DirExists(t, filepath.Join(dir, "edited"))
+}
+
+func TestInstallTreatsLineEndingChangesAsUnmodified(t *testing.T) {
+	t.Parallel()
+	rel := testRelease(t)
+	dir := t.TempDir()
+	installSkills(t, dir, rel, rel.Skills[:1])
+
+	path := filepath.Join(dir, "pulumi-overview", "SKILL.md")
+	content, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, bytes.ReplaceAll(content, []byte("\n"), []byte("\r\n")), 0o600))
+
+	installed, out := installSkills(t, dir, rel, rel.Skills[:1])
+	require.Equal(t, 1, installed)
+	require.Empty(t, out)
+}
+
+func TestGlobalTargets(t *testing.T) {
+	tests := []struct {
+		name   string
+		dirs   []string
+		env    map[string]string
+		expect []string
+	}{
+		{name: "no agents", expect: []string{".agents/skills"}},
+		{name: "only Claude Code", dirs: []string{".claude"}, expect: []string{".claude/skills"}},
+		{
+			name: "Claude Code and .agents", dirs: []string{".claude", ".agents"},
+			expect: []string{".agents/skills", ".claude/skills"},
+		},
+		{
+			name: "Claude Code and Codex", dirs: []string{".claude", ".codex"},
+			expect: []string{".agents/skills", ".claude/skills"},
+		},
+		{
+			name: "Claude Code and OpenCode", dirs: []string{".claude", ".config/opencode"},
+			expect: []string{".agents/skills", ".claude/skills"},
+		},
+		{
+			name: "CODEX_HOME", dirs: []string{".claude", "codex-home"}, env: map[string]string{"CODEX_HOME": "codex-home"},
+			expect: []string{".agents/skills", ".claude/skills"},
+		},
+		{
+			name: "XDG_CONFIG_HOME", dirs: []string{".claude", "xdg/opencode"}, env: map[string]string{"XDG_CONFIG_HOME": "xdg"},
+			expect: []string{".agents/skills", ".claude/skills"},
+		},
+		{
+			name: "CLAUDE_CONFIG_DIR", dirs: []string{"claude-config"},
+			env:    map[string]string{"CLAUDE_CONFIG_DIR": "claude-config"},
+			expect: []string{"claude-config/skills"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			home := t.TempDir()
+			for _, name := range []string{"CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_CONFIG_HOME"} {
+				value := ""
+				if v, ok := tt.env[name]; ok {
+					value = filepath.Join(home, v)
+				}
+				t.Setenv(name, value)
+			}
+			for _, dir := range tt.dirs {
+				require.NoError(t, os.MkdirAll(filepath.Join(home, dir), 0o755))
+			}
+
+			targets := globalTargets(home)
+			got := make([]string, 0, len(targets))
+			for _, target := range targets {
+				rel, err := filepath.Rel(home, target.dir)
+				require.NoError(t, err)
+				got = append(got, filepath.ToSlash(rel))
+			}
+			require.Equal(t, tt.expect, got)
+		})
+	}
 }
