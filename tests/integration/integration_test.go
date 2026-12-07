@@ -68,9 +68,7 @@ func TestStackTagValidation(t *testing.T) {
 		t.Parallel()
 
 		// This test requires the service, as only the service supports stack tags.
-		if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-			t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-		}
+		ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 		if os.Getenv("PULUMI_TEST_OWNER") == "" {
 			t.Skipf("Skipping: PULUMI_TEST_OWNER is not set")
 		}
@@ -257,9 +255,7 @@ func TestDestroyStackRef_LocalProject(t *testing.T) {
 func TestDestroyStackRef_Cloud(t *testing.T) {
 	t.Parallel()
 
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -969,9 +965,7 @@ func TestProjectRename_LocalProject(t *testing.T) {
 //nolint:paralleltest // TODO: https://github.com/pulumi/pulumi-service/issues/31668
 func TestProjectRename_Cloud(t *testing.T) {
 	t.Skip("https://github.com/pulumi/pulumi/issues/20410")
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -1077,9 +1071,7 @@ func TestStackRmConfig_LocalProject(t *testing.T) {
 func TestStackRmConfig_Cloud(t *testing.T) {
 	t.Parallel()
 
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -1272,9 +1264,7 @@ func TestPolicyPackNew(t *testing.T) {
 
 func TestPolicyPackPublish(t *testing.T) {
 	t.Parallel()
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 	testOrg := os.Getenv("PULUMI_TEST_ORG")
 	if testOrg == "" {
 		t.Skipf("Skipping: PULUMI_TEST_ORG is not set")

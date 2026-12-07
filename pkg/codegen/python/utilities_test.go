@@ -21,6 +21,7 @@ import (
 
 	"github.com/blang/semver"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/syntax"
@@ -34,18 +35,12 @@ var testdataPath = filepath.Join("..", "testing", "test", "testdata")
 func parseAndBindProgram(t *testing.T, text, name string, options ...pcl.BindOption) (*pcl.Program, hcl.Diagnostics) {
 	parser := syntax.NewParser()
 	err := parser.ParseFile(strings.NewReader(text), name)
-	if err != nil {
-		t.Fatalf("could not read %v: %v", name, err)
-	}
-	if parser.Diagnostics.HasErrors() {
-		t.Fatalf("failed to parse files: %v", parser.Diagnostics)
-	}
+	require.NoError(t, err, "could not read %v", name)
+	require.False(t, parser.Diagnostics.HasErrors(), "failed to parse files: %v", parser.Diagnostics)
 
 	program, diags, err := pcl.BindProgram(parser.Files,
 		schema.NewPluginLoader(utils.NewContext(testdataPath)), options...)
-	if err != nil {
-		t.Fatalf("could not bind program: %v", err)
-	}
+	require.NoError(t, err)
 	return program, diags
 }
 

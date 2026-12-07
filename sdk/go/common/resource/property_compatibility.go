@@ -271,3 +271,80 @@ func ToResourceObjectDiff(v *property.ObjectDiff) *ObjectDiff {
 		Updates: updates,
 	}
 }
+
+func fromResourceArrayDiff(v *ArrayDiff) *property.ArrayDiff {
+	if v == nil {
+		return nil
+	}
+
+	adds := make(map[int]property.Value, len(v.Adds))
+	for k, v := range v.Adds {
+		adds[k] = FromResourcePropertyValue(v)
+	}
+
+	deletes := make(map[int]property.Value, len(v.Deletes))
+	for k, v := range v.Deletes {
+		deletes[k] = FromResourcePropertyValue(v)
+	}
+
+	sames := make(map[int]property.Value, len(v.Sames))
+	for k, v := range v.Sames {
+		sames[k] = FromResourcePropertyValue(v)
+	}
+
+	updates := make(map[int]property.ValueDiff, len(v.Updates))
+	for k, v := range v.Updates {
+		updates[k] = property.ValueDiff{
+			Old:    FromResourcePropertyValue(v.Old),
+			New:    FromResourcePropertyValue(v.New),
+			Array:  fromResourceArrayDiff(v.Array),
+			Object: FromResourceObjectDiff(v.Object),
+		}
+	}
+
+	return &property.ArrayDiff{
+		Adds:    adds,
+		Deletes: deletes,
+		Sames:   sames,
+		Updates: updates,
+	}
+}
+
+// Translate an [ObjectDiff] into a [property.ObjectDiff].
+func FromResourceObjectDiff(v *ObjectDiff) *property.ObjectDiff {
+	if v == nil {
+		return nil
+	}
+
+	adds := make(map[string]property.Value, len(v.Adds))
+	for k, v := range v.Adds {
+		adds[string(k)] = FromResourcePropertyValue(v)
+	}
+
+	deletes := make(map[string]property.Value, len(v.Deletes))
+	for k, v := range v.Deletes {
+		deletes[string(k)] = FromResourcePropertyValue(v)
+	}
+
+	sames := make(map[string]property.Value, len(v.Sames))
+	for k, v := range v.Sames {
+		sames[string(k)] = FromResourcePropertyValue(v)
+	}
+
+	updates := make(map[string]property.ValueDiff, len(v.Updates))
+	for k, v := range v.Updates {
+		updates[string(k)] = property.ValueDiff{
+			Old:    FromResourcePropertyValue(v.Old),
+			New:    FromResourcePropertyValue(v.New),
+			Array:  fromResourceArrayDiff(v.Array),
+			Object: FromResourceObjectDiff(v.Object),
+		}
+	}
+
+	return &property.ObjectDiff{
+		Adds:    adds,
+		Deletes: deletes,
+		Sames:   sames,
+		Updates: updates,
+	}
+}

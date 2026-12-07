@@ -33,7 +33,6 @@ import (
 	"strings"
 	"sync"
 
-	multierror "github.com/hashicorp/go-multierror"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/promise"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
@@ -275,6 +274,14 @@ func (ctx *Context) Close() error {
 			return err
 		}
 	}
+	ctx.state.callbacksLock.Lock()
+	defer ctx.state.callbacksLock.Unlock()
+	if ctx.state.callbacks != nil {
+		if err := ctx.state.callbacks.Close(); err != nil {
+			return err
+		}
+		ctx.state.callbacks = nil
+	}
 	return nil
 }
 
@@ -357,13 +364,15 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 			return nil, fmt.Errorf("unmarshaling request: %w", err)
 		}
 
-		// Unmarshal the resource inputs.
-		properties, err := plugin.UnmarshalProperties(rpcReq.Properties, plugin.MarshalOptions{
+		unmarshalOptions := plugin.MarshalOptions{
 			KeepUnknowns:     true,
 			KeepSecrets:      true,
 			KeepResources:    true,
 			KeepOutputValues: true,
-		})
+		}
+
+		// Unmarshal the resource inputs.
+		properties, err := plugin.UnmarshalProperties(rpcReq.Properties, unmarshalOptions)
 		if err != nil {
 			return nil, fmt.Errorf("unmarshaling transform protobuf properties: %w", err)
 		}
@@ -415,6 +424,9 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 			if rpcReq.Options.DeleteBeforeReplace != nil {
 				opts.DeleteBeforeReplace = *rpcReq.Options.DeleteBeforeReplace
 			}
+			if rpcReq.Options.DeletedWith != "" {
+				opts.DeletedWith = ctx.newDependencyResource(URN(rpcReq.Options.DeletedWith))
+			}
 			opts.DependsOn = slice.Map(rpcReq.Options.DependsOn, func(d string) Resource {
 				return ctx.newDependencyResource(URN(d))
 			})
@@ -446,6 +458,20 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 				}
 			}
 			opts.ReplaceOnChanges = rpcReq.Options.ReplaceOnChanges
+			opts.ReplaceWith = slice.Map(rpcReq.Options.ReplaceWith, func(r string) Resource {
+				return ctx.newDependencyResource(URN(r))
+			})
+			if rpcReq.Options.ReplacementTrigger != nil {
+				trigger, err := plugin.UnmarshalPropertyValue(
+					"replacementTrigger", rpcReq.Options.ReplacementTrigger, unmarshalOptions)
+				if err != nil {
+					return nil, fmt.Errorf("unmarshaling replacementTrigger: %w", err)
+				}
+				opts.ReplacementTrigger, err = unmarshalPropertyInput(ctx, *trigger)
+				if err != nil {
+					return nil, fmt.Errorf("unmarshaling replacementTrigger: %w", err)
+				}
+			}
 			opts.RetainOnDelete = flatten(rpcReq.Options.RetainOnDelete)
 			opts.Version = rpcReq.Options.Version
 
@@ -545,12 +571,19 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 				return string(urn), nil
 			}
 
+			if opts.DeletedWith != nil {
+				rpcRes.Options.DeletedWith, err = marshalToUrn(opts.DeletedWith)
+				if err != nil {
+					return nil, fmt.Errorf("marshaling deletedWith: %w", err)
+				}
+			}
+
 			rpcRes.Options.DependsOn, err = slice.MapError(opts.DependsOn, marshalToUrn)
 			if err != nil {
 				return nil, fmt.Errorf("marshaling dependsOn: %w", err)
 			}
 			rpcRes.Options.IgnoreChanges = opts.IgnoreChanges
-			rpcReq.Options.HideDiff = opts.HideDiffs
+			rpcRes.Options.HideDiff = opts.HideDiffs
 			rpcRes.Options.PluginDownloadUrl = opts.PluginDownloadURL
 			rpcRes.Options.Protect = &opts.Protect
 
@@ -573,6 +606,15 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 				}
 			}
 			rpcRes.Options.ReplaceOnChanges = opts.ReplaceOnChanges
+			rpcRes.Options.ReplaceWith, err = slice.MapError(opts.ReplaceWith, marshalToUrn)
+			if err != nil {
+				return nil, fmt.Errorf("marshaling replaceWith: %w", err)
+			}
+			rpcRes.Options.ReplacementTrigger, _, err = ctx.marshalReplacementTrigger(
+				opts.ReplacementTrigger, ctx.state.keepOutputValues)
+			if err != nil {
+				return nil, err
+			}
 			rpcRes.Options.RetainOnDelete = &opts.RetainOnDelete
 			rpcRes.Options.Version = opts.Version
 
@@ -920,12 +962,11 @@ func (ctx *Context) invokePackageRaw(
 	// If there were any failures from the provider, return them.
 	if len(resp.Failures) > 0 {
 		logging.V(9).Infof("Invoke(%s, ...): success: w/ %d failures", tok, len(resp.Failures))
-		var ferr error
+		errs := make([]error, 0, len(resp.Failures))
 		for _, failure := range resp.Failures {
-			ferr = multierror.Append(ferr,
-				fmt.Errorf("%s invoke failed: %s (%s)", tok, failure.Reason, failure.Property))
+			errs = append(errs, fmt.Errorf("%s invoke failed: %s (%s)", tok, failure.Reason, failure.Property))
 		}
-		return nil, nil, false, false, ferr
+		return nil, nil, false, false, errors.Join(errs...)
 	}
 
 	// The engine declined to service the invoke because dependencies are pending creation.
@@ -1257,10 +1298,11 @@ func (ctx *Context) CallPackage(
 			logging.V(9).Infof("Call(%s, ...): error: %v", tok, err)
 		} else if len(resp.Failures) > 0 {
 			logging.V(9).Infof("Call(%s, ...): success: w/ %d failures", tok, len(resp.Failures))
+			errs := make([]error, 0, len(resp.Failures))
 			for _, failure := range resp.Failures {
-				err = multierror.Append(err,
-					fmt.Errorf("%s call failed: %s (%s)", tok, failure.Reason, failure.Property))
+				errs = append(errs, fmt.Errorf("%s call failed: %s (%s)", tok, failure.Reason, failure.Property))
 			}
+			err = errors.Join(errs...)
 		}
 
 		if resp != nil {
@@ -1692,12 +1734,11 @@ func (ctx *Context) getResource(urn string) (*pulumirpc.RegisterResourceResponse
 	// If there were any failures from the provider, return them.
 	if len(resp.Failures) > 0 {
 		logging.V(9).Infof("Invoke(%s, ...): success: w/ %d failures", tok, len(resp.Failures))
-		var ferr error
+		errs := make([]error, 0, len(resp.Failures))
 		for _, failure := range resp.Failures {
-			ferr = multierror.Append(ferr,
-				fmt.Errorf("%s invoke failed: %s (%s)", tok, failure.Reason, failure.Property))
+			errs = append(errs, fmt.Errorf("%s invoke failed: %s (%s)", tok, failure.Reason, failure.Property))
 		}
-		return nil, ferr
+		return nil, errors.Join(errs...)
 	}
 
 	return &pulumirpc.RegisterResourceResponse{
@@ -2864,39 +2905,10 @@ func (ctx *Context) prepareResourceInputs(res Resource, props Input, t string, o
 		}
 	}
 
-	var replacementTriggerDeps []URN
-	var replacementTriggerValue *structpb.Value
-	if opts.ReplacementTrigger != nil {
-		rtValue, rtDepResources, err := marshalInput(opts.ReplacementTrigger, anyType)
-		if err != nil {
-			return nil, fmt.Errorf("marshaling replacementTrigger option: %w", err)
-		}
-
-		if len(rtDepResources) > 0 {
-			depMap, err := expandDependencies(ctx.Context(), rtDepResources)
-			if err != nil {
-				return nil, fmt.Errorf("expanding replacementTrigger dependencies: %w", err)
-			}
-			replacementTriggerDeps = slices.Collect(maps.Keys(depMap))
-		}
-
-		if !rtValue.IsNull() {
-			marshaled, err := plugin.MarshalPropertyValue(
-				resource.PropertyKey("replacementTrigger"),
-				rtValue,
-				plugin.MarshalOptions{
-					KeepUnknowns:     true,
-					KeepSecrets:      true,
-					KeepResources:    ctx.state.keepResources,
-					KeepByteString:   ctx.state.keepByteString,
-					KeepOutputValues: remote && ctx.state.keepOutputValues,
-				},
-			)
-			if err != nil {
-				return nil, fmt.Errorf("marshaling replacementTrigger option: %w", err)
-			}
-			replacementTriggerValue = marshaled
-		}
+	replacementTriggerValue, replacementTriggerDeps, err := ctx.marshalReplacementTrigger(
+		opts.ReplacementTrigger, remote && ctx.state.keepOutputValues)
+	if err != nil {
+		return nil, err
 	}
 
 	// Merge all dependencies with what we got earlier from property marshaling, and remove duplicates.
@@ -2963,6 +2975,49 @@ func (ctx *Context) prepareResourceInputs(res Resource, props Input, t string, o
 		replacementTrigger:      replacementTriggerValue,
 		envVarMappings:          opts.EnvVarMappings,
 	}, nil
+}
+
+// marshalReplacementTrigger marshals the ReplacementTrigger resource option, and returns the URNs of the resources
+// that the trigger depends on.
+func (ctx *Context) marshalReplacementTrigger(
+	trigger Input, keepOutputValues bool,
+) (*structpb.Value, []URN, error) {
+	if trigger == nil {
+		return nil, nil, nil
+	}
+
+	value, depResources, err := marshalInput(trigger, anyType)
+	if err != nil {
+		return nil, nil, fmt.Errorf("marshaling replacementTrigger option: %w", err)
+	}
+
+	var deps []URN
+	if len(depResources) > 0 {
+		depMap, err := expandDependencies(ctx.Context(), depResources)
+		if err != nil {
+			return nil, nil, fmt.Errorf("expanding replacementTrigger dependencies: %w", err)
+		}
+		deps = slices.Collect(maps.Keys(depMap))
+	}
+
+	if value.IsNull() {
+		return nil, deps, nil
+	}
+	marshaled, err := plugin.MarshalPropertyValue(
+		resource.PropertyKey("replacementTrigger"),
+		value,
+		plugin.MarshalOptions{
+			KeepUnknowns:     true,
+			KeepSecrets:      true,
+			KeepResources:    ctx.state.keepResources,
+			KeepByteString:   ctx.state.keepByteString,
+			KeepOutputValues: keepOutputValues,
+		},
+	)
+	if err != nil {
+		return nil, nil, fmt.Errorf("marshaling replacementTrigger option: %w", err)
+	}
+	return marshaled, deps, nil
 }
 
 func getTimeouts(custom *CustomTimeouts) *pulumirpc.RegisterResourceRequest_CustomTimeouts {

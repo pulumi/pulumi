@@ -25,7 +25,7 @@ import {
     RemoteWorkspace,
     RemoteWorkspaceOptions,
 } from "../../automation";
-import { getTestOrg, getTestSuffix } from "./util";
+import { getCloudTestOrg, getTestSuffix, requireSecret } from "./util";
 
 const testRepo = "https://github.com/pulumi/test-repo.git";
 
@@ -272,10 +272,7 @@ describe("RemoteWorkspace", () => {
             // This test requires the service with access to Pulumi Deployments.
             // Set PULUMI_ACCESS_TOKEN to an access token with access to Pulumi Deployments
             // and set PULUMI_TEST_DEPLOYMENTS_API to any value to enable the test.
-            if (!process.env.PULUMI_ACCESS_TOKEN) {
-                this.skip();
-                return;
-            }
+            requireSecret(this, "PULUMI_ACCESS_TOKEN");
             if (!process.env.PULUMI_TEST_DEPLOYMENTS_API) {
                 this.skip();
                 return;
@@ -292,10 +289,7 @@ describe("RemoteWorkspace", () => {
             // This test requires the service with access to Pulumi Deployments.
             // Set PULUMI_ACCESS_TOKEN to an access token with access to Pulumi Deployments
             // and set PULUMI_TEST_DEPLOYMENTS_API to any value to enable the test.
-            if (!process.env.PULUMI_ACCESS_TOKEN) {
-                this.skip();
-                return;
-            }
+            requireSecret(this, "PULUMI_ACCESS_TOKEN");
             if (!process.env.PULUMI_TEST_DEPLOYMENTS_API) {
                 this.skip();
                 return;
@@ -408,7 +402,7 @@ function testErrors(fn: (args: RemoteGitProgramArgs, opts?: RemoteWorkspaceOptio
 }
 
 async function testLifecycle(fn: (args: RemoteGitProgramArgs, opts?: RemoteWorkspaceOptions) => Promise<RemoteStack>) {
-    const stackName = fullyQualifiedStackName(getTestOrg(), "go_remote_proj", `int_test${getTestSuffix()}`);
+    const stackName = fullyQualifiedStackName(getCloudTestOrg(), "go_remote_proj", `int_test${getTestSuffix()}`);
     const stack = await fn(
         {
             stackName,

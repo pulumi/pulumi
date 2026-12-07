@@ -1151,7 +1151,7 @@ func (pkg *pkgContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef)
 		case schema.DocRefKindFunctionInputProperty:
 			base = pkg.docRefFunctionName(ref.Function) + "Args"
 		case schema.DocRefKindFunctionOutputProperty:
-			base = pkg.docRefFunctionName(ref.Function)
+			base = pkg.docRefFunctionName(ref.Function) + "Result"
 		case schema.DocRefKindType, schema.DocRefKindTypeProperty:
 			base = pkg.tokenToType(ref.Type.String())
 		case schema.DocRefKindProvider, schema.DocRefKindProviderProperty:
@@ -4230,7 +4230,7 @@ func ExtractImportBasePath(extPkg schema.PackageReference) string {
 		return fmt.Sprintf("%s/%s", modpath, goPackage(name))
 	}
 
-	return fmt.Sprintf("%s/go/%s", modpath, name)
+	return fmt.Sprintf("%s/go/%s", modpath, goPackage(name))
 }
 
 // ModuleAndImportPath returns the Go module path and the root import path of the SDK that
@@ -5568,10 +5568,10 @@ func GeneratePackage(tool string,
 		var gomod modfile.File
 		err = gomod.AddModuleStmt(modulePath)
 		contract.AssertNoErrorf(err, "could not add module statement to go.mod")
-		err = gomod.AddGoStmt("1.25")
+		err = gomod.AddGoStmt("1.26")
 		contract.AssertNoErrorf(err, "could not add Go statement to go.mod")
 		pulumiPackagePath := "github.com/pulumi/pulumi/sdk/v3"
-		pulumiVersion := "v3.269.0"
+		pulumiVersion := "v3.274.0"
 		err = gomod.AddRequire(pulumiPackagePath, pulumiVersion)
 		contract.AssertNoErrorf(err, "could not add require statement to go.mod")
 		if replacementPath, hasReplacement := localDependencies["pulumi"]; hasReplacement {

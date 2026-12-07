@@ -97,7 +97,10 @@ func TestResourceFailureSourceContext(t *testing.T) {
 					}
 					diagnostic := event.Payload().(engine.DiagEventPayload)
 					if diagnostic.Severity == diag.Error && strings.Contains(diagnostic.Message, test.message) {
-						contexts = append(contexts, diagnostic.SourceContext)
+						require.NotNil(t, diagnostic.SourceContext)
+						context := *diagnostic.SourceContext
+						context.Rendered = ""
+						contexts = append(contexts, &context)
 					}
 				}
 				require.Equal(t, []*apitype.DiagnosticSourceContext{{

@@ -1,0 +1,3 @@
+component: cli
+kind: improvement
+body: Show the environment, position and property path of ESC diagnostics when opening an environment fails

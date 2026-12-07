@@ -19,19 +19,16 @@ import (
 	"testing"
 
 	"github.com/pb33f/libopenapi"
+	"github.com/stretchr/testify/require"
 )
 
 // loadTestModel parses the embedded spec and returns the renderer and component schemas.
 func loadTestModel(t *testing.T) *schemaRenderer {
 	t.Helper()
 	doc, err := libopenapi.NewDocument(testSpecJSON)
-	if err != nil {
-		t.Fatalf("parsing OpenAPI doc: %v", err)
-	}
+	require.NoError(t, err, "parsing OpenAPI doc")
 	v3Model, errs := doc.BuildV3Model()
-	if errs != nil && v3Model == nil {
-		t.Fatalf("building v3 model: %v", errs)
-	}
+	require.NotNil(t, v3Model, "building v3 model: %v", errs)
 	return newSchemaRenderer(v3Model.Model.Components.Schemas)
 }
 
@@ -39,13 +36,9 @@ func loadTestModel(t *testing.T) *schemaRenderer {
 func getComponentSchema(t *testing.T, renderer *schemaRenderer, name string) string {
 	t.Helper()
 	proxy, ok := renderer.components.Get(name)
-	if !ok || proxy == nil {
-		t.Fatalf("schema %q not found in components", name)
-	}
+	require.True(t, ok && proxy != nil, "schema %q not found in components", name)
 	schema := proxy.Schema()
-	if schema == nil {
-		t.Fatalf("schema %q resolved to nil", name)
-	}
+	require.NotNil(t, schema, "schema %q resolved to nil", name)
 	return renderer.renderBodySchema(schema)
 }
 

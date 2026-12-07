@@ -239,9 +239,8 @@ func TestMuxSource_WaitsForAll(t *testing.T) {
 	mainCS.Fulfill(struct{}{})
 
 	// With one of two sources still pending the mux promise must not be resolved yet.
-	if _, _, ok := out.TryResult(); ok {
-		t.Fatal("mux should not be resolved while a sub-source is still pending")
-	}
+	_, _, ok := out.TryResult()
+	require.False(t, ok, "mux should not be resolved while a sub-source is still pending")
 
 	aCS.Fulfill(struct{}{})
 	_, err := out.Result(t.Context())
@@ -264,9 +263,8 @@ func TestMuxSource_CancelContextStopsWaiting(t *testing.T) {
 	mainCS.Fulfill(struct{}{})
 
 	// While hangCS is pending and ctx is alive, mux should still be waiting.
-	if _, _, ok := out.TryResult(); ok {
-		t.Fatal("mux should still be waiting while a sub-source is pending and ctx is alive")
-	}
+	_, _, ok := out.TryResult()
+	require.False(t, ok, "mux should still be waiting while a sub-source is pending and ctx is alive")
 
 	// Cancelling the ctx wakes the still-blocked waiter and the mux resolves.
 	cancel()
