@@ -42,6 +42,7 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/pgavlin/fx/v2"
 	"github.com/pgavlin/fx/v2/maps"
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/esc/cli/client"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
@@ -377,16 +378,16 @@ func mapDiags(diags syntax.Diagnostics) []client.EnvironmentDiagnostic {
 	}
 	out := make([]client.EnvironmentDiagnostic, len(diags))
 	for i, d := range diags {
-		var rng *esc.Range
+		var rng *cloudapitype.EscRange
 		if d.Subject != nil {
-			rng = &esc.Range{
+			rng = &cloudapitype.EscRange{
 				Environment: d.Subject.Filename,
-				Begin: esc.Pos{
+				Begin: cloudapitype.EscPos{
 					Line:   d.Subject.Start.Line,
 					Column: d.Subject.Start.Column,
 					Byte:   d.Subject.Start.Byte,
 				},
-				End: esc.Pos{
+				End: cloudapitype.EscPos{
 					Line:   d.Subject.End.Line,
 					Column: d.Subject.End.Column,
 					Byte:   d.Subject.End.Byte,
@@ -402,7 +403,6 @@ func mapDiags(diags syntax.Diagnostics) []client.EnvironmentDiagnostic {
 		out[i] = client.EnvironmentDiagnostic{
 			Range:    rng,
 			Summary:  d.Summary,
-			Detail:   d.Detail,
 			Severity: severity,
 		}
 	}

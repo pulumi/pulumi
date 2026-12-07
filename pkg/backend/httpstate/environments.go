@@ -37,9 +37,8 @@ func convertESCDiags(diags []client.EnvironmentDiagnostic) apitype.EnvironmentDi
 	apiDiags := make(apitype.EnvironmentDiagnostics, len(diags))
 	for i, d := range diags {
 		apiDiags[i] = apitype.EnvironmentDiagnostic{
-			Range:   d.Range,
+			Range:   client.DiagnosticRange(d),
 			Summary: d.Summary,
-			Detail:  d.Detail,
 		}
 	}
 	return apiDiags

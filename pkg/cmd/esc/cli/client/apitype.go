@@ -20,32 +20,33 @@ import (
 	"strings"
 	"time"
 
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
 )
 
-type EnvironmentDiagnosticSeverity string
-
 const (
-	DiagError   EnvironmentDiagnosticSeverity = "error"
-	DiagWarning EnvironmentDiagnosticSeverity = "warning"
+	DiagError   = "error"
+	DiagWarning = "warning"
 )
 
-type EnvironmentDiagnostic struct {
-	Range    *esc.Range                    `json:"range,omitempty"`
-	Summary  string                        `json:"summary,omitempty"`
-	Detail   string                        `json:"detail,omitempty"`
-	Path     string                        `json:"path,omitempty"`
-	Severity EnvironmentDiagnosticSeverity `json:"severity,omitempty"`
-}
+type EnvironmentDiagnostic = cloudapitype.EnvironmentDiagnostic
 
-func (d EnvironmentDiagnostic) IsError() bool {
-	// Empty severity means error for backward compatibility.
-	return d.Severity == DiagError || d.Severity == ""
+// DiagnosticRange returns the source range of the given diagnostic, or nil if it has none.
+func DiagnosticRange(d EnvironmentDiagnostic) *esc.Range {
+	if d.Range == nil {
+		return nil
+	}
+	return &esc.Range{
+		Environment: d.Range.Environment,
+		Begin:       esc.Pos(d.Range.Begin),
+		End:         esc.Pos(d.Range.End),
+	}
 }
 
 func DiagnosticsHaveErrors(diags []EnvironmentDiagnostic) bool {
 	for _, d := range diags {
-		if d.IsError() {
+		// Empty severity means error for backward compatibility.
+		if d.Severity == DiagError || d.Severity == "" {
 			return true
 		}
 	}
@@ -122,7 +123,7 @@ func diagsErrorString(envDiags []EnvironmentDiagnostic) string {
 	var diags strings.Builder
 	for _, d := range envDiags {
 		if d.Range != nil {
-			fmt.Fprintf(&diags, "%v:%v: ", d.Range.Environment, d.Range.Begin)
+			fmt.Fprintf(&diags, "%v:%v:%v: ", d.Range.Environment, d.Range.Begin.Line, d.Range.Begin.Column)
 		}
 		if d.Path != "" {
 			fmt.Fprintf(&diags, "%v: ", d.Path)

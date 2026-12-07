@@ -19,7 +19,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 
-	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 )
 
 func TestEnvironmentErrorResponseIncludesDiagnosticLocation(t *testing.T) {
@@ -30,10 +30,10 @@ func TestEnvironmentErrorResponseIncludesDiagnosticLocation(t *testing.T) {
 		Message: "Bad Request",
 		Diagnostics: []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "aws/login",
-					Begin:       esc.Pos{Line: 7, Column: 22},
-					End:         esc.Pos{Line: 7, Column: 60},
+					Begin:       cloudapitype.EscPos{Line: 7, Column: 22},
+					End:         cloudapitype.EscPos{Line: 7, Column: 60},
 				},
 				Path:    `values.aws.login["fn::open::aws-login"].oidc.sessionName`,
 				Summary: "expected a string of at most length 64",

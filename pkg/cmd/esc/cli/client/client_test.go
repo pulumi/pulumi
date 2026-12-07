@@ -431,18 +431,18 @@ func TestUpdateEnvironment(t *testing.T) {
 		t.Parallel()
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
@@ -481,18 +481,18 @@ func TestUpdateEnvironment(t *testing.T) {
 		t.Parallel()
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
@@ -596,18 +596,18 @@ func TestCreateEnvironmentDraft(t *testing.T) {
 		t.Parallel()
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
@@ -646,18 +646,18 @@ func TestCreateEnvironmentDraft(t *testing.T) {
 		t.Parallel()
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
@@ -945,18 +945,18 @@ func TestOpenEnvironment(t *testing.T) {
 		t.Parallel()
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
@@ -1056,18 +1056,18 @@ func TestRotateEnvironment(t *testing.T) {
 		t.Parallel()
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
@@ -1207,18 +1207,18 @@ func TestCheckYAMLEnvironment(t *testing.T) {
 
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
@@ -1345,18 +1345,18 @@ func TestOpenYAMLEnvironment(t *testing.T) {
 
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
