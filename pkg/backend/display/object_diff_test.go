@@ -589,8 +589,8 @@ func TestPrintTextDiffCostly(t *testing.T) {
 
 	t.Run("invalid UTF-8", func(t *testing.T) {
 		t.Parallel()
-		new := strings.Repeat("b", 6000)
-		assert.Contains(t, render(t, "\xff"+strings.Repeat("a", 6000), new), new)
+		new := strings.Repeat("b", 12000)
+		assert.Contains(t, render(t, "\xff"+strings.Repeat("a", 12000), new), new)
 	})
 
 	t.Run("unrelated multi-line values", func(t *testing.T) {
@@ -602,19 +602,19 @@ func TestPrintTextDiffCostly(t *testing.T) {
 
 	t.Run("few changes above the limit are exact", func(t *testing.T) {
 		t.Parallel()
-		old := lines(6000, "line %d\n")
-		out := render(t, old, changeLines(old, 6000, 10))
+		old := lines(12000, "line %d\n")
+		out := render(t, old, changeLines(old, 12000, 10))
 		assert.Equal(t, 10, strings.Count(out, "- line "))
 		assert.Equal(t, 10, strings.Count(out, "+ changed "))
 	})
 
 	t.Run("many changes above the limit are all shown", func(t *testing.T) {
 		t.Parallel()
-		old := lines(6000, "line %d\n")
-		out := render(t, old, changeLines(old, 6000, 20))
+		old := lines(12000, "line %d\n")
+		out := render(t, old, changeLines(old, 12000, 20))
 		for i := range 20 {
-			assert.Contains(t, out, fmt.Sprintf("- line %d<", i*300))
-			assert.Contains(t, out, fmt.Sprintf("+ changed %d<", i*300))
+			assert.Contains(t, out, fmt.Sprintf("- line %d<", i*600))
+			assert.Contains(t, out, fmt.Sprintf("+ changed %d<", i*600))
 		}
 	})
 

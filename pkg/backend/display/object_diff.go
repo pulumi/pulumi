@@ -1229,9 +1229,10 @@ func escape(s string) string {
 	return escaped[1 : len(escaped)-1]
 }
 
-// maxDiffCost is the diffCost of two texts of 5000 characters or lines with nothing in common. Costlier texts get a
-// diff that is exact for a few changes and coarser for many.
-const maxDiffCost = 5000 * 5000
+// maxDiffCost is the diffCost of two texts of 10000 characters or lines with nothing in common, which still diff in
+// well under a second on a modern machine. Costlier texts get a diff that is exact for a few changes and coarser for
+// many.
+const maxDiffCost = 10000 * 10000
 
 func (p *propertyPrinter) printTextDiff(old, new string) {
 	if p.printEncodedValueDiff(old, new) {
