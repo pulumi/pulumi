@@ -19,12 +19,14 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/blang/semver"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
 	cmdDo "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/do"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/hints"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/version"
@@ -1082,4 +1084,31 @@ func TestIsJSONOutput(t *testing.T) {
 			assert.Equal(t, tt.want, isJSONOutput(c))
 		})
 	}
+}
+
+func TestAgentSkillsHintForAgents(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PULUMI_HOME", filepath.Join(home, ".pulumi"))
+	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
+	t.Setenv("PULUMI_DISABLE_HINTS", "")
+	t.Setenv("PULUMI_SKIP_HINTS", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("AI_AGENT", "codex")
+	t.Chdir(t.TempDir())
+
+	hm := hints.New()
+	pulumiCmd, cleanup := NewPulumiCmd(hm)
+	defer cleanup()
+
+	var stdout, stderr bytes.Buffer
+	pulumiCmd.SetOut(&stdout)
+	pulumiCmd.SetErr(&stderr)
+	pulumiCmd.SetArgs([]string{"version"})
+	require.NoError(t, pulumiCmd.Execute())
+
+	hm.Flush(&stderr)
+	require.Contains(t, stderr.String(), "run: `pulumi skill list`")
 }

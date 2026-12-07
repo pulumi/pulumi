@@ -444,6 +444,10 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 		PersistentPostRun: func(cmd *cobra.Command, args []string) {
 			agentauth.MaybePrintClaimWarning(cmd.Context(), cmd.ErrOrStderr())
 
+			if wd, err := os.Getwd(); err == nil {
+				hm.OfferAgentSkillsForAgents(wd)
+			}
+
 			// Before exiting, if there is a new version of the CLI available, print it out.
 			jsonFlag := cmd.Flag("json")
 			isJSON := jsonFlag != nil && jsonFlag.Value.String() == "true"
@@ -605,7 +609,7 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 			Name: "AI Commands",
 			Commands: []*cobra.Command{
 				neo.NewNeoCmd(),
-				skill.NewSkillCmd(),
+				skill.NewSkillCmd(hm),
 			},
 		},
 	})
