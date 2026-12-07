@@ -34,6 +34,7 @@ type EnvironmentDiagnostic struct {
 	Range    *esc.Range                    `json:"range,omitempty"`
 	Summary  string                        `json:"summary,omitempty"`
 	Detail   string                        `json:"detail,omitempty"`
+	Path     string                        `json:"path,omitempty"`
 	Severity EnvironmentDiagnosticSeverity `json:"severity,omitempty"`
 }
 
@@ -120,6 +121,12 @@ func (err EnvironmentDiagnosticError) Error() string {
 func diagsErrorString(envDiags []EnvironmentDiagnostic) string {
 	var diags strings.Builder
 	for _, d := range envDiags {
+		if d.Range != nil {
+			fmt.Fprintf(&diags, "%v:%v: ", d.Range.Environment, d.Range.Begin)
+		}
+		if d.Path != "" {
+			fmt.Fprintf(&diags, "%v: ", d.Path)
+		}
 		fmt.Fprintf(&diags, "%v\n", d.Summary)
 	}
 	return diags.String()
