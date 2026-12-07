@@ -600,6 +600,15 @@ func resolveAPIArg(idx *Index, arg string, api *apiCommand, methodExplicit bool)
 		return verb, mr, rawQuery, nil
 	}
 
+	if _, isVerb := methodPrecedence[strings.ToUpper(arg)]; isVerb {
+		return "", nil, "", NewAPIError(cmdutil.ExitConfigurationError, ErrInvalidFlags,
+			fmt.Sprintf("path required: %q is an HTTP method, not a path or operation ID", arg)).
+			WithSuggestions(
+				fmt.Sprintf("pass a path after the method, e.g. '%s /api/user'", strings.ToUpper(arg)),
+				"run 'pulumi api list' to see available endpoints",
+			)
+	}
+
 	rawPath, rawQuery := splitPathQuery(arg)
 	if looksLikeOperationID(rawPath) {
 		mr, err := MatchByOperationID(idx, rawPath)
