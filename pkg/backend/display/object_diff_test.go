@@ -587,6 +587,12 @@ func TestPrintTextDiffCostly(t *testing.T) {
 		assert.Contains(t, out, new)
 	})
 
+	t.Run("invalid UTF-8", func(t *testing.T) {
+		t.Parallel()
+		new := strings.Repeat("b", 6000)
+		assert.Contains(t, render(t, "\xff"+strings.Repeat("a", 6000), new), new)
+	})
+
 	t.Run("unrelated multi-line values", func(t *testing.T) {
 		t.Parallel()
 		out := render(t, lines(200000, "old %d\n"), lines(200000, "new %d\n"))

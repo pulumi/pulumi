@@ -1247,6 +1247,8 @@ func (p *propertyPrinter) printTextDiff(old, new string) {
 		// DiffMain can take minutes on large texts and DiffTimeout does not reliably bound it
 		// (https://github.com/sergi/go-diff/issues/162); textdiff caps its search.
 		if diffCost([]rune(old), []rune(new)) > maxDiffCost {
+			// textdiff.Text returns offsets past the end of old for invalid UTF-8.
+			old = strings.ToValidUTF8(old, "\uFFFD")
 			diffs = editsToDiffs(old, textdiff.Text(old, new))
 		} else {
 			diffs = differ.DiffMain(old, new, false)
