@@ -15,35 +15,40 @@
 package client
 
 import (
+	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
-
-	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
+	"github.com/stretchr/testify/require"
 )
 
-func TestEnvironmentErrorResponseIncludesDiagnosticLocation(t *testing.T) {
+// The service's 400 body for an environment that fails to evaluate has no code, only diagnostics.
+func TestOpenYAMLEnvironmentErrorIncludesDiagnosticLocation(t *testing.T) {
 	t.Parallel()
 
-	err := EnvironmentErrorResponse{
-		Code:    400,
-		Message: "Bad Request",
-		Diagnostics: []EnvironmentDiagnostic{
-			{
-				Range: &cloudapitype.EscRange{
-					Environment: "aws/login",
-					Begin:       cloudapitype.EscPos{Line: 7, Column: 22},
-					End:         cloudapitype.EscPos{Line: 7, Column: 60},
+	client := newTestClient(t, http.MethodPost, "/api/esc/environments/test-org/yaml/open",
+		func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusBadRequest)
+			_, err := w.Write([]byte(`{"diagnostics": [
+				{
+					"range": {
+						"environment": "aws/login",
+						"begin": {"line": 7, "column": 22, "byte": 140},
+						"end": {"line": 7, "column": 60, "byte": 178}
+					},
+					"summary": "expected a string of at most length 64",
+					"path": "values.aws.login[\"fn::open::aws-login\"].oidc.sessionName"
 				},
-				Path:    `values.aws.login["fn::open::aws-login"].oidc.sessionName`,
-				Summary: "expected a string of at most length 64",
-			},
-			{Summary: "no location"},
-		},
-	}
+				{"summary": "no location"}
+			]}`))
+			require.NoError(t, err)
+		})
 
-	assert.Equal(t, "[400] Bad Request\nDiags: "+
+	_, diags, err := client.OpenYAMLEnvironment(t.Context(), "test-org", []byte("{}"), 2*time.Hour)
+	require.Empty(t, diags)
+	assert.EqualError(t, err, "[0] \nDiags: "+
 		`aws/login:7:22: values.aws.login["fn::open::aws-login"].oidc.sessionName: `+
 		"expected a string of at most length 64\n"+
-		"no location\n", err.Error())
+		"no location\n")
 }
