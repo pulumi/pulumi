@@ -602,11 +602,14 @@ func TestPrintTextDiffCostly(t *testing.T) {
 		assert.Equal(t, 10, strings.Count(out, "+ changed "))
 	})
 
-	t.Run("many changes above the limit are coarse", func(t *testing.T) {
+	t.Run("many changes above the limit are all shown", func(t *testing.T) {
 		t.Parallel()
 		old := lines(6000, "line %d\n")
 		out := render(t, old, changeLines(old, 6000, 20))
-		assert.Greater(t, strings.Count(out, "- line "), 20)
+		for i := range 20 {
+			assert.Contains(t, out, fmt.Sprintf("- line %d<", i*300))
+			assert.Contains(t, out, fmt.Sprintf("+ changed %d<", i*300))
+		}
 	})
 
 	t.Run("many changes below the limit are exact", func(t *testing.T) {
