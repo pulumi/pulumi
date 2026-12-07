@@ -40,6 +40,7 @@ func TestOpenYAMLEnvironmentErrorIncludesDiagnosticLocation(t *testing.T) {
 					"summary": "expected a string of at most length 64",
 					"path": "values.aws.login[\"fn::open::aws-login\"].oidc.sessionName"
 				},
+				{"range": {"environment": "aws/base"}, "summary": "no position"},
 				{"summary": "no location"}
 			]}`))
 			require.NoError(t, err)
@@ -48,7 +49,8 @@ func TestOpenYAMLEnvironmentErrorIncludesDiagnosticLocation(t *testing.T) {
 	_, diags, err := client.OpenYAMLEnvironment(t.Context(), "test-org", []byte("{}"), 2*time.Hour)
 	require.Empty(t, diags)
 	assert.EqualError(t, err, "[0] \nDiags: "+
-		`aws/login:7:22: values.aws.login["fn::open::aws-login"].oidc.sessionName: `+
-		"expected a string of at most length 64\n"+
+		"aws/login:7:22: expected a string of at most length 64\n"+
+		`    at values.aws.login["fn::open::aws-login"].oidc.sessionName`+"\n"+
+		"aws/base: no position\n"+
 		"no location\n")
 }

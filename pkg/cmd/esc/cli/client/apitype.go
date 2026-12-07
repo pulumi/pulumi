@@ -119,16 +119,25 @@ func (err EnvironmentDiagnosticError) Error() string {
 	return diagsErrorString(err.Diagnostics)
 }
 
+// DiagnosticLocation returns the "environment:line:column: " prefix of a diagnostic at the given position. A zero
+// line means that only the environment is known.
+func DiagnosticLocation(environment string, line, column int) string {
+	if line == 0 {
+		return environment + ": "
+	}
+	return fmt.Sprintf("%v:%v:%v: ", environment, line, column)
+}
+
 func diagsErrorString(envDiags []EnvironmentDiagnostic) string {
 	var diags strings.Builder
 	for _, d := range envDiags {
 		if d.Range != nil {
-			fmt.Fprintf(&diags, "%v:%v:%v: ", d.Range.Environment, d.Range.Begin.Line, d.Range.Begin.Column)
-		}
-		if d.Path != "" {
-			fmt.Fprintf(&diags, "%v: ", d.Path)
+			diags.WriteString(DiagnosticLocation(d.Range.Environment, d.Range.Begin.Line, d.Range.Begin.Column))
 		}
 		fmt.Fprintf(&diags, "%v\n", d.Summary)
+		if d.Path != "" {
+			fmt.Fprintf(&diags, "    at %v\n", d.Path)
+		}
 	}
 	return diags.String()
 }
