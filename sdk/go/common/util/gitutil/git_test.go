@@ -1018,3 +1018,64 @@ func TestWithCredentialsHintLeavesOtherErrorsAlone(t *testing.T) {
 		withCredentialsHint("https://github.com/acme/repo.git", supplied, transport.ErrAuthorizationFailed),
 		"a remote that rejected supplied credentials must not get the token hint")
 }
+
+//nolint:paralleltest // subtests use t.Setenv
+func TestCredentialsHintDependsOnEnvironment(t *testing.T) {
+	realInsteadOfRules := globalInsteadOfRules
+	globalInsteadOfRules = func() []*config.URL { return nil }
+	t.Cleanup(func() { globalInsteadOfRules = realInsteadOfRules })
+
+	tests := []struct {
+		name     string
+		env      map[string]string
+		url      string
+		wantHint string
+	}{
+		{
+			name: "GITHUB_TOKEN set for a GitHub URL omits the hint",
+			env:  map[string]string{"GITHUB_TOKEN": "token-1"},
+			url:  "https://github.com/acme/private.git",
+		},
+		{
+			name:     "GITHUB_TOKEN set for a GitLab URL hints at GITLAB_TOKEN",
+			env:      map[string]string{"GITHUB_TOKEN": "token-1"},
+			url:      "https://gitlab.com/acme/private.git",
+			wantHint: "GITLAB_TOKEN",
+		},
+		{
+			name: "GITLAB_TOKEN set for a GitLab URL omits the hint",
+			env:  map[string]string{"GITLAB_TOKEN": "token-1"},
+			url:  "https://gitlab.com/acme/private.git",
+		},
+		{
+			name:     "no credentials set for a GitHub URL hints at GITHUB_TOKEN",
+			url:      "https://github.com/acme/private.git",
+			wantHint: "GITHUB_TOKEN",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, v := range []string{
+				"GITHUB_TOKEN", "GITLAB_TOKEN", "AZURE_DEV_OPS_TOKEN", "BITBUCKET_TOKEN",
+				"GENERIC_VCS_TOKEN", "GIT_USERNAME", "GIT_PASSWORD",
+			} {
+				t.Setenv(v, "")
+			}
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+
+			endpoint, auth, err := getAuthForURL(tt.url)
+			require.NoError(t, err)
+
+			cloneErr := fmt.Errorf("cloning: %w", transport.ErrAuthenticationRequired)
+			got := withCredentialsHint(endpoint, auth, cloneErr)
+			if tt.wantHint == "" {
+				assert.Same(t, cloneErr, got, "the error must be unchanged when credentials for the host are set")
+				return
+			}
+			require.ErrorIs(t, got, transport.ErrAuthenticationRequired, "the original error must stay in the chain")
+			assert.Contains(t, got.Error(), tt.wantHint, "the hint must name the host's token variable")
+		})
+	}
+}
