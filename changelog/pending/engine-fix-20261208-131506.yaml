@@ -1,0 +1,4 @@
+component: engine
+kind: fix
+body: Fix `--strict` targeted updates failing for untargeted resources with aliases
+time: 2026-12-08T13:15:06.027269+01:00
