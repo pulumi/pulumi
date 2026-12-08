@@ -230,7 +230,7 @@ func (g Glob) Get(v Value) (map[Path]Value, error) {
 						})
 					}
 				case e.val.IsArray():
-					for j, v := range e.val.AsArray().AsSlice() {
+					for j, v := range e.val.AsArray().All() {
 						expansion = append(expansion, entry{
 							path: e.path.appendIndex(uint64(j)),
 							val:  v,

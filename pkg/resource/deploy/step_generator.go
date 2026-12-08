@@ -3932,9 +3932,9 @@ func downgradeOutputPropertyValue(v property.Value) property.Value {
 	case v.IsMap():
 		v = property.WithGoValue(v, downgradeOutputValues(v.AsMap()))
 	case v.IsArray():
-		arr := v.AsArray().AsSlice()
-		newArr := make([]property.Value, len(arr))
-		for i, elem := range arr {
+		arr := v.AsArray()
+		newArr := make([]property.Value, arr.Len())
+		for i, elem := range arr.All() {
 			newArr[i] = downgradeOutputPropertyValue(elem)
 		}
 		v = property.WithGoValue(v, property.NewArray(newArr))

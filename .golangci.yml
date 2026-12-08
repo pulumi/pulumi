@@ -27,6 +27,7 @@ linters:
     - requiredfield
     - noosexit
     - testifymsg
+    - propertycopy
   settings:
     modernize:
       disable:
@@ -35,6 +36,9 @@ linters:
         # Some code reads omitempty tags at runtime, making this rewrite unsafe.
         - omitzero
     custom:
+      propertycopy:
+        type: module
+        description: Reports property.Array.AsSlice and property.Map.AsMap copies used only for iteration or length
       requiredfield:
         type: module
         description: Checks that required fields are set in struct literals (see go.abhg.dev/requiredfield)

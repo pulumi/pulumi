@@ -71,7 +71,7 @@ func writeValueKey(b *strings.Builder, v property.Value) {
 		fmt.Fprintf(b, "archive:%s", v.AsArchive().Hash)
 	case v.IsArray():
 		b.WriteString("[")
-		for _, e := range v.AsArray().AsSlice() {
+		for _, e := range v.AsArray().All() {
 			writeValueKey(b, e)
 			b.WriteString(",")
 		}
