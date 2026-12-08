@@ -1,0 +1,457 @@
+# Custom Resources
+
+A custom resource is uniquely identified in a Pulumi stack by its [URN](./wire-values.md#urn-grammar) and in the external platform by a provider-assigned string **ID** (opaque to the engine; empty `""` indicates the resource has not yet been created).
+
+This document defines the per-RPC contract for custom resources (`Check`, `Diff`, `Create`, `Update`, `Read`, `Delete`, `List`). For end-to-end CLI flows (`preview`, `up`, `replace`, `refresh`, `import`, `destroy`) and resource options, see [Engine Operations and Resource Options](./operations.md).
+
+The Go examples throughout this document come directly from the compiled, tested reference provider (`kv:index:Item`) in [refprovider/item.go](../../pkg/engine/lifecycletest/providerspec/refprovider/item.go) and are exercised against the real Pulumi deployment engine in [resource_lifecycle_test.go](../../pkg/engine/lifecycletest/providerspec/resource_lifecycle_test.go).
+
+## Property Map Nomenclature
+
+Proto field names have evolved over time and are inconsistent across messages. This specification uses three canonical terms:
+
+* **Raw inputs:** Property map supplied by the Pulumi program (before `Check`).
+* **Checked inputs:** Property map returned by `Check` (or output-derived `inputs` returned by `Read`). Persisted to state as `inputs` and passed as `news` / `properties` to `Diff`, `Create`, and `Update`, and as `olds` / `old_inputs` on subsequent operations.
+* **Outputs (state):** Property map returned by `Create`, `Update`, or `Read`. Persisted to state as `outputs` and passed as `olds` (`Diff`, `Update`) or `properties` (`Read`, `Delete`).
+
+---
+
+## 1. `Check`
+
+`Check` validates raw inputs for a custom resource and computes any provider-defined defaults.
+
+### Engine
+
+* Before `Create`, `Diff`, or `Update` on a managed resource, the engine calls `Check` with `urn`, `name`, `type`, `olds`, `news`, `randomSeed` (32 bytes), and `old_outputs` (when `sends_old_outputs_to_check` is negotiated).
+* On initial create, targeted replace, recreation after eager delete, or taking ownership of an external resource, the engine sends empty `olds` (as an empty `Struct{}`, never `nil`), empty `old_outputs`, and **raw** `news` (without `ignoreChanges` preprocessing).
+* On an update/same/post-import check of an existing resource, the engine preprocesses `news` by resetting every path listed in `ignoreChanges` to its value from `old.Inputs`, and sends `olds = old.Inputs`, `old_outputs = old.Outputs`, and the preprocessed `news`.
+* If a non-targeted `Diff` determines that an existing resource must be **replaced**, the engine calls `Check` a **second time** with empty `olds`, empty `old_outputs`, and **raw** `news` (without `ignoreChanges` applied) so defaults and names are recomputed fresh for the replacement resource.
+* During `preview`, `Check` MAY send and receive `Unknown` values. During non-preview operations, the engine rejects any `Unknown` value in `CheckResponse.inputs`.
+* If `CheckResponse.failures` is non-empty (except during CLI `pulumi import`, see [Operations: Import](./operations.md#5-import)), resource registration fails and no subsequent `Diff`, `Create`, or `Update` is called.
+
+### Provider
+
+* `Check` MUST be deterministic for a given `(urn, olds, news, old_outputs, randomSeed)` tuple. Any randomness (such as autonaming suffixes) MUST be seeded from `randomSeed`.
+* `Check` MUST NOT perform mutating external side effects, and SHOULD avoid network I/O when validating inputs (so `preview` works even before target infrastructure exists).
+* Checked `inputs` MUST conform to the resource's input schema and SHOULD preserve the user's original representation unless normalizing equivalent forms.
+* `Check` MUST tolerate `Unknown` values in `news` during preview without failing validation for fields whose values are unknown.
+* Input validation errors MUST be reported in `CheckResponse.failures` (using valid `PropertyPath` strings in `property`) rather than raw gRPC errors.
+
+### Autonaming (`CheckRequest.autonaming`)
+
+*TODO (Phase 1): Document `supports_autonaming_configuration` handshake gating, `PROPOSE` / `ENFORCE` / `DISABLE` modes, interaction with `DeleteBeforeReplace`, and warning diagnostics when unsupported.*
+
+### Example
+
+<!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/item.go#check -->
+```go
+func (p *Provider) Check(
+	_ context.Context, req *pulumirpc.CheckRequest,
+) (*pulumirpc.CheckResponse, error) {
+	news, err := propertyrpc.Unmarshal(req.GetNews())
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "decoding inputs: %v", err)
+	}
+	olds, err := propertyrpc.Unmarshal(req.GetOlds())
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "decoding old inputs: %v", err)
+	}
+
+	checked := news.AsMap()
+	var failures []*pulumirpc.CheckFailure
+
+	// Validate required "value" property while tolerating Unknown during preview.
+	if val, ok := checked["value"]; !ok || val.IsNull() {
+		failures = append(failures, &pulumirpc.CheckFailure{
+			Property: "value",
+			Reason:   `missing required property "value"`,
+		})
+	} else if !validateKnownString(val) {
+		failures = append(failures, &pulumirpc.CheckFailure{
+			Property: "value",
+			Reason:   `"value" must be a string`,
+		})
+	}
+
+	// Deterministically default "key" when omitted: preserve prior checked key on updates,
+	// or derive a deterministic suffix from randomSeed on creates and replacements.
+	if k, ok := checked["key"]; !ok || k.IsNull() {
+		if oldKey, hadOld := olds.GetOk("key"); hadOld && oldKey.IsString() {
+			checked["key"] = oldKey
+		} else {
+			suffix := hex.EncodeToString(req.GetRandomSeed())
+			if len(suffix) > 8 {
+				suffix = suffix[:8]
+			}
+			checked["key"] = property.New(fmt.Sprintf("%s-%s", req.GetName(), suffix))
+		}
+	} else if !validateKnownString(k) {
+		failures = append(failures, &pulumirpc.CheckFailure{
+			Property: "key",
+			Reason:   `"key" must be a string`,
+		})
+	}
+
+	return &pulumirpc.CheckResponse{
+		Inputs:   propertyrpc.Marshal(property.NewMap(checked)),
+		Failures: failures,
+	}, nil
+}
+```
+
+---
+
+## 2. `Diff`
+
+`Diff` computes whether an existing resource's live state matches desired checked inputs and, if not, whether reconciliation requires an in-place `Update` or a `Replace`.
+
+### Engine
+
+* The engine calls `Diff` with `id`, `urn`, `name`, `type`, `old_inputs` (last checked inputs), `olds` (last persisted outputs), `news` (new checked inputs), and `ignoreChanges`. Asset/archive contents in `old_inputs`, `olds`, and `news` are elided to their hashes (see [Assets, Archives, and Content Elision](./wire-values.md#assets-archives-and-content-elision)).
+* The engine short-circuits without calling `Diff` when replacement is forced externally (for example `--replace`, tainted resource, `replacementTrigger`, `replaceWith`, `deletedWith`, or a provider change whose `DiffConfig` requires replacement).
+* When `DiffResponse.hasDetailedDiff` is `false`, the engine ignores `DiffResponse.detailedDiff` and relies on `changes`, `diffs`, and `replaces`. (For legacy `DIFF_UNKNOWN` fallback, see [Legacy Compatibility](./legacy-compatibility.md#diff_unknown-fallback).)
+* The engine treats the resource as requiring **replacement** if `replaces` is non-empty OR any entry in `detailedDiff` (when `hasDetailedDiff` is `true`) has a `*_REPLACE` kind (`ADD_REPLACE`, `UPDATE_REPLACE`, `DELETE_REPLACE`), or if a changed key matches the user's `replaceOnChanges` option.
+* On `DIFF_NONE` (with no `initErrors`), the engine skips `Update` and emits a `Same` step. Even on `DIFF_NONE`, the engine **rewrites `inputs` in state** to the newly checked `news` while preserving `old.Outputs` and `old.ID`.
+* On `DIFF_NONE` when the existing resource has persisted `initErrors`, the engine emits an `Update` step to retry/complete initialization.
+
+### Provider
+
+* Modern providers MUST return `DIFF_NONE` or `DIFF_SOME` (never `DIFF_UNKNOWN`) and SHOULD set `hasDetailedDiff: true` with a populated `detailedDiff` map.
+* `DiffResponse` MUST satisfy the four protocol invariants from `provider.proto`:
+  1. For each top-level key in `diffs`, there is at least one matching property path starting at that key in `detailedDiff`.
+  2. For each entry in `detailedDiff`, its top-level property name is present in `diffs`.
+  3. `diffs` MUST NOT contain duplicates.
+  4. `detailedDiff` keys MUST be valid `PropertyPath` strings with no duplicates.
+* `Diff` MUST return `DIFF_NONE` when `news` is physically or logically equivalent to the resource's prior inputs/state (idempotence: running `up` twice with the same program must produce no diff on the second run).
+* `Diff` MUST only mark a change as `*_REPLACE` (or include it in `replaces`) when the underlying platform cannot update that property in place.
+* `Diff` MUST honor `deleteBeforeReplace: true` whenever creating a replacement before deleting the original would conflict (for example, a user-specified unique name).
+* `Diff` MUST tolerate `Unknown` values in `news` during preview (and during delete-before-replace dependent diffing, where the engine substitutes `Unknown` for inputs depending on a replacing resource) and MUST NOT perform mutating side effects.
+* `Diff` MUST treat properties matched by `ignoreChanges` as unchanged.
+
+### Example
+
+<!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/item.go#diff -->
+```go
+func (p *Provider) Diff(
+	_ context.Context, req *pulumirpc.DiffRequest,
+) (*pulumirpc.DiffResponse, error) {
+	olds, err := propertyrpc.Unmarshal(req.GetOlds())
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "decoding old state: %v", err)
+	}
+	news, err := propertyrpc.Unmarshal(req.GetNews())
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "decoding new inputs: %v", err)
+	}
+
+	detailed := map[string]*pulumirpc.PropertyDiff{}
+	var diffs, replaces []string
+
+	for _, prop := range []string{"key", "value", "tag", "content"} {
+		if slices.Contains(req.GetIgnoreChanges(), prop) {
+			continue
+		}
+		oldVal, hasOld := olds.GetOk(prop)
+		newVal, hasNew := news.GetOk(prop)
+		if !hasOld && !hasNew {
+			continue
+		}
+		if hasOld && hasNew && !newVal.IsComputed() {
+			if prop == "content" && assetsEqual(oldVal, newVal) {
+				continue
+			}
+			if prop != "content" && oldVal.Equals(newVal) {
+				continue
+			}
+		}
+
+		// "key" is immutable on the backend and requires replacement; other fields update in place.
+		isReplace := prop == "key"
+		kind := propertyDiffKind(hasOld, hasNew, isReplace)
+		detailed[prop] = &pulumirpc.PropertyDiff{Kind: kind}
+		diffs = append(diffs, prop)
+		if isReplace {
+			replaces = append(replaces, prop)
+		}
+	}
+
+	sort.Strings(diffs)
+	sort.Strings(replaces)
+	changes := pulumirpc.DiffResponse_DIFF_NONE
+	if len(diffs) > 0 {
+		changes = pulumirpc.DiffResponse_DIFF_SOME
+	}
+	return &pulumirpc.DiffResponse{
+		Changes:         changes,
+		Diffs:           diffs,
+		Replaces:        replaces,
+		HasDetailedDiff: true,
+		DetailedDiff:    detailed,
+	}, nil
+}
+```
+
+---
+
+## 3. `Create`
+
+`Create` provisions a new custom resource (or computes a hypothetical preview state when `preview: true`).
+
+### Engine
+
+* The engine calls `Create` with `urn`, `name`, `type`, `properties` (checked inputs from `Check`), `timeout` (seconds; `0` means provider default), and `preview`.
+* When `preview: false`, `properties` is guaranteed to contain no `Unknown` values, and the engine MUST reject empty `CreateResponse.id` or any `Unknown` value in `CreateResponse.properties`.
+* When `preview: true`, `properties` MAY contain `Unknown` values, `CreateResponse.id` is ignored, and `CreateResponse.properties` MAY contain `Unknown` values.
+* **Partial initialization (`ErrorResourceInitFailed`):** If `Create` returns a gRPC error carrying `pulumirpc.ErrorResourceInitFailed` detail with a **non-empty `id`**, the engine persists the resource into state with `id = detail.id`, `inputs = new.Inputs`, `outputs = detail.properties`, and `initErrors = detail.reasons`, and fails the step. (`detail.inputs` is ignored.) If `detail.id` is empty on a non-preview create, the engine treats it as a hard failure and persists nothing.
+
+### Provider
+
+* When `preview: true`, `Create` MUST NOT create or mutate any external resource. It MUST return a best-effort predicted state `properties` using `Unknown` for any output whose value cannot be guaranteed to match an actual create.
+* When `preview: false`, `Create` MUST return a non-empty `id` and fully known `properties` (no `Unknown` values).
+* **Atomicity vs. partial state:**
+  * If creation fails *before* any external object exists, `Create` MUST return a normal gRPC error (without `ErrorResourceInitFailed`), guaranteeing nothing was created.
+  * If the external object *was* created but a subsequent step (such as readiness polling or attaching secondary configuration) failed or timed out, `Create` MUST return a gRPC error with `ErrorResourceInitFailed` containing the created `id`, the known partial `properties`, and human-readable `reasons`, leaving enough state for a subsequent `Update` or `Delete` to recover.
+
+### Example
+
+<!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/item.go#create -->
+```go
+func (p *Provider) Create(
+	_ context.Context, req *pulumirpc.CreateRequest,
+) (*pulumirpc.CreateResponse, error) {
+	props, err := propertyrpc.Unmarshal(req.GetProperties())
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "decoding create properties: %v", err)
+	}
+
+	ns := p.Namespace()
+	out := props.AsMap()
+	out["namespace"] = property.New(ns)
+
+	// During preview, do not mutate external state; return Unknown for server-computed fields.
+	if req.GetPreview() {
+		out["etag"] = property.New(property.Computed)
+		return &pulumirpc.CreateResponse{
+			Properties: propertyrpc.Marshal(property.NewMap(out)),
+		}, nil
+	}
+
+	p.store.mu.Lock()
+	p.store.next++
+	id := fmt.Sprintf("%s/item-%d", ns, p.store.next)
+	rec := recordFromProps(ns, props, "etag-1")
+	if p.store.items[ns] == nil {
+		p.store.items[ns] = map[string]ItemRecord{}
+	}
+	p.store.items[ns][id] = rec
+	p.store.mu.Unlock()
+
+	out["etag"] = property.New(rec.ETag)
+
+	// Simulate an object that was created on the platform but failed a post-create readiness check.
+	if rec.Value == "fail-init" {
+		st, detailErr := status.New(codes.Unknown, "resource initialization failed").WithDetails(
+			&pulumirpc.ErrorResourceInitFailed{
+				Id:         id,
+				Properties: propertyrpc.Marshal(property.NewMap(out)),
+				Reasons:    []string{"item did not become ready after creation"},
+			},
+		)
+		if detailErr != nil {
+			return nil, detailErr
+		}
+		return nil, st.Err()
+	}
+
+	return &pulumirpc.CreateResponse{
+		Id:         id,
+		Properties: propertyrpc.Marshal(property.NewMap(out)),
+	}, nil
+}
+```
+
+---
+
+## 4. `Update`
+
+`Update` mutates an existing custom resource in place (or predicts the resulting outputs when `preview: true`).
+
+### Engine
+
+* The engine calls `Update` with `id`, `urn`, `name`, `type`, `old_inputs` (prior checked inputs), `olds` (prior persisted outputs), `news` (new checked inputs), `timeout`, `ignoreChanges`, and `preview`. Asset contents are elided in `old_inputs` and `olds` (NOT in `news`), and echoed elided assets in `UpdateResponse.properties` are restored by hash.
+* When `preview: false`, `news` contains no `Unknown` values and the engine rejects any `Unknown` in `UpdateResponse.properties`.
+* **Partial failure (`ErrorResourceInitFailed`):** If `Update` returns a gRPC error carrying `ErrorResourceInitFailed`, the engine persists `old.Inputs` (reverting `new.Inputs` to `old.Inputs` so the next update still attempts to converge), `outputs = detail.properties`, and `initErrors = detail.reasons`, and fails the step.
+
+### Provider
+
+* `Update` MUST NOT change the resource's ID.
+* When `preview: true`, `Update` MUST NOT mutate external state and MUST mark uncomputable outputs as `Unknown`.
+* When `preview: false`, `Update` MUST return fully known `properties`.
+* `Update` SHOULD NOT read live state from the platform to synthesize a patch when `olds` and `news` are sufficient; drift detection belongs in `Read`/`refresh`.
+* On partial mutation or readiness failure, `Update` SHOULD return `ErrorResourceInitFailed` with the accepted partial `properties` and `reasons`.
+
+### Example
+
+<!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/item.go#update -->
+```go
+func (p *Provider) Update(
+	_ context.Context, req *pulumirpc.UpdateRequest,
+) (*pulumirpc.UpdateResponse, error) {
+	news, err := propertyrpc.Unmarshal(req.GetNews())
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "decoding update inputs: %v", err)
+	}
+
+	ns := p.Namespace()
+	out := news.AsMap()
+	out["namespace"] = property.New(ns)
+
+	if req.GetPreview() {
+		out["etag"] = property.New(property.Computed)
+		return &pulumirpc.UpdateResponse{
+			Properties: propertyrpc.Marshal(property.NewMap(out)),
+		}, nil
+	}
+
+	etag := computeETag(news)
+	rec := recordFromProps(ns, news, etag)
+
+	p.store.mu.Lock()
+	if p.store.items[ns] == nil {
+		p.store.items[ns] = map[string]ItemRecord{}
+	}
+	p.store.items[ns][req.GetId()] = rec
+	p.store.mu.Unlock()
+
+	out["etag"] = property.New(etag)
+	return &pulumirpc.UpdateResponse{
+		Properties: propertyrpc.Marshal(property.NewMap(out)),
+	}, nil
+}
+```
+
+---
+
+## 5. `Read`
+
+`Read` fetches live state (and optionally output-derived inputs) for a resource. The engine calls `Read` in **three distinct contexts** with meaningfully different request fields and empty-ID rules:
+
+| Context | `id` | `properties` (`State`) | `inputs` | Empty `ReadResponse.id` | `ReadResponse.properties == nil` | `ErrorResourceInitFailed` |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Refresh** (`pulumi refresh`) | `old.ID` | `old.Outputs` (assets elided) | `old.Inputs` (assets elided; `nil` if empty) | **Marks resource deleted** (even if `properties` non-nil) | Marks resource deleted | Converted to **warning**, persists `initErrors`, refresh **succeeds** |
+| **Import** (CLI & program `import`) | `importID` | Empty `Struct{}` | `nil` (omitted) | Falls back to `importID` (NOT deleted) | Fails (`"does not exist"`) | Persists `initErrors`, import **succeeds** |
+| **External Read** (`Resource.get`) | `goal.ID` | `goal.Properties` (duplicated from inputs) | `goal.Properties` (`nil` if empty) | Retains `goal.ID` (NOT deleted) | Fails (`"does not exist"`) | Records `initErrors`, returns partial failure |
+
+### Engine
+
+* `Read` has no `preview` flag; the engine calls `Read` identically during `preview` and non-preview operations (except external `Read` during `preview` when the ID is `Unknown` or depends on a creating/replacing resource, which skips the RPC).
+* The engine rejects any `Unknown` value in `ReadResponse.properties` or `ReadResponse.inputs`, and restores elided asset/archive contents from prior state/inputs by hash.
+* During `Import`, if `ReadResponse.inputs` is `nil`, the engine fails with `"provider does not support importing resources"`.
+
+### Provider
+
+* `Read` MUST NOT mutate external state and MUST return fully known `properties` and `inputs` (no `Unknown` values).
+* To indicate that the resource no longer exists in the external platform, `Read` MUST return an empty `id` (`""`) AND omit `properties` (`nil`).
+* For any importable resource, `Read` MUST be able to locate the resource from `id` alone (with empty `properties` and absent `inputs`) and MUST return both `properties` (outputs) and `inputs` (in a form valid as `Check` output so a subsequent `Check -> Diff` shows `DIFF_NONE`).
+
+### Example
+
+<!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/item.go#read -->
+```go
+func (p *Provider) Read(
+	_ context.Context, req *pulumirpc.ReadRequest,
+) (*pulumirpc.ReadResponse, error) {
+	ns := p.Namespace()
+	p.store.mu.Lock()
+	rec, ok := p.store.items[ns][req.GetId()]
+	p.store.mu.Unlock()
+
+	// Signal "not found" by returning both an empty ID and nil properties.
+	if !ok {
+		return &pulumirpc.ReadResponse{Id: ""}, nil
+	}
+
+	valProp := property.New(rec.Value).WithSecret(rec.ValueSecret)
+	inputs := map[string]property.Value{
+		"key":   property.New(rec.Key),
+		"value": valProp,
+	}
+	if rec.HasTag {
+		var tagProp property.Value
+		if rec.TagNull {
+			tagProp = property.Value{}.WithSecret(rec.TagSecret)
+		} else {
+			tagProp = property.New(rec.Tag).WithSecret(rec.TagSecret)
+		}
+		inputs["tag"] = tagProp
+	}
+
+	outputs := make(map[string]property.Value, len(inputs)+2)
+	maps.Copy(outputs, inputs)
+	outputs["namespace"] = property.New(rec.Namespace)
+	outputs["etag"] = property.New(rec.ETag)
+
+	return &pulumirpc.ReadResponse{
+		Id:         req.GetId(),
+		Inputs:     propertyrpc.Marshal(property.NewMap(inputs)),
+		Properties: propertyrpc.Marshal(property.NewMap(outputs)),
+	}, nil
+}
+```
+
+---
+
+## 6. `Delete`
+
+`Delete` destroys an existing custom resource in the external platform.
+
+### Engine
+
+* The engine calls `Delete` with `id`, `urn`, `name`, `type`, `old_inputs` (last checked inputs), `properties` (last persisted outputs), and `timeout`. Asset contents in both `old_inputs` and `properties` are elided to hashes.
+* The engine MUST NOT call `Delete` during `preview`, or for external resources, component resources, resources with `retainOnDelete: true`, or resources deleted transitively via `deletedWith` when their parent target is also deleted.
+* The engine does not parse `ErrorResourceInitFailed` on `Delete` errors; any non-nil gRPC error fails the delete and keeps the resource in state.
+
+### Provider
+
+* `Delete` SHOULD be idempotent: if the external resource has already been deleted out of band ("not found"), `Delete` SHOULD succeed rather than fail.
+* `Delete` MUST be atomic on failure: if `Delete` returns an error, the engine assumes the resource still exists and retains it in state.
+
+### Example
+
+<!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/item.go#delete -->
+```go
+func (p *Provider) Delete(
+	_ context.Context, req *pulumirpc.DeleteRequest,
+) (*emptypb.Empty, error) {
+	ns := p.Namespace()
+	p.store.mu.Lock()
+	// Deleting a resource that is already absent is a no-op (idempotent).
+	delete(p.store.items[ns], req.GetId())
+	p.store.mu.Unlock()
+	return &emptypb.Empty{}, nil
+}
+```
+
+---
+
+## 7. `List`
+
+`List` streams importable resource identifiers of a given resource type token in pages.
+
+### Engine
+
+* *TODO (Phase 1): Document `ListRequest` fields (`token`, `query`, `limit`, `page_size`, `continuation_token`), wire filtering options (`KeepSecrets`, `KeepResources`, `RejectNonUTF8`), streaming order validation, and `Unimplemented` handling.*
+
+### Provider
+
+* *TODO (Phase 1): Document stream ordering (`Computed` alone vs. zero or more `Result` items followed optionally by `Continuation`), `page_size` and `limit` semantics, importable `id` contract, and unknown `query` handling.*
+
+### Example
+
+*TODO (Phase 1): Embed `List` from `refprovider/item.go`.*
+
+---
+
+## 8. Error and Partial Initialization Semantics
+
+*TODO (Phase 1): Consolidate gRPC status code mapping (`Internal`/`DataLoss`/`Unknown` -> `StatusUnknown` vs. `StatusOK`), `ErrorResourceInitFailed` across `Create`/`Update`/`Read`/`Delete`, and `ErrorResourceAwaitFailed`.*

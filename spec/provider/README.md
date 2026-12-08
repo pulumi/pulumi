@@ -1,0 +1,91 @@
+# Pulumi Engine / Provider Contract Specification
+
+Status: **Draft (Milestone 1 scaffold & core baseline)**
+
+This specification defines the observable gRPC contract between the Pulumi deployment engine and a Pulumi resource provider (`pulumirpc.ResourceProvider` in [provider.proto](../../proto/pulumi/provider.proto)). It is the intended successor to [implementers-guide.md](../../docs/architecture/providers/implementers-guide.md).
+
+It is written for **both engine authors and provider authors** so neither side has to read `pkg/resource/deploy` source code to understand the protocol:
+
+* Each RPC section separates **Engine** obligations (what the engine sends, accepts, and persists) from **Provider** obligations (what a provider accepts, computes, and returns).
+* Normative keywords (**MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**, **SHOULD**, **SHOULD NOT**, **RECOMMENDED**, **MAY**, **OPTIONAL**) follow RFC 2119 and RFC 8174.
+* Working Go examples are embedded directly from a compiled, tested reference provider (`kv`) in [refprovider](../../pkg/engine/lifecycletest/providerspec/refprovider) and exercised against the real Pulumi deployment engine over gRPC.
+
+## End-to-End Lifecycle Overview
+
+```text
+spawn process & read TCP port from stdout
+  -> Handshake (or Attach in debug-attach mode)
+  -> GetPluginInfo
+  -> [optional] Parameterize / GetSchema
+  -> CheckConfig2 -> DiffConfig -> Configure
+  -> Resource & Function RPCs:
+       Custom resources: Check -> Diff -> Create | Update | Delete, Read, List
+       Functions:        Invoke
+       Components:       Construct, Call
+  -> Cancel -> Close
+```
+
+## Reading Path
+
+### Core Contract (read in order to build any custom-resource provider)
+
+1. [Wire Values and Property Encoding](./wire-values.md): `Struct` encodings (`null`, `Unknown`, `Secret`, `OutputValue`, `Asset`/`Archive` elision, `ResourceReference`, `ByteString`), URNs, `PropertyPath`, and the per-RPC filtering matrix.
+2. [Provider Lifecycle and Configuration](./provider-lifecycle.md): Process startup, `Handshake`, `GetPluginInfo`, `GetSchema`, `CheckConfig2`, `DiffConfig`, `Configure`, and `Cancel`.
+3. [Custom Resources](./custom-resources.md): Per-RPC contracts for `Check` (including `Autonaming`), `Diff`, `Create`, `Update`, `Read`, `Delete`, `List`, and partial initialization (`ErrorResourceInitFailed`).
+4. [Engine Operations and Resource Options](./operations.md): End-to-end RPC sequences for `preview`, `up`, create-before-delete and delete-before-replace `replace`, `refresh`, `import` (CLI and program-level), `destroy`, external `read`, and resource options (`ignoreChanges`, `replaceOnChanges`, `retainOnDelete`, `deletedWith`, `protect`, `refresh_before_update`).
+
+### Optional Capabilities (read only if your provider implements them)
+
+* [Provider Functions](./functions.md): `Invoke`.
+* [Component Resources](./components.md): `Construct`, `Call`, and `ResourceMonitor` interaction.
+* [Parameterized Providers](./parameterized.md): `Parameterize` (replacement and extension) and sub-package `GetSchema`.
+* [Resource Views and Ecosystem Mappings](./views-and-mappings.md): `ResourceStatus` views and `GetMapping` / `GetMappings`.
+
+### Reference and Compatibility
+
+* [Legacy Engine and Provider Compatibility](./legacy-compatibility.md): Pre-`Handshake` fallbacks, `ConfigureRequest.variables`, `CheckConfig`, `DIFF_UNKNOWN`, and `accept_secrets: false` / `accept_resources: false`.
+* [Open Questions and Known Quirks](./open-questions.md): Temporary Milestone 1 -> Milestone 2 list of under-specified behaviors and bugs to resolve.
+* Wire message reference: [provider.proto](../../proto/pulumi/provider.proto).
+
+## Complete `ResourceProvider` RPC Matrix
+
+| RPC | Category | Required for New Custom-Resource Provider? | Specification |
+| :--- | :--- | :--- | :--- |
+| `Handshake` | Core | **Required** (modern baseline) | [Provider Lifecycle](./provider-lifecycle.md#2-handshake-and-capability-negotiation) |
+| `GetPluginInfo` | Core | **Required** | [Provider Lifecycle](./provider-lifecycle.md#3-getplugininfo-and-getschema) |
+| `GetSchema` | Core | **Required** (for SDKs & tooling) | [Provider Lifecycle](./provider-lifecycle.md#3-getplugininfo-and-getschema) |
+| `CheckConfig2` | Core | **Required** (if provider has config) | [Provider Lifecycle](./provider-lifecycle.md#4-checkconfig2-and-checkconfig) |
+| `DiffConfig` | Core | **Required** (if provider has config) | [Provider Lifecycle](./provider-lifecycle.md#5-diffconfig) |
+| `Configure` | Core | **Required** | [Provider Lifecycle](./provider-lifecycle.md#6-configure) |
+| `Cancel` | Core | **Recommended** | [Provider Lifecycle](./provider-lifecycle.md#7-cancel-and-shutdown) |
+| `Check` | Core | **Required** | [Custom Resources](./custom-resources.md#1-check) |
+| `Diff` | Core | **Required** | [Custom Resources](./custom-resources.md#2-diff) |
+| `Create` | Core | **Required** | [Custom Resources](./custom-resources.md#3-create) |
+| `Update` | Core | **Required** (for mutable resources) | [Custom Resources](./custom-resources.md#4-update) |
+| `Read` | Core | **Required** (for refresh, import, `get`) | [Custom Resources](./custom-resources.md#5-read) |
+| `Delete` | Core | **Required** | [Custom Resources](./custom-resources.md#6-delete) |
+| `List` | Core / Optional | Optional (for resource discovery) | [Custom Resources](./custom-resources.md#7-list) |
+| `Invoke` | Optional | Optional (if provider exposes functions) | [Provider Functions](./functions.md) |
+| `Construct` | Optional | Optional (for component providers) | [Component Resources](./components.md) |
+| `Call` | Optional | Optional (for component methods) | [Component Resources](./components.md) |
+| `Parameterize` | Optional | Optional (for parameterized providers) | [Parameterized Providers](./parameterized.md) |
+| `GetMapping` | Optional | Optional (for ecosystem converters) | [Views and Mappings](./views-and-mappings.md) |
+| `GetMappings` | Optional | Optional (for ecosystem converters) | [Views and Mappings](./views-and-mappings.md) |
+| `Attach` | Debug / Legacy | Optional (debug-attach mode) | [Provider Lifecycle](./provider-lifecycle.md#1-process-startup-and-connection) |
+| `CheckConfig` | Legacy | Compatibility with pre-`CheckConfig2` engines | [Legacy Compatibility](./legacy-compatibility.md#checkconfig-fallback) |
+
+## Verification and Syncing Reference Examples
+
+The reference provider in [pkg/engine/lifecycletest/providerspec/refprovider](../../pkg/engine/lifecycletest/providerspec/refprovider) is exercised by standard Go tests in [pkg/engine/lifecycletest/providerspec](../../pkg/engine/lifecycletest/providerspec). Each embedded code block is preceded by an invisible `<!-- spec-embed: <path>#<tag> -->` marker checked by `TestSpecExamplesInSync`.
+
+Run the contract tests and example sync check:
+
+```sh
+cd pkg && go test -count=1 ./engine/lifecycletest/providerspec/...
+```
+
+Refresh embedded Markdown blocks after editing `refprovider`:
+
+```sh
+cd pkg && PULUMI_ACCEPT=1 go test -count=1 ./engine/lifecycletest/providerspec -run TestSpecExamplesInSync
+```

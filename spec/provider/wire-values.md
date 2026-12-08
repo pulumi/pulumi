@@ -1,0 +1,178 @@
+# Wire Values and Property Encoding
+
+Pulumi exchanges structured property maps between the engine and resource providers using `google.protobuf.Struct` fields on `pulumirpc` messages. Because JSON / `Struct` cannot natively represent Pulumi's richer value types (`Unknown`, `Secret`, `OutputValue`, `Asset`, `Archive`, `ResourceReference`, `ByteString`), Pulumi encodes them using reserved sentinel strings and special-signature objects.
+
+The Go examples in this document come directly from [refprovider/values.go](../../pkg/engine/lifecycletest/providerspec/refprovider/values.go) and are exercised against the real Pulumi deployment engine in [wire_values_test.go](../../pkg/engine/lifecycletest/providerspec/wire_values_test.go).
+
+## Primitive JSON Types
+
+A `google.protobuf.Value` maps directly to Pulumi primitives:
+
+* `NullValue` -> `Null`
+* `BoolValue` -> `Bool`
+* `NumberValue` -> `Number` (IEEE-754 double)
+* `StringValue` -> `String` (unless equal to an `Unknown` sentinel string; see below)
+* `ListValue` -> `Array`
+* `StructValue` -> `Object` (unless it carries the reserved special-signature key; see below)
+
+## Special-Signature Objects
+
+A `Struct` containing the reserved key `"4dabf18193072939515e22adb298388d"` MUST be interpreted as a typed Pulumi envelope identified by that key's string value, not as a plain user `Object`.
+
+| Pulumi Type | Signature Value (`4dabf18193072939515e22adb298388d`) | Envelope Fields |
+| :--- | :--- | :--- |
+| `Secret` | `"1b47061264138c4ac30d75fd1eb44270"` | `"value"` (required): marshaled inner value |
+| `ResourceReference` | `"5cf8f73096256a8f31e491e813e4eb8e"` | `"urn"` (required string), `"name"` (optional string), `"type"` (optional string), `"id"` (optional string), `"packageVersion"` (optional string) |
+| `OutputValue` | `"d0e6a833031e9bbcd3f4e8bde6ca49a4"` | `"value"` (optional; presence = known, absence = unknown), `"secret"` (optional bool), `"dependencies"` (optional array of URN strings) |
+| `ByteString` | `"803fd3297a5875dc03ca845dda5d2a98"` | `"value"` (required string): standard base64 encoding of raw non-UTF-8 bytes |
+| `Asset` | `"c44067f5952c0a294b673a41bacd8c17"` | `"hash"` (optional SHA-256 hex), plus at most one of `"text"`, `"path"`, `"uri"` |
+| `Archive` | `"0def7320c3a5731c473e5ecbe6d01bc7"` | `"hash"` (optional SHA-256 hex), plus at most one of `"assets"` (map of name to `Asset`/`Archive`), `"path"`, `"uri"` |
+
+## `null` Semantics
+
+* No provider RPC sets `SkipNulls`. Both the engine and providers MUST preserve explicit `NullValue` entries on the wire as `Null` (distinct from an absent map key on the wire, though resource schemas and providers may treat absent and plain `null` as semantically equivalent for optional inputs).
+* A `Secret` wrapping `null` MUST be encoded as `{"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270", "value": null}` and MUST be preserved as a secret `Null` value, not dropped.
+* An `OutputValue` wrapping a known `null` MUST include `"value": null`; omitting `"value"` encodes an **unknown** `OutputValue`, not `null`.
+
+### Example (`null` and `Secret`)
+
+<!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/values.go#wire-null-and-secret -->
+```go
+// inspectOptionalString demonstrates how a provider distinguishes absent,
+// plain null, secret-wrapped null, and known string values after propertyrpc.Unmarshal.
+func inspectOptionalString(m property.Map, key string) (val string, present, secret bool) {
+	v, ok := m.GetOk(key)
+	if !ok {
+		return "", false, false
+	}
+	secret = v.IsSecret()
+	if v.IsNull() {
+		// Plain null (secret == false) is distinct from a secret-wrapped null (secret == true).
+		return "", true, secret
+	}
+	if v.IsString() {
+		return v.AsString(), true, secret
+	}
+	return "", true, secret
+}
+```
+
+## Unknown (Computed) Values
+
+* The engine marshals unknown values without dependencies as the canonical string sentinel `"04da6b54-80e4-46f7-96ec-b56ff0331ba9"`.
+* When unmarshaling, both engine and providers MUST recognize all seven legacy type-specific unknown sentinel strings as `Unknown`:
+  * Bool: `"1c4a061d-8072-4f0a-a4cb-0ff528b18fe7"`
+  * Number: `"3eeb2bf0-c639-47a8-9e75-3b44932eb421"`
+  * String (canonical): `"04da6b54-80e4-46f7-96ec-b56ff0331ba9"`
+  * Array: `"6a19a0b0-7e62-4c92-b797-7f8e31da9cc2"`
+  * Asset: `"030794c1-ac77-496b-92df-f27374a8bd58"`
+  * Archive: `"e48ece36-62e2-4504-bad9-02848725956a"`
+  * Object: `"dd056dcd-154b-4c76-9bd3-c8f88648b5ff"`
+* When the engine filters out unknown values (i.e., `KeepUnknowns: false` and `RejectUnknowns: false`), unknown map entries are omitted and unknown array elements are replaced with `null` (preserving array indices).
+* On non-preview responses to `Check`, `CheckConfig`, `Create`, `Update`, and on all responses to `Read`, the engine MUST reject unknown values returned by the provider (`RejectUnknowns: true`).
+
+### Example (`Unknown`)
+
+<!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/values.go#wire-unknown -->
+```go
+// validateKnownString tolerates Unknown (computed) values during preview
+// and validates concrete string values once known.
+func validateKnownString(v property.Value) (ok bool) {
+	if v.IsComputed() {
+		return true
+	}
+	return v.IsString()
+}
+```
+
+## Secrets
+
+* A `Secret` envelope MUST contain a `"value"` key; a `Secret` envelope missing `"value"` is malformed.
+* **Engine (custom resource RPCs):** For `Check`, `Diff`, `Create`, `Read`, `Update`, and `Delete`, the engine MUST send `Secret` envelopes if and only if the provider negotiated `accept_secrets: true`. When `accept_secrets: false`, the engine unwraps secrets before sending and re-annotates matching output keys on `Check`, `Create`, `Read`, and `Update` responses.
+* **Engine (config RPCs):** The current engine ALWAYS unwraps secrets before calling `CheckConfig`/`CheckConfig2` and `DiffConfig` (re-annotating `CheckConfig` outputs from `news`), and ALWAYS preserves secrets in `ConfigureRequest.args` regardless of `Handshake` (see [open-questions.md](./open-questions.md#oq-01)).
+* **Provider:** A provider advertising `accept_secrets: true` MUST preserve secretness on sensitive inputs that flow into checked inputs or outputs, and MUST wrap any schema-declared or inherently sensitive outputs in a `Secret` envelope.
+
+## Resource References
+
+* In a `ResourceReference` envelope:
+  * `"urn"` is REQUIRED.
+  * For a component resource (no ID), `"id"` MUST be omitted.
+  * For a custom resource whose ID is unknown (e.g., during preview), `"id"` MUST be the empty string `""` (providers and engine also accept any unknown sentinel string in `"id"`).
+  * For a custom resource with a known ID, `"id"` MUST be that non-empty string.
+* **Engine:** When a provider negotiates `accept_resources: false`, the engine downgrades each `ResourceReference` before sending: to its `"id"` if it is a custom resource (subject to unknown filtering if the ID is unknown), or to its `"urn"` string if it is a component resource.
+* **Provider:** Custom resource CRUD methods (`Check`, `Diff`, `Create`, `Read`, `Update`, `Delete`) and configuration methods do not have a `ResourceMonitor` connection and therefore MUST NOT attempt to resolve resource references; they treat them via their ID (or URN if no ID) and treat an empty ID as `Unknown`.
+
+## Assets, Archives, and Content Elision
+
+* Every `Asset` and `Archive` carries its content SHA-256 hex digest in `"hash"`.
+* **Engine (elision):** To avoid sending large blobs unnecessarily, the engine elides asset and archive contents (sending only the signature key and `"hash"`) on:
+  * `Diff`: `olds`, `old_inputs`, and `news`
+  * `Read`: `properties` and `inputs`
+  * `Update`: `olds` and `old_inputs` (NOT `news`, which carries full contents)
+  * `Delete`: `properties` and `old_inputs`
+* **Engine (restoration):** On `Read` and `Update` responses, if the provider echoes back an elided `Asset`/`Archive` (matching `"hash"` with empty contents), the engine restores the original contents from the prior state/inputs by hash.
+* **Provider:** Providers MUST compare assets/archives by `"hash"` during `Diff` and MUST NOT assume literal `"text"`/`"path"`/`"uri"`/`"assets"` payloads are populated in elided fields (`Diff`, `Read`, `Update.olds`, `Delete`).
+
+### Example (`Asset` Hash Comparison)
+
+<!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/values.go#wire-asset-hash -->
+```go
+// assetsEqual compares two Asset values by SHA-256 hash so Diff works even
+// when the engine elides literal asset contents on the wire.
+func assetsEqual(oldVal, newVal property.Value) bool {
+	if !oldVal.IsAsset() || !newVal.IsAsset() {
+		return oldVal.Equals(newVal)
+	}
+	return oldVal.AsAsset().Hash == newVal.AsAsset().Hash
+}
+```
+
+## Byte Strings (Non-UTF-8)
+
+* Strings containing invalid UTF-8 bytes are encoded as `ByteString` envelopes with standard base64 in `"value"`.
+* **Engine:** The engine advertises `accepts_byte_string: true` in `Handshake`. For custom resource RPCs (`Check`, `Diff`, `Create`, `Read`, `Update`, `Delete`), the engine MUST reject sending non-UTF-8 strings to any provider that did not negotiate `accepts_byte_string: true`.
+
+## Identifiers: URNs and Property Paths
+
+### URN Grammar
+
+Every resource is logically identified by a Uniform Resource Name (URN) matching:
+
+```ebnf
+urn                 = "urn:pulumi:" stack "::" project "::" qualified_type_name "::" name ;
+stack               = string ;
+project             = string ;
+name                = string ;
+string              = (* any sequence of unicode code points not containing "::" *) ;
+qualified_type_name = { parent_type "$" } type ;
+parent_type         = type ;
+type                = package ":" [ module ":" ] type_name ;
+```
+
+Every core resource RPC request also passes pre-parsed `name` and `type` fields matching the URN so providers do not need to parse URNs themselves.
+
+### Property Paths
+
+`PropertyPath` strings (used in `DiffRequest.ignoreChanges`, `UpdateRequest.ignoreChanges`, `DiffResponse.detailedDiff` keys, and `CheckFailure.property`) address nested fields using dot notation for object keys (`a.b`), quoted brackets for keys containing special characters (`a["b.c"]`), integer indices for arrays (`a[0]`), and `[*]` for array wildcards (in `ignoreChanges` / `replaceOnChanges`).
+
+## Per-RPC Wire Filtering Matrix (Current Engine Behavior)
+
+The table below summarizes the exact filtering options the engine applies in `pkg/resource/plugin/provider_plugin.go` for the core v1 RPCs (`P.sec` = `accept_secrets`, `P.res` = `accept_resources`, `P.noUTF8` = `!accepts_byte_string`):
+
+| RPC | Direction & Fields | KeepUnknowns | RejectUnknowns | KeepSecrets | KeepResources | ElideAssets | RejectNonUTF8 |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `CheckConfig` / `CheckConfig2` | Send `olds`, `news` | `true` (via Registry) | `false` | `false` | `false` | `false` | `false` |
+| `CheckConfig` / `CheckConfig2` | Recv `inputs` | `allowUnknowns` | `!allowUnknowns` | `true` | `true` | `false` | `false` |
+| `DiffConfig` | Send `old_inputs`, `olds`, `news` | `true` | `false` | `false` | `false` | `false` | `false` |
+| `Configure` | Send `args` | `true` | `false` | `true` | `true` | `false` | `false` |
+| `Check` | Send `olds`, `news`, `old_outputs` | `preview` | `false` | `P.sec` | `P.res` | `false` | `P.noUTF8` |
+| `Check` | Recv `inputs` | `preview` | `!preview` | `true` | `true` | `false` | `false` |
+| `Diff` | Send `old_inputs`, `olds`, `news` | `preview` | `false` | `P.sec` | `P.res` | `true` | `P.noUTF8` |
+| `Create` | Send `properties` | `preview` | `false` | `P.sec` | `P.res` | `false` | `P.noUTF8` |
+| `Create` | Recv `properties` | `preview` | `!preview` | `true` | `true` | `false` | `false` |
+| `Read` | Send `inputs` (nil if empty), `properties` | `false` | `false` | `P.sec` | `P.res` | `true` | `P.noUTF8` |
+| `Read` | Recv `properties`, `inputs` | `false` | `true` | `true` | `true` | `false` | `false` |
+| `Update` | Send `old_inputs`, `olds` | `false` | `false` | `P.sec` | `P.res` | `true` | `P.noUTF8` |
+| `Update` | Send `news` | `preview` | `false` | `P.sec` | `P.res` | `false` | `P.noUTF8` |
+| `Update` | Recv `properties` | `preview` | `!preview` | `true` | `true` | `false` | `false` |
+| `Delete` | Send `old_inputs`, `properties` | `false` | `false` | `P.sec` | `P.res` | `true` | `P.noUTF8` |
