@@ -3159,6 +3159,7 @@ func TestNodejsComponentInjectNamespace(t *testing.T) {
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
+	e.SetEnvVars("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false")
 	e.ImportDirectory(filepath.Join("github_component", "nodejs"))
 	ptesting.InstallDependencies(t, e.RootPath)
 

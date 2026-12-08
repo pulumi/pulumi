@@ -397,21 +397,6 @@ jobs:
           echo "Adding LOCAL_PATH=$LOCAL_PATH to PATH"
           echo "$LOCAL_PATH" >> "$GITHUB_PATH"
 
-      - name: Install YAML language runtime for tests
-        if: ${{ inputs.is-integration-test || inputs.is-performance-test }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          PULUMI_HOME: ${{ runner.temp }}/yaml-language-runtime
-        run: |
-          pulumi plugin install language yaml
-          # Tests use isolated plugin caches and disable automatic acquisition.
-          # Provide YAML on PATH without adding it back to the CLI archive.
-          for plugin_dir in "$PULUMI_HOME"/plugins/language-yaml-*; do
-            if [ -d "$plugin_dir" ]; then
-              ./scripts/normpath "$plugin_dir" >> "$GITHUB_PATH"
-            fi
-          done
-
         # /end integration and performance test steps
       - name: Verify Pulumi Version
         run: |
