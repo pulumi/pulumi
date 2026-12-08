@@ -422,7 +422,10 @@ class TestLocalWorkspace(unittest.TestCase):
             )
 
     def test_import_resources(self):
-        ws = LocalWorkspace(work_dir=get_test_path("data", "import"))
+        ws = LocalWorkspace(
+            work_dir=get_test_path("data", "import"),
+            env_vars={"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION": "false"},
+        )
         stack_name = stack_namer("import")
         stack = Stack.create(stack_name, ws)
         random_plugin_version = "4.16.3"
@@ -1697,7 +1700,10 @@ class TestLocalWorkspace(unittest.TestCase):
     def test_new_generate_only(self):
         template_dir = os.path.join(os.path.dirname(__file__), "data", "new_template")
         with tempfile.TemporaryDirectory() as tmp_dir:
-            ws = LocalWorkspace(work_dir=tmp_dir)
+            ws = LocalWorkspace(
+                work_dir=tmp_dir,
+                env_vars={"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION": "false"},
+            )
             result = ws.new(
                 template_dir,
                 name="test-new-project",
@@ -1716,7 +1722,10 @@ class TestLocalWorkspace(unittest.TestCase):
     def test_new_generate_only_in_sub_dir(self):
         template_dir = os.path.join(os.path.dirname(__file__), "data", "new_template")
         with tempfile.TemporaryDirectory() as tmp_dir:
-            ws = LocalWorkspace(work_dir=tmp_dir)
+            ws = LocalWorkspace(
+                work_dir=tmp_dir,
+                env_vars={"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION": "false"},
+            )
             sub_dir = os.path.join(tmp_dir, "subproject")
             result = ws.new(
                 template_dir,

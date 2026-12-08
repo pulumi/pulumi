@@ -32,6 +32,8 @@ var knownLanguageRuntimes = map[string]semver.Version{
 	"java": semver.MustParse("1.40.5"),
 	// renovate: datasource=github-releases depName=pulumi/pulumi-policy-opa extractVersion=^v(?<version>.+)$
 	"opa": semver.MustParse("1.1.3"),
+	// renovate: datasource=github-releases depName=pulumi/pulumi-yaml extractVersion=^v(?<version>.+)$
+	"yaml": semver.MustParse("1.39.2"),
 }
 
 // knownLanguageRuntimeURLs locates language runtimes whose releases are not in the default
