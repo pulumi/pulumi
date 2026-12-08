@@ -244,7 +244,11 @@ lint_actions:
 format:: ensure
 	cd sdk/nodejs && npx biome format --write ../../pkg/codegen/schema/pulumi.json
 
-test_fast:: get_schemas
+.PHONY: generate_test_data
+generate_test_data:
+	cd pkg && go generate ./testing/pulumi-test-language/tests/...
+
+test_fast:: get_schemas generate_test_data
 	@cd pkg && $(GO_TEST_FAST) ${TEST_FAST_PKGS}
 
 test_all:: test_pkg test_integration
@@ -269,10 +273,10 @@ test_lifecycle_fuzz_from_state_file:
 		-rapid.checks=$(LIFECYCLE_TEST_FUZZ_CHECKS)
 
 lang=$(subst test_codegen_,,$(word 1,$(subst !, ,$@)))
-test_codegen_%: get_schemas
+test_codegen_%: get_schemas generate_test_data
 	@cd pkg && $(GO_TEST) ${PKG_CODEGEN}/${lang}/...
 
-test_pkg_rest: get_schemas
+test_pkg_rest: get_schemas generate_test_data
 	@cd pkg && $(GO_TEST) ${PROJECT_PKGS}
 
 test_pkg:: test_pkg_rest test_codegen_go test_codegen_nodejs test_codegen_python

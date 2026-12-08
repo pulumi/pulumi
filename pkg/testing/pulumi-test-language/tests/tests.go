@@ -26,6 +26,8 @@ const lorem string = "Lorem ipsum dolor sit amet, consectetur adipiscing elit," 
 	" Excepteur sint occaecat cupidatat non proident," +
 	" sunt in culpa qui officia deserunt mollit anim id est laborum."
 
+//go:generate go run ./testdata/l2-parameterized-large/generate.go
+
 //go:embed testdata
 var LanguageTestdata embed.FS
 

@@ -1,0 +1,4 @@
+component: pkg/testing
+kind: chore
+body: Add `l2-large-parameterized` conformance test that exercises SDK generation with a very large parameterization value
+time: 2026-12-07T00:00:00.000000000+00:00
