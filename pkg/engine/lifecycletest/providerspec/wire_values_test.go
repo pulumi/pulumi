@@ -1,0 +1,160 @@
+// Copyright 2026, Pulumi Corporation.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package providerspec
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest/providerspec/refprovider"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/asset"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/sig"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
+	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
+)
+
+// Verifies plain null, secret-wrapped null, and secret string values are preserved
+// verbatim on the wire across Check and Create when accept_secrets is negotiated.
+func TestWireNullAndSecretRoundtrip(t *testing.T) {
+	t.Parallel()
+
+	rec := &recordingServer{ResourceProviderServer: refprovider.New(refprovider.NewStore())}
+	snap, _, err := runKVItem(t, nil, false,
+		func() pulumirpc.ResourceProviderServer { return rec },
+		defaultKVConfig(),
+		itemOpts{
+			inputs: property.NewMap(map[string]property.Value{
+				"value":     property.New("top-secret").WithSecret(true),
+				"tag":       property.Value{}.WithSecret(true),
+				"plainNull": {},
+			}),
+		},
+	)
+	require.NoError(t, err)
+
+	wantSecretVal := map[string]any{sig.Key: sig.Secret, "value": "top-secret"}
+	wantSecretNull := map[string]any{sig.Key: sig.Secret, "value": nil}
+
+	require.Len(t, rec.checkReqs, 1)
+	checkNews := rec.checkReqs[0].GetNews().AsMap()
+	assert.Equal(t, wantSecretVal, checkNews["value"])
+	assert.Equal(t, wantSecretNull, checkNews["tag"])
+	val, hasPlainNull := checkNews["plainNull"]
+	assert.True(t, hasPlainNull)
+	assert.Nil(t, val)
+
+	require.Len(t, rec.createReqs, 1)
+	createProps := rec.createReqs[0].GetProperties().AsMap()
+	assert.Equal(t, wantSecretVal, createProps["value"])
+	assert.Equal(t, wantSecretNull, createProps["tag"])
+
+	item := findItemState(t, snap)
+	assert.True(t, item.Outputs["value"].IsSecret())
+	assert.True(t, item.Outputs["tag"].IsSecret())
+	assert.True(t, item.Outputs["tag"].SecretValue().Element.IsNull())
+}
+
+// Verifies Unknown values pass through Check and Create(preview=true), and that
+// refprovider returns Unknown for server-computed outputs during preview.
+func TestWirePreviewUnknowns(t *testing.T) {
+	t.Parallel()
+
+	rec := &recordingServer{ResourceProviderServer: refprovider.New(refprovider.NewStore())}
+	_, _, err := runKVItem(t, nil, true,
+		func() pulumirpc.ResourceProviderServer { return rec },
+		defaultKVConfig(),
+		itemOpts{
+			inputs: property.NewMap(map[string]property.Value{
+				"value": property.New(property.Computed),
+			}),
+		},
+	)
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"Handshake", "CheckConfig2", "Configure", "Check", "Create"}, rec.rpcNames())
+	require.Len(t, rec.checkReqs, 1)
+	assert.Equal(t, sig.UnknownStringValue, rec.checkReqs[0].GetNews().AsMap()["value"])
+	require.Len(t, rec.createReqs, 1)
+	assert.True(t, rec.createReqs[0].GetPreview())
+	assert.Equal(t, sig.UnknownStringValue, rec.createReqs[0].GetProperties().AsMap()["value"])
+}
+
+// Verifies asset contents are elided to hash-only envelopes on Diff and Update.olds/oldInputs
+// while Update.news carries full contents, and hash comparison detects unchanged vs. changed assets.
+func TestWireAssetElisionOnDiffAndUpdate(t *testing.T) {
+	t.Parallel()
+
+	store := refprovider.NewStore()
+	a1, err := asset.FromText("hello-v1")
+	require.NoError(t, err)
+	a2, err := asset.FromText("hello-v2")
+	require.NoError(t, err)
+
+	// Initial create with asset a1.
+	snap1, _, err := runKVItem(t, nil, false,
+		func() pulumirpc.ResourceProviderServer { return refprovider.New(store) },
+		defaultKVConfig(),
+		itemOpts{
+			inputs: property.NewMap(map[string]property.Value{
+				"value":   property.New("v1"),
+				"content": property.New(a1),
+			}),
+		},
+	)
+	require.NoError(t, err)
+
+	// Second update with identical asset a1: Diff receives elided asset (hash only, no text) and returns DIFF_NONE.
+	recSame := &recordingServer{ResourceProviderServer: refprovider.New(store)}
+	_, _, err = runKVItem(t, snap1, false,
+		func() pulumirpc.ResourceProviderServer { return recSame },
+		defaultKVConfig(),
+		itemOpts{
+			inputs: property.NewMap(map[string]property.Value{
+				"value":   property.New("v1"),
+				"content": property.New(a1),
+			}),
+		},
+	)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Handshake", "CheckConfig2", "DiffConfig", "Configure", "Check", "Diff"}, recSame.rpcNames())
+	require.Len(t, recSame.diffReqs, 1)
+	diffContent, ok := recSame.diffReqs[0].GetNews().AsMap()["content"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, a1.Hash, diffContent["hash"])
+	assert.NotContains(t, diffContent, "text", "Diff must elide literal asset text")
+
+	// Third update with changed asset a2: Update.olds is elided, Update.news carries literal text.
+	recUpd := &recordingServer{ResourceProviderServer: refprovider.New(store)}
+	_, _, err = runKVItem(t, snap1, false,
+		func() pulumirpc.ResourceProviderServer { return recUpd },
+		defaultKVConfig(),
+		itemOpts{
+			inputs: property.NewMap(map[string]property.Value{
+				"value":   property.New("v1"),
+				"content": property.New(a2),
+			}),
+		},
+	)
+	require.NoError(t, err)
+	require.Len(t, recUpd.updateReqs, 1)
+	updOldContent, ok := recUpd.updateReqs[0].GetOlds().AsMap()["content"].(map[string]any)
+	require.True(t, ok)
+	assert.NotContains(t, updOldContent, "text", "Update.olds must elide literal asset text")
+	updNewContent, ok := recUpd.updateReqs[0].GetNews().AsMap()["content"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, "hello-v2", updNewContent["text"], "Update.news must include full asset text")
+}
