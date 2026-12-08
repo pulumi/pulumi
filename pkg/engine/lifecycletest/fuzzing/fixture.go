@@ -22,10 +22,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pulumi/pulumi/pkg/v3/engine"
 	lt "github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest/framework"
+	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/deploytest"
 	"github.com/pulumi/pulumi/pkg/v3/resource/stack/snapshot"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
@@ -35,6 +39,9 @@ import (
 // initial snapshot, a program to execute against that snapshot, a set of providers to use when executing the program,
 // and a plan to execute and observe the results of.
 type FixtureOptions struct {
+	// ValidateUpdatePlans checks that successful updates also succeed with a generated plan.
+	// This selects update operations without refresh, preserving generated targets.
+	ValidateUpdatePlans bool
 	StackSpecOptions    StackSpecOptions
 	SnapshotSpecOptions SnapshotSpecOptions
 	ProgramSpecOptions  ProgramSpecOptions
@@ -44,6 +51,7 @@ type FixtureOptions struct {
 
 // Returns a copy of the FixtureOptions with the given overrides applied.
 func (fo FixtureOptions) With(overrides FixtureOptions) FixtureOptions {
+	fo.ValidateUpdatePlans = fo.ValidateUpdatePlans || overrides.ValidateUpdatePlans
 	fo.StackSpecOptions = fo.StackSpecOptions.With(overrides.StackSpecOptions)
 	fo.SnapshotSpecOptions = fo.SnapshotSpecOptions.With(overrides.SnapshotSpecOptions)
 	fo.ProgramSpecOptions = fo.ProgramSpecOptions.With(overrides.ProgramSpecOptions)
@@ -91,6 +99,10 @@ func generateAndWriteRepro(
 // configuration.
 func GeneratedFixture(fo FixtureOptions) func(t *rapid.T) {
 	fo = defaultFixtureOptions.With(fo)
+	if fo.ValidateUpdatePlans {
+		fo.PlanSpecOptions.Operation = rapid.Just(PlanOperationUpdate)
+		fo.PlanSpecOptions.Refresh = rapid.Just(false)
+	}
 
 	return func(t *rapid.T) {
 		snapSpec := GeneratedSnapshotSpec(fo.StackSpecOptions, fo.SnapshotSpecOptions).Draw(t, "SnapshotSpec")
@@ -112,6 +124,9 @@ func GeneratedFixture(fo FixtureOptions) func(t *rapid.T) {
 
 		opOpts, op := planSpec.Executors(t, hostF)
 		opOpts.SkipDisplayTests = true
+		if fo.ValidateUpdatePlans {
+			opOpts.Experimental = true
+		}
 
 		p := &lt.TestPlan{
 			Project: fo.StackSpecOptions.Project,
@@ -147,6 +162,7 @@ func GeneratedFixture(fo FixtureOptions) func(t *rapid.T) {
 				reproMessage,
 			)
 		}
+		var baselineErr error
 		done := make(chan struct{})
 		// Cancellable context so the 20s cap below can signal the engine to shut down.
 		// This is best-effort: a genuinely hung engine may not honor cancellation, in
@@ -155,10 +171,14 @@ func GeneratedFixture(fo FixtureOptions) func(t *rapid.T) {
 		defer cancel()
 		go func() {
 			defer close(done)
+			var validate lt.ValidateFunc
+			if fo.ValidateUpdatePlans {
+				validate = rejectErrorDiagnostics
+			}
 			// Operations may fail for legitimate reasons -- e.g. we have configured a provider operation to fail, aborting
 			// execution. We thus only fail if we encounter an actual snapshot integrity error.
 			outSnap, err := op.RunWithContextStep(
-				ctx, project, p.GetTarget(t, inSnap), opOpts, false, p.BackendClient, nil, "0")
+				ctx, project, p.GetTarget(t, inSnap), opOpts, false, p.BackendClient, validate, "0")
 			// If the outer select cancelled us after the 20s cap, skip all post-op checks — the
 			// outer goroutine is responsible for reporting the timeout, and any error we observe
 			// here is cancellation noise, not a bug.
@@ -186,10 +206,34 @@ func GeneratedFixture(fo FixtureOptions) func(t *rapid.T) {
 
 			// In all other cases, we expect errors to be "expected", or "bails" in our terminology.
 			assert.True(t, err == nil || result.IsBail(err), "unexpected error: %v", err)
+			//nolint:forbidigo // require.NoError cannot be used in test goroutines
+			if fo.ValidateUpdatePlans {
+				if err != nil {
+					baselineErr = err
+					return
+				}
+				t.Logf("%s\n%s\n%s\n%s", snapSpec.Pretty(""), progSpec.Pretty(""),
+					provSpec.Pretty(""), planSpec.Pretty(""))
+				plan, err := op.PlanWithContext(ctx, project, p.GetTarget(t, inSnap), opOpts,
+					p.BackendClient, rejectErrorDiagnostics)
+				if !assert.NoError(t, err, "preview failed after a successful unconstrained update") ||
+					!assert.NotNil(t, plan, "preview returned no plan after a successful unconstrained update") {
+					return
+				}
+				opOpts.Plan = plan.Clone()
+				plannedSnap, err := op.RunWithContextStep(ctx, project, p.GetTarget(t, inSnap), opOpts,
+					false, p.BackendClient, rejectErrorDiagnostics, "planned")
+				if !assert.NoError(t, err, "plan-constrained update failed after a successful unconstrained update") {
+					return
+				}
+				assert.NoError(t, plannedSnap.VerifyIntegrity(), "plan-constrained update produced an invalid snapshot")
+			}
 		}()
 		select {
 		case <-done:
-			// Test completed within the timeout.
+			if baselineErr != nil && !t.Failed() {
+				t.Skipf("unconstrained update failed: %v", baselineErr)
+			}
 		case <-time.After(20 * time.Second):
 			cancel()
 			// Give the engine a brief window to observe cancellation and drain. A
@@ -210,6 +254,24 @@ func GeneratedFixture(fo FixtureOptions) func(t *rapid.T) {
 			assert.Failf(t, "test timed out after 20 seconds", reproMessage)
 		}
 	}
+}
+
+// rejectErrorDiagnostics treats error diagnostics as failures even when a mock program ignores registration errors.
+func rejectErrorDiagnostics(_ workspace.Project, _ deploy.Target, _ engine.JournalEntries,
+	events []engine.Event, err error,
+) error {
+	if err != nil {
+		return err
+	}
+	for _, event := range events {
+		if event.Type == engine.DiagEvent {
+			payload := event.Payload().(engine.DiagEventPayload)
+			if payload.Severity == diag.Error {
+				return result.BailErrorf("error diagnostic: %s", payload.Message)
+			}
+		}
+	}
+	return nil
 }
 
 // A regular expression pattern for matching URNs in error messages without slurping characters that might appear after

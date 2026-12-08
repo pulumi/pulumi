@@ -173,7 +173,14 @@ type ValidateFunc func(project workspace.Project, target deploy.Target, entries 
 func (op TestOp) Plan(project workspace.Project, target deploy.Target, opts TestUpdateOptions,
 	backendClient deploy.BackendClient, validate ValidateFunc,
 ) (*deploy.Plan, error) {
-	plan, _, err := op.runWithContext(context.Background(), project, target, opts, true, backendClient, validate, "")
+	return op.PlanWithContext(context.Background(), project, target, opts, backendClient, validate)
+}
+
+// PlanWithContext runs a preview and returns its plan using the supplied context.
+func (op TestOp) PlanWithContext(ctx context.Context, project workspace.Project, target deploy.Target,
+	opts TestUpdateOptions, backendClient deploy.BackendClient, validate ValidateFunc,
+) (*deploy.Plan, error) {
+	plan, _, err := op.runWithContext(ctx, project, target, opts, true, backendClient, validate, "")
 	return plan, err
 }
 
