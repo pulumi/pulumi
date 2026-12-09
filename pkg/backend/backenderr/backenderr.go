@@ -229,6 +229,23 @@ func (err LoginRequiredError) Error() string {
 	return "this command requires logging in; try running `pulumi login` first"
 }
 
+// WorkflowMinutesCapError is returned when Pulumi Cloud refuses new work, such as a deployment, because the
+// organization has used the workflow minutes its plan includes.
+type WorkflowMinutesCapError struct {
+	// Err is the error Pulumi Cloud returned. Its message says what happened and how to keep going.
+	Err error
+	// BillingURL, if set, is the organization's billing page, where it can start a trial or upgrade its plan.
+	BillingURL string
+}
+
+func (err WorkflowMinutesCapError) Error() string {
+	return err.Err.Error()
+}
+
+func (err WorkflowMinutesCapError) Unwrap() error {
+	return err.Err
+}
+
 // CancelledError represents a user-initiated cancellation of an operation
 // such as an update or destroy.
 type CancelledError struct {
