@@ -311,6 +311,86 @@ func TestPulumiAPICall_401_LoginRequired(t *testing.T) {
 	})
 }
 
+func TestPulumiAPICall_402_WorkflowMinutesCap(t *testing.T) {
+	t.Parallel()
+
+	call := func(t *testing.T, resp apitype.ErrorResponse) error {
+		respBody, err := json.Marshal(resp)
+		require.NoError(t, err)
+		httpClient := &defaultHTTPClient{
+			client: &http.Client{
+				Transport: &errorTransport{
+					roundTripFunc: func(req *http.Request) (*http.Response, error) {
+						return &http.Response{
+							StatusCode: 402,
+							Status:     "402 Payment Required",
+							Header:     http.Header{},
+							Body:       io.NopCloser(bytes.NewReader(respBody)),
+						}, nil
+					},
+				},
+			},
+		}
+		_, _, err = pulumiAPICall(
+			t.Context(), opentracing.NoopTracer{}.StartSpan("test"),
+			diag.DefaultSink(io.Discard, io.Discard, diag.FormatOptions{Color: colors.Never}),
+			httpClient, "https://api.pulumi.com", "POST", "/api/test", nil,
+			apiAccessToken("some-token"), httpCallOptions{},
+		)
+		return err
+	}
+	const message = "This organization has used the 500 workflow minutes of the Free plan for this billing period."
+
+	t.Run("names the organization's billing page", func(t *testing.T) {
+		t.Parallel()
+
+		orgName := "myorg"
+		err := call(t, apitype.ErrorResponse{
+			Code:    402,
+			Message: message,
+			Errors: []apitype.RequestError{{
+				Resource:  "organization",
+				Attribute: &orgName,
+				ErrorType: "workflow_minutes_cap_exhausted",
+			}},
+		})
+
+		var capErr backenderr.WorkflowMinutesCapError
+		require.ErrorAs(t, err, &capErr)
+		assert.Equal(t, "https://app.pulumi.com/myorg/settings/billing-usage", capErr.BillingURL)
+		assert.Contains(t, err.Error(), message)
+		_, ok := errors.AsType[*apitype.ErrorResponse](err)
+		assert.True(t, ok, "the response stays reachable for callers that inspect it")
+	})
+
+	t.Run("without an organization has no billing page", func(t *testing.T) {
+		t.Parallel()
+
+		err := call(t, apitype.ErrorResponse{
+			Code:    402,
+			Message: message,
+			Errors:  []apitype.RequestError{{ErrorType: "workflow_minutes_cap_exhausted"}},
+		})
+
+		var capErr backenderr.WorkflowMinutesCapError
+		require.ErrorAs(t, err, &capErr)
+		assert.Empty(t, capErr.BillingURL)
+	})
+
+	t.Run("another 402 is not the cap", func(t *testing.T) {
+		t.Parallel()
+
+		err := call(t, apitype.ErrorResponse{
+			Code:    402,
+			Message: "Drift detection requires an Enterprise subscription.",
+		})
+
+		_, ok := errors.AsType[backenderr.WorkflowMinutesCapError](err)
+		assert.False(t, ok)
+		assert.Contains(t, err.Error(), "Drift detection")
+	})
+}
+
 func TestCall_RefreshOn401(t *testing.T) {
 	t.Parallel()
 
