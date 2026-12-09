@@ -42,11 +42,11 @@ var ErrIncorrectPassphrase = errors.New("incorrect passphrase")
 
 // given a passphrase and an encryption state, construct a Crypter from it. Our encryption
 // state value is a version tag followed by version specific state information. `v1` is AES-256-GCM using a key
-// derived from a passphrase using 1,000,000 iterations of PDKDF2 using SHA256. `v2` is AES-256-GCM using a random
-// data key, wrapped with a key derived from the passphrase using the key derivation function recorded in the state.
+// derived from a passphrase using 1,000,000 iterations of PDKDF2 using SHA256. `v2` and `v3` are AES-256-GCM using a
+// random data key, wrapped with a key derived from the passphrase using PBKDF2 or Argon2id respectively.
 func symmetricCrypterFromPhraseAndState(ctx context.Context, phrase string, state string) (config.Crypter, error) {
-	if strings.HasPrefix(state, "v2:") {
-		return symmetricCrypterFromPhraseAndV2State(ctx, phrase, state)
+	if version, _, _ := strings.Cut(state, ":"); isWrappedKeyStateVersion(version) {
+		return symmetricCrypterFromPhraseAndWrappedKeyState(ctx, phrase, state)
 	}
 
 	splits := strings.SplitN(state, ":", 3)
@@ -162,7 +162,7 @@ func setCachedSecretsManager(state string, sm secrets.Manager) {
 }
 
 func NewPassphraseSecretsManager(ctx context.Context, phrase string) (string, secrets.Manager, error) {
-	state, crypter, err := newV2State(ctx, phrase, defaultKDF())
+	state, crypter, err := newWrappedKeyState(ctx, phrase, defaultStateVersion())
 	if err != nil {
 		return "", nil, err
 	}
