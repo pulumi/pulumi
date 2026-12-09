@@ -506,7 +506,7 @@ func withCredentialsHint(endpoint string, auth clientOption, err error) error {
 		return err
 	}
 
-	sshHint := "To use SSH keys, add a git url.<base>.insteadOf rule that rewrites the URL to SSH."
+	sshHint := "\n\nTo use SSH keys, add a git url.<base>.insteadOf rule that rewrites the URL to SSH."
 	for _, h := range vcsHosts {
 		if endpointMatchesHost(endpoint, h.hosts) {
 			return fmt.Errorf("%w\n\nIf this is a private repository, set %s to a token that can read it. "+
