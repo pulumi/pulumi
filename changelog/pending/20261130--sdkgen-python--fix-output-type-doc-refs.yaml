@@ -1,4 +1,0 @@
-component: sdkgen/python
-kind: fix
-body: Fix Python doc references to output-only types so they name the output class instead of a missing `Args` class
-time: 2026-11-30T16:00:00.000000000+00:00

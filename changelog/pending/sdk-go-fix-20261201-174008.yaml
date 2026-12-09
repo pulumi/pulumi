@@ -1,4 +1,0 @@
-component: sdk/go
-kind: fix
-body: Fix resource transforms dropping `ReplacementTrigger`
-time: 2026-12-01T17:40:08+01:00
