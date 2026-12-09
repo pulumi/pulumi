@@ -1,0 +1,4 @@
+component: cli/config
+kind: improvement
+body: Update default key derivation function to Argon2id, with larger salt
+time: 2026-12-09T09:25:45.105140536+01:00
