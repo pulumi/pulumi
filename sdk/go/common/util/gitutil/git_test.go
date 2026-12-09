@@ -1019,7 +1019,6 @@ func TestWithCredentialsHintLeavesOtherErrorsAlone(t *testing.T) {
 		"a remote that rejected supplied credentials must not get the token hint")
 }
 
-//nolint:paralleltest // subtests use t.Setenv
 func TestCredentialsHintDependsOnEnvironment(t *testing.T) {
 	realInsteadOfRules := globalInsteadOfRules
 	globalInsteadOfRules = func() []*config.URL { return nil }
