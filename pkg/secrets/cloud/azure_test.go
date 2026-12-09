@@ -17,6 +17,7 @@ package cloud
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -38,7 +39,7 @@ func getAzureCaller(ctx context.Context, t *testing.T) *azidentity.DefaultAzureC
 	if err != nil {
 		t.Skipf("Skipping, could not load azure config: %s", err)
 	}
-	_, err = credentials.GetToken(ctx, policy.TokenRequestOptions{})
+	_, err = credentials.GetToken(ctx, policy.TokenRequestOptions{Scopes: []string{"https://vault.azure.net/.default"}})
 	if err != nil && strings.Contains(err.Error(), "failed to acquire a token") {
 		t.Skipf("Skipping, could not acquire Azure token: %s", err)
 	}
@@ -73,6 +74,38 @@ func TestAzureCloudManager(t *testing.T) {
 	url := "azurekeyvault://" + keyName
 
 	testURL(ctx, t, url)
+}
+
+func TestAzureCloudManagerKeyRotation(t *testing.T) {
+	ctx := context.Background() //nolint:usetesting // ctx is used in t.Cleanup, which runs after t.Context is canceled
+	cfg := getAzureCaller(ctx, t)
+	keyName := createAzureKey(ctx, t, cfg)
+	url := "azurekeyvault://" + keyName
+
+	info := &workspace.ProjectStack{}
+	manager, err := NewCloudSecretsManager(info, url, false)
+	require.NoError(t, err)
+	assert.Regexp(t, "^"+regexp.QuoteMeta(url)+"/[0-9a-f]{32}$", info.SecretsProvider)
+	ciphertext, err := manager.Encrypter().EncryptValue(ctx, "plaintext")
+	require.NoError(t, err)
+
+	keysClient, err := azkeys.NewClient("https://pulumi-testing.vault.azure.net", cfg, nil)
+	require.NoError(t, err)
+	_, err = keysClient.RotateKey(ctx, strings.TrimPrefix(keyName, "pulumi-testing.vault.azure.net/keys/"), nil)
+	require.NoError(t, err)
+
+	reopened, err := NewCloudSecretsManager(info, info.SecretsProvider, false)
+	require.NoError(t, err)
+	plaintext, err := reopened.Decrypter().DecryptValue(ctx, ciphertext)
+	require.NoError(t, err)
+	assert.Equal(t, "plaintext", plaintext)
+
+	t.Setenv("PULUMI_CLOUD_SECRET_OVERRIDE", url)
+	overridden, err := NewCloudSecretsManager(info, info.SecretsProvider, false)
+	require.NoError(t, err)
+	plaintext, err = overridden.Decrypter().DecryptValue(ctx, ciphertext)
+	require.NoError(t, err)
+	assert.Equal(t, "plaintext", plaintext)
 }
 
 // This is a regression test for
