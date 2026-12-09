@@ -200,6 +200,9 @@ func NewCloudSecretsManager(info *workspace.ProjectStack,
 	// config, such a during CI.
 	if override := os.Getenv("PULUMI_CLOUD_SECRET_OVERRIDE"); override != "" {
 		secretsProvider = override
+		if isPinnedVersionOf(info.SecretsProvider, override) {
+			secretsProvider = info.SecretsProvider
+		}
 	}
 
 	// If we're rotating then just clear the key so we create a fresh one below
@@ -210,6 +213,7 @@ func NewCloudSecretsManager(info *workspace.ProjectStack,
 	// if there is no key OR the secrets provider is changing
 	// then we need to generate the new key based on the new secrets provider
 	if info.EncryptedKey == "" || info.SecretsProvider != secretsProvider {
+		secretsProvider = pinAzureKeyVersion(context.Background(), secretsProvider, newAzureGetKeyClient)
 		dataKey, err := generateNewDataKey(secretsProvider)
 		if err != nil {
 			return nil, err
