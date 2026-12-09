@@ -1,0 +1,4 @@
+component: engine
+kind: fix
+body: Reject snapshots containing duplicate provider URN and ID pairs
+time: 2026-12-08T15:04:34.518921+01:00
