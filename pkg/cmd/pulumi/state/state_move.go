@@ -38,6 +38,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/stack"
 	"github.com/pulumi/pulumi/pkg/v3/secrets"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/urn"
@@ -71,6 +72,15 @@ type moveOptions struct {
 	Force          bool
 	NewParent      urn.URN
 	Excludes       []string
+}
+
+type stackMove struct {
+	Source        backend.Stack
+	Dest          backend.Stack
+	SourceSecrets secrets.Provider
+	DestSecrets   secrets.Provider
+	Resources     []string
+	Options       moveOptions
 }
 
 func newStateMoveCommand() *cobra.Command {
@@ -193,6 +203,30 @@ func (cmd *stateMoveCmd) Run(
 	ctx context.Context, source backend.Stack, dest backend.Stack, args []string,
 	sourceSecretsProvider secrets.Provider, destSecretsProvider secrets.Provider,
 ) error {
+	return cmd.ApplyMoves(ctx, []stackMove{{
+		Source:        source,
+		Dest:          dest,
+		SourceSecrets: sourceSecretsProvider,
+		DestSecrets:   destSecretsProvider,
+		Resources:     args,
+		Options: moveOptions{
+			IncludeParents: cmd.IncludeParents,
+			Force:          cmd.Force,
+			NewParent:      cmd.NewParent,
+			Excludes:       cmd.Excludes,
+		},
+	}})
+}
+
+type moveStackState struct {
+	name     string
+	stack    backend.Stack
+	snapshot *deploy.Snapshot
+	original *apitype.UntypedDeployment
+	receives bool
+}
+
+func (cmd *stateMoveCmd) ApplyMoves(ctx context.Context, moves []stackMove) error {
 	if cmd.Stdin == nil {
 		cmd.Stdin = os.Stdin
 	}
@@ -203,60 +237,72 @@ func (cmd *stateMoveCmd) Run(
 		cmd.ws = pkgWorkspace.Instance
 	}
 
-	sourceSnapshot, err := source.Snapshot(ctx, sourceSecretsProvider)
-	if err != nil {
-		return err
-	}
-	destSnapshot, err := dest.Snapshot(ctx, destSecretsProvider)
-	if err != nil {
-		return err
-	}
-	err = destSnapshot.VerifyIntegrity()
-	if err != nil {
-		return fmt.Errorf("failed to verify integrity of destination snapshot: %w", err)
+	var stacks []*moveStackState
+	stacksByName := make(map[string]*moveStackState)
+	load := func(s backend.Stack, sp secrets.Provider, role string) (*moveStackState, error) {
+		name := s.Ref().FullyQualifiedName().String()
+		if st, ok := stacksByName[name]; ok {
+			return st, nil
+		}
+		snap, err := s.Snapshot(ctx, sp)
+		if err != nil {
+			return nil, err
+		}
+		if err := snap.VerifyIntegrity(); err != nil {
+			return nil, fmt.Errorf("failed to verify integrity of %s snapshot: %w", role, err)
+		}
+		original := snap
+		if original == nil {
+			original = &deploy.Snapshot{}
+		}
+		dep, err := stack.SerializeUntypedDeployment(ctx, original, nil /*opts*/)
+		if err != nil {
+			return nil, fmt.Errorf("serializing snapshot of %s: %w", name, err)
+		}
+		st := &moveStackState{name: name, stack: s, snapshot: snap, original: dep}
+		stacks = append(stacks, st)
+		stacksByName[name] = st
+		return st, nil
 	}
 
-	err = sourceSnapshot.VerifyIntegrity()
-	if err != nil {
-		return fmt.Errorf("failed to verify integrity of source snapshot: %w", err)
-	}
-
-	if sourceSnapshot == nil {
-		return errors.New("source stack has no resources")
-	}
-	if destSnapshot == nil {
-		destSnapshot = &deploy.Snapshot{}
-	}
-	if destSnapshot.SecretsManager == nil {
-		destSecretManager, err := cmd.createDestSecretsManager(ctx, dest)
+	for _, m := range moves {
+		source, err := load(m.Source, m.SourceSecrets, "source")
 		if err != nil {
 			return err
 		}
-		destSnapshot.SecretsManager = destSecretManager
-	}
+		dest, err := load(m.Dest, m.DestSecrets, "destination")
+		if err != nil {
+			return err
+		}
 
-	originalSourceURNs := make([]urn.URN, 0, len(sourceSnapshot.Resources))
-	for _, res := range sourceSnapshot.Resources {
-		originalSourceURNs = append(originalSourceURNs, res.URN)
-	}
-	// Save a copy of the destination snapshot so we can restore it if saving the source snapshot with the
-	// deleted resources fails.
-	originalDestResources := destSnapshot.Resources
+		if source.snapshot == nil {
+			return errors.New("source stack has no resources")
+		}
+		if dest.snapshot == nil {
+			dest.snapshot = &deploy.Snapshot{}
+		}
+		if dest.snapshot.SecretsManager == nil {
+			sm, err := cmd.createDestSecretsManager(ctx, m.Dest)
+			if err != nil {
+				return err
+			}
+			dest.snapshot.SecretsManager = sm
+		}
+		dest.receives = true
 
-	moved, err := cmd.planMove(source, dest, sourceSnapshot, destSnapshot, args, moveOptions{
-		IncludeParents: cmd.IncludeParents,
-		Force:          cmd.Force,
-		NewParent:      cmd.NewParent,
-		Excludes:       cmd.Excludes,
-	})
-	if err != nil {
-		return err
+		_, err = cmd.planMove(m.Source, m.Dest, source.snapshot, dest.snapshot, m.Resources, m.Options)
+		if err != nil {
+			return err
+		}
 	}
 
 	if !cmd.Yes {
 		yes := "yes"
 		no := "no"
 		msg := "Do you want to perform this move?"
+		if len(moves) > 1 {
+			msg = "Do you want to perform these moves?"
+		}
 		options := []string{
 			yes,
 			no,
@@ -271,62 +317,67 @@ func (cmd *stateMoveCmd) Run(
 		}
 	}
 
-	err = destSnapshot.VerifyIntegrity()
-	if err != nil {
-		return fmt.Errorf(`failed to verify integrity of destination snapshot: %w
+	for _, st := range stacks {
+		if err := st.snapshot.VerifyIntegrity(); err != nil {
+			return fmt.Errorf(`failed to verify integrity of snapshot for %s: %w
 
-This is a bug! We would appreciate a report: https://github.com/pulumi/pulumi/issues/`, err)
-	}
-
-	err = sourceSnapshot.VerifyIntegrity()
-	if err != nil {
-		return fmt.Errorf(`failed to verify integrity of source snapshot: %w
-
-This is a bug! We would appreciate a report: https://github.com/pulumi/pulumi/issues/`, err)
-	}
-
-	// We're saving the destination snapshot first, so that if saving a snapshot fails
-	// the resources will always still be tracked.  If the source snapshot fails the user
-	// will have to manually remove the resources from the source stack.
-	err = cmdStack.SaveSnapshot(ctx, dest, destSnapshot, false)
-	if err != nil {
-		return fmt.Errorf(`failed to save destination snapshot: %w
-
-None of the resources have been moved, it is safe to try again`, err)
-	}
-
-	err = cmdStack.SaveSnapshot(ctx, source, sourceSnapshot, false)
-	if err != nil {
-		// Try to restore the destination snapshot to its original state
-		destSnapshot.Resources = originalDestResources
-		errDest := cmdStack.SaveSnapshot(ctx, dest, destSnapshot, false)
-		if errDest != nil {
-			var deleteCommands strings.Builder
-			// Iterate over the resources in reverse order, so resources with no dependencies will be deleted first.
-			for i := len(originalSourceURNs) - 1; i >= 0; i-- {
-				if _, ok := moved[originalSourceURNs[i]]; !ok {
-					continue
-				}
-				fmt.Fprintf(&deleteCommands, "\n    pulumi state remove --stack %s '%s'",
-					source.Ref().FullyQualifiedName(),
-					originalSourceURNs[i])
-			}
-			return fmt.Errorf(`failed to save source snapshot: %w
-
-The resources being moved have already been appended to the destination stack, but will still also be in the
-source stack.  Please remove the resources from the source stack manually using the following commands:%v
-'`, err, deleteCommands.String())
+This is a bug! We would appreciate a report: https://github.com/pulumi/pulumi/issues/`, st.name, err)
 		}
-		return fmt.Errorf(`failed to save source snapshot: %w
-
-None of the resources have been moved.  Please fix the error and try again`, err)
 	}
 
-	fmt.Fprintf(cmd.Stdout, cmd.Colorizer.Colorize(
-		colors.SpecHeadline+"Successfully moved resources from %s to %s\n"+colors.Reset),
-		source.Ref().FullyQualifiedName(), dest.Ref().FullyQualifiedName())
+	// Stacks receiving resources are saved first, so that if saving a snapshot fails the
+	// resources will always still be tracked.
+	writeOrder := make([]*moveStackState, 0, len(stacks))
+	for _, st := range stacks {
+		if st.receives {
+			writeOrder = append(writeOrder, st)
+		}
+	}
+	for _, st := range stacks {
+		if !st.receives {
+			writeOrder = append(writeOrder, st)
+		}
+	}
+	for i, st := range writeOrder {
+		if err := cmdStack.SaveSnapshot(ctx, st.stack, st.snapshot, false); err != nil {
+			return restoreAfterFailedSave(ctx, err, writeOrder[:i], st.name)
+		}
+	}
+
+	for _, m := range moves {
+		fmt.Fprintf(cmd.Stdout, cmd.Colorizer.Colorize(
+			colors.SpecHeadline+"Successfully moved resources from %s to %s\n"+colors.Reset),
+			m.Source.Ref().FullyQualifiedName(), m.Dest.Ref().FullyQualifiedName())
+	}
 
 	return nil
+}
+
+func restoreAfterFailedSave(
+	ctx context.Context, saveErr error, written []*moveStackState, failed string,
+) error {
+	if len(written) == 0 {
+		return fmt.Errorf(`failed to save snapshot for %s: %w
+
+None of the resources have been moved, it is safe to try again`, failed, saveErr)
+	}
+
+	var unrestored []string
+	for _, st := range written {
+		if err := backend.ImportStackDeployment(ctx, st.stack, st.original); err != nil {
+			unrestored = append(unrestored, st.name)
+		}
+	}
+	if len(unrestored) == 0 {
+		return fmt.Errorf(`failed to save snapshot for %s: %w
+
+None of the resources have been moved.  Please fix the error and try again`, failed, saveErr)
+	}
+
+	return fmt.Errorf(`failed to save snapshot for %s: %w
+
+The following stacks have already been updated and could not be restored to their original state: %s`,
+		failed, saveErr, strings.Join(unrestored, ", "))
 }
 
 func (cmd *stateMoveCmd) createDestSecretsManager(ctx context.Context, dest backend.Stack) (secrets.Manager, error) {

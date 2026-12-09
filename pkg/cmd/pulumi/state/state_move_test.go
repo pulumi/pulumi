@@ -16,6 +16,7 @@ package state
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -35,6 +36,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/urn"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/diagtest"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -2131,4 +2133,180 @@ func TestMoveExcludeEverythingErrors(t *testing.T) {
 		[]string{"urn:pulumi:sourceStack::test::a:b:c::*"}, &MoveOptions{Excludes: []string{"**"}})
 	require.ErrorContains(t, err, "no resources left to move after applying --exclude")
 	require.Len(t, sourceSnapshot.Resources, 6)
+}
+
+func b64SecretsProvider() secrets.Provider {
+	mp := &secrets.MockProvider{}
+	return mp.Add("b64", func(_ json.RawMessage) (secrets.Manager, error) {
+		return b64.NewBase64SecretsManager(), nil
+	})
+}
+
+func applyTestResources(stackName string, names ...string) []*pkgresource.State {
+	rootURN := resource.DefaultRootStackURN(tokens.QName(stackName), "test")
+	providerURN := resource.NewURN(tokens.QName(stackName), "test", "", "pulumi:providers:a", "default_1_0_0")
+	resources := make([]*pkgresource.State, 0, len(names)+2)
+	resources = append(resources,
+		&pkgresource.State{URN: rootURN, Type: "pulumi:pulumi:Stack"},
+		&pkgresource.State{
+			URN:    providerURN,
+			Type:   "pulumi:providers:a::default_1_0_0",
+			ID:     "provider_id",
+			Custom: true,
+			Parent: rootURN,
+		})
+	for _, name := range names {
+		resources = append(resources, &pkgresource.State{
+			URN:      resource.NewURN(tokens.QName(stackName), "test", "", "a:b:c", name),
+			Type:     "a:b:c",
+			ID:       resource.ID(name + "_id"),
+			Custom:   true,
+			Provider: string(providerURN) + "::provider_id",
+			Parent:   rootURN,
+		})
+	}
+	return resources
+}
+
+func stackURNs(t *testing.T, ctx context.Context, b diy.Backend, s backend.Stack, sp secrets.Provider) []urn.URN {
+	s, err := b.GetStack(ctx, s.Ref())
+	require.NoError(t, err)
+	snap, err := s.Snapshot(ctx, sp)
+	require.NoError(t, err)
+	urns := make([]urn.URN, 0, len(snap.Resources))
+	for _, res := range snap.Resources {
+		urns = append(urns, res.URN)
+	}
+	return urns
+}
+
+func TestApplyMoves(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	tmpDir := t.TempDir()
+	b, err := diy.New(ctx, diagtest.LogSink(t), "file://"+filepath.ToSlash(tmpDir), nil)
+	require.NoError(t, err)
+
+	source := createStackWithResources(
+		t, b, "organization/test/sourceStack", applyTestResources("sourceStack", "one", "two", "three"))
+	destB := createStackWithResources(t, b, "organization/test/destB", nil)
+	destC := createStackWithResources(t, b, "organization/test/destC", nil)
+
+	sp := b64SecretsProvider()
+	var stdout bytes.Buffer
+	cmd := stateMoveCmd{Yes: true, Stdout: &stdout, Colorizer: colors.Never}
+	err = cmd.ApplyMoves(ctx, []stackMove{
+		{
+			Source: source, Dest: destB, SourceSecrets: sp, DestSecrets: sp,
+			Resources: []string{
+				"urn:pulumi:sourceStack::test::a:b:c::one",
+				"urn:pulumi:sourceStack::test::a:b:c::two",
+			},
+		},
+		{
+			Source: destB, Dest: destC, SourceSecrets: sp, DestSecrets: sp,
+			Resources: []string{"urn:pulumi:destB::test::a:b:c::two"},
+		},
+	})
+	require.NoError(t, err)
+
+	//nolint:lll
+	expectedStdout := `Planning to move the following resources from organization/test/sourceStack to organization/test/destB:
+
+  - urn:pulumi:sourceStack::test::a:b:c::one
+  - urn:pulumi:sourceStack::test::a:b:c::two
+
+Planning to move the following resources from organization/test/destB to organization/test/destC:
+
+  - urn:pulumi:destB::test::a:b:c::two
+
+Successfully moved resources from organization/test/sourceStack to organization/test/destB
+Successfully moved resources from organization/test/destB to organization/test/destC
+`
+	require.Equal(t, expectedStdout, stdout.String())
+
+	require.Equal(t, []urn.URN{
+		"urn:pulumi:sourceStack::test::pulumi:pulumi:Stack::test-sourceStack",
+		"urn:pulumi:sourceStack::test::pulumi:providers:a::default_1_0_0",
+		"urn:pulumi:sourceStack::test::a:b:c::three",
+	}, stackURNs(t, ctx, b, source, sp))
+	require.Equal(t, []urn.URN{
+		"urn:pulumi:destB::test::pulumi:pulumi:Stack::test-destB",
+		"urn:pulumi:destB::test::pulumi:providers:a::default_1_0_0",
+		"urn:pulumi:destB::test::a:b:c::one",
+	}, stackURNs(t, ctx, b, destB, sp))
+	require.Equal(t, []urn.URN{
+		"urn:pulumi:destC::test::pulumi:pulumi:Stack::test-destC",
+		"urn:pulumi:destC::test::pulumi:providers:a::default_1_0_0",
+		"urn:pulumi:destC::test::a:b:c::two",
+	}, stackURNs(t, ctx, b, destC, sp))
+}
+
+func TestApplyMovesConflictLeavesStacksUnchanged(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	tmpDir := t.TempDir()
+	b, err := diy.New(ctx, diagtest.LogSink(t), "file://"+filepath.ToSlash(tmpDir), nil)
+	require.NoError(t, err)
+
+	source := createStackWithResources(
+		t, b, "organization/test/sourceStack", applyTestResources("sourceStack", "one", "two", "three"))
+	destB := createStackWithResources(t, b, "organization/test/destB", nil)
+	destC := createStackWithResources(t, b, "organization/test/destC", nil)
+
+	sp := b64SecretsProvider()
+	cmd := stateMoveCmd{Yes: true, Colorizer: colors.Never}
+	err = cmd.ApplyMoves(ctx, []stackMove{
+		{
+			Source: source, Dest: destB, SourceSecrets: sp, DestSecrets: sp,
+			Resources: []string{"urn:pulumi:sourceStack::test::a:b:c::one"},
+		},
+		{
+			Source: source, Dest: destC, SourceSecrets: sp, DestSecrets: sp,
+			Resources: []string{"urn:pulumi:sourceStack::test::a:b:c::one"},
+		},
+	})
+	require.ErrorContains(t, err, "no resources found to move")
+
+	require.Len(t, stackURNs(t, ctx, b, source, sp), 5)
+	require.Empty(t, stackURNs(t, ctx, b, destB, sp))
+	require.Empty(t, stackURNs(t, ctx, b, destC, sp))
+}
+
+func TestApplyMovesRestoresWrittenStacksOnFailure(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	tmpDir := t.TempDir()
+	b, err := diy.New(ctx, diagtest.LogSink(t), "file://"+filepath.ToSlash(tmpDir), nil)
+	require.NoError(t, err)
+
+	source := createStackWithResources(
+		t, b, "organization/test/sourceStack", applyTestResources("sourceStack", "one", "two", "three"))
+	destB := createStackWithResources(t, b, "organization/test/destB", nil)
+	destC := createStackWithResources(t, b, "organization/test/destC", nil)
+
+	lockingB, err := diy.New(ctx, diagtest.LogSink(t), "file://"+filepath.ToSlash(tmpDir), nil)
+	require.NoError(t, err)
+	require.NoError(t, lockingB.Lock(ctx, source.Ref()))
+
+	sp := b64SecretsProvider()
+	cmd := stateMoveCmd{Yes: true, Colorizer: colors.Never}
+	err = cmd.ApplyMoves(ctx, []stackMove{
+		{
+			Source: source, Dest: destB, SourceSecrets: sp, DestSecrets: sp,
+			Resources: []string{"urn:pulumi:sourceStack::test::a:b:c::one"},
+		},
+		{
+			Source: source, Dest: destC, SourceSecrets: sp, DestSecrets: sp,
+			Resources: []string{"urn:pulumi:sourceStack::test::a:b:c::two"},
+		},
+	})
+	require.ErrorContains(t, err, "None of the resources have been moved.  Please fix the error and try again")
+
+	require.Len(t, stackURNs(t, ctx, b, source, sp), 5)
+	require.Empty(t, stackURNs(t, ctx, b, destB, sp))
+	require.Empty(t, stackURNs(t, ctx, b, destC, sp))
 }
