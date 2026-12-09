@@ -1,4 +1,0 @@
-component: sdk/go
-kind: fix
-body: Fix resource transforms dropping `ReplaceWith`
-time: 2026-12-01T17:38:09+01:00

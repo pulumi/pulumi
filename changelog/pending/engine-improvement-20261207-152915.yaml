@@ -1,4 +1,0 @@
-component: engine
-kind: improvement
-body: Download the YAML language runtime on demand instead of bundling it with the CLI
-time: 2026-12-07T15:29:15.469776+01:00

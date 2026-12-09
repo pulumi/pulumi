@@ -1,4 +1,0 @@
-component: sdkgen/go
-kind: fix
-body: Fix Go doc references to function outputs so they name the `Result` type instead of the function
-time: 2026-11-30T16:05:00.000000000+00:00

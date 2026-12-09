@@ -1,4 +1,0 @@
-component: sdk/go
-kind: fix
-body: Fix resource transforms dropping `DeletedWith`
-time: 2026-12-01T17:37:14+01:00
