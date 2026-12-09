@@ -32,6 +32,7 @@ import (
 	uuid "github.com/gofrs/uuid"
 
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
+	"github.com/pulumi/pulumi/pkg/v3/display"
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 	resourceanalyzer "github.com/pulumi/pulumi/pkg/v3/resource/analyzer"
 	"github.com/pulumi/pulumi/pkg/v3/resource/autonaming"
@@ -286,11 +287,14 @@ type Events interface {
 type resourcePlans struct {
 	m     sync.RWMutex
 	plans Plan
+	// Same steps may be generated before a later delete creates a plan for the same URN.
+	deferredSames map[resource.URN][]display.StepOp
 }
 
 func newResourcePlan(config config.Map) *resourcePlans {
 	return &resourcePlans{
-		plans: NewPlan(config),
+		plans:         NewPlan(config),
+		deferredSames: map[resource.URN][]display.StepOp{},
 	}
 }
 
@@ -313,7 +317,24 @@ func (m *resourcePlans) get(urn resource.URN) (*ResourcePlan, bool) {
 	return p, ok
 }
 
+func (m *resourcePlans) deferSame(urn resource.URN) {
+	m.m.Lock()
+	defer m.m.Unlock()
+
+	m.deferredSames[urn] = append(m.deferredSames[urn], OpSame)
+}
+
 func (m *resourcePlans) plan() *Plan {
+	m.m.Lock()
+	defer m.m.Unlock()
+
+	for urn, ops := range m.deferredSames {
+		if plan, ok := m.plans.ResourcePlans[urn]; ok {
+			plan.Ops = append(ops, plan.Ops...)
+		}
+	}
+	clear(m.deferredSames)
+
 	return &m.plans
 }
 

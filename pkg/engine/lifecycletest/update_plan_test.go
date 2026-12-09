@@ -28,6 +28,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/display"
 	. "github.com/pulumi/pulumi/pkg/v3/engine"
 	lt "github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest/framework"
+	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/deploytest"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
@@ -1323,6 +1324,70 @@ func TestTargetedPlanWithReparentedResource(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTargetedPlanWithPendingReplacement(t *testing.T) {
+	t.Parallel()
+
+	p := &lt.TestPlan{}
+	parentURN := p.NewURN("pkgA:m:typA", "parent", "")
+	childURN := p.NewURN("pkgA:m:typB", "child", parentURN)
+
+	parent := &pkgresource.State{
+		Type:               "pkgA:m:typA",
+		URN:                parentURN,
+		PendingReplacement: true,
+	}
+	child := &pkgresource.State{
+		Type:   "pkgA:m:typB",
+		URN:    childURN,
+		Parent: parentURN,
+	}
+	deletedParent := parent.Copy()
+	deletedParent.PendingReplacement = false
+	deletedParent.Delete = true
+	snap := &deploy.Snapshot{Resources: []*pkgresource.State{parent, child, deletedParent}}
+	require.NoError(t, snap.VerifyIntegrity())
+
+	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
+		outer, err := monitor.RegisterResource("pkgA:m:typA", "outer", false)
+		if err != nil {
+			return err
+		}
+		_, err = monitor.RegisterResource("pkgA:m:typA", "parent", false, deploytest.ResourceOptions{
+			Parent: outer.URN,
+		})
+		if err != nil {
+			return err
+		}
+		_, err = monitor.RegisterResource("pkgA:m:typB", "child", false, deploytest.ResourceOptions{
+			AliasURNs: []resource.URN{childURN},
+		})
+		return err
+	})
+	p.Options = lt.TestUpdateOptions{
+		T:     t,
+		HostF: deploytest.NewPluginHostF(nil, nil, programF, nil, nil),
+		UpdateOptions: UpdateOptions{
+			GeneratePlan: true,
+			Experimental: true,
+			Targets:      deploy.NewUrnTargetsFromUrns([]resource.URN{parentURN, childURN}),
+		},
+		SkipDisplayTests: true,
+	}
+
+	project := p.GetProject()
+	op := lt.TestOp(Update)
+	plan, err := op.Plan(project, p.GetTarget(t, snap), p.Options, p.BackendClient, nil)
+	require.NoError(t, err)
+	require.NotNil(t, plan)
+	require.Contains(t, plan.ResourcePlans, parentURN)
+	assert.Equal(t, []display.StepOp{deploy.OpSame, deploy.OpDeleteReplaced}, plan.ResourcePlans[parentURN].Ops)
+
+	p.Options.Plan = plan.Clone()
+	updated, err := op.Run(project, p.GetTarget(t, snap), p.Options, false, p.BackendClient, nil)
+	require.NoError(t, err)
+	require.NoError(t, updated.VerifyIntegrity())
 }
 
 func TestComputedCanBeDropped(t *testing.T) {

@@ -519,7 +519,9 @@ func (sg *stepGenerator) validateSteps(steps []Step) ([]Step, error) {
 			if resourcePlan, ok := sg.deployment.newPlans.get(urn); ok {
 				// If the resource is in the plan, add the operation to the plan.
 				resourcePlan.Ops = append(resourcePlan.Ops, s.Op())
-			} else if !ConstrainedTo(s.Op(), OpSame) {
+			} else if ConstrainedTo(s.Op(), OpSame) {
+				sg.deployment.newPlans.deferSame(urn)
+			} else {
 				return nil, fmt.Errorf("Expected a new resource plan for %v", urn)
 			}
 		}
