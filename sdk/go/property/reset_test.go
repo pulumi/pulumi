@@ -20,6 +20,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/urn"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
 )
 
@@ -124,13 +125,31 @@ func TestGlobReset(t *testing.T) {
 		},
 	}
 
+	// Attach a dummy dependency to each top-level value in `new` and check that
+	// Reset preserves it on the corresponding key in the result.
+	deps := []urn.URN{"urn:pulumi:stack::proj::pkg:mod:Res::dep"}
+	withDeps := func(mp property.Map) property.Map {
+		out := map[string]property.Value{}
+		for k, v := range mp.All() {
+			out[k] = v.WithDependencies(deps)
+		}
+		return property.NewMap(out)
+	}
+
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			g := mustGlob(t, tt.path)
-			got, ok := g.Reset(tt.old, tt.new)
+			newWithDeps := withDeps(tt.new)
+			wantWithDeps := withDeps(tt.want)
+			got, ok := g.Reset(tt.old, newWithDeps)
 			assert.Equal(t, tt.wantOK, ok)
-			assert.True(t, got.Equals(tt.want), "got %v want %v", got, tt.want)
+			assert.True(t, got.Equals(wantWithDeps), "got %v want %v", got, wantWithDeps)
+			for k := range newWithDeps.All() {
+				v, has := got.GetOk(k)
+				require.True(t, has, "key %q missing in result", k)
+				assert.Equal(t, deps, v.Dependencies(), "dependencies lost on key %q", k)
+			}
 		})
 	}
 }
@@ -155,5 +174,29 @@ func TestGlobResetSecretLifting(t *testing.T) {
 	v, has := got.Get("root").AsMap().GetOk("a")
 	require.True(t, has)
 	assert.True(t, v.IsSecret())
+	assert.Equal(t, 1.0, v.AsNumber())
+}
+
+func TestGlobResetDependencyLifting(t *testing.T) {
+	t.Parallel()
+
+	g := mustGlob(t, "root.a")
+	deps := []urn.URN{"urn:pulumi:stack::proj::pkg:mod:Res::dep"}
+	// Old has dependency, new does not: lift dependency into reset value.
+	old := property.NewMap(map[string]property.Value{
+		"root": property.New(map[string]property.Value{
+			"a": property.New(1.0).WithDependencies(deps),
+		}),
+	})
+	new := property.NewMap(map[string]property.Value{
+		"root": property.New(map[string]property.Value{
+			"a": property.New(2.0),
+		}),
+	})
+	got, ok := g.Reset(old, new)
+	assert.True(t, ok)
+	v, has := got.Get("root").AsMap().GetOk("a")
+	require.True(t, has)
+	assert.Equal(t, deps, v.Dependencies())
 	assert.Equal(t, 1.0, v.AsNumber())
 }
