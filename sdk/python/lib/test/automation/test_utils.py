@@ -15,6 +15,9 @@
 import os
 import uuid
 from contextlib import contextmanager
+from typing import Optional
+
+import pytest
 
 from pulumi.automation import Stack, fully_qualified_stack_name
 
@@ -41,21 +44,44 @@ def stack_cleanup(stack: Stack, destroy: bool = True):
             stack.workspace.remove_stack(stack.name, force=True)
 
 
-def get_test_org():
-    if not os.getenv("PULUMI_ACCESS_TOKEN"):
-        return "organization"
-    env_var = os.getenv("PULUMI_TEST_ORG")
-    if env_var is not None:
-        return env_var
-    test_org = "moolumi"
-    return test_org
+def require_secret(name: str) -> str:
+    """Returns the value of the environment variable `name`, which holds a secret that CI provides.
+
+    If the variable is empty, outside of CI (`CI` is not "true") the test is skipped. In CI, the test is
+    skipped only when PULUMI_CI_SECRETS_UNAVAILABLE is "true", and fails otherwise, so that a missing
+    secret cannot silently disable a test.
+    """
+    value = os.getenv(name)
+    if value:
+        return value
+    if os.getenv("CI") != "true":
+        pytest.skip(f"{name} is not set")
+    unavailable = os.getenv("PULUMI_CI_SECRETS_UNAVAILABLE", "")
+    if unavailable == "true":
+        pytest.skip(f"{name} is not set (PULUMI_CI_SECRETS_UNAVAILABLE=true)")
+    if unavailable in ("", "false"):
+        pytest.fail(
+            f"{name} is not set; set PULUMI_CI_SECRETS_UNAVAILABLE=true if CI cannot provide secrets"
+        )
+    pytest.fail(
+        f'PULUMI_CI_SECRETS_UNAVAILABLE must be "true" or "false", got "{unavailable}"'
+    )
+
+
+def get_test_org() -> str:
+    """Return the organization for stacks in the file backend, which accepts only this name."""
+    return "organization"
+
+
+def get_cloud_test_org() -> str:
+    return os.getenv("PULUMI_TEST_ORG", "moolumi")
 
 
 def get_test_suffix() -> str:
     return str(uuid.uuid4())
 
 
-def stack_namer(project_name: str) -> str:
+def stack_namer(project_name: str, org: Optional[str] = None) -> str:
     return fully_qualified_stack_name(
-        get_test_org(), project_name, f"int_test_{get_test_suffix()}"
+        org or get_test_org(), project_name, f"int_test_{get_test_suffix()}"
     )

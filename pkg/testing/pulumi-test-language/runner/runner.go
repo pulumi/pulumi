@@ -57,6 +57,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/promise"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
@@ -1706,6 +1707,38 @@ func runLanguageTests(
 			}
 
 			updateOptions.LocalPolicyPacks = append(updateOptions.LocalPolicyPacks, pack)
+		}
+
+		if run.AssertPolicyInfo != nil {
+			policyInfos := make(map[string]plugin.AnalyzerInfo, len(updateOptions.LocalPolicyPacks))
+			for _, pack := range updateOptions.LocalPolicyPacks {
+				name := filepath.Base(pack.Path)
+				analyzer, err := pctx.Host.PolicyAnalyzer(pctx, tokens.QName(name), pack.Path,
+					&plugin.PolicyAnalyzerOptions{
+						Project: string(project.Name),
+						Stack:   stackReference.Name().String(),
+					})
+				if err != nil {
+					return makeTestResponse(fmt.Sprintf("load policy pack %s: %v", name, err)), nil
+				}
+				info, err := analyzer.GetAnalyzerInfo(ctx)
+				if err != nil {
+					return makeTestResponse(fmt.Sprintf("get policy pack %s info: %v", name, err)), nil
+				}
+				policyInfos[name] = info
+			}
+
+			result = tests.WithL(func(l *tests.L) {
+				run.AssertPolicyInfo(l, policyInfos)
+			})
+			if result.Failed {
+				return &testingrpc.RunLanguageTestResponse{
+					Success:  !result.Failed,
+					Messages: result.Messages,
+					Stdout:   stdout.String(),
+					Stderr:   stderr.String(),
+				}, nil
+			}
 		}
 
 		// Set up the stack and engine configuration

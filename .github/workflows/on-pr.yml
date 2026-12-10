@@ -14,11 +14,8 @@ on:
       - "pkg/cmd/pulumi/neo/**"
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
-
-# The jobs in this workflow are only run on branches. The `on-community-pr.yml` job provides
-# commands for running workflows from forks.
 
 jobs:
   changes:
@@ -41,18 +38,17 @@ jobs:
   info:
     name: info
     needs: [changes]
-    if: ${{ github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.code == 'true' }}
+    if: ${{ needs.changes.outputs.code == 'true' }}
     uses: ./.github/workflows/ci-info.yml
     permissions:
       contents: read
     with:
-      ref: ${{ github.head_ref }}
+      ref: ${{ github.event.pull_request.head.sha }}
       is-snapshot: true
     secrets: inherit
 
   ci:
     name: CI
-    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
     needs: [info]
     uses: ./.github/workflows/ci.yml
     permissions:
@@ -62,7 +58,7 @@ jobs:
       # To comment changelog style findings on PRs.
       pull-requests: write
     with:
-      ref: ${{ github.head_ref }}
+      ref: ${{ github.event.pull_request.head.sha }}
       version: ${{ needs.info.outputs.version }}
       lint: true
       # codegen tests are not the fastest, but we want to run them
@@ -85,7 +81,6 @@ jobs:
 
   performance-gate:
     name: Performance Gate
-    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
     needs: [info]
     uses: ./.github/workflows/ci-performance-gate.yml
     permissions:
@@ -108,14 +103,8 @@ jobs:
       - name: File filter failed
         if: needs.changes.result != 'success'
         run: exit 1
-      # If the PR is a community PR, we don't run the usual checks, but instead
-      # require maintainers to run them manually by commenting with
-      # /run-acceptance-tests. Since the checks then run outside of the PR,
-      # ci-ok is not a useful status in these cases. We thus want to skip this
-      # job for community PRs. We detect community contributions by checking if
-      # the head repository is different to the base repository.
       - name: CI failed
-        if: ${{ github.event.pull_request.head.repo.full_name == github.repository && needs.changes.outputs.code == 'true' && needs.ci.result != 'success' }}
+        if: ${{ needs.changes.outputs.code == 'true' && needs.ci.result != 'success' }}
         run: exit 1
       - name: CI succeeded
         run: exit 0

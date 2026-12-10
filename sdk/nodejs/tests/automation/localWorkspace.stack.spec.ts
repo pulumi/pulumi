@@ -15,7 +15,15 @@
 import assert from "assert";
 
 import { CommandResult, fullyQualifiedStackName, LocalWorkspace, ProjectSettings, Stack } from "../../automation";
-import { getTestOrg, getTestSuffix, withStack, withTestBackend } from "./util";
+import {
+    getCloudTestOrg,
+    getTestOrg,
+    getTestSuffix,
+    requireSecret,
+    withCloudBackend,
+    withStack,
+    withTestBackend,
+} from "./util";
 import { ComponentResource, ComponentResourceOptions } from "../../resource";
 import { Config } from "../../config";
 
@@ -54,18 +62,45 @@ describe("LocalWorkspace - Stack", () => {
         );
     });
 
-    describe("Tag methods: get/set/remove/list", () => {
+    it("sets and removes tag values", async () => {
+        const projectName = "testProjectName";
+        const projectSettings: ProjectSettings = {
+            name: projectName,
+            runtime: "nodejs",
+        };
+        const ws = await LocalWorkspace.create(withTestBackend({ projectSettings }));
+        const stackName = fullyQualifiedStackName(getTestOrg(), projectName, `int_test${getTestSuffix()}`);
+        const stack = await Stack.create(stackName, ws);
+        await withStack(
+            stack,
+            async () => {
+                // sets
+                await ws.setTag(stackName, "foo", "bar");
+                const actualValue = await ws.getTag(stackName, "foo");
+                assert.strictEqual(actualValue, "bar");
+                // removes
+                await ws.removeTag(stackName, "foo");
+                const actualTags = await ws.listTags(stackName);
+                assert.strictEqual(actualTags["foo"], undefined);
+            },
+            { destroy: false },
+        );
+    });
+
+    describe("Tag methods: get/list", () => {
         const projectName = "testProjectName";
         const runtime = "nodejs";
-        const stackName = fullyQualifiedStackName(getTestOrg(), projectName, `int_test${getTestSuffix()}`);
+        const stackName = fullyQualifiedStackName(getCloudTestOrg(), projectName, `int_test${getTestSuffix()}`);
         const projectSettings: ProjectSettings = {
             name: projectName,
             runtime,
         };
         let workspace: LocalWorkspace;
-        beforeEach(async () => {
+        beforeEach(async function () {
+            // The automatic tags exist only in Pulumi Cloud.
+            requireSecret(this, "PULUMI_ACCESS_TOKEN");
             workspace = await LocalWorkspace.create(
-                withTestBackend({
+                withCloudBackend({
                     projectSettings: projectSettings,
                 }),
             );
@@ -73,44 +108,22 @@ describe("LocalWorkspace - Stack", () => {
         });
 
         it("lists tag values", async () => {
-            if (!process.env.PULUMI_ACCESS_TOKEN) {
-                console.log('Skipping "list tag values values" test');
-                // Skip the test because the local backend doesn't support tags
-                return;
-            }
             const result = await workspace.listTags(stackName);
             assert.strictEqual(result["pulumi:project"], projectName);
             assert.strictEqual(result["pulumi:runtime"], runtime);
         });
 
-        it("sets and removes tag values", async () => {
-            if (!process.env.PULUMI_ACCESS_TOKEN) {
-                console.log('Skipping "sets and removes tag values" test');
-                // Skip the test because the local backend doesn't support tags
-                return;
-            }
-            // sets
-            await workspace.setTag(stackName, "foo", "bar");
-            const actualValue = await workspace.getTag(stackName, "foo");
-            assert.strictEqual(actualValue, "bar");
-            // removes
-            await workspace.removeTag(stackName, "foo");
-            const actualTags = await workspace.listTags(stackName);
-            assert.strictEqual(actualTags["foo"], undefined);
-        });
-
         it("gets a single tag value", async () => {
-            if (!process.env.PULUMI_ACCESS_TOKEN) {
-                console.log('Skipping "gets a single tag value" test');
-                // Skip the test because the local backend doesn't support tags
-                return;
-            }
             const actualValue = await workspace.getTag(stackName, "pulumi:project");
             assert.strictEqual(actualValue, actualValue.trim());
             assert.strictEqual(actualValue, projectName);
         });
 
-        afterEach(async () => {
+        afterEach(async function () {
+            // Mocha runs afterEach even when beforeEach skips the test, and then there is no stack.
+            if (this.currentTest?.isPending()) {
+                return;
+            }
             await workspace.removeStack(stackName);
         });
     });
@@ -229,8 +242,9 @@ describe("LocalWorkspace - Stack", () => {
     });
 
     it(`Environment functions`, async function () {
+        requireSecret(this, "PULUMI_ACCESS_TOKEN");
         // Skipping test because the required environments are in the moolumi org.
-        if (getTestOrg() !== "moolumi") {
+        if (getCloudTestOrg() !== "moolumi") {
             this.skip();
             return;
         }
@@ -239,8 +253,8 @@ describe("LocalWorkspace - Stack", () => {
             name: projectName,
             runtime: "nodejs",
         };
-        const ws = await LocalWorkspace.create(withTestBackend({ projectSettings }));
-        const stackName = fullyQualifiedStackName(getTestOrg(), projectName, `int_test${getTestSuffix()}`);
+        const ws = await LocalWorkspace.create(withCloudBackend({ projectSettings }));
+        const stackName = fullyQualifiedStackName(getCloudTestOrg(), projectName, `int_test${getTestSuffix()}`);
         const stack = await Stack.create(stackName, ws);
         await withStack(
             stack,
@@ -324,7 +338,8 @@ describe("LocalWorkspace - Stack", () => {
         );
     });
 
-    it(`renames a stack`, async () => {
+    it(`renames a stack`, async function () {
+        requireSecret(this, "PULUMI_ACCESS_TOKEN");
         const program = async () => {
             class MyResource extends ComponentResource {
                 constructor(name: string, opts?: ComponentResourceOptions) {
@@ -337,19 +352,15 @@ describe("LocalWorkspace - Stack", () => {
 
         const suffix = `int_test${getTestSuffix()}`;
 
-        const stackName = fullyQualifiedStackName(getTestOrg(), "inline_node", suffix);
-        let shortName = getTestOrg() + "/" + suffix;
-        if (!process.env.PULUMI_ACCESS_TOKEN) {
-            // If we are running with a filestate backend, there's no prefix in the name
-            shortName = suffix;
-        }
+        const stackName = fullyQualifiedStackName(getCloudTestOrg(), "inline_node", suffix);
+        const shortName = getCloudTestOrg() + "/" + suffix;
 
         const stackRenamed = stackName + "_renamed";
         const shortRenamed = shortName + "_renamed";
 
         const stack = await LocalWorkspace.createStack(
             { stackName, projectName: "inline_node", program },
-            withTestBackend({}, "inline_node"),
+            withCloudBackend({}, "inline_node"),
         );
 
         await stack.up({ userAgent });
@@ -368,10 +379,7 @@ describe("LocalWorkspace - Stack", () => {
         assert.strictEqual(returned, `Renamed ${shortName} to ${shortRenamed}\n`);
         assert.strictEqual(after?.name, shortRenamed);
 
-        if (process.env.PULUMI_ACCESS_TOKEN) {
-            // TODO: We don't have the right summary.kind for rename operations in the filestate backend.
-            assert.strictEqual(renameRes.summary.kind, "rename");
-        }
+        assert.strictEqual(renameRes.summary.kind, "rename");
         assert.strictEqual(renameRes.summary.result, "succeeded");
 
         // pulumi destroy

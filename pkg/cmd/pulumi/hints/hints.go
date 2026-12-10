@@ -40,6 +40,7 @@ import (
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/agentdetect"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
@@ -66,6 +67,9 @@ type Hint struct {
 	// HideFromNewUsers is true for hints that aren't meant for first-time users. They are shown only once hints were
 	// first flushed at least newUserPeriod ago.
 	HideFromNewUsers bool
+	// ForAgents is true for hints meant for AI coding agents. They are shown only when the CLI detects an agent, even
+	// when it isn't running interactively.
+	ForAgents bool
 }
 
 // state is the content of the hints state file.
@@ -95,6 +99,7 @@ type Manager struct {
 	settings    func() settings
 	interactive func(w io.Writer) bool
 	isCloud     func() bool
+	agent       func() bool
 }
 
 // New returns a Manager that reads the user's hint settings and records shown hints under the Pulumi home directory.
@@ -107,6 +112,7 @@ func New() *Manager {
 		// written somewhere else, as with `pulumi refresh 2>errors.log`.
 		interactive: func(w io.Writer) bool { return cmdutil.Interactive() && isTerminal(w) },
 		isCloud:     isCloudBackend,
+		agent:       func() bool { return agentdetect.Detect(os.Getenv) != "" },
 	}
 }
 
@@ -176,7 +182,11 @@ func (m *Manager) Flush(w io.Writer) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.suppressed || !m.interactive(w) {
+	if m.suppressed {
+		return
+	}
+	interactive, agent := m.interactive(w), m.agent()
+	if !interactive && !agent {
 		return
 	}
 	settings := m.settings()
@@ -196,7 +206,7 @@ func (m *Manager) Flush(w io.Writer) {
 	if firstFlush {
 		st.FirstSeen = now
 	}
-	h, ok := m.pick(st, settings, now)
+	h, ok := m.pick(st, settings, now, interactive, agent)
 	if ok {
 		if st.LastShown == nil {
 			st.LastShown = map[string]time.Time{}
@@ -217,11 +227,14 @@ func (m *Manager) Flush(w io.Writer) {
 }
 
 // pick returns the first pending hint that may be shown now, if any.
-func (m *Manager) pick(st state, settings settings, now time.Time) (Hint, bool) {
+func (m *Manager) pick(st state, settings settings, now time.Time, interactive, agent bool) (Hint, bool) {
 	isCloud := sync.OnceValue(m.isCloud)
 	// Cheapest checks first; applies last.
 	for _, o := range m.pending {
 		h := o.hint
+		if h.ForAgents && !agent || !h.ForAgents && !interactive {
+			continue
+		}
 		if settings.skip[h.ID] {
 			continue
 		}

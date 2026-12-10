@@ -16,8 +16,10 @@ package display
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pulumi/pulumi/pkg/v3/engine"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
@@ -532,4 +534,95 @@ func TestGetResourceOutputsPropertiesString(t *testing.T) {
 			require.Equal(t, tt.expected, s)
 		})
 	}
+}
+
+func TestDiffCost(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, 0, diffCost([]rune("abc"), []rune("abc")))
+	assert.Equal(t, 0, diffCost([]rune("abc"), []rune("abXYZc")))
+	assert.Equal(t, 4, diffCost([]rune("abcd"), []rune("aXYd")))
+	assert.Equal(t, 9, diffCost([]rune("abc"), []rune("xyz")))
+}
+
+func TestPrintTextDiffCostly(t *testing.T) {
+	t.Parallel()
+
+	render := func(t *testing.T, old, new string) string {
+		done := make(chan string, 1)
+		go func() {
+			var b strings.Builder
+			(&propertyPrinter{dest: &b, op: deploy.OpUpdate}).printTextDiff(old, new)
+			done <- b.String()
+		}()
+		select {
+		case out := <-done:
+			return out
+		case <-time.After(10 * time.Second):
+			require.FailNow(t, "text diff did not finish")
+			return ""
+		}
+	}
+	lines := func(n int, format string) string {
+		var b strings.Builder
+		for i := range n {
+			fmt.Fprintf(&b, format, i)
+		}
+		return b.String()
+	}
+	// changeLines changes n lines of text, spread evenly.
+	changeLines := func(text string, total, n int) string {
+		for i := range n {
+			line := i * (total / n)
+			text = strings.Replace(text, fmt.Sprintf("line %d\n", line), fmt.Sprintf("changed %d\n", line), 1)
+		}
+		return text
+	}
+
+	t.Run("unrelated single-line values", func(t *testing.T) {
+		t.Parallel()
+		old, new := strings.Repeat("ab", 100000), strings.Repeat("cd", 100000)
+		out := render(t, old, new)
+		assert.Contains(t, out, old)
+		assert.Contains(t, out, new)
+	})
+
+	t.Run("invalid UTF-8", func(t *testing.T) {
+		t.Parallel()
+		new := strings.Repeat("b", 12000)
+		assert.Contains(t, render(t, "\xff"+strings.Repeat("a", 12000), new), new)
+	})
+
+	t.Run("unrelated multi-line values", func(t *testing.T) {
+		t.Parallel()
+		out := render(t, lines(200000, "old %d\n"), lines(200000, "new %d\n"))
+		assert.Contains(t, out, "- old 100000<")
+		assert.Contains(t, out, "+ new 100000<")
+	})
+
+	t.Run("few changes above the limit are exact", func(t *testing.T) {
+		t.Parallel()
+		old := lines(12000, "line %d\n")
+		out := render(t, old, changeLines(old, 12000, 10))
+		assert.Equal(t, 10, strings.Count(out, "- line "))
+		assert.Equal(t, 10, strings.Count(out, "+ changed "))
+	})
+
+	t.Run("many changes above the limit are all shown", func(t *testing.T) {
+		t.Parallel()
+		old := lines(12000, "line %d\n")
+		out := render(t, old, changeLines(old, 12000, 20))
+		for i := range 20 {
+			assert.Contains(t, out, fmt.Sprintf("- line %d<", i*600))
+			assert.Contains(t, out, fmt.Sprintf("+ changed %d<", i*600))
+		}
+	})
+
+	t.Run("many changes below the limit are exact", func(t *testing.T) {
+		t.Parallel()
+		old := lines(4000, "line %d\n")
+		out := render(t, old, changeLines(old, 4000, 20))
+		assert.Equal(t, 20, strings.Count(out, "- line "))
+		assert.Equal(t, 20, strings.Count(out, "+ changed "))
+	})
 }
