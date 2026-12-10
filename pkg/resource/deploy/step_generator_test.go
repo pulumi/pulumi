@@ -224,6 +224,21 @@ func TestIgnoreChanges(t *testing.T) {
 			},
 			ignoreChanges: []string{"a[*].b"},
 		},
+		{
+			// resource.ParsePropertyPath accepts arbitrary characters (e.g. '-') in
+			// unquoted key segments, so ignoreChanges on a key like "fizz-buzz" must work.
+			name: "Unquoted key with hyphen",
+			oldInputs: map[string]any{
+				"fizz-buzz": "foo",
+			},
+			newInputs: map[string]any{
+				"fizz-buzz": "bar",
+			},
+			expected: map[string]any{
+				"fizz-buzz": "foo",
+			},
+			ignoreChanges: []string{"fizz-buzz"},
+		},
 	}
 
 	for _, c := range cases {
