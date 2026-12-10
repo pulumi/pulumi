@@ -247,6 +247,7 @@ func (srv *analyzerServer) GetAnalyzerInfo(context.Context, *pbempty.Empty) (*pu
 
 		policies = append(policies, &pulumirpc.PolicyInfo{
 			Name:             p.Name(),
+			Id:               p.ID(),
 			Description:      p.Description(),
 			EnforcementLevel: pulumirpc.EnforcementLevel(p.EnforcementLevel()),
 			ConfigSchema:     configSchema,

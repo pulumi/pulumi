@@ -1070,9 +1070,9 @@ func restoreElidedAssetContents(original property.Map, transformed property.Map)
 			}
 			return v
 		case v.IsArray():
-			arr := v.AsArray().AsSlice()
-			out := make([]property.Value, len(arr))
-			for i, e := range arr {
+			arr := v.AsArray()
+			out := make([]property.Value, arr.Len())
+			for i, e := range arr.All() {
 				out[i] = rebuild(e)
 			}
 			return property.WithGoValue(v, property.NewArray(out))

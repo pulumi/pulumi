@@ -29,7 +29,7 @@ func MapStructurallyTyped(m property.Map, props []*schema.Property) bool {
 	for _, p := range props {
 		byName[p.Name] = p
 	}
-	for k, v := range m.AsMap() {
+	for k, v := range m.All() {
 		p, ok := byName[k]
 		if !ok {
 			return false
@@ -91,7 +91,7 @@ func valueStructurallyTyped(v property.Value, typ schema.Type) bool {
 		if !v.IsMap() {
 			return false
 		}
-		for _, vv := range v.AsMap().AsMap() {
+		for _, vv := range v.AsMap().All() {
 			if !valueStructurallyTyped(vv, tt.ElementType) {
 				return false
 			}
@@ -101,7 +101,7 @@ func valueStructurallyTyped(v property.Value, typ schema.Type) bool {
 		if !v.IsArray() {
 			return false
 		}
-		for _, e := range v.AsArray().AsSlice() {
+		for _, e := range v.AsArray().All() {
 			if !valueStructurallyTyped(e, tt.ElementType) {
 				return false
 			}
@@ -162,14 +162,14 @@ func jsonLikeValue(v property.Value) bool {
 	case v.IsNull(), v.IsBool(), v.IsNumber(), v.IsString():
 		return true
 	case v.IsArray():
-		for _, e := range v.AsArray().AsSlice() {
+		for _, e := range v.AsArray().All() {
 			if !jsonLikeValue(e) {
 				return false
 			}
 		}
 		return true
 	case v.IsMap():
-		for _, vv := range v.AsMap().AsMap() {
+		for _, vv := range v.AsMap().All() {
 			if !jsonLikeValue(vv) {
 				return false
 			}
