@@ -37,7 +37,7 @@ const (
 	// iterations and an 8 byte salt. States of this version are still read, but no longer created.
 	stateVersionLegacy = "v1"
 	// stateVersionPBKDF2 wraps a random data key with a key derived using PBKDF2-HMAC-SHA256 with 1,000,000
-	// iterations. It is used in FIPS 140-3 mode, where Argon2id isn't an approved algorithm.
+	// iterations and a 16byte salt. It is used in FIPS 140-3 mode, where Argon2id isn't an approved algorithm.
 	stateVersionPBKDF2 = "v2"
 	// stateVersionArgon2id wraps a random data key with a key derived using Argon2id with 64 MiB of memory, 3 passes
 	// and 4 threads, RFC 9106's second recommended option, for environments that can't spare 2 GiB.
