@@ -244,6 +244,7 @@ message PolicyInfo {
     repeated string tags = 10;               // Tags associated with the policy.
     string remediation_steps = 11;           // A description of the steps to take to remediate a policy violation.
     string url = 12;                         // A URL to more information about the policy.
+    string id = 13;                          // Identifies the same check across a publisher's policy packs.
 }
 
 // PolicyConfigSchema provides the schema for a policy's configuration.

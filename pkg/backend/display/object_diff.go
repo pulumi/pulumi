@@ -29,6 +29,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	textdiff "github.com/pgavlin/diff"
 	"github.com/pgavlin/fx/v2"
 	"github.com/sergi/go-diff/diffmatchpatch"
 	"gopkg.in/yaml.v3"
@@ -1228,6 +1229,11 @@ func escape(s string) string {
 	return escaped[1 : len(escaped)-1]
 }
 
+// maxDiffCost is the diffCost of two texts of 10000 characters or lines with nothing in common, which still diff in
+// well under a second on a modern machine. Costlier texts get a diff that is exact for a few changes and coarser for
+// many.
+const maxDiffCost = 10000 * 10000
+
 func (p *propertyPrinter) printTextDiff(old, new string) {
 	if p.printEncodedValueDiff(old, new) {
 		return
@@ -1238,13 +1244,57 @@ func (p *propertyPrinter) printTextDiff(old, new string) {
 
 	singleLine := !strings.ContainsRune(old, '\n') && !strings.ContainsRune(new, '\n')
 	if singleLine {
-		diff := differ.DiffMain(old, new, false)
-		p.printCharacterDiff(differ.DiffCleanupEfficiency(diff))
+		var diffs []diffmatchpatch.Diff
+		// DiffMain can take minutes on large texts and DiffTimeout does not reliably bound it
+		// (https://github.com/sergi/go-diff/issues/162); textdiff caps its search.
+		if diffCost([]rune(old), []rune(new)) > maxDiffCost {
+			// textdiff.Text returns offsets past the end of old for invalid UTF-8.
+			old = strings.ToValidUTF8(old, "\uFFFD")
+			diffs = editsToDiffs(old, textdiff.Text(old, new))
+		} else {
+			diffs = differ.DiffMain(old, new, false)
+		}
+		p.printCharacterDiff(differ.DiffCleanupEfficiency(diffs))
 	} else {
-		hashed1, hashed2, lineArray := differ.DiffLinesToChars(old, new)
-		diffs := differ.DiffMain(hashed1, hashed2, false)
-		p.indented(1).printLineDiff(differ.DiffCharsToLines(diffs, lineArray))
+		var diffs []diffmatchpatch.Diff
+		if diffCost(strings.SplitAfter(old, "\n"), strings.SplitAfter(new, "\n")) > maxDiffCost {
+			diffs = editsToDiffs(old, textdiff.Lines(old, new))
+		} else {
+			hashed1, hashed2, lineArray := differ.DiffLinesToChars(old, new)
+			diffs = differ.DiffCharsToLines(differ.DiffMain(hashed1, hashed2, false), lineArray)
+		}
+		p.indented(1).printLineDiff(diffs)
 	}
+}
+
+// diffCost returns an upper bound on the work needed to diff a and b: the product of their lengths once the common
+// prefix and suffix are removed.
+func diffCost[T comparable](a, b []T) int {
+	for len(a) > 0 && len(b) > 0 && a[0] == b[0] {
+		a, b = a[1:], b[1:]
+	}
+	for len(a) > 0 && len(b) > 0 && a[len(a)-1] == b[len(b)-1] {
+		a, b = a[:len(a)-1], b[:len(b)-1]
+	}
+	return len(a) * len(b)
+}
+
+func editsToDiffs(old string, edits []textdiff.Edit[string]) []diffmatchpatch.Diff {
+	var diffs []diffmatchpatch.Diff
+	add := func(op diffmatchpatch.Operation, text string) {
+		if text != "" {
+			diffs = append(diffs, diffmatchpatch.Diff{Type: op, Text: text})
+		}
+	}
+	pos := 0
+	for _, e := range edits {
+		add(diffmatchpatch.DiffEqual, old[pos:e.Start])
+		add(diffmatchpatch.DiffDelete, old[e.Start:e.End])
+		add(diffmatchpatch.DiffInsert, e.New)
+		pos = e.End
+	}
+	add(diffmatchpatch.DiffEqual, old[pos:])
+	return diffs
 }
 
 func (p *propertyPrinter) printCharacterDiff(diffs []diffmatchpatch.Diff) {

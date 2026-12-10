@@ -429,11 +429,8 @@ func (cmd *envCommand) writePropertyEnvironmentDiagnostics(out io.Writer, diags 
 		b.Reset()
 
 		if d.Range != nil {
-			fmt.Fprintf(&b, "%v%v:", colors.Red, d.Range.Environment)
-			if d.Range.Begin.Line != 0 {
-				fmt.Fprintf(&b, "%v:%v:", d.Range.Begin.Line, d.Range.Begin.Column)
-			}
-			fmt.Fprintf(&b, " ")
+			b.WriteString(colors.Red)
+			b.WriteString(client.DiagnosticLocation(d.Range.Environment, d.Range.Begin.Line, d.Range.Begin.Column))
 		}
 		fmt.Fprintln(&b, d.Summary)
 

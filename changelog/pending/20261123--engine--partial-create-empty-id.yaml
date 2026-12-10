@@ -1,0 +1,4 @@
+component: engine
+kind: fix
+body: Avoid saving resources with an empty ID to state, and keep them as pending operations instead
+time: 2026-11-23T17:45:00.000000000+02:00

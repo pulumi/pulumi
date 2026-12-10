@@ -4888,7 +4888,8 @@ severity: jspb.Message.getFieldWithDefault(msg, 8, 0),
 framework: (f = msg.getFramework()) && proto.pulumirpc.PolicyComplianceFramework.toObject(includeInstance, f),
 tagsList: (f = jspb.Message.getRepeatedField(msg, 10)) == null ? undefined : f,
 remediationSteps: jspb.Message.getFieldWithDefault(msg, 11, ""),
-url: jspb.Message.getFieldWithDefault(msg, 12, "")
+url: jspb.Message.getFieldWithDefault(msg, 12, ""),
+id: jspb.Message.getFieldWithDefault(msg, 13, "")
   };
 
   if (includeInstance) {
@@ -4974,6 +4975,10 @@ proto.pulumirpc.PolicyInfo.deserializeBinaryFromReader = function(msg, reader) {
     case 12:
       var value = /** @type {string} */ (reader.readString());
       msg.setUrl(value);
+      break;
+    case 13:
+      var value = /** @type {string} */ (reader.readString());
+      msg.setId(value);
       break;
     default:
       reader.skipField();
@@ -5087,6 +5092,13 @@ proto.pulumirpc.PolicyInfo.serializeBinaryToWriter = function(message, writer) {
   if (f.length > 0) {
     writer.writeString(
       12,
+      f
+    );
+  }
+  f = message.getId();
+  if (f.length > 0) {
+    writer.writeString(
+      13,
       f
     );
   }
@@ -5363,6 +5375,24 @@ proto.pulumirpc.PolicyInfo.prototype.getUrl = function() {
  */
 proto.pulumirpc.PolicyInfo.prototype.setUrl = function(value) {
   return jspb.Message.setProto3StringField(this, 12, value);
+};
+
+
+/**
+ * optional string id = 13;
+ * @return {string}
+ */
+proto.pulumirpc.PolicyInfo.prototype.getId = function() {
+  return /** @type {string} */ (jspb.Message.getFieldWithDefault(this, 13, ""));
+};
+
+
+/**
+ * @param {string} value
+ * @return {!proto.pulumirpc.PolicyInfo} returns this
+ */
+proto.pulumirpc.PolicyInfo.prototype.setId = function(value) {
+  return jspb.Message.setProto3StringField(this, 13, value);
 };
 
 
