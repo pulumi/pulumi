@@ -225,7 +225,7 @@ func NewProvider(host Host, ctx *Context, spec workspace.PluginDescriptor,
 				SendsOldOutputsToCheck:      true,
 				AcceptsOutputsInInvoke:      true,
 				AcceptsOutputsInCall:        true,
-				AcceptsOutputsInCheck:       false,
+				AcceptsOutputsInCheck:       true,
 			}
 			return handshake(ctx, bin, prefix, conn, req)
 		}
@@ -295,7 +295,7 @@ func NewProvider(host Host, ctx *Context, spec workspace.PluginDescriptor,
 				SendsOldOutputsToCheck:      true,
 				AcceptsOutputsInInvoke:      true,
 				AcceptsOutputsInCall:        true,
-				AcceptsOutputsInCheck:       false,
+				AcceptsOutputsInCheck:       true,
 			}
 			return handshake(ctx, bin, prefix, conn, req)
 		}
@@ -479,7 +479,7 @@ func NewProviderFromPath(host Host, ctx *Context, path string, env env.Env) (Pro
 			SendsOldOutputsToCheck:      true,
 			AcceptsOutputsInInvoke:      true,
 			AcceptsOutputsInCall:        true,
-			AcceptsOutputsInCheck:       false,
+			AcceptsOutputsInCheck:       true,
 		}
 		return handshake(ctx, bin, prefix, conn, req)
 	}
@@ -725,8 +725,31 @@ func (p *provider) CheckConfig(ctx context.Context, req CheckConfigRequest) (Che
 	label := fmt.Sprintf("%s.CheckConfig(%s)", p.label(), req.URN)
 	logging.V(7).Infof("%s executing (#olds=%d,#news=%d)", label, req.Olds.Len(), req.News.Len())
 
+	// CheckConfig runs before Configure, so we cannot wait on configSource here. Read p.protocol
+	// directly -- it is populated during handshake (or defaulted during Configure for providers that
+	// did not handshake). If handshake has not happened yet, treat the provider as not accepting
+	// OutputValues on Check.
+	acceptsOutputsInCheck := p.protocol != nil && p.protocol.acceptsOutputsInCheck
+
+	// Mirror Check: if the provider does not accept OutputValues on Check we lose per-value dependency
+	// information on the wire. Capture the input deps per top-level key so we can re-hydrate the
+	// returned inputs below, preserving per-key attribution for keys the provider passed through
+	// unchanged. Keys the provider adds or renames come back without deps.
+	var inputDeps map[string][]resource.URN
+	if !acceptsOutputsInCheck {
+		for k, v := range req.News.All() {
+			if deps := collectValueDependencies(v); len(deps) > 0 {
+				if inputDeps == nil {
+					inputDeps = map[string][]resource.URN{}
+				}
+				inputDeps[k] = deps
+			}
+		}
+	}
+
 	filteredOlds, err := FilterProperties(req.Olds, FilterOptions{
-		KeepUnknowns: req.AllowUnknowns,
+		KeepUnknowns:     req.AllowUnknowns,
+		KeepDependencies: acceptsOutputsInCheck,
 	})
 	if err != nil {
 		return CheckConfigResponse{}, err
@@ -734,7 +757,8 @@ func (p *provider) CheckConfig(ctx context.Context, req CheckConfigRequest) (Che
 	molds := propertyrpc.Marshal(filteredOlds)
 
 	filteredNews, err := FilterProperties(req.News, FilterOptions{
-		KeepUnknowns: req.AllowUnknowns,
+		KeepUnknowns:     req.AllowUnknowns,
+		KeepDependencies: acceptsOutputsInCheck,
 	})
 	if err != nil {
 		return CheckConfigResponse{}, err
@@ -804,10 +828,11 @@ func (p *provider) CheckConfig(ctx context.Context, req CheckConfigRequest) (Che
 			return CheckConfigResponse{}, err
 		}
 		inputs, err = FilterProperties(raw, FilterOptions{
-			KeepUnknowns:   req.AllowUnknowns,
-			RejectUnknowns: !req.AllowUnknowns,
-			KeepSecrets:    true,
-			KeepResources:  true,
+			KeepUnknowns:     req.AllowUnknowns,
+			RejectUnknowns:   !req.AllowUnknowns,
+			KeepSecrets:      true,
+			KeepResources:    true,
+			KeepDependencies: true,
 		})
 		if err != nil {
 			return CheckConfigResponse{}, err
@@ -816,6 +841,20 @@ func (p *provider) CheckConfig(ctx context.Context, req CheckConfigRequest) (Che
 
 	// Copy over any secret annotations, since we could not pass any to the provider, and return.
 	inputs = annotateSecrets(inputs, req.News)
+
+	// Re-hydrate OutputValues on the returned inputs with the per-key input dependencies when the
+	// provider did not support OutputValues on Check. Keys the provider passed through keep their
+	// attribution; keys the provider renamed or synthesized come back without deps.
+	if !acceptsOutputsInCheck && len(inputDeps) > 0 {
+		result := inputs.AsMap()
+		for k, v := range result {
+			if deps, ok := inputDeps[k]; ok {
+				result[k] = v.WithDependencies(slices.Concat(v.Dependencies(), deps))
+			}
+		}
+		inputs = property.NewMap(result)
+	}
+
 	logging.V(7).Infof("%s success: inputs=#%d failures=#%d", label, inputs.Len(), len(failures))
 	return CheckConfigResponse{
 		Properties: inputs,
@@ -1229,11 +1268,28 @@ func (p *provider) Check(ctx context.Context, req CheckRequest) (CheckResponse, 
 		return CheckResponse{Properties: req.NewInputs}, nil
 	}
 
+	// If the provider does not accept OutputValues on Check we lose the per-value dependency information
+	// on the wire. Capture the input deps per top-level key first so we can re-hydrate the returned
+	// inputs below, preserving per-key attribution for keys the provider passed through unchanged. Keys
+	// the provider adds or renames will come back without deps.
+	var inputDeps map[string][]resource.URN
+	if !protocol.acceptsOutputsInCheck {
+		for k, v := range req.NewInputs.All() {
+			if deps := collectValueDependencies(v); len(deps) > 0 {
+				if inputDeps == nil {
+					inputDeps = map[string][]resource.URN{}
+				}
+				inputDeps[k] = deps
+			}
+		}
+	}
+
 	filteredOldInputs, err := FilterProperties(req.OldInputs, FilterOptions{
 		KeepUnknowns:         req.AllowUnknowns,
 		KeepSecrets:          protocol.acceptSecrets,
 		KeepResources:        protocol.acceptResources,
 		RejectNonUTF8Strings: !protocol.acceptsByteString,
+		KeepDependencies:     protocol.acceptsOutputsInCheck,
 	})
 	if err != nil {
 		return CheckResponse{}, err
@@ -1250,6 +1306,7 @@ func (p *provider) Check(ctx context.Context, req CheckRequest) (CheckResponse, 
 		KeepSecrets:          protocol.acceptSecrets,
 		KeepResources:        protocol.acceptResources,
 		RejectNonUTF8Strings: !protocol.acceptsByteString,
+		KeepDependencies:     protocol.acceptsOutputsInCheck,
 	})
 	if err != nil {
 		return CheckResponse{}, err
@@ -1276,6 +1333,7 @@ func (p *provider) Check(ctx context.Context, req CheckRequest) (CheckResponse, 
 		KeepSecrets:          protocol.acceptSecrets,
 		KeepResources:        protocol.acceptResources,
 		RejectNonUTF8Strings: !protocol.acceptsByteString,
+		KeepDependencies:     protocol.acceptsOutputsInCheck,
 	})
 	if err != nil {
 		return CheckResponse{}, err
@@ -1306,10 +1364,11 @@ func (p *provider) Check(ctx context.Context, req CheckRequest) (CheckResponse, 
 			return CheckResponse{}, err
 		}
 		inputs, err = FilterProperties(raw, FilterOptions{
-			KeepUnknowns:   req.AllowUnknowns,
-			RejectUnknowns: !req.AllowUnknowns,
-			KeepSecrets:    true,
-			KeepResources:  true,
+			KeepUnknowns:     req.AllowUnknowns,
+			RejectUnknowns:   !req.AllowUnknowns,
+			KeepSecrets:      true,
+			KeepResources:    true,
+			KeepDependencies: true,
 		})
 		if err != nil {
 			return CheckResponse{}, err
@@ -1321,6 +1380,19 @@ func (p *provider) Check(ctx context.Context, req CheckRequest) (CheckResponse, 
 	// natively.
 	if !protocol.acceptSecrets {
 		inputs = annotateSecrets(inputs, req.NewInputs)
+	}
+
+	// Re-hydrate OutputValues on the returned inputs with the per-key input dependencies when the provider
+	// did not support OutputValues on Check. Keys the provider passed through keep their attribution;
+	// keys the provider renamed or synthesized come back without deps (there is nothing to attribute to).
+	if !protocol.acceptsOutputsInCheck && len(inputDeps) > 0 {
+		result := inputs.AsMap()
+		for k, v := range result {
+			if deps, ok := inputDeps[k]; ok {
+				result[k] = v.WithDependencies(slices.Concat(v.Dependencies(), deps))
+			}
+		}
+		inputs = property.NewMap(result)
 	}
 
 	// And now any properties that failed verification.
@@ -2269,6 +2341,15 @@ func (p *provider) Construct(ctx context.Context, req ConstructRequest) (Constru
 // secrets, and other OutputValues are walked recursively).
 func collectArgDependencies(args property.Map) []resource.URN {
 	var out []resource.URN
+	for _, v := range args.All() {
+		out = append(out, collectValueDependencies(v)...)
+	}
+	return out
+}
+
+// collectValueDependencies returns the union of dependencies from every OutputValue nested in v.
+func collectValueDependencies(v property.Value) []resource.URN {
+	var out []resource.URN
 	var walk func(v property.Value)
 	walk = func(v property.Value) {
 		switch {
@@ -2283,9 +2364,7 @@ func collectArgDependencies(args property.Map) []resource.URN {
 		}
 		out = append(out, v.Dependencies()...)
 	}
-	for _, v := range args.All() {
-		walk(v)
-	}
+	walk(v)
 	return out
 }
 
