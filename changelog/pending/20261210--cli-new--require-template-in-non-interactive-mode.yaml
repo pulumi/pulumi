@@ -1,0 +1,4 @@
+component: cli/new
+kind: fix
+body: Fail `pulumi new --yes` without a template instead of creating a project with no runtime or program
+time: 2026-12-10T00:00:00.000000000+00:00

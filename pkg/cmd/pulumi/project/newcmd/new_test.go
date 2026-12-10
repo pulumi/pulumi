@@ -810,16 +810,17 @@ func TestPulumiNewWithEmptyTemplateSource(t *testing.T) {
 		name        string
 		interactive bool
 		yes         bool
-		wantErr     bool
+		wantErr     string
 	}{
 		{
-			name: "yes creates empty project",
-			yes:  true,
+			name:    "yes errors without a template",
+			yes:     true,
+			wantErr: "a template is required in non-interactive mode",
 		},
 		{
 			name:        "interactive errors",
 			interactive: true,
-			wantErr:     true,
+			wantErr:     "no templates",
 		},
 	}
 
@@ -840,17 +841,9 @@ func TestPulumiNewWithEmptyTemplateSource(t *testing.T) {
 			}
 
 			err := runNew(t.Context(), args)
-			if tt.wantErr {
-				require.ErrorContains(t, err, "no templates")
-				_, statErr := os.Stat(filepath.Join(tempdir, "Pulumi.yaml"))
-				assert.ErrorIs(t, statErr, os.ErrNotExist)
-				return
-			}
-
-			require.NoError(t, err)
-			proj := loadProject(t, tempdir)
-			assert.Equal(t, filepath.Base(tempdir), proj.Name.String())
-			assert.Empty(t, proj.Runtime.Name())
+			require.ErrorContains(t, err, tt.wantErr)
+			_, statErr := os.Stat(filepath.Join(tempdir, "Pulumi.yaml"))
+			assert.ErrorIs(t, statErr, os.ErrNotExist)
 		})
 	}
 }
@@ -1378,53 +1371,25 @@ func useTempFilestateBackend(t *testing.T) {
 }
 
 //nolint:paralleltest
-func TestNewCmdYesWritesMinimalPulumiYAMLWithExplicitName(t *testing.T) {
-	useTempFilestateBackend(t)
-	dir := t.TempDir()
-	t.Chdir(dir)
-	cmd := NewNewCmd(nil)
-	cmd.SetArgs([]string{"-y", "--name", "my-project"})
+func TestNewCmdYesRequiresATemplate(t *testing.T) {
+	for _, args := range [][]string{
+		{"-y"},
+		{"-y", "--name", "my-project"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			useTempFilestateBackend(t)
+			dir := t.TempDir()
+			t.Chdir(dir)
+			cmd := NewNewCmd(nil)
+			cmd.SetArgs(args)
 
-	err := cmd.Execute()
+			err := cmd.Execute()
 
-	require.NoError(t, err)
-	contents, readErr := os.ReadFile(filepath.Join(dir, "Pulumi.yaml"))
-	require.NoError(t, readErr)
-	assert.Equal(t, "name: my-project\n", string(contents))
-}
-
-//nolint:paralleltest
-func TestNewCmdYesUsesCurrentDirectoryNameByDefault(t *testing.T) {
-	useTempFilestateBackend(t)
-	dir := filepath.Join(t.TempDir(), "my-project")
-	require.NoError(t, os.Mkdir(dir, 0o755))
-	t.Chdir(dir)
-	cmd := NewNewCmd(nil)
-	cmd.SetArgs([]string{"-y"})
-
-	err := cmd.Execute()
-
-	require.NoError(t, err)
-	contents, readErr := os.ReadFile(filepath.Join(dir, "Pulumi.yaml"))
-	require.NoError(t, readErr)
-	assert.Equal(t, "name: my-project\n", string(contents))
-}
-
-//nolint:paralleltest
-func TestNewCmdYesSanitizesDefaultDirectoryName(t *testing.T) {
-	useTempFilestateBackend(t)
-	dir := filepath.Join(t.TempDir(), "my project!")
-	require.NoError(t, os.Mkdir(dir, 0o755))
-	t.Chdir(dir)
-	cmd := NewNewCmd(nil)
-	cmd.SetArgs([]string{"-y"})
-
-	err := cmd.Execute()
-
-	require.NoError(t, err)
-	contents, readErr := os.ReadFile(filepath.Join(dir, "Pulumi.yaml"))
-	require.NoError(t, readErr)
-	assert.Equal(t, "name: myproject\n", string(contents))
+			require.ErrorContains(t, err, "a template is required in non-interactive mode")
+			_, statErr := os.Stat(filepath.Join(dir, "Pulumi.yaml"))
+			assert.ErrorIs(t, statErr, os.ErrNotExist)
+		})
+	}
 }
 
 //nolint:paralleltest

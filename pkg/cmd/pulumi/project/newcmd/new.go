@@ -215,27 +215,14 @@ func runNew(ctx context.Context, args newArgs) (err error) {
 
 	var template cmdTemplates.ProjectTemplate
 	if cmdTemplate == nil {
-		// Template might be nil if we're running in non-interactive mode and didn't pass a template to choose. In
-		// that case we'll write a minimal Pulumi.yaml.
-		temp, err := os.MkdirTemp("", "pulumi-new")
-		if err != nil {
-			return fmt.Errorf("creating temporary directory for template: %w", err)
-		}
-		// Write the minimal template to the temp directory
-		err = os.WriteFile(filepath.Join(temp, "Pulumi.yaml"), []byte(`name: ${PROJECT}`), 0o600)
-		if err != nil {
-			return fmt.Errorf("writing minimal Pulumi.yaml: %w", err)
-		}
-
-		template = cmdTemplates.ProjectTemplate{
-			Dir:         temp,
-			ProjectName: "${PROJECT}",
-		}
-	} else {
-		template, err = cmdTemplate.Download(ctx)
-		if err != nil {
-			return err
-		}
+		// nil means --yes was given without a template: with no prompt there is nothing to
+		// choose from, and a project without a runtime and program is not usable.
+		return errors.New("a template is required in non-interactive mode; " +
+			"for example: pulumi new typescript --yes, or run 'pulumi new --list-templates' to see the options")
+	}
+	template, err = cmdTemplate.Download(ctx)
+	if err != nil {
+		return err
 	}
 
 	if template.Errored() {
