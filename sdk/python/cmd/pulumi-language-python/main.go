@@ -253,6 +253,8 @@ func parseOptions(
 				pythonOptions.Typechecker = toolchain.TypeCheckerMypy
 			case "pyright":
 				pythonOptions.Typechecker = toolchain.TypeCheckerPyright
+			case "pyrefly":
+				pythonOptions.Typechecker = toolchain.TypeCheckerPyrefly
 			default:
 				return pythonOptions, fmt.Errorf("unsupported typechecker option: %s", typechecker)
 			}
@@ -1094,36 +1096,37 @@ func (host *pythonLanguageHost) Run(ctx context.Context, req *pulumirpc.RunReque
 
 	// Before running the command, we might need to run typechecker first
 	var typechecker string
+	var typecheckerArgs []string
 	switch opts.Typechecker {
 	case toolchain.TypeCheckerNone:
 		break
 	case toolchain.TypeCheckerMypy:
 		typechecker = "mypy"
-	case toolchain.TypeCheckerPyright:
-		typechecker = "pyright"
-	}
-
-	if typechecker != "" {
-		typecheckerArgs := []string{"-m", typechecker}
-		if typechecker == "mypy" {
-			virtualenvPath, err := tc.VirtualEnvPath(ctx)
-			if err != nil {
-				return nil, err
-			}
-			relPath, err := filepath.Rel(req.Info.ProgramDirectory, virtualenvPath)
-			if err != nil {
-				return nil, err
-			}
-			typecheckerArgs = append(typecheckerArgs, "--exclude", relPath)
-		}
-		typecheckerArgs = append(typecheckerArgs, req.Info.ProgramDirectory)
-		typecheckerCmd, err := tc.Command(ctx, typecheckerArgs...)
+		virtualenvPath, err := tc.VirtualEnvPath(ctx)
 		if err != nil {
 			return nil, err
 		}
-		var typecheckerOutput bytes.Buffer
-		typecheckerCmd.Stdout = io.MultiWriter(os.Stdout, &typecheckerOutput)
-		typecheckerCmd.Stderr = io.MultiWriter(os.Stderr, &typecheckerOutput)
+		relPath, err := filepath.Rel(req.Info.ProgramDirectory, virtualenvPath)
+		if err != nil {
+			return nil, err
+		}
+		typecheckerArgs = []string{"--exclude", relPath}
+	case toolchain.TypeCheckerPyright:
+		typechecker = "pyright"
+	case toolchain.TypeCheckerPyrefly:
+		typechecker = "pyrefly"
+		typecheckerArgs = []string{"check", "--python-interpreter-path", cmd.Path}
+	}
+
+	if typechecker != "" {
+		typecheckerArgs = append(typecheckerArgs, req.Info.ProgramDirectory)
+		typecheckerCmd, err := tc.ModuleCommand(ctx, typechecker, typecheckerArgs...)
+		if err != nil {
+			return nil, err
+		}
+		var stdout, stderr bytes.Buffer
+		typecheckerCmd.Stdout = io.MultiWriter(os.Stdout, &stdout)
+		typecheckerCmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
 		typecheckerCmd.Dir = req.Info.ProgramDirectory
 		err = checkForPackage(ctx, typechecker, opts)
 		if err != nil {
@@ -1135,7 +1138,7 @@ func (host *pythonLanguageHost) Run(ctx context.Context, req *pulumirpc.RunReque
 		}
 
 		if err := typecheckerCmd.Run(); err != nil {
-			if output := typecheckerOutput.String(); output != "" {
+			if output := stdout.String() + stderr.String(); output != "" {
 				return nil, fmt.Errorf("%s failed: %w\n%s", typechecker, err, output)
 			}
 			return nil, fmt.Errorf("%s failed: %w", typechecker, err)
