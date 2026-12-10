@@ -37,9 +37,9 @@ func redactSecretValues(v Value) Value {
 	case v.IsMap():
 		return New(redactMapSecrets(v.AsMap()))
 	case v.IsArray():
-		arr := v.AsArray().AsSlice()
-		redacted := make([]Value, len(arr))
-		for i, e := range arr {
+		arr := v.AsArray()
+		redacted := make([]Value, arr.Len())
+		for i, e := range arr.All() {
 			redacted[i] = redactSecretValues(e)
 		}
 		return New(NewArray(redacted))
@@ -49,9 +49,8 @@ func redactSecretValues(v Value) Value {
 }
 
 func redactMapSecrets(m Map) Map {
-	orig := m.AsMap()
-	redacted := make(map[string]Value, len(orig))
-	for k, e := range orig {
+	redacted := make(map[string]Value, m.Len())
+	for k, e := range m.All() {
 		redacted[k] = redactSecretValues(e)
 	}
 	return NewMap(redacted)

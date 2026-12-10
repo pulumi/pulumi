@@ -227,11 +227,15 @@ func TestUpContinueOnErrorCreate(t *testing.T) {
 		"urn:pulumi:test::test::pkgA:m:typA::independent1",
 		"urn:pulumi:test::test::pkgA:m:typA::independent2",
 		"urn:pulumi:test::test::pkgA:m:typA::independent3",
-		"urn:pulumi:test::test::pkgB:m:typB::failing2",
 		"urn:pulumi:test::test::pkgB:m:typB::failing3",
 	}
 
+	// failing2 was created with a partial failure and no ID, so it is not committed to the snapshot.
+	// It stays a pending create operation for `pulumi refresh` to resolve.
 	assert.Equal(t, len(expectedURNs), len(snap.Resources))
+	require.Len(t, snap.PendingOperations, 1)
+	assert.Equal(t, "urn:pulumi:test::test::pkgB:m:typB::failing2", string(snap.PendingOperations[0].Resource.URN))
+	assert.Equal(t, pkgresource.OperationTypeCreating, snap.PendingOperations[0].Type)
 
 	for _, urn := range expectedURNs {
 		// Ensure that the expected URN is present in the snapshot.
