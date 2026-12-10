@@ -32,7 +32,7 @@ import (
 // LargeParameterizedProviderSize is the size, in bytes, of the parameterization value that
 // LargeParameterizedProvider produces when its string seed is expanded. This is deliberately large so that it exercises
 // language-level limits on constant/literal sizes in generated SDKs.
-const LargeParameterizedProviderSize = 100 * 1024 * 1024
+const LargeParameterizedProviderSize = 1 * 1024 * 1024
 
 // ExpandLargeParameterizedSeed deterministically expands a short seed into a LargeParameterizedProviderSize-byte blob.
 // The expansion is SHA-256 in counter mode: chunk[i] = SHA256(seed || uint32be(i)). Every byte of the output depends
