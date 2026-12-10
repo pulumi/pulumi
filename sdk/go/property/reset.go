@@ -14,6 +14,39 @@
 
 package property
 
+import "iter"
+
+// peekable wraps a function that returns the next GlobSegment and allows peeking at the next segment without consuming
+// it.
+type peekable struct {
+	next func() (GlobSegment, bool)
+	peek GlobSegment
+	has  bool
+}
+
+func (p *peekable) Next() (GlobSegment, bool) {
+	if p.has {
+		seg := p.peek
+		p.peek = nil
+		p.has = false
+		return seg, true
+	}
+	return p.next()
+}
+
+func (p *peekable) Peek() (GlobSegment, bool) {
+	if p.has {
+		return p.peek, true
+	}
+	seg, ok := p.next()
+	if !ok {
+		return nil, false
+	}
+	p.peek = seg
+	p.has = true
+	return seg, true
+}
+
 // Reset attempts to reset the values located by the [Glob] inside new to the values from
 // the same locations in old. Reset behaves like [Path.Set] in that it will not create
 // intermediate locations; it also won't create or delete array locations (because that
@@ -24,29 +57,27 @@ package property
 // other not, or an array index present in one but not the other). On failure, the
 // returned [Map] may still reflect partial resets.
 func (g Glob) Reset(old, new Map) (Map, bool) {
-	segs := make([]GlobSegment, 0, g.len())
-	for s := range g.segments {
-		segs = append(segs, s)
-	}
-	v, ok := resetValue(segs, New(old), New(new), false, false)
+	next, stop := iter.Pull(g.segments)
+	defer stop()
+	v, ok := resetValue(&peekable{next: next}, New(old), New(new), false, false)
 	return v.AsMap(), ok
 }
 
 // resetValue applies a reset along segs. It returns the (possibly rewritten) new
 // value. The input values must have their secret flavor stripped by the caller and
 // communicated via oldSecret / newSecret.
-func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (Value, bool) {
-	if len(segs) == 0 {
+func resetValue(segments *peekable, old, new Value, oldSecret, newSecret bool) (Value, bool) {
+	seg, ok := segments.Next()
+	if !ok {
 		return new, false
 	}
+
+	_, ok = segments.Peek()
+	leaf := !ok
 
 	// Unwrap any secret flavor and lift it into the context flags.
 	oldSecret = oldSecret || old.IsSecret()
 	newSecret = newSecret || new.IsSecret()
-
-	seg := segs[0]
-	rest := segs[1:]
-	leaf := len(rest) == 0
 
 	switch seg := seg.(type) {
 	case IndexSegment:
@@ -82,7 +113,7 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 		if idx >= len(oa) || idx >= len(na) {
 			return new.WithSecret(newSecret), false
 		}
-		child, ok := resetValue(rest, oa[idx], na[idx], oldSecret, newSecret)
+		child, ok := resetValue(segments, oa[idx], na[idx], oldSecret, newSecret)
 		na[idx] = child
 		return WithGoValue(new, na).WithSecret(newSecret), ok
 
@@ -123,7 +154,7 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 		if !oldHas && !newHas {
 			return new.WithSecret(newSecret), true
 		}
-		child, ok := resetValue(rest, ov, nv, oldSecret, newSecret)
+		child, ok := resetValue(segments, ov, nv, oldSecret, newSecret)
 		return WithGoValue(new, nm.Set(key, child)).WithSecret(newSecret), ok
 
 	case splat:
@@ -182,7 +213,7 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 				if !newHas {
 					return new.WithSecret(newSecret), false
 				}
-				child, ok := resetValue(rest, ov, nv, oldSecret, newSecret)
+				child, ok := resetValue(segments, ov, nv, oldSecret, newSecret)
 				if !ok {
 					return WithGoValue(new, result.Set(k, child)).WithSecret(newSecret), false
 				}
@@ -197,7 +228,7 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 				if i >= len(na) {
 					break
 				}
-				child, ok := resetValue(rest, oa[i], na[i], oldSecret, newSecret)
+				child, ok := resetValue(segments, oa[i], na[i], oldSecret, newSecret)
 				na[i] = child
 				if !ok {
 					allOK = false
