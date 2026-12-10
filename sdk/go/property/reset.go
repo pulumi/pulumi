@@ -14,7 +14,11 @@
 
 package property
 
-import "iter"
+import (
+	"iter"
+
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
+)
 
 // peekable wraps a function that returns the next GlobSegment and allows peeking at the next segment without consuming
 // it.
@@ -59,14 +63,14 @@ func (p *peekable) Peek() (GlobSegment, bool) {
 func (g Glob) Reset(old, new Map) (Map, bool) {
 	next, stop := iter.Pull(g.segments)
 	defer stop()
-	v, ok := resetValue(&peekable{next: next}, New(old), New(new), false, false)
+	v, ok := resetValue(&peekable{next: next}, New(old), New(new))
 	return v.AsMap(), ok
 }
 
 // resetValue applies a reset along segs. It returns the (possibly rewritten) new
 // value. The input values must have their secret flavor stripped by the caller and
 // communicated via oldSecret / newSecret.
-func resetValue(segments *peekable, old, new Value, oldSecret, newSecret bool) (Value, bool) {
+func resetValue(segments *peekable, old, new Value) (Value, bool) {
 	seg, ok := segments.Next()
 	if !ok {
 		return new, false
@@ -75,173 +79,214 @@ func resetValue(segments *peekable, old, new Value, oldSecret, newSecret bool) (
 	_, ok = segments.Peek()
 	leaf := !ok
 
-	// Unwrap any secret flavor and lift it into the context flags.
-	oldSecret = oldSecret || old.IsSecret()
-	newSecret = newSecret || new.IsSecret()
-
+	// If this is the last component we want to do the reset, else we want to search for the next component.
 	switch seg := seg.(type) {
 	case IndexSegment:
 		idx := seg.Index()
+
+		// An index < 0 is always a path error, even for empty arrays or objects
+		if idx < 0 {
+			return new, false
+		}
+
+		// This is a leaf path element, so we want to reset the value at this index in new to the value at this index
+		// from old
 		if leaf {
 			if !old.IsArray() && !new.IsArray() {
-				return new.WithSecret(newSecret), true
+				// Neither old nor new are arrays, so we can't reset this index
+				return new, true
+			} else if !old.IsArray() || !new.IsArray() {
+				// One of old or new is an array but the other isn't, so this is a path error
+				return new, false
 			}
-			if !old.IsArray() || !new.IsArray() {
-				return new.WithSecret(newSecret), false
+
+			oa := old.AsArray()
+			na := new.AsArray()
+
+			// If neither array contains this index then this is a _same_ and so ok, e.g. given old:[1, 2] and new:[1]
+			// and a path of [3] we can return true because new at [3] is the same as old at [3], it doesn't exist.
+			if idx >= oa.Len() && idx >= na.Len() {
+				return new, true
 			}
-			oa := old.AsArray().AsSlice()
-			na := new.AsArray().AsSlice()
-			if idx >= len(oa) && idx >= len(na) {
-				return new.WithSecret(newSecret), true
+			// If one array has this index but the other doesn't this is a path failure because we can't remove a
+			// location from an array.
+			if idx >= oa.Len() || idx >= na.Len() {
+				return new, false
 			}
-			if idx >= len(oa) || idx >= len(na) {
-				return new.WithSecret(newSecret), false
-			}
-			v := oa[idx]
-			if oldSecret && !newSecret {
-				v = v.WithSecret(true)
-			}
-			na[idx] = v
-			return WithGoValue(new, na).WithSecret(newSecret), true
+
+			// Otherwise both arrays contain this index and we can reset the value of it in new to what is in old.
+			na = na.Set(idx, oa.Get(idx))
+			return WithGoValue(new, na), true
 		}
 
 		if !old.IsArray() || !new.IsArray() {
-			return new.WithSecret(newSecret), !old.IsArray() && !new.IsArray()
+			// At least one of old or new is not an array, so we can't keep searching along this path but we only return
+			// an error if both are not arrays.
+			return new, !old.IsArray() && !new.IsArray()
 		}
-		oa := old.AsArray().AsSlice()
-		na := new.AsArray().AsSlice()
-		if idx >= len(oa) || idx >= len(na) {
-			return new.WithSecret(newSecret), false
+
+		oa := old.AsArray()
+		na := new.AsArray()
+
+		// If this index is out of bounds in either array then this is a path failure because we can't continue the
+		// search of this path down each Value.
+		if idx >= oa.Len() || idx >= na.Len() {
+			return new, false
 		}
-		child, ok := resetValue(segments, oa[idx], na[idx], oldSecret, newSecret)
-		na[idx] = child
-		return WithGoValue(new, na).WithSecret(newSecret), ok
+
+		child, ok := resetValue(segments, oa.Get(idx), na.Get(idx))
+		na = na.Set(idx, child)
+		return WithGoValue(new, na), ok
 
 	case KeySegment:
 		key := seg.Key()
+
+		// This is the leaf path entry, so we want to reset this property in new to it's value in old.
 		if leaf {
-			var oldHas bool
+			// Firstly if old doesn't have this key (either because it isn't a map or because it doesn't have the
+			// property) then we want to delete this from new.
 			var v Value
+			var has bool
 			if old.IsMap() {
-				v, oldHas = old.AsMap().GetOk(key)
+				v, has = old.AsMap().GetOk(key)
 			}
-			if oldHas {
+
+			if has {
+				// If this path exists in old but new isn't a map than return a path error
 				if !new.IsMap() {
-					return new.WithSecret(newSecret), false
+					return new, false
 				}
-				if oldSecret && !newSecret {
-					v = v.WithSecret(true)
-				}
-				return WithGoValue(new, new.AsMap().Set(key, v)).WithSecret(newSecret), true
+				// Else simply overwrite the value in new with the value from old.
+				nm := new.AsMap()
+				nm = nm.Set(key, v)
+				return WithGoValue(new, nm), true
 			}
-			// Key missing in old: delete from new.
-			if !new.IsMap() {
-				return new.WithSecret(newSecret), true
+			// If the path doesn't exist in old then we want to delete it from new, but if new isn't
+			// an object then we can just do nothing we don't consider this a path error. e.g. given
+			// old:{} and new:1 and a path of "a" we can return true because ["a"] in both is the
+			// same (it doesn't exist).
+			if new.IsMap() {
+				nm := new.AsMap()
+				nm = nm.Delete(key)
+				return WithGoValue(new, nm), true
 			}
-			return WithGoValue(new, new.AsMap().Delete(key)).WithSecret(newSecret), true
+			return new, true
 		}
 
 		if !old.IsMap() || !new.IsMap() {
-			return new.WithSecret(newSecret), !old.IsMap() && !new.IsMap()
+			// At least one of old or new is not a map, so we can't keep searching along this path but
+			// we only return an error if both are not maps.
+			return new, !old.IsMap() && !new.IsMap()
 		}
+
 		om := old.AsMap()
 		nm := new.AsMap()
-		ov, oldHas := om.GetOk(key)
-		nv, newHas := nm.GetOk(key)
-		if oldHas && !newHas {
-			return new.WithSecret(newSecret), false
+
+		ov, hasOld := om.GetOk(key)
+		nv, hasNew := nm.GetOk(key)
+
+		if hasOld && !hasNew {
+			// Old has this key but new doesn't, but we still searching for the leaf item to set so this
+			// is a path error.
+			return new, false
 		}
-		if !oldHas && !newHas {
-			return new.WithSecret(newSecret), true
+		if !hasOld && !hasNew {
+			// Neither value contain this path, so we're done.
+			return new, true
 		}
-		child, ok := resetValue(segments, ov, nv, oldSecret, newSecret)
-		return WithGoValue(new, nm.Set(key, child)).WithSecret(newSecret), ok
+
+		child, ok := resetValue(segments, ov, nv)
+		nm = nm.Set(key, child)
+		return WithGoValue(new, nm), ok
 
 	case splat:
 		if leaf {
-			switch {
-			case new.IsMap():
-				if !old.IsMap() {
-					return new.WithSecret(newSecret), true
-				}
-				om := old.AsMap()
-				result := new.AsMap()
-				for k, v := range om.All() {
-					if oldSecret && !newSecret {
-						v = v.WithSecret(true)
+			if new.IsMap() {
+				if old.IsMap() {
+					om := old.AsMap()
+					nm := new.AsMap()
+
+					for k, v := range om.All() {
+						nm = nm.Set(k, v)
 					}
-					result = result.Set(k, v)
+					for k := range nm.All() {
+						if _, has := om.GetOk(k); !has {
+							nm = nm.Delete(k)
+						}
+					}
+					new = WithGoValue(new, nm)
 				}
-				// Delete any keys in new not present in old.
-				for k := range result.All() {
-					if _, has := om.GetOk(k); !has {
-						result = result.Delete(k)
+				return new, true
+			} else if new.IsArray() {
+				if old.IsArray() {
+					oa := old.AsArray()
+					na := new.AsArray()
+					for i, v := range oa.All() {
+						if i >= na.Len() {
+							break
+						}
+						na = na.Set(i, v)
+					}
+					new = WithGoValue(new, na)
+
+					// If arrays are of different length then this is a path failure because we can't
+					// synchronise the two values.
+					if oa.Len() != na.Len() {
+						return new, false
 					}
 				}
-				return WithGoValue(new, result).WithSecret(newSecret), true
-			case new.IsArray():
-				if !old.IsArray() {
-					return new.WithSecret(newSecret), true
-				}
-				oa := old.AsArray().AsSlice()
-				na := new.AsArray().AsSlice()
-				for i := range oa {
-					if i >= len(na) {
-						break
-					}
-					v := oa[i]
-					if oldSecret && !newSecret {
-						v = v.WithSecret(true)
-					}
-					na[i] = v
-				}
-				if len(oa) != len(na) {
-					return WithGoValue(new, na).WithSecret(newSecret), false
-				}
-				return WithGoValue(new, na).WithSecret(newSecret), true
+				return new, true
 			}
-			return new.WithSecret(newSecret), false
+			return new, false
 		}
 
-		switch {
-		case old.IsMap() && new.IsMap():
+		if old.IsMap() && new.IsMap() {
 			om := old.AsMap()
 			nm := new.AsMap()
-			result := nm
-			for k, ov := range om.All() {
-				nv, newHas := nm.GetOk(k)
-				if !newHas {
-					return new.WithSecret(newSecret), false
+
+			for k := range om.Keys() {
+				var hasOld, hasNew bool
+				oldValue, hasOld := om.GetOk(k)
+				newValue, hasNew := nm.GetOk(k)
+				if !hasOld || !hasNew {
+					return new, false
 				}
-				child, ok := resetValue(segments, ov, nv, oldSecret, newSecret)
+
+				child, ok := resetValue(segments, oldValue, newValue)
+				nm = nm.Set(k, child)
+				new = WithGoValue(new, nm)
 				if !ok {
-					return WithGoValue(new, result.Set(k, child)).WithSecret(newSecret), false
+					return new, false
 				}
-				result = result.Set(k, child)
 			}
-			return WithGoValue(new, result).WithSecret(newSecret), true
-		case old.IsArray() && new.IsArray():
-			oa := old.AsArray().AsSlice()
-			na := new.AsArray().AsSlice()
-			allOK := true
-			for i := range oa {
-				if i >= len(na) {
+			return new, true
+		} else if old.IsArray() && new.IsArray() {
+			oa := old.AsArray()
+			na := new.AsArray()
+			for i := 0; i < oa.Len(); i++ {
+				if i >= na.Len() {
 					break
 				}
-				child, ok := resetValue(segments, oa[i], na[i], oldSecret, newSecret)
-				na[i] = child
+				var ok bool
+				child, ok := resetValue(segments, oa.Get(i), na.Get(i))
+				na = na.Set(i, child)
+				new = WithGoValue(new, na)
 				if !ok {
-					allOK = false
+					return new, false
 				}
 			}
-			if len(oa) != len(na) {
-				return WithGoValue(new, na).WithSecret(newSecret), false
+			// If arrays are of different length then this is a path failure because we can't
+			// continue the search of this path down each PropertyValue.
+			if oa.Len() != na.Len() {
+				return new, false
 			}
-			return WithGoValue(new, na).WithSecret(newSecret), allOK
+
+			return new, true
 		}
-		return new.WithSecret(newSecret), false
+		return new, false
 
 	default:
-		return new.WithSecret(newSecret), false
+		contract.Failf("Invalid property path component type: %T", seg)
+		return new, false
 	}
 }
