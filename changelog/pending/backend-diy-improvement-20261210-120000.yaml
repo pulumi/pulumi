@@ -1,0 +1,4 @@
+component: backend/diy
+kind: improvement
+body: Write each checkpoint after the first in an update with one bucket call instead of four
+time: 2026-12-10T12:00:00.000000+00:00
