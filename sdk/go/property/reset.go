@@ -71,7 +71,7 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 				v = v.WithSecret(true)
 			}
 			na[idx] = v
-			return New(na).WithSecret(newSecret), true
+			return WithGoValue(new, na).WithSecret(newSecret), true
 		}
 
 		if !old.IsArray() || !new.IsArray() {
@@ -84,7 +84,7 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 		}
 		child, ok := resetValue(rest, oa[idx], na[idx], oldSecret, newSecret)
 		na[idx] = child
-		return New(na).WithSecret(newSecret), ok
+		return WithGoValue(new, na).WithSecret(newSecret), ok
 
 	case KeySegment:
 		key := seg.Key()
@@ -101,13 +101,13 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 				if oldSecret && !newSecret {
 					v = v.WithSecret(true)
 				}
-				return New(new.AsMap().Set(key, v)).WithSecret(newSecret), true
+				return WithGoValue(new, new.AsMap().Set(key, v)).WithSecret(newSecret), true
 			}
 			// Key missing in old: delete from new.
 			if !new.IsMap() {
 				return new.WithSecret(newSecret), true
 			}
-			return New(new.AsMap().Delete(key)).WithSecret(newSecret), true
+			return WithGoValue(new, new.AsMap().Delete(key)).WithSecret(newSecret), true
 		}
 
 		if !old.IsMap() || !new.IsMap() {
@@ -124,7 +124,7 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 			return new.WithSecret(newSecret), true
 		}
 		child, ok := resetValue(rest, ov, nv, oldSecret, newSecret)
-		return New(nm.Set(key, child)).WithSecret(newSecret), ok
+		return WithGoValue(new, nm.Set(key, child)).WithSecret(newSecret), ok
 
 	case splat:
 		if leaf {
@@ -147,7 +147,7 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 						result = result.Delete(k)
 					}
 				}
-				return New(result).WithSecret(newSecret), true
+				return WithGoValue(new, result).WithSecret(newSecret), true
 			case new.IsArray():
 				if !old.IsArray() {
 					return new.WithSecret(newSecret), true
@@ -165,9 +165,9 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 					na[i] = v
 				}
 				if len(oa) != len(na) {
-					return New(na).WithSecret(newSecret), false
+					return WithGoValue(new, na).WithSecret(newSecret), false
 				}
-				return New(na).WithSecret(newSecret), true
+				return WithGoValue(new, na).WithSecret(newSecret), true
 			}
 			return new.WithSecret(newSecret), false
 		}
@@ -184,11 +184,11 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 				}
 				child, ok := resetValue(rest, ov, nv, oldSecret, newSecret)
 				if !ok {
-					return New(result.Set(k, child)).WithSecret(newSecret), false
+					return WithGoValue(new, result.Set(k, child)).WithSecret(newSecret), false
 				}
 				result = result.Set(k, child)
 			}
-			return New(result).WithSecret(newSecret), true
+			return WithGoValue(new, result).WithSecret(newSecret), true
 		case old.IsArray() && new.IsArray():
 			oa := old.AsArray().AsSlice()
 			na := new.AsArray().AsSlice()
@@ -204,9 +204,9 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 				}
 			}
 			if len(oa) != len(na) {
-				return New(na).WithSecret(newSecret), false
+				return WithGoValue(new, na).WithSecret(newSecret), false
 			}
-			return New(na).WithSecret(newSecret), allOK
+			return WithGoValue(new, na).WithSecret(newSecret), allOK
 		}
 		return new.WithSecret(newSecret), false
 
