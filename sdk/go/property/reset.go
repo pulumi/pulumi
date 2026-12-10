@@ -32,13 +32,6 @@ func (g Glob) Reset(old, new Map) (Map, bool) {
 	return v.AsMap(), ok
 }
 
-func withSecret(v Value, secret bool) Value {
-	if secret {
-		return v.WithSecret(true)
-	}
-	return v
-}
-
 // resetValue applies a reset along segs. It returns the (possibly rewritten) new
 // value. The input values must have their secret flavor stripped by the caller and
 // communicated via oldSecret / newSecret.
@@ -48,14 +41,8 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 	}
 
 	// Unwrap any secret flavor and lift it into the context flags.
-	if old.IsSecret() {
-		oldSecret = true
-		old = old.WithSecret(false)
-	}
-	if new.IsSecret() {
-		newSecret = true
-		new = new.WithSecret(false)
-	}
+	oldSecret = oldSecret || old.IsSecret()
+	newSecret = newSecret || new.IsSecret()
 
 	seg := segs[0]
 	rest := segs[1:]
@@ -66,38 +53,38 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 		idx := seg.Index()
 		if leaf {
 			if !old.IsArray() && !new.IsArray() {
-				return withSecret(new, newSecret), true
+				return new.WithSecret(newSecret), true
 			}
 			if !old.IsArray() || !new.IsArray() {
-				return withSecret(new, newSecret), false
+				return new.WithSecret(newSecret), false
 			}
 			oa := old.AsArray().AsSlice()
 			na := new.AsArray().AsSlice()
 			if idx >= len(oa) && idx >= len(na) {
-				return withSecret(new, newSecret), true
+				return new.WithSecret(newSecret), true
 			}
 			if idx >= len(oa) || idx >= len(na) {
-				return withSecret(new, newSecret), false
+				return new.WithSecret(newSecret), false
 			}
 			v := oa[idx]
 			if oldSecret && !newSecret {
 				v = v.WithSecret(true)
 			}
 			na[idx] = v
-			return withSecret(New(na), newSecret), true
+			return New(na).WithSecret(newSecret), true
 		}
 
 		if !old.IsArray() || !new.IsArray() {
-			return withSecret(new, newSecret), !old.IsArray() && !new.IsArray()
+			return new.WithSecret(newSecret), !old.IsArray() && !new.IsArray()
 		}
 		oa := old.AsArray().AsSlice()
 		na := new.AsArray().AsSlice()
 		if idx >= len(oa) || idx >= len(na) {
-			return withSecret(new, newSecret), false
+			return new.WithSecret(newSecret), false
 		}
 		child, ok := resetValue(rest, oa[idx], na[idx], oldSecret, newSecret)
 		na[idx] = child
-		return withSecret(New(na), newSecret), ok
+		return New(na).WithSecret(newSecret), ok
 
 	case KeySegment:
 		key := seg.Key()
@@ -109,42 +96,42 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 			}
 			if oldHas {
 				if !new.IsMap() {
-					return withSecret(new, newSecret), false
+					return new.WithSecret(newSecret), false
 				}
 				if oldSecret && !newSecret {
 					v = v.WithSecret(true)
 				}
-				return withSecret(New(new.AsMap().Set(key, v)), newSecret), true
+				return New(new.AsMap().Set(key, v)).WithSecret(newSecret), true
 			}
 			// Key missing in old: delete from new.
 			if !new.IsMap() {
-				return withSecret(new, newSecret), true
+				return new.WithSecret(newSecret), true
 			}
-			return withSecret(New(new.AsMap().Delete(key)), newSecret), true
+			return New(new.AsMap().Delete(key)).WithSecret(newSecret), true
 		}
 
 		if !old.IsMap() || !new.IsMap() {
-			return withSecret(new, newSecret), !old.IsMap() && !new.IsMap()
+			return new.WithSecret(newSecret), !old.IsMap() && !new.IsMap()
 		}
 		om := old.AsMap()
 		nm := new.AsMap()
 		ov, oldHas := om.GetOk(key)
 		nv, newHas := nm.GetOk(key)
 		if oldHas && !newHas {
-			return withSecret(new, newSecret), false
+			return new.WithSecret(newSecret), false
 		}
 		if !oldHas && !newHas {
-			return withSecret(new, newSecret), true
+			return new.WithSecret(newSecret), true
 		}
 		child, ok := resetValue(rest, ov, nv, oldSecret, newSecret)
-		return withSecret(New(nm.Set(key, child)), newSecret), ok
+		return New(nm.Set(key, child)).WithSecret(newSecret), ok
 
 	case splat:
 		if leaf {
 			switch {
 			case new.IsMap():
 				if !old.IsMap() {
-					return withSecret(new, newSecret), true
+					return new.WithSecret(newSecret), true
 				}
 				om := old.AsMap()
 				result := new.AsMap()
@@ -160,10 +147,10 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 						result = result.Delete(k)
 					}
 				}
-				return withSecret(New(result), newSecret), true
+				return New(result).WithSecret(newSecret), true
 			case new.IsArray():
 				if !old.IsArray() {
-					return withSecret(new, newSecret), true
+					return new.WithSecret(newSecret), true
 				}
 				oa := old.AsArray().AsSlice()
 				na := new.AsArray().AsSlice()
@@ -178,11 +165,11 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 					na[i] = v
 				}
 				if len(oa) != len(na) {
-					return withSecret(New(na), newSecret), false
+					return New(na).WithSecret(newSecret), false
 				}
-				return withSecret(New(na), newSecret), true
+				return New(na).WithSecret(newSecret), true
 			}
-			return withSecret(new, newSecret), false
+			return new.WithSecret(newSecret), false
 		}
 
 		switch {
@@ -193,15 +180,15 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 			for k, ov := range om.All() {
 				nv, newHas := nm.GetOk(k)
 				if !newHas {
-					return withSecret(new, newSecret), false
+					return new.WithSecret(newSecret), false
 				}
 				child, ok := resetValue(rest, ov, nv, oldSecret, newSecret)
 				if !ok {
-					return withSecret(New(result.Set(k, child)), newSecret), false
+					return New(result.Set(k, child)).WithSecret(newSecret), false
 				}
 				result = result.Set(k, child)
 			}
-			return withSecret(New(result), newSecret), true
+			return New(result).WithSecret(newSecret), true
 		case old.IsArray() && new.IsArray():
 			oa := old.AsArray().AsSlice()
 			na := new.AsArray().AsSlice()
@@ -217,13 +204,13 @@ func resetValue(segs []GlobSegment, old, new Value, oldSecret, newSecret bool) (
 				}
 			}
 			if len(oa) != len(na) {
-				return withSecret(New(na), newSecret), false
+				return New(na).WithSecret(newSecret), false
 			}
-			return withSecret(New(na), newSecret), allOK
+			return New(na).WithSecret(newSecret), allOK
 		}
-		return withSecret(new, newSecret), false
+		return new.WithSecret(newSecret), false
 
 	default:
-		return withSecret(new, newSecret), false
+		return new.WithSecret(newSecret), false
 	}
 }
