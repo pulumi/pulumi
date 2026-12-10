@@ -15,7 +15,10 @@
 import asyncio
 import os
 import unittest
+from typing import Optional
 from unittest import mock
+
+from semver import Version
 
 from pulumi.output import Unknown, UNKNOWN
 from pulumi.resource import ComponentResource, CustomResource
@@ -220,3 +223,53 @@ class TestAddDependency(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(
                 rpc._add_dependency({}, parent, cyclic_child), timeout=30
             )
+
+
+class TestCheckVersion(unittest.TestCase):
+    def test_check_version(self):
+        cases = [
+            # (want, have, expected)
+            (None, None, True),
+            (None, "1.2.3", True),
+            ("1.2.3", None, True),
+            ("1.2.3", "1.2.3", True),
+            ("1.2.3", "1.2.4", True),
+            ("1.2.3", "1.3.0", True),
+            ("6.9.5", "6.10.0", True),
+            ("1.2.3", "1.2.2", False),
+            ("1.2.3", "1.1.9", False),
+            ("6.10.0", "6.9.5", False),
+            ("1.2.3", "2.2.3", False),
+            ("2.0.0", "1.9.9", False),
+            ("1.0.0", "1.0.0-beta1", True),
+        ]
+        for want, have, expected in cases:
+            with self.subTest(want=want, have=have):
+                self.assertEqual(
+                    rpc.check_version(
+                        Version.parse(want) if want else None,
+                        Version.parse(have) if have else None,
+                    ),
+                    expected,
+                )
+
+
+class _VersionedModule(rpc.ResourceModule):
+    def __init__(self, version: Optional[str]):
+        self._version = Version.parse(version) if version else None
+
+    def version(self) -> Optional[Version]:
+        return self._version
+
+    def construct(self, name: str, typ: str, urn: str):
+        raise NotImplementedError()
+
+
+class TestGetResourceModule(unittest.TestCase):
+    def test_newer_minor_with_lower_patch_is_found(self):
+        module = _VersionedModule("6.10.0")
+        with mock.patch.dict(rpc._RESOURCE_MODULES, clear=True):
+            rpc.register_resource_module("aws", "s3", module)
+            self.assertIs(rpc.get_resource_module("aws", "s3", "6.9.5"), module)
+            self.assertIsNone(rpc.get_resource_module("aws", "s3", "6.10.1"))
+            self.assertIsNone(rpc.get_resource_module("aws", "s3", "7.0.0"))

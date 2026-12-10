@@ -1666,11 +1666,9 @@ def same_version(a: Optional[Version], b: Optional[Version]) -> bool:
 def check_version(want: Optional[Version], have: Optional[Version]) -> bool:
     if want is None or have is None:
         return True
-    return (
-        have.major == want.major
-        and have.minor >= want.minor
-        and have.patch >= want.patch
-    )
+    if have.major != want.major:
+        return False
+    return (have.minor, have.patch) >= (want.minor, want.patch)
 
 
 class ResourcePackage(ABC):
