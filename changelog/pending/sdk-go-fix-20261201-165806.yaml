@@ -1,4 +1,0 @@
-component: sdk/go
-kind: fix
-body: Fix resource transforms dropping the dependencies of resource inputs
-time: 2026-12-01T16:58:06+01:00

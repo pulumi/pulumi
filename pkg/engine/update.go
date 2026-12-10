@@ -1513,6 +1513,13 @@ func (acts *updateActions) OnResourceStepPost(
 		maps.Copy(new.Inputs, old.Inputs)
 	}
 
+	// A custom resource without an ID can't be addressed later. Skip End() so its pending create
+	// operation stays open for `pulumi refresh` to resolve.
+	if status == resource.StatusPartialFailure && step.New() != nil &&
+		step.New().Custom && step.New().ID == "" {
+		return nil
+	}
+
 	// Write out the current snapshot. Note that even if a failure has occurred, we should still have a
 	// safe checkpoint.  Note that any error that occurs when writing the checkpoint trumps the error
 	// reported above.

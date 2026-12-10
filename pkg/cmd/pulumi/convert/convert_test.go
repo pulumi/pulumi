@@ -110,7 +110,7 @@ func TestConvertTerraformToHclErrors(t *testing.T) {
 
 // Tests that project names default to the directory of the source project.
 func TestProjectNameDefaults(t *testing.T) {
-	t.Parallel()
+	t.Setenv(env.DisableAutomaticPluginAcquisition.Var().Name(), "false")
 
 	// Arrange.
 	outDir := t.TempDir()
@@ -146,7 +146,7 @@ func TestProjectNameDefaults(t *testing.T) {
 
 // Tests that project names can be overridden by the user.
 func TestProjectNameOverrides(t *testing.T) {
-	t.Parallel()
+	t.Setenv(env.DisableAutomaticPluginAcquisition.Var().Name(), "false")
 
 	// Arrange.
 	outDir := t.TempDir()

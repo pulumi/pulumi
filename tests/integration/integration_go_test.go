@@ -1713,6 +1713,7 @@ func TestPluginDebuggerAttach(t *testing.T) {
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
+	e.RunCommand("pulumi", "plugin", "install", "language", "yaml")
 
 	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
 	e.ImportDirectory(filepath.Join("debug-plugin"))

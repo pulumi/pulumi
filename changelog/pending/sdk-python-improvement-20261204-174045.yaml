@@ -1,4 +1,0 @@
-component: sdk/python
-kind: improvement
-body: Publish the Python SDK to PyPI with Trusted Publishing and attestations
-time: 2026-12-04T17:40:45.483114+01:00

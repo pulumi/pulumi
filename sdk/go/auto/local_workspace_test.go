@@ -2606,6 +2606,8 @@ func TestStackImportResources(t *testing.T) {
 		require.NoError(t, err, "failed to remove stack.")
 	}()
 
+	stack.Workspace().SetEnvVar("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION", "false")
+
 	randomPluginVersion := "4.16.3"
 	err = stack.Workspace().InstallPlugin(ctx, "random", randomPluginVersion)
 	require.NoError(t, err, "failed to install plugin")
@@ -2648,6 +2650,8 @@ func TestStackImportResourcesWithoutGenerateCode(t *testing.T) {
 		err = stack.Workspace().RemoveStack(ctx, stack.Name(), optremove.Force())
 		require.NoError(t, err, "failed to remove stack.")
 	}()
+
+	stack.Workspace().SetEnvVar("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION", "false")
 
 	randomPluginVersion := "4.16.3"
 	err = stack.Workspace().InstallPlugin(ctx, "random", randomPluginVersion)
@@ -4089,7 +4093,8 @@ func TestNewGenerateOnly(t *testing.T) {
 	templateDir, err := filepath.Abs(filepath.Join(".", "test", "new_template"))
 	require.NoError(t, err)
 
-	ws, err := NewLocalWorkspace(ctx, WorkDir(tmpDir))
+	ws, err := NewLocalWorkspace(ctx, WorkDir(tmpDir),
+		EnvVars(map[string]string{"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION": "false"}))
 	require.NoError(t, err)
 
 	result, err := ws.New(ctx, &NewOptions{
@@ -4117,7 +4122,8 @@ func TestNewGenerateOnlyInSubDir(t *testing.T) {
 	templateDir, err := filepath.Abs(filepath.Join(".", "test", "new_template"))
 	require.NoError(t, err)
 
-	ws, err := NewLocalWorkspace(ctx, WorkDir(tmpDir))
+	ws, err := NewLocalWorkspace(ctx, WorkDir(tmpDir),
+		EnvVars(map[string]string{"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION": "false"}))
 	require.NoError(t, err)
 
 	subDir := filepath.Join(tmpDir, "subproject")

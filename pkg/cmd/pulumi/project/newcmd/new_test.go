@@ -534,6 +534,9 @@ func TestInvalidTemplateName(t *testing.T) {
 func tempProjectDir(t *testing.T) string {
 	t.Helper()
 
+	// Templates can use language runtimes that are downloaded on demand.
+	t.Setenv(env.DisableAutomaticPluginAcquisition.Var().Name(), "false")
+
 	dir := filepath.Join(t.TempDir(), genUniqueName(t))
 	require.NoError(t, os.MkdirAll(dir, 0o700))
 	return dir

@@ -30,7 +30,6 @@ const LANGUAGE_HOSTS = [
     "pulumi-language-nodejs",
     "pulumi-language-python",
     "pulumi-language-go",
-    "pulumi-language-yaml",
 ];
 
 function pulumi(bin, args, opts = {}) {
@@ -81,6 +80,7 @@ describe(`pulumi v${version} integration`, () => {
                 ...env,
                 PULUMI_BACKEND_URL: `file://${stateDir}`,
                 PULUMI_CONFIG_PASSPHRASE: "",
+                PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION: "false",
             };
 
             const init = pulumi(bin, ["stack", "init", "test", "--non-interactive"], {

@@ -1,4 +1,0 @@
-component: sdk/go
-kind: fix
-body: Stop the callback server on `Context.Close` so hooks and transforms no longer leak a listener per inline program run
-time: 2026-12-03T00:00:00.000000000+00:00

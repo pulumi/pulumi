@@ -946,6 +946,7 @@ func TestNewStackConflictingOrg(t *testing.T) {
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
+	e.SetEnvVars("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false")
 
 	project, err := resource.NewUniqueHex("test-name-", 8, -1)
 	require.NoError(t, err)
