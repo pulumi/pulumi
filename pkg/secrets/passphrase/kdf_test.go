@@ -26,7 +26,9 @@ import (
 )
 
 const (
-	pbkdf2State = "v2:JUZAlDjpXuokWqnHQMPJBg==:" +
+	legacyState      = "v1:fozI5u6B030=:v1:F+6ZduKKd8G0/V7L:PGMFeIzwobWRKmEAzUdaQHqC5mMRIQ=="
+	legacyCiphertext = "v1:IJFHHV9lIb2YKIX/:8/EovyybeUONh8smvjbgtAF6whzy"
+	pbkdf2State      = "v2:JUZAlDjpXuokWqnHQMPJBg==:" +
 		"v1:SX8z6hQSAwpInPiU:DpP4LNHpD73CUDnAmvT2utGMsZooMLuaJo4Nj3JjbQngXWZOhdX8L+m514rpUqsc"
 	pbkdf2Ciphertext = "v1:TKHB5TS5FZ59RdvZ:OuFafrmaCo9SvxJt8eCsao1RxScQ"
 	argon2idState    = "v3:MQPIWjpi62m8JRaiSILC+A==:" +
@@ -34,7 +36,7 @@ const (
 	argon2idCiphertext = "v1:veQXEF0Au4Ar4JL0:HvIlh8DfREaAkc34lG+2E/ed2V+A"
 )
 
-func TestWrappedKeyStateDecryptsKnownCiphertext(t *testing.T) {
+func TestStateDecryptsKnownCiphertext(t *testing.T) {
 	t.Parallel()
 
 	for _, tt := range []struct {
@@ -42,6 +44,7 @@ func TestWrappedKeyStateDecryptsKnownCiphertext(t *testing.T) {
 		state      string
 		ciphertext string
 	}{
+		{"legacy", legacyState, legacyCiphertext},
 		{"pbkdf2", pbkdf2State, pbkdf2Ciphertext},
 		{"argon2id", argon2idState, argon2idCiphertext},
 	} {
@@ -60,7 +63,7 @@ func TestWrappedKeyStateDecryptsKnownCiphertext(t *testing.T) {
 	}
 }
 
-func TestNewPassphraseSecretsManagerWritesWrappedKeyState(t *testing.T) {
+func TestNewPassphraseSecretsManagerWritesDefaultStateVersion(t *testing.T) {
 	t.Parallel()
 
 	state, sm, err := NewPassphraseSecretsManager(t.Context(), "password")
@@ -76,14 +79,14 @@ func TestNewPassphraseSecretsManagerWritesWrappedKeyState(t *testing.T) {
 	require.Equal(t, "secret", plaintext)
 }
 
-func TestWrappedKeyStateRoundTrip(t *testing.T) {
+func TestStateRoundTrip(t *testing.T) {
 	t.Parallel()
 
 	for _, version := range []string{stateVersionPBKDF2, stateVersionArgon2id} {
 		t.Run(version, func(t *testing.T) {
 			t.Parallel()
 
-			state, encrypter, err := newWrappedKeyState(t.Context(), "password", version)
+			state, encrypter, err := newStateWithVersion(t.Context(), "password", version)
 			require.NoError(t, err)
 
 			require.True(t, strings.HasPrefix(state, version+":"), state)
@@ -103,12 +106,12 @@ func TestWrappedKeyStateRoundTrip(t *testing.T) {
 	}
 }
 
-func TestWrappedKeyStateUsesRandomDataKey(t *testing.T) {
+func TestStateUsesRandomDataKey(t *testing.T) {
 	t.Parallel()
 
-	_, first, err := newWrappedKeyState(t.Context(), "password", stateVersionArgon2id)
+	_, first, err := newStateWithVersion(t.Context(), "password", stateVersionArgon2id)
 	require.NoError(t, err)
-	_, second, err := newWrappedKeyState(t.Context(), "password", stateVersionArgon2id)
+	_, second, err := newStateWithVersion(t.Context(), "password", stateVersionArgon2id)
 	require.NoError(t, err)
 
 	ciphertext, err := first.EncryptValue(t.Context(), "secret")
@@ -117,19 +120,20 @@ func TestWrappedKeyStateUsesRandomDataKey(t *testing.T) {
 	require.ErrorContains(t, err, "message authentication failed")
 }
 
-func TestWrappedKeyStateSwappedVersion(t *testing.T) {
+func TestStateSwappedVersion(t *testing.T) {
 	t.Parallel()
 
 	for _, state := range []string{
 		stateVersionArgon2id + strings.TrimPrefix(pbkdf2State, stateVersionPBKDF2),
 		stateVersionPBKDF2 + strings.TrimPrefix(argon2idState, stateVersionArgon2id),
+		stateVersionLegacy + strings.TrimPrefix(pbkdf2State, stateVersionPBKDF2),
 	} {
 		_, err := symmetricCrypterFromPhraseAndState(t.Context(), "password", state)
 		require.ErrorIs(t, err, ErrIncorrectPassphrase, state)
 	}
 }
 
-func TestWrappedKeyStateMalformed(t *testing.T) {
+func TestStateMalformed(t *testing.T) {
 	t.Parallel()
 
 	wrapped := strings.SplitN(argon2idState, ":", 3)[2]
@@ -138,6 +142,9 @@ func TestWrappedKeyStateMalformed(t *testing.T) {
 		err   string
 	}{
 		{"v3:NG+PIFJOGIuGWfe9vr5HVA==", "malformed state value"},
+		{"v4:NG+PIFJOGIuGWfe9vr5HVA==:" + wrapped, "unknown state version"},
+		{"v4:fozI5u6B030=:" + wrapped, "unknown state version"},
+		{"v1:!!!:" + wrapped, "malformed state value"},
 		{"v3:fozI5u6B030=:" + wrapped, "salt has the wrong length"},
 		{"v3:MQPIWjpi62m8JRaiSILC+AA=:" + wrapped, "salt has the wrong length"},
 		{"v3:!!!:" + wrapped, "malformed state value"},

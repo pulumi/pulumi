@@ -18,7 +18,6 @@ package passphrase
 import (
 	"bufio"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,62 +31,12 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
 const Type = "passphrase"
 
 var ErrIncorrectPassphrase = errors.New("incorrect passphrase")
-
-// given a passphrase and an encryption state, construct a Crypter from it. Our encryption
-// state value is a version tag followed by version specific state information. `v1` is AES-256-GCM using a key
-// derived from a passphrase using 1,000,000 iterations of PDKDF2 using SHA256. `v2` and `v3` are AES-256-GCM using a
-// random data key, wrapped with a key derived from the passphrase using PBKDF2 or Argon2id respectively.
-func symmetricCrypterFromPhraseAndState(ctx context.Context, phrase string, state string) (config.Crypter, error) {
-	if version, _, _ := strings.Cut(state, ":"); isWrappedKeyStateVersion(version) {
-		return symmetricCrypterFromPhraseAndWrappedKeyState(ctx, phrase, state)
-	}
-
-	splits := strings.SplitN(state, ":", 3)
-	if len(splits) != 3 {
-		return nil, errors.New("malformed state value")
-	}
-
-	if splits[0] != "v1" {
-		return nil, errors.New("unknown state version")
-	}
-
-	salt, err := base64.StdEncoding.DecodeString(splits[1])
-	if err != nil {
-		return nil, err
-	}
-
-	decrypter := config.NewSymmetricCrypterFromPassphrase(phrase, salt)
-	decrypted, err := decrypter.DecryptValue(ctx, state[indexN(state, ":", 2)+1:])
-	if err != nil || decrypted != "pulumi" {
-		logging.V(7).Infof("incorrect passphrase: %v", err)
-		return nil, ErrIncorrectPassphrase
-	}
-
-	return decrypter, nil
-}
-
-func indexN(s string, substr string, n int) int {
-	contract.Requiref(n > 0, "n", "must be greater than 0")
-	scratch := s
-
-	for i := n; i > 0; i-- {
-		idx := strings.Index(scratch, substr)
-		if i == -1 {
-			return -1
-		}
-
-		scratch = scratch[idx+1:]
-	}
-
-	return len(s) - (len(scratch) + len(substr))
-}
 
 type localSecretsManagerState struct {
 	Salt string `json:"salt"`
@@ -162,7 +111,7 @@ func setCachedSecretsManager(state string, sm secrets.Manager) {
 }
 
 func NewPassphraseSecretsManager(ctx context.Context, phrase string) (string, secrets.Manager, error) {
-	state, crypter, err := newWrappedKeyState(ctx, phrase, defaultStateVersion())
+	state, crypter, err := newState(ctx, phrase)
 	if err != nil {
 		return "", nil, err
 	}

@@ -33,11 +33,14 @@ import (
 )
 
 const (
-	// stateVersionPBKDF2 wraps the data key with a key derived using PBKDF2-HMAC-SHA256 with 1,000,000 iterations.
-	// It is used in FIPS 140-3 mode, where Argon2id isn't an approved algorithm.
+	// stateVersionLegacy encrypts secrets directly with a key derived using PBKDF2-HMAC-SHA256 with 1,000,000
+	// iterations and an 8 byte salt. States of this version are still read, but no longer created.
+	stateVersionLegacy = "v1"
+	// stateVersionPBKDF2 wraps a random data key with a key derived using PBKDF2-HMAC-SHA256 with 1,000,000
+	// iterations. It is used in FIPS 140-3 mode, where Argon2id isn't an approved algorithm.
 	stateVersionPBKDF2 = "v2"
-	// stateVersionArgon2id wraps the data key with a key derived using Argon2id with 64 MiB of memory, 3 passes and
-	// 4 threads, RFC 9106's second recommended option, for environments that can't spare 2 GiB.
+	// stateVersionArgon2id wraps a random data key with a key derived using Argon2id with 64 MiB of memory, 3 passes
+	// and 4 threads, RFC 9106's second recommended option, for environments that can't spare 2 GiB.
 	stateVersionArgon2id = "v3"
 )
 
@@ -50,24 +53,28 @@ func defaultStateVersion() string {
 	return stateVersionArgon2id
 }
 
-func isWrappedKeyStateVersion(version string) bool {
-	return version == stateVersionPBKDF2 || version == stateVersionArgon2id
-}
-
-func deriveWrappingKey(version, phrase string, salt []byte) ([]byte, error) {
+func deriveKey(version, phrase string, salt []byte) ([]byte, error) {
 	switch version {
-	case stateVersionPBKDF2:
+	case stateVersionLegacy, stateVersionPBKDF2:
 		return pbkdf2.Key(sha256.New, phrase, salt, 1_000_000, config.SymmetricCrypterKeyBytes)
 	case stateVersionArgon2id:
 		return argon2.IDKey([]byte(phrase), salt, 3, 64*1024, 4, config.SymmetricCrypterKeyBytes), nil
 	default:
-		return nil, fmt.Errorf("unknown state version %q", version)
+		return nil, errors.New("unknown state version")
 	}
 }
 
-// newWrappedKeyState generates a random data key and wraps it with a key derived from the passphrase using the
+// newState generates the state for a new passphrase secrets manager, using the default state version, and returns
+// it with the crypter for the stack's secrets.
+func newState(ctx context.Context, phrase string) (string, config.Crypter, error) {
+	return newStateWithVersion(ctx, phrase, defaultStateVersion())
+}
+
+// newStateWithVersion generates a random data key and wraps it with a key derived from the passphrase using the
 // algorithm the version stands for. The state has the form `<version>:<salt>:<wrapped data key>`.
-func newWrappedKeyState(ctx context.Context, phrase, version string) (string, config.Crypter, error) {
+func newStateWithVersion(ctx context.Context, phrase, version string) (string, config.Crypter, error) {
+	contract.Requiref(version != stateVersionLegacy, "version", "legacy states can't be created")
+
 	salt := make([]byte, wrappedKeySaltBytes)
 	_, err := cryptorand.Read(salt)
 	contract.AssertNoErrorf(err, "could not read from system random")
@@ -76,7 +83,7 @@ func newWrappedKeyState(ctx context.Context, phrase, version string) (string, co
 	_, err = cryptorand.Read(dataKey)
 	contract.AssertNoErrorf(err, "could not read from system random")
 
-	wrappingKey, err := deriveWrappingKey(version, phrase, salt)
+	wrappingKey, err := deriveKey(version, phrase, salt)
 	if err != nil {
 		return "", nil, fmt.Errorf("deriving key from passphrase: %w", err)
 	}
@@ -87,34 +94,47 @@ func newWrappedKeyState(ctx context.Context, phrase, version string) (string, co
 	return state, config.NewSymmetricCrypter(dataKey), nil
 }
 
-func symmetricCrypterFromPhraseAndWrappedKeyState(
-	ctx context.Context, phrase string, state string,
-) (config.Crypter, error) {
+// symmetricCrypterFromPhraseAndState returns the crypter for a stack's secrets from its passphrase and state. The
+// state has the form `<version>:<salt>:<ciphertext>`. For legacy states the ciphertext is "pulumi" encrypted with
+// the derived key, which also encrypts the secrets. For all other versions it is the wrapped data key.
+func symmetricCrypterFromPhraseAndState(ctx context.Context, phrase string, state string) (config.Crypter, error) {
 	splits := strings.SplitN(state, ":", 3)
 	if len(splits) != 3 {
 		return nil, errors.New("malformed state value")
 	}
+	version, encodedSalt, ciphertext := splits[0], splits[1], splits[2]
+	if version != stateVersionLegacy && version != stateVersionPBKDF2 && version != stateVersionArgon2id {
+		return nil, errors.New("unknown state version")
+	}
 
-	salt, err := base64.StdEncoding.DecodeString(splits[1])
+	salt, err := base64.StdEncoding.DecodeString(encodedSalt)
 	if err != nil {
 		return nil, fmt.Errorf("malformed state value: %w", err)
 	}
-	if len(salt) != wrappedKeySaltBytes {
+	if version != stateVersionLegacy && len(salt) != wrappedKeySaltBytes {
 		return nil, errors.New("malformed state value: salt has the wrong length")
 	}
 
-	wrappingKey, err := deriveWrappingKey(splits[0], phrase, salt)
+	key, err := deriveKey(version, phrase, salt)
 	if err != nil {
-		return nil, fmt.Errorf("deriving key from passphrase: %w", err)
+		return nil, err
 	}
-	dataKey, err := config.NewSymmetricCrypter(wrappingKey).DecryptValue(ctx, splits[2])
+	crypter := config.NewSymmetricCrypter(key)
+	plaintext, err := crypter.DecryptValue(ctx, ciphertext)
 	if err != nil {
 		logging.V(7).Infof("incorrect passphrase: %v", err)
 		return nil, ErrIncorrectPassphrase
 	}
-	if len(dataKey) != config.SymmetricCrypterKeyBytes {
-		return nil, errors.New("malformed state value: data key has the wrong length")
+
+	if version == stateVersionLegacy {
+		if plaintext != "pulumi" {
+			return nil, ErrIncorrectPassphrase
+		}
+		return crypter, nil
 	}
 
-	return config.NewSymmetricCrypter([]byte(dataKey)), nil
+	if len(plaintext) != config.SymmetricCrypterKeyBytes {
+		return nil, errors.New("malformed state value: data key has the wrong length")
+	}
+	return config.NewSymmetricCrypter([]byte(plaintext)), nil
 }
