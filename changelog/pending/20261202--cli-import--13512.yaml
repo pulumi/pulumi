@@ -1,4 +1,0 @@
-component: cli/import
-kind: feat
-body: Add `--strip-secrets` flag to `pulumi import`
-time: 2026-12-02T17:21:10.868935518+01:00

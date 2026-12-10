@@ -2892,6 +2892,7 @@ func TestInstallLocalPluginRecursive(t *testing.T) {
 	t.Parallel()
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
+	e.SetEnvVars("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false")
 
 	e.ImportDirectory("packages-install-recursive")
 	e.CWD = filepath.Join(e.RootPath, "example")
@@ -2921,6 +2922,7 @@ func TestInstallLocalPluginCycle(t *testing.T) {
 	t.Parallel()
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
+	e.SetEnvVars("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false")
 
 	e.ImportDirectory("packages-install-cycle")
 	e.CWD = filepath.Join(e.RootPath, "example")
@@ -3157,6 +3159,7 @@ func TestNodejsComponentInjectNamespace(t *testing.T) {
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
+	e.SetEnvVars("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false")
 	e.ImportDirectory(filepath.Join("github_component", "nodejs"))
 	ptesting.InstallDependencies(t, e.RootPath)
 

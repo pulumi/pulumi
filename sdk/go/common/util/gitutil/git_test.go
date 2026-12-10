@@ -33,6 +33,7 @@ import (
 	git "github.com/go-git/go-git/v6"
 	"github.com/go-git/go-git/v6/config"
 	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/plumbing/transport"
 	"github.com/go-git/go-git/v6/plumbing/transport/http"
 	gitssh "github.com/go-git/go-git/v6/plumbing/transport/ssh"
 	"github.com/stretchr/testify/assert"
@@ -939,6 +940,141 @@ func TestGetLatestTagOrHash(t *testing.T) {
 			v, err := GetLatestTagOrHash(t.Context(), c.dataDir)
 			require.NoError(t, err)
 			assert.Equal(t, c.expected.String(), v.String())
+		})
+	}
+}
+
+func TestWithCredentialsHint(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		endpoint    string
+		err         error
+		contains    []string
+		notContains []string
+	}{
+		{
+			name:     "github auth required names GITHUB_TOKEN",
+			endpoint: "https://github.com/acme/private.git",
+			err:      transport.ErrAuthenticationRequired,
+			contains: []string{"GITHUB_TOKEN", "insteadOf"},
+		},
+		{
+			name:     "gitlab authorization failed names GITLAB_TOKEN",
+			endpoint: "https://gitlab.com/acme/private.git",
+			err:      transport.ErrAuthorizationFailed,
+			contains: []string{"GITLAB_TOKEN"},
+		},
+		{
+			name:     "azure devops repository not found names AZURE_DEV_OPS_TOKEN",
+			endpoint: "https://dev.azure.com/acme/project/_git/private",
+			err:      transport.ErrRepositoryNotFound,
+			contains: []string{"AZURE_DEV_OPS_TOKEN"},
+		},
+		{
+			name:     "bitbucket auth required names BITBUCKET_TOKEN",
+			endpoint: "https://bitbucket.org/acme/private.git",
+			err:      transport.ErrAuthenticationRequired,
+			contains: []string{"BITBUCKET_TOKEN"},
+		},
+		{
+			name:        "unknown host names the generic options",
+			endpoint:    "https://git.example.com/acme/private.git",
+			err:         transport.ErrAuthenticationRequired,
+			contains:    []string{"GENERIC_VCS_TOKEN", "GIT_USERNAME", "GIT_PASSWORD"},
+			notContains: []string{"GITHUB_TOKEN"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := withCredentialsHint(tt.endpoint, nil, fmt.Errorf("cloning: %w", tt.err))
+			require.ErrorIs(t, err, tt.err, "the original error must stay in the chain")
+			for _, s := range tt.contains {
+				assert.Contains(t, err.Error(), s)
+			}
+			for _, s := range tt.notContains {
+				assert.NotContains(t, err.Error(), s)
+			}
+		})
+	}
+}
+
+func TestWithCredentialsHintLeavesOtherErrorsAlone(t *testing.T) {
+	t.Parallel()
+
+	other := errors.New("connection reset")
+	assert.Same(t, other, withCredentialsHint("https://github.com/acme/repo.git", nil, other),
+		"a non-auth error must be returned unchanged")
+
+	assert.Same(t, transport.ErrAuthenticationRequired,
+		withCredentialsHint("git@github.com:acme/repo.git", nil, transport.ErrAuthenticationRequired),
+		"an SSH remote must not get the token hint")
+
+	supplied := httpAuth{&http.BasicAuth{Username: "x-access-token", Password: "rejected"}}
+	assert.Same(t, transport.ErrAuthorizationFailed,
+		withCredentialsHint("https://github.com/acme/repo.git", supplied, transport.ErrAuthorizationFailed),
+		"a remote that rejected supplied credentials must not get the token hint")
+}
+
+func TestCredentialsHintDependsOnEnvironment(t *testing.T) {
+	realInsteadOfRules := globalInsteadOfRules
+	globalInsteadOfRules = func() []*config.URL { return nil }
+	t.Cleanup(func() { globalInsteadOfRules = realInsteadOfRules })
+
+	tests := []struct {
+		name     string
+		env      map[string]string
+		url      string
+		wantHint string
+	}{
+		{
+			name: "GITHUB_TOKEN set for a GitHub URL omits the hint",
+			env:  map[string]string{"GITHUB_TOKEN": "token-1"},
+			url:  "https://github.com/acme/private.git",
+		},
+		{
+			name:     "GITHUB_TOKEN set for a GitLab URL hints at GITLAB_TOKEN",
+			env:      map[string]string{"GITHUB_TOKEN": "token-1"},
+			url:      "https://gitlab.com/acme/private.git",
+			wantHint: "GITLAB_TOKEN",
+		},
+		{
+			name: "GITLAB_TOKEN set for a GitLab URL omits the hint",
+			env:  map[string]string{"GITLAB_TOKEN": "token-1"},
+			url:  "https://gitlab.com/acme/private.git",
+		},
+		{
+			name:     "no credentials set for a GitHub URL hints at GITHUB_TOKEN",
+			url:      "https://github.com/acme/private.git",
+			wantHint: "GITHUB_TOKEN",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, v := range []string{
+				"GITHUB_TOKEN", "GITLAB_TOKEN", "AZURE_DEV_OPS_TOKEN", "BITBUCKET_TOKEN",
+				"GENERIC_VCS_TOKEN", "GIT_USERNAME", "GIT_PASSWORD",
+			} {
+				t.Setenv(v, "")
+			}
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+
+			endpoint, auth, err := getAuthForURL(tt.url)
+			require.NoError(t, err)
+
+			cloneErr := fmt.Errorf("cloning: %w", transport.ErrAuthenticationRequired)
+			got := withCredentialsHint(endpoint, auth, cloneErr)
+			if tt.wantHint == "" {
+				assert.Same(t, cloneErr, got, "the error must be unchanged when credentials for the host are set")
+				return
+			}
+			require.ErrorIs(t, got, transport.ErrAuthenticationRequired, "the original error must stay in the chain")
+			assert.Contains(t, got.Error(), tt.wantHint, "the hint must name the host's token variable")
 		})
 	}
 }
