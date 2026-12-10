@@ -69,10 +69,10 @@ type LargeParameterizedProvider struct {
 var _ plugin.Provider = (*LargeParameterizedProvider)(nil)
 
 const (
-	largeParameterizedPackage = "largeparam"
-	largeParameterizedVersion = "1.0.0"
+	largeParameterizedPackage     = "largeparam"
+	largeParameterizedVersion     = "1.0.0"
 	largeParameterizedBaseVersion = "66.0.0"
-	largeParameterizedToken   = largeParameterizedPackage + ":index:Resource"
+	largeParameterizedToken       = largeParameterizedPackage + ":index:Resource"
 )
 
 func (p *LargeParameterizedProvider) Close() error { return nil }
