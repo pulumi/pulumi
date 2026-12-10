@@ -101,6 +101,7 @@ func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
 
 // Add test names here that are expected to fail and the reason why they are failing
 var expectedFailures = map[string]string{
+	"l2-quoted-names":                    "program generation does not support property names that are not identifiers",
 	"l1-builtin-try":                     "Temporarily disabled until pr #18915 is submitted",
 	"l1-builtin-can":                     "Temporarily disabled until pr #18916 is submitted",
 	"l3-deferred-outputs":                "does not type-check",
@@ -109,6 +110,7 @@ var expectedFailures = map[string]string{
 	"l2-raw-string-bytes":                "the Python SDK does not set accepts_byte_string: strings containing non-UTF8 bytes cannot be received from the engine", //nolint:lll
 	"l2-invoke-per-value-deps":           "output aware invokes not yet implemented",
 	"l2-call-per-value-deps":             "output aware calls not yet implemented",
+	"policy-info":                        "pulumi-policy does not yet support policy IDs",
 
 	"l2-component-output-value-input-deps": "SDK does not yet set uses_output_values on RegisterResource",
 }

@@ -19,12 +19,16 @@ from collections.abc import Iterator
 import pytest
 
 
+# Read before test_backend replaces it with a file backend URL.
+_CLOUD_BACKEND_URL = os.getenv("PULUMI_BACKEND_URL") or "https://api.pulumi.com"
+
+
 @pytest.fixture(scope="session", autouse=True)
 def test_backend() -> Iterator[None]:
-    """Configure an isolated backend for every Automation API test.
+    """Configure an isolated temporary file backend for every Automation API test.
 
-    Use Pulumi Cloud when an access token is available and a temporary file backend otherwise. Because pytest-xdist runs
-    a separate session per worker, local tests also get separate backends.
+    Because pytest-xdist runs a separate session per worker, each worker gets a separate backend. Tests that depend on
+    Pulumi Cloud opt into it with the cloud_backend fixture.
 
     This also turns off go workspaces, so the test fixtures use their own modules, without interference from the
     repository's optional development go.work file.
@@ -35,20 +39,6 @@ def test_backend() -> Iterator[None]:
     os.environ["GOWORK"] = "off"
 
     try:
-        if os.getenv("PULUMI_ACCESS_TOKEN"):
-            old_backend_url = os.environ.get("PULUMI_BACKEND_URL")
-            os.environ["PULUMI_BACKEND_URL"] = (
-                old_backend_url or "https://api.pulumi.com"
-            )
-            try:
-                yield
-            finally:
-                if old_backend_url is None:
-                    os.environ.pop("PULUMI_BACKEND_URL", None)
-                else:
-                    os.environ["PULUMI_BACKEND_URL"] = old_backend_url
-            return
-
         with tempfile.TemporaryDirectory(prefix="python-tests-automation-") as backend:
             old_backend_url = os.environ.get("PULUMI_BACKEND_URL")
             old_passphrase = os.environ.get("PULUMI_CONFIG_PASSPHRASE")
@@ -70,3 +60,9 @@ def test_backend() -> Iterator[None]:
             os.environ.pop("GOWORK", None)
         else:
             os.environ["GOWORK"] = old_go_work
+
+
+@pytest.fixture
+def cloud_backend(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Use Pulumi Cloud for a test that depends on Pulumi Cloud."""
+    monkeypatch.setenv("PULUMI_BACKEND_URL", _CLOUD_BACKEND_URL)

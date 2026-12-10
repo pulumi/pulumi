@@ -16,7 +16,6 @@ package ints
 
 import (
 	"fmt"
-	"os"
 	"path"
 	"strings"
 	"testing"
@@ -34,12 +33,9 @@ func TestUntargetedCreateDuringTargetedUpdate(t *testing.T) {
 	t.Skip() // TODO[pulumi/pulumi#4149]
 	t.Parallel()
 
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
-
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
+	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
 
 	stackName, err := resource.NewUniqueHex("test-", 8, -1)
 	contract.AssertNoErrorf(err, "resource.NewUniqueHex should not fail with no maximum length is set")
@@ -65,12 +61,9 @@ func TestUntargetedCreateDuringTargetedUpdate(t *testing.T) {
 func TestDeleteManyTargets(t *testing.T) {
 	t.Parallel()
 
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
-
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
+	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
 
 	// First just spin up the project.
 	projName := "delete_targets_many_deps"

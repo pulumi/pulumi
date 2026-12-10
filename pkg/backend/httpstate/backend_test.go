@@ -25,7 +25,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -95,9 +94,7 @@ func TestWelcomeUserNewProjectHint(t *testing.T) {
 //nolint:paralleltest // mutates global configuration
 func TestEnabledFullyQualifiedStackNames(t *testing.T) {
 	// Arrange
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 
@@ -136,9 +133,7 @@ func TestEnabledFullyQualifiedStackNames(t *testing.T) {
 //nolint:paralleltest // mutates global configuration
 func TestDisabledFullyQualifiedStackNames(t *testing.T) {
 	// Arrange
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 
@@ -583,9 +578,7 @@ func TestParseStackReferenceExplicitOrgBeatsEnvVar(t *testing.T) {
 
 //nolint:paralleltest // mutates global state
 func TestDisableIntegrityChecking(t *testing.T) {
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 
@@ -740,9 +733,7 @@ func (t *mockTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 //nolint:paralleltest // mutates global configuration
 func TestListStackNames(t *testing.T) {
 	// Arrange
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 
@@ -857,9 +848,7 @@ func TestListStackNames(t *testing.T) {
 //nolint:paralleltest // mutates global configuration
 func TestListStackNamesVsListStacks(t *testing.T) {
 	// Arrange
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 

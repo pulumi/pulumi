@@ -160,13 +160,19 @@ export function run(opts: RunOpts): Promise<Record<string, any> | undefined> | P
         process.chdir(pwd);
     }
 
+    let program: string = opts.argv._[0];
+    if (!path.isAbsolute(program)) {
+        // If this isn't an absolute path, make it relative to the working directory.
+        program = path.join(process.cwd(), program);
+    }
+
     // We provide reasonable defaults for many ts options, meaning you don't need to have a
     // tsconfig.json present if you want to use TypeScript with Pulumi. However, ts-node's default
-    // behavior is to walk up from the cwd to find a tsconfig.json. For us, it's reasonable to say
-    // that the "root" of the project is the cwd, if there's a tsconfig.json file here. Otherwise,
-    // just tell ts-node to not load project options at all. This helps with cases like
-    // pulumi/pulumi#1772.
-    const tsConfigPath = "tsconfig.json";
+    // behavior is to walk up from the cwd to find a tsconfig.json. The working directory of a plugin
+    // is usually the directory of the project using it, so we look for the plugin's own tsconfig.json
+    // in the plugin directory. If there isn't one, just tell ts-node to not load project options at
+    // all. This helps with cases like pulumi/pulumi#1772.
+    const tsConfigPath = path.join(program, "tsconfig.json");
 
     if (opts.typeScript) {
         const { tsnodeRequire, typescriptRequire } = tsutils.typeScriptRequireStrings();
@@ -179,6 +185,7 @@ export function run(opts: RunOpts): Promise<Record<string, any> | undefined> | P
         const useNodeNext = tsVersion && tsVersion.compare(new semver.SemVer("4.7.0")) >= 0;
         tsn.register({
             typeCheck: true,
+            project: tsConfigPath,
             skipProject: skipProject,
             compiler: typescriptRequire,
             compilerOptions: {
@@ -189,12 +196,6 @@ export function run(opts: RunOpts): Promise<Record<string, any> | undefined> | P
                 ...compilerOptions,
             },
         });
-    }
-
-    let program: string = opts.argv._[0];
-    if (!path.isAbsolute(program)) {
-        // If this isn't an absolute path, make it relative to the working directory.
-        program = path.join(process.cwd(), program);
     }
 
     // Now fake out the process-wide argv, to make the program think it was run normally.

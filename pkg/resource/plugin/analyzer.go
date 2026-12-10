@@ -222,6 +222,8 @@ type AnalyzerPolicyInfo struct {
 	RemediationSteps string
 	// An optional URL to more information about the policy.
 	URL string
+	// ID identifies the same check across a publisher's policy packs.
+	ID string
 }
 
 // JSONSchema represents a JSON schema.

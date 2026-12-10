@@ -375,7 +375,7 @@ func (m *managedStore) importedConfig(ctx context.Context) (values map[string]es
 	env, diags, err := envs.CheckYAMLEnvironment(ctx, m.org, imports)
 	if errResp, ok := errors.AsType[*client.EnvironmentErrorResponse](err); ok {
 		for _, d := range errResp.Diagnostics {
-			diags = append(diags, apitype.EnvironmentDiagnostic{Range: d.Range, Summary: d.Summary, Detail: d.Detail})
+			diags = append(diags, apitype.EnvironmentDiagnostic{Range: client.DiagnosticRange(d), Summary: d.Summary})
 		}
 	}
 	if len(diags) != 0 {

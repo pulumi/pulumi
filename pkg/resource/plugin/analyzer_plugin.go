@@ -482,6 +482,7 @@ func (a *analyzer) GetAnalyzerInfo(ctx context.Context) (AnalyzerInfo, error) {
 			Tags:             p.GetTags(),
 			RemediationSteps: p.GetRemediationSteps(),
 			URL:              p.GetUrl(),
+			ID:               p.GetId(),
 		}
 	}
 	sort.Slice(policies, func(i, j int) bool {
