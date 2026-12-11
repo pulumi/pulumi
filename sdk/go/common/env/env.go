@@ -290,3 +290,9 @@ var GoroutinePanicRecovery = env.Bool("GOROUTINE_PANIC_RECOVERY",
 
 var ParallelAnalyze = env.Int("PARALLEL_ANALYZE",
 	"(Experimental) Number of parallel analyze calls per resource (1 for no parallelism)")
+
+var RPCToken = env.String("RPC_TOKEN",
+	"The per-run bearer token used to authenticate gRPC traffic between Pulumi components.", env.Secret)
+
+var GRPCAuth = env.String("GRPC_AUTH",
+	"How gRPC servers handle unauthenticated requests: \"disable\", \"warn\" or \"require\".")
