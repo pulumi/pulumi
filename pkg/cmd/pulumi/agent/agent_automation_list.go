@@ -53,8 +53,8 @@ func newAgentAutomationListCmd(factory agentClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "List scheduled and triggered automations",
-		Long: "List scheduled and triggered automations.\n" +
+		Short:   "[EXPERIMENTAL] List scheduled and triggered automations",
+		Long: "[EXPERIMENTAL] List scheduled and triggered automations.\n" +
 			"\n" +
 			"Lists the organization's automations, with what starts each one and the agent that runs\n" +
 			"its tasks. Pass --agent to list only one agent's automations.",

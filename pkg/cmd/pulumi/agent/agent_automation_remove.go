@@ -61,8 +61,8 @@ func newAgentAutomationRemoveCmd(factory agentClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "remove",
 		Aliases: []string{"rm", "delete"},
-		Short:   "Delete a scheduled or triggered automation",
-		Long: "Delete a scheduled or triggered automation.\n" +
+		Short:   "[EXPERIMENTAL] Delete a scheduled or triggered automation",
+		Long: "[EXPERIMENTAL] Delete a scheduled or triggered automation.\n" +
 			"\n" +
 			"Permanently deletes an automation, so it starts no more tasks. The tasks it already\n" +
 			"started are kept. You will be prompted to confirm unless --yes is passed.",
