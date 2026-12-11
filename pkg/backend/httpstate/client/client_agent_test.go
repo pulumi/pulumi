@@ -15,6 +15,7 @@
 package client
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -126,4 +127,82 @@ func TestAgentDefinitions(t *testing.T) {
 		err = c.DeleteAgentDefinition(t.Context(), "acme", "agent-1")
 		assert.EqualError(t, err, "removing agent: [403] forbidden")
 	})
+}
+
+func TestAgentTasks(t *testing.T) {
+	t.Parallel()
+
+	const task = `{"id": "task-1", "name": "Fix drift", "status": "idle", "agentDefinitionId": "agent-1",
+		"createdAt": "2026-11-18T09:00:00Z", "createdBy": {"githubLogin": "alice"},
+		"entities": [{"type": "stack", "name": "prod", "project": "web"}]}`
+
+	t.Run("list", func(t *testing.T) {
+		t.Parallel()
+
+		srv, got := newRecordingServer(t, `{"tasks": [`+task+`], "continuationToken": "next"}`)
+		resp, err := newMockClient(srv).ListAgentTasks(t.Context(), "acme", ListAgentTasksOptions{})
+		require.NoError(t, err)
+		assert.Equal(t, recordedRequest{method: http.MethodGet, path: "/api/preview/agents/acme/tasks"}, *got)
+		assert.Equal(t, new("next"), resp.ContinuationToken)
+		require.Len(t, resp.Tasks, 1)
+		assert.Equal(t, "task-1", resp.Tasks[0].ID)
+	})
+
+	t.Run("list for an agent", func(t *testing.T) {
+		t.Parallel()
+
+		srv, got := newRecordingServer(t, `{"tasks": []}`)
+		resp, err := newMockClient(srv).ListAgentTasks(t.Context(), "acme",
+			ListAgentTasksOptions{AgentDefinitionID: "agent-1", ContinuationToken: "next", PageSize: 50})
+		require.NoError(t, err)
+		assert.Equal(t, "agentDefinitionId=agent-1&continuationToken=next&pageSize=50", got.query)
+		assert.Empty(t, resp.Tasks)
+		assert.Nil(t, resp.ContinuationToken)
+	})
+
+	t.Run("get", func(t *testing.T) {
+		t.Parallel()
+
+		srv, got := newRecordingServer(t, task)
+		resp, err := newMockClient(srv).GetAgentTask(t.Context(), "acme", "task-1")
+		require.NoError(t, err)
+		assert.Equal(t, recordedRequest{method: http.MethodGet, path: "/api/preview/agents/acme/tasks/task-1"}, *got)
+		assert.Equal(t, "task-1", resp.ID)
+	})
+
+	t.Run("errors", func(t *testing.T) {
+		t.Parallel()
+
+		srv := newMockServer(http.StatusNotFound, `{"code": 404, "message": "task not found"}`)
+		defer srv.Close()
+		c := newMockClient(srv)
+
+		_, err := c.ListAgentTasks(t.Context(), "acme", ListAgentTasksOptions{})
+		assert.EqualError(t, err, "listing agent tasks: [404] task not found")
+		_, err = c.GetAgentTask(t.Context(), "acme", "task-1")
+		assert.EqualError(t, err, "getting agent task: [404] task not found")
+	})
+}
+
+// A task runs as an agent when it's created with that agent's ID, and as Neo without one.
+func TestCreateNeoTaskAsAgent(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		agentID string
+		want    any
+	}{
+		{"agent-1", "agent-1"},
+		{"", nil},
+	} {
+		srv, got := newRecordingServer(t, `{"taskId": "task-1"}`)
+		resp, err := newMockClient(srv).CreateNeoTask(t.Context(), "acme", "Fix the drift", "prod", "web",
+			CreateNeoTaskOptions{AgentDefinitionID: tc.agentID})
+		require.NoError(t, err)
+		assert.Equal(t, "task-1", resp.TaskID)
+
+		var body map[string]any
+		require.NoError(t, json.Unmarshal([]byte(got.body), &body))
+		assert.Equal(t, tc.want, body["agentDefinitionId"])
+	}
 }

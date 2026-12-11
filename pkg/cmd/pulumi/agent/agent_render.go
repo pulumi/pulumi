@@ -26,7 +26,10 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 )
 
-const purposeColumnMax = 60
+const (
+	purposeColumnMax  = 60
+	taskNameColumnMax = 60
+)
 
 func truncate(s string, max int) string {
 	const ellipsis = "..."
