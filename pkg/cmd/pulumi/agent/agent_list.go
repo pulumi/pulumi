@@ -48,8 +48,8 @@ func newAgentListCmd(factory agentClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "List agents",
-		Long: "List agents.\n" +
+		Short:   "[EXPERIMENTAL] List agents",
+		Long: "[EXPERIMENTAL] List agents.\n" +
 			"\n" +
 			"Lists the organization's agents, with what each one is for and how many tasks it has run.",
 		Example: "  pulumi agent list\n" +

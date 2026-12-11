@@ -38,8 +38,8 @@ func newAgentTaskCancelCmd(factory agentClientFactory) *cobra.Command {
 	outputFormat := taskResultOutputFormat[cancelledTask]()
 	cmd := &cobra.Command{
 		Use:   "cancel",
-		Short: "Stop an in-progress task",
-		Long: "Stop an in-progress task.\n" +
+		Short: "[EXPERIMENTAL] Stop an in-progress task",
+		Long: "[EXPERIMENTAL] Stop an in-progress task.\n" +
 			"\n" +
 			"Asks the agent to stop its current turn. The task keeps its history, and you can give it\n" +
 			"more work with `pulumi agent task reply`. Cancelling a task that isn't running does\n" +

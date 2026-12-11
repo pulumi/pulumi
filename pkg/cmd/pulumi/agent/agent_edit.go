@@ -39,8 +39,8 @@ func newAgentEditCmd(factory agentClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "edit",
 		Aliases: []string{"update", "modify"},
-		Short:   "Update an agent's configuration",
-		Long: "Update an agent's configuration.\n" +
+		Short:   "[EXPERIMENTAL] Update an agent's configuration",
+		Long: "[EXPERIMENTAL] Update an agent's configuration.\n" +
 			"\n" +
 			"Changes the settings whose flags are passed, and leaves the others as they are. Pass an\n" +
 			"empty value to clear --name, --purpose, or --instructions. Pass --role \"\" to return\n" +

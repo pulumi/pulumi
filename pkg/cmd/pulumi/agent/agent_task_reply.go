@@ -32,8 +32,8 @@ func newAgentTaskReplyCmd(factory agentClientFactory) *cobra.Command {
 	outputFormat := taskResultOutputFormat[taskResult]()
 	cmd := &cobra.Command{
 		Use:   "reply",
-		Short: "Add context or answer a question",
-		Long: "Add context or answer a question.\n" +
+		Short: "[EXPERIMENTAL] Add context or answer a question",
+		Long: "[EXPERIMENTAL] Add context or answer a question.\n" +
 			"\n" +
 			"Sends a message to a task, which starts the agent's next turn. Use it to answer a question\n" +
 			"that the agent asked, or to give an idle task more work. A task that is still running\n" +
