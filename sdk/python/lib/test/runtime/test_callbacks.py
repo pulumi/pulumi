@@ -175,7 +175,7 @@ async def test_callback_servicer_transform_keeps_output_value_dependencies():
         type="test:index:Component",
         name="component",
         properties=props,
-        options=resource_pb2.TransformResourceOptions(),
+        options=resource_pb2.ResourceOptions(),
     )
 
     def identity(args: ResourceTransformArgs):
@@ -209,8 +209,8 @@ async def test_callback_servicer_transform_keeps_output_value_dependencies():
 
 
 async def _identity_transform_options(
-    options: resource_pb2.TransformResourceOptions,
-) -> resource_pb2.TransformResourceOptions:
+    options: resource_pb2.ResourceOptions,
+) -> resource_pb2.ResourceOptions:
     """
     Runs an identity transform on a resource with the given options, and returns the options
     that the transform sends back to the engine.
@@ -250,7 +250,7 @@ async def test_callback_servicer_transform_keeps_replace_with():
     TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL
     supports transforms.
     """
-    options = resource_pb2.TransformResourceOptions(
+    options = resource_pb2.ResourceOptions(
         hooks=resource_pb2.RegisterResourceRequest.ResourceHooksBinding(),
         replace_with=["urn:pulumi:stack::project::test:index:Resource::other"],
     )
@@ -266,7 +266,7 @@ async def test_callback_servicer_transform_keeps_hide_diffs():
     TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL
     supports transforms.
     """
-    options = resource_pb2.TransformResourceOptions(
+    options = resource_pb2.ResourceOptions(
         hooks=resource_pb2.RegisterResourceRequest.ResourceHooksBinding(),
         hide_diff=["foo", "bar.baz"],
     )

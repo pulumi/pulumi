@@ -46,8 +46,8 @@ import (
 func TransformFunction(
 	f func(
 		name, typ string, custom bool, parent string,
-		props property.Map, opts *pulumirpc.TransformResourceOptions,
-	) (property.Map, *pulumirpc.TransformResourceOptions, error),
+		props property.Map, opts *pulumirpc.ResourceOptions,
+	) (property.Map, *pulumirpc.ResourceOptions, error),
 ) func([]byte) (proto.Message, error) {
 	return func(request []byte) (proto.Message, error) {
 		var transformationRequest pulumirpc.TransformRequest
@@ -131,8 +131,8 @@ func TestRemoteTransforms(t *testing.T) {
 
 		callback1, err := callbacks.Allocate(
 			TransformFunction(func(name, typ string, custom bool, parent string,
-				props property.Map, opts *pulumirpc.TransformResourceOptions,
-			) (property.Map, *pulumirpc.TransformResourceOptions, error) {
+				props property.Map, opts *pulumirpc.ResourceOptions,
+			) (property.Map, *pulumirpc.ResourceOptions, error) {
 				props = props.Set("foo", bumpNumber(props.Get("foo")))
 				// callback 2 should run before this one so "bar" should exist at this point
 				props = props.Set("bar", property.New(props.Get("bar").AsString()+"baz"))
@@ -143,8 +143,8 @@ func TestRemoteTransforms(t *testing.T) {
 
 		callback2, err := callbacks.Allocate(
 			TransformFunction(func(name, typ string, custom bool, parent string,
-				props property.Map, opts *pulumirpc.TransformResourceOptions,
-			) (property.Map, *pulumirpc.TransformResourceOptions, error) {
+				props property.Map, opts *pulumirpc.ResourceOptions,
+			) (property.Map, *pulumirpc.ResourceOptions, error) {
 				props = props.Set("foo", bumpNumber(props.Get("foo")))
 				props = props.Set("bar", property.New("bar"))
 				// if this is for resB then callback 3 will have run before this one
@@ -160,8 +160,8 @@ func TestRemoteTransforms(t *testing.T) {
 
 		callback3, err := callbacks.Allocate(
 			TransformFunction(func(name, typ string, custom bool, parent string,
-				props property.Map, opts *pulumirpc.TransformResourceOptions,
-			) (property.Map, *pulumirpc.TransformResourceOptions, error) {
+				props property.Map, opts *pulumirpc.ResourceOptions,
+			) (property.Map, *pulumirpc.ResourceOptions, error) {
 				props = props.Set("foo", bumpNumber(props.Get("foo")))
 				props = props.Set("frob", property.New("frob"))
 				return props, opts, nil
@@ -415,8 +415,8 @@ func TestRemoteTransformationsConstruct(t *testing.T) {
 
 		callback1, err := callbacks.Allocate(
 			TransformFunction(func(name, typ string, custom bool, parent string,
-				props property.Map, opts *pulumirpc.TransformResourceOptions,
-			) (property.Map, *pulumirpc.TransformResourceOptions, error) {
+				props property.Map, opts *pulumirpc.ResourceOptions,
+			) (property.Map, *pulumirpc.ResourceOptions, error) {
 				if typ == "pkgA:m:typA" {
 					assert.Equal(t, "urn:pulumi:test::test::pkgA:m:typC::resC", parent)
 					props = props.Set("foo", bumpNumber(props.Get("foo")))
@@ -484,8 +484,8 @@ func TestRemoteTransformsOptions(t *testing.T) {
 
 		callback1, err := callbacks.Allocate(
 			TransformFunction(func(name, typ string, custom bool, parent string,
-				props property.Map, opts *pulumirpc.TransformResourceOptions,
-			) (property.Map, *pulumirpc.TransformResourceOptions, error) {
+				props property.Map, opts *pulumirpc.ResourceOptions,
+			) (property.Map, *pulumirpc.ResourceOptions, error) {
 				// Check that the options are passed through correctly
 				assert.Equal(t, []string{"foo"}, opts.AdditionalSecretOutputs)
 				assert.Equal(t, urnB, opts.Aliases[0].Alias.(*pulumirpc.Alias_Urn).Urn)
@@ -503,7 +503,7 @@ func TestRemoteTransformsOptions(t *testing.T) {
 
 				// Modify all the options
 				protect := true
-				opts = &pulumirpc.TransformResourceOptions{
+				opts = &pulumirpc.ResourceOptions{
 					AdditionalSecretOutputs: []string{"bar"},
 					Aliases: []*pulumirpc.Alias{
 						{Alias: &pulumirpc.Alias_Urn{Urn: urnB}},
@@ -617,8 +617,8 @@ func TestRemoteTransformsDependencies(t *testing.T) {
 
 		callback, err := callbacks.Allocate(
 			TransformFunction(func(name, typ string, custom bool, parent string,
-				props property.Map, opts *pulumirpc.TransformResourceOptions,
-			) (property.Map, *pulumirpc.TransformResourceOptions, error) {
+				props property.Map, opts *pulumirpc.ResourceOptions,
+			) (property.Map, *pulumirpc.ResourceOptions, error) {
 				// props should be tracking that it depends on resB
 				assert.Equal(t, []urn.URN{respB.URN}, props.Get("foo").Dependencies())
 
@@ -716,8 +716,8 @@ func TestRemoteComponentTransforms(t *testing.T) {
 
 		callback1, err := callbacks.Allocate(
 			TransformFunction(func(name, typ string, custom bool, parent string,
-				props property.Map, opts *pulumirpc.TransformResourceOptions,
-			) (property.Map, *pulumirpc.TransformResourceOptions, error) {
+				props property.Map, opts *pulumirpc.ResourceOptions,
+			) (property.Map, *pulumirpc.ResourceOptions, error) {
 				if typ == "pkgA:m:typA" {
 					props = props.Set("foo", bumpNumber(props.Get("foo")))
 				}
@@ -873,8 +873,8 @@ func TestTransformsProviderOpt(t *testing.T) {
 		require.NoError(t, err)
 		callback, err := callbacks.Allocate(
 			TransformFunction(func(name, typ string, custom bool, parent string,
-				props property.Map, opts *pulumirpc.TransformResourceOptions,
-			) (property.Map, *pulumirpc.TransformResourceOptions, error) {
+				props property.Map, opts *pulumirpc.ResourceOptions,
+			) (property.Map, *pulumirpc.ResourceOptions, error) {
 				if opts.Provider == "" {
 					opts.Provider = implicitProvider
 				}
@@ -1087,8 +1087,8 @@ func TestTransformOrdering(t *testing.T) {
 		require.NoError(t, err)
 		callback, err := callbacks.Allocate(
 			TransformFunction(func(name, typ string, custom bool, parent string,
-				props property.Map, opts *pulumirpc.TransformResourceOptions,
-			) (property.Map, *pulumirpc.TransformResourceOptions, error) {
+				props property.Map, opts *pulumirpc.ResourceOptions,
+			) (property.Map, *pulumirpc.ResourceOptions, error) {
 				if name == "resA" && opts.Provider == "" {
 					//nolint:usetesting // outlives t.Context inside the engine
 					provider, err := pcs.Promise().Result(context.Background())
@@ -1175,8 +1175,8 @@ func TestAssetArchiveRoundtrip(t *testing.T) {
 
 		callback1, err := callbacks.Allocate(
 			TransformFunction(func(name, typ string, custom bool, parent string,
-				props property.Map, opts *pulumirpc.TransformResourceOptions,
-			) (property.Map, *pulumirpc.TransformResourceOptions, error) {
+				props property.Map, opts *pulumirpc.ResourceOptions,
+			) (property.Map, *pulumirpc.ResourceOptions, error) {
 				a := props.Get("asset").AsAsset()
 				a.Hash = ""
 				props = props.Set("asset", property.New(a))
@@ -1261,8 +1261,8 @@ func TestRemoteTransformByteString(t *testing.T) {
 
 		callback, err := callbacks.Allocate(
 			TransformFunction(func(name, typ string, custom bool, parent string,
-				props property.Map, opts *pulumirpc.TransformResourceOptions,
-			) (property.Map, *pulumirpc.TransformResourceOptions, error) {
+				props property.Map, opts *pulumirpc.ResourceOptions,
+			) (property.Map, *pulumirpc.ResourceOptions, error) {
 				assert.Equal(t, rawBytes, props.Get("foo").AsString())
 				props = props.Set("bar", property.New(rawBytes))
 				return props, opts, nil
@@ -1328,8 +1328,8 @@ func TestTransformInheritedThroughReadParent(t *testing.T) {
 		// A transform that bumps "foo" by 1 on every leaf custom resource it is applied to.
 		bumpFoo, err := callbacks.Allocate(
 			TransformFunction(func(name, typ string, custom bool, parent string,
-				props property.Map, opts *pulumirpc.TransformResourceOptions,
-			) (property.Map, *pulumirpc.TransformResourceOptions, error) {
+				props property.Map, opts *pulumirpc.ResourceOptions,
+			) (property.Map, *pulumirpc.ResourceOptions, error) {
 				if typ == "pkgA:m:typLeaf" {
 					props = props.Set("foo", bumpNumber(props.Get("foo")))
 				}

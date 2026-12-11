@@ -1,0 +1,4 @@
+component: engine
+kind: improvement
+body: Warn when a transform attempts to change a resource's parent
+time: 2026-12-11T18:22:24.110393Z

@@ -158,8 +158,8 @@ func TestRegisterUsesOutputValuesTransforms(t *testing.T) {
 		//   second -> {b}      (lifted from both.y)
 		split, err := callbacks.Allocate(
 			TransformFunction(func(name, typ string, custom bool, parent string,
-				props property.Map, opts *pulumirpc.TransformResourceOptions,
-			) (property.Map, *pulumirpc.TransformResourceOptions, error) {
+				props property.Map, opts *pulumirpc.ResourceOptions,
+			) (property.Map, *pulumirpc.ResourceOptions, error) {
 				both := props.Get("both")
 				require.True(t, both.IsMap(), "both should be a map, got %v", both)
 				bothMap := both.AsMap()

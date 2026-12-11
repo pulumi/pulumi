@@ -1293,132 +1293,9 @@ class ResourceCallRequest(google.protobuf.message.Message):
 global___ResourceCallRequest = ResourceCallRequest
 
 @typing.final
-class TransformResourceOptions(google.protobuf.message.Message):
-    """TransformResourceOptions is a subset of all resource options that are relevant to transforms."""
-
-    DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-    @typing.final
-    class ProvidersEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.str
-        value: builtins.str
-        def __init__(
-            self,
-            *,
-            key: builtins.str = ...,
-            value: builtins.str = ...,
-        ) -> None: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
-
-    @typing.final
-    class PluginChecksumsEntry(google.protobuf.message.Message):
-        DESCRIPTOR: google.protobuf.descriptor.Descriptor
-
-        KEY_FIELD_NUMBER: builtins.int
-        VALUE_FIELD_NUMBER: builtins.int
-        key: builtins.str
-        value: builtins.bytes
-        def __init__(
-            self,
-            *,
-            key: builtins.str = ...,
-            value: builtins.bytes = ...,
-        ) -> None: ...
-        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
-
-    DEPENDS_ON_FIELD_NUMBER: builtins.int
-    PROTECT_FIELD_NUMBER: builtins.int
-    IGNORE_CHANGES_FIELD_NUMBER: builtins.int
-    REPLACE_ON_CHANGES_FIELD_NUMBER: builtins.int
-    VERSION_FIELD_NUMBER: builtins.int
-    ALIASES_FIELD_NUMBER: builtins.int
-    PROVIDER_FIELD_NUMBER: builtins.int
-    CUSTOM_TIMEOUTS_FIELD_NUMBER: builtins.int
-    PLUGIN_DOWNLOAD_URL_FIELD_NUMBER: builtins.int
-    RETAIN_ON_DELETE_FIELD_NUMBER: builtins.int
-    DELETED_WITH_FIELD_NUMBER: builtins.int
-    DELETE_BEFORE_REPLACE_FIELD_NUMBER: builtins.int
-    ADDITIONAL_SECRET_OUTPUTS_FIELD_NUMBER: builtins.int
-    PROVIDERS_FIELD_NUMBER: builtins.int
-    PLUGIN_CHECKSUMS_FIELD_NUMBER: builtins.int
-    HOOKS_FIELD_NUMBER: builtins.int
-    IMPORT_FIELD_NUMBER: builtins.int
-    HIDE_DIFF_FIELD_NUMBER: builtins.int
-    REPLACE_WITH_FIELD_NUMBER: builtins.int
-    REPLACEMENT_TRIGGER_FIELD_NUMBER: builtins.int
-    protect: builtins.bool
-    version: builtins.str
-    provider: builtins.str
-    plugin_download_url: builtins.str
-    retain_on_delete: builtins.bool
-    deleted_with: builtins.str
-    delete_before_replace: builtins.bool
-    @property
-    def depends_on(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]: ...
-    @property
-    def ignore_changes(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]: ...
-    @property
-    def replace_on_changes(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]: ...
-    @property
-    def aliases(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[pulumi.alias_pb2.Alias]: ...
-    @property
-    def custom_timeouts(self) -> global___RegisterResourceRequest.CustomTimeouts: ...
-    @property
-    def additional_secret_outputs(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]: ...
-    @property
-    def providers(self) -> google.protobuf.internal.containers.ScalarMap[builtins.str, builtins.str]: ...
-    @property
-    def plugin_checksums(self) -> google.protobuf.internal.containers.ScalarMap[builtins.str, builtins.bytes]: ...
-    @property
-    def hooks(self) -> global___RegisterResourceRequest.ResourceHooksBinding: ...
-    @property
-    def hide_diff(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]: ...
-    @property
-    def replace_with(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]: ...
-    @property
-    def replacement_trigger(self) -> google.protobuf.struct_pb2.Value: ...
-    def __init__(
-        self,
-        *,
-        depends_on: collections.abc.Iterable[builtins.str] | None = ...,
-        protect: builtins.bool | None = ...,
-        ignore_changes: collections.abc.Iterable[builtins.str] | None = ...,
-        replace_on_changes: collections.abc.Iterable[builtins.str] | None = ...,
-        version: builtins.str = ...,
-        aliases: collections.abc.Iterable[pulumi.alias_pb2.Alias] | None = ...,
-        provider: builtins.str = ...,
-        custom_timeouts: global___RegisterResourceRequest.CustomTimeouts | None = ...,
-        plugin_download_url: builtins.str = ...,
-        retain_on_delete: builtins.bool | None = ...,
-        deleted_with: builtins.str = ...,
-        delete_before_replace: builtins.bool | None = ...,
-        additional_secret_outputs: collections.abc.Iterable[builtins.str] | None = ...,
-        providers: collections.abc.Mapping[builtins.str, builtins.str] | None = ...,
-        plugin_checksums: collections.abc.Mapping[builtins.str, builtins.bytes] | None = ...,
-        hooks: global___RegisterResourceRequest.ResourceHooksBinding | None = ...,
-        hide_diff: collections.abc.Iterable[builtins.str] | None = ...,
-        replace_with: collections.abc.Iterable[builtins.str] | None = ...,
-        replacement_trigger: google.protobuf.struct_pb2.Value | None = ...,
-    ) -> None: ...
-    def HasField(self, field_name: typing.Literal["_delete_before_replace", b"_delete_before_replace", "_protect", b"_protect", "_retain_on_delete", b"_retain_on_delete", "custom_timeouts", b"custom_timeouts", "delete_before_replace", b"delete_before_replace", "hooks", b"hooks", "protect", b"protect", "replacement_trigger", b"replacement_trigger", "retain_on_delete", b"retain_on_delete"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["_delete_before_replace", b"_delete_before_replace", "_protect", b"_protect", "_retain_on_delete", b"_retain_on_delete", "additional_secret_outputs", b"additional_secret_outputs", "aliases", b"aliases", "custom_timeouts", b"custom_timeouts", "delete_before_replace", b"delete_before_replace", "deleted_with", b"deleted_with", "depends_on", b"depends_on", "hide_diff", b"hide_diff", "hooks", b"hooks", "ignore_changes", b"ignore_changes", "import", b"import", "plugin_checksums", b"plugin_checksums", "plugin_download_url", b"plugin_download_url", "protect", b"protect", "provider", b"provider", "providers", b"providers", "replace_on_changes", b"replace_on_changes", "replace_with", b"replace_with", "replacement_trigger", b"replacement_trigger", "retain_on_delete", b"retain_on_delete", "version", b"version"]) -> None: ...
-    @typing.overload
-    def WhichOneof(self, oneof_group: typing.Literal["_delete_before_replace", b"_delete_before_replace"]) -> typing.Literal["delete_before_replace"] | None: ...
-    @typing.overload
-    def WhichOneof(self, oneof_group: typing.Literal["_protect", b"_protect"]) -> typing.Literal["protect"] | None: ...
-    @typing.overload
-    def WhichOneof(self, oneof_group: typing.Literal["_retain_on_delete", b"_retain_on_delete"]) -> typing.Literal["retain_on_delete"] | None: ...
-
-global___TransformResourceOptions = TransformResourceOptions
-
-@typing.final
 class ResourceOptions(google.protobuf.message.Message):
     """ResourceOptions is a subset of all resource options that are relevant to
-    hook callbacks.
+    transforms and hook callbacks.
     """
 
     DESCRIPTOR: google.protobuf.descriptor.Descriptor
@@ -1560,13 +1437,16 @@ class TransformRequest(google.protobuf.message.Message):
     custom: builtins.bool
     """true if the resource is a custom resource, else it's a component resource."""
     parent: builtins.str
-    """the parent of the resource, this can't be changed by the transform."""
+    """The parent of the resource. Retained for back-compat with older SDKs that predate `options.parent`;
+    engines should prefer `options.parent` when it is set. Transforms cannot change the parent of a
+    resource — the engine will warn and ignore any such change.
+    """
     @property
     def properties(self) -> google.protobuf.struct_pb2.Struct:
         """the input properties of the resource."""
 
     @property
-    def options(self) -> global___TransformResourceOptions:
+    def options(self) -> global___ResourceOptions:
         """the options for the resource."""
 
     def __init__(
@@ -1577,7 +1457,7 @@ class TransformRequest(google.protobuf.message.Message):
         custom: builtins.bool = ...,
         parent: builtins.str = ...,
         properties: google.protobuf.struct_pb2.Struct | None = ...,
-        options: global___TransformResourceOptions | None = ...,
+        options: global___ResourceOptions | None = ...,
     ) -> None: ...
     def HasField(self, field_name: typing.Literal["options", b"options", "properties", b"properties"]) -> builtins.bool: ...
     def ClearField(self, field_name: typing.Literal["custom", b"custom", "name", b"name", "options", b"options", "parent", b"parent", "properties", b"properties", "type", b"type"]) -> None: ...
@@ -1595,14 +1475,14 @@ class TransformResponse(google.protobuf.message.Message):
         """the transformed input properties."""
 
     @property
-    def options(self) -> global___TransformResourceOptions:
+    def options(self) -> global___ResourceOptions:
         """the options for the resource."""
 
     def __init__(
         self,
         *,
         properties: google.protobuf.struct_pb2.Struct | None = ...,
-        options: global___TransformResourceOptions | None = ...,
+        options: global___ResourceOptions | None = ...,
     ) -> None: ...
     def HasField(self, field_name: typing.Literal["options", b"options", "properties", b"properties"]) -> builtins.bool: ...
     def ClearField(self, field_name: typing.Literal["options", b"options", "properties", b"properties"]) -> None: ...
