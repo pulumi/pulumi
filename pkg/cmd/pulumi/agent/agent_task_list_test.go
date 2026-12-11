@@ -159,4 +159,9 @@ func TestAgentTaskList_Count(t *testing.T) {
 
 	_, _, err = runAgentCmd(t, newAgentTaskListCmd, &mockAgentClient{}, nil, "--all", "--count", "5")
 	assert.ErrorContains(t, err, "none of the others can be")
+
+	for _, count := range []string{"0", "-5"} {
+		_, _, err = runAgentCmd(t, newAgentTaskListCmd, &mockAgentClient{}, nil, "--count", count)
+		assert.ErrorContains(t, err, "invalid --count "+count)
+	}
 }
