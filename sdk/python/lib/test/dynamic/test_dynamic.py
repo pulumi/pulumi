@@ -12,9 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import base64
 import pickle
 import sys
+from abc import ABCMeta, abstractmethod
 
+import dill
+import dill._dill
 import pytest
 
 from pulumi.dynamic import ResourceProvider
@@ -68,3 +72,84 @@ def test_serialize_provider_sorts_dicts():
     second = serialize_provider(SettingsProvider({"c": 3, "b": 2, "a": 1}))
 
     assert first == second
+
+
+def _loads(serialized: str):
+    return dill.loads(base64.b64decode(serialized))
+
+
+def test_serialize_provider_defined_outside_main_is_by_value():
+    """
+    Providers defined outside `__main__` must be serialized by value so that
+    deserialization in the provider subprocess does not re-import the user's
+    module (which would re-run module-level code and fail without the engine).
+    Regression test for https://github.com/pulumi/pulumi/issues/7453.
+    """
+    # SettingsProvider is defined in this test module, not __main__.
+    assert SettingsProvider.__module__ != "__main__"
+
+    serialized = serialize_provider(SettingsProvider({"a": 1}))
+
+    # Remove the class from its defining module to confirm no re-import is
+    # needed. Capture the module reference first so we can restore it after.
+    module = sys.modules[SettingsProvider.__module__]
+    saved = module.__dict__.pop("SettingsProvider")
+    try:
+        restored = _loads(serialized)
+        assert restored.settings == {"a": 1}
+        # The restored class is reconstructed from the pickle, not re-imported.
+        assert type(restored).__name__ == "SettingsProvider"
+    finally:
+        module.__dict__["SettingsProvider"] = saved
+
+
+class _BaseAbstractProvider(ResourceProvider, metaclass=ABCMeta):
+    @abstractmethod
+    def _tag(self) -> str: ...
+
+
+class _ConcreteAbstractProvider(_BaseAbstractProvider):
+    def _tag(self) -> str:
+        return "concrete"
+
+
+def test_serialize_provider_handles_abc_hierarchy():
+    """
+    Providers that inherit from an abstract base defined in user code must
+    serialize without the `cannot pickle '_abc._abc_data' object` error that
+    killed the previous attempt at this fix (see pulumi/pulumi#7795).
+    """
+    serialized = serialize_provider(_ConcreteAbstractProvider())
+    restored = _loads(serialized)
+    assert restored._tag() == "concrete"
+
+
+def test_serialize_provider_leaves_pulumi_classes_by_reference():
+    """
+    Our by-value override must only apply to user code; pulumi's own classes
+    should remain by reference to keep the serialized payload small.
+    """
+    serialized = serialize_provider(SettingsProvider({}))
+    raw = base64.b64decode(serialized)
+    # The ResourceProvider base class should appear as a module+name reference,
+    # not as inlined bytecode. "pulumi.dynamic.dynamic" is the module string
+    # that would be written for a GLOBAL pickle op.
+    assert b"pulumi.dynamic.dynamic" in raw
+
+
+def test_serialize_provider_restores_dill_patches():
+    """
+    serialize_provider monkey-patches dill._dill internals; they must be
+    restored on both the success and failure paths.
+    """
+    orig_locate = dill._dill._locate_function
+    orig_builtin = dill._dill._is_builtin_module
+
+    serialize_provider(SettingsProvider({}))
+    assert dill._dill._locate_function is orig_locate
+    assert dill._dill._is_builtin_module is orig_builtin
+
+    with pytest.raises(TypeError, match="cannot pickle Unpicklable"):
+        serialize_provider(SettingsProvider({"value": Unpicklable()}))
+    assert dill._dill._locate_function is orig_locate
+    assert dill._dill._is_builtin_module is orig_builtin

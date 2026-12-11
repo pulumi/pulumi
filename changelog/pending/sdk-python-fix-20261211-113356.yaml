@@ -1,0 +1,4 @@
+component: sdk/python
+kind: fix
+body: Fix dynamic providers failing when defined outside of __main__
+time: 2026-12-11T11:33:56.600244Z
