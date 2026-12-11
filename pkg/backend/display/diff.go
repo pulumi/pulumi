@@ -27,6 +27,7 @@ import (
 
 	"github.com/dustin/go-humanize/english"
 
+	"github.com/pulumi/pulumi/pkg/v3/display"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
@@ -504,7 +505,7 @@ func renderDiffResourcePreEvent(
 	opts Options,
 ) string {
 	seen[payload.Metadata.URN] = payload.Metadata
-	if payload.Metadata.Op == deploy.OpRefresh || payload.Metadata.Op == deploy.OpImport {
+	if diffWaitsForOutputs(payload.Metadata.Op) {
 		return ""
 	}
 
@@ -513,6 +514,17 @@ func renderDiffResourcePreEvent(
 		renderDiff(out, payload.Metadata, payload.Planning, payload.Debug, false /* refresh */, seen, opts)
 	}
 	return out.String()
+}
+
+// diffWaitsForOutputs reports whether a step's diff cannot be shown until its outputs event.
+func diffWaitsForOutputs(preOp display.StepOp) bool {
+	return preOp == deploy.OpRefresh || preOp == deploy.OpImport
+}
+
+// diffReadyAtOutputs reports whether a step's diff is shown at its outputs event. refresh says whether the step's
+// pre-event was a refresh, in which case op is the refresh's result.
+func diffReadyAtOutputs(op display.StepOp, refresh bool) bool {
+	return op == deploy.OpImport || (refresh && op == deploy.OpUpdate)
 }
 
 func renderDiffResourceOutputsEvent(
@@ -542,7 +554,7 @@ func renderDiffResourceOutputsEvent(
 		// (otherwise the operation would have been OpUpdate), and in the OpDelete
 		// case, we will already be indicating a deletion and it doesn't make sense
 		// to display a diff that shows that we are deleting everything.
-		if payload.Metadata.Op == deploy.OpImport || (refresh && payload.Metadata.Op == deploy.OpUpdate) {
+		if diffReadyAtOutputs(payload.Metadata.Op, refresh) {
 			renderDiff(out, payload.Metadata, payload.Planning, payload.Debug, refresh, seen, opts)
 			return out.String()
 		}
