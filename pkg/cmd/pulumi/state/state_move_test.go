@@ -2310,3 +2310,74 @@ func TestApplyMovesRestoresWrittenStacksOnFailure(t *testing.T) {
 	require.Empty(t, stackURNs(t, ctx, b, destB, sp))
 	require.Empty(t, stackURNs(t, ctx, b, destC, sp))
 }
+
+func TestStageMoves(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	tmpDir := t.TempDir()
+	b, err := diy.New(ctx, diagtest.LogSink(t), "file://"+filepath.ToSlash(tmpDir), nil)
+	require.NoError(t, err)
+
+	source := createStackWithResources(t, b, "organization/test/sourceStack", nil)
+	destB := createStackWithResources(t, b, "organization/test/destB", nil)
+	destC := createStackWithResources(t, b, "organization/other/destC", nil)
+
+	path := filepath.Join(tmpDir, "moves.yaml")
+	var stdout bytes.Buffer
+
+	cmd := stateMoveCmd{Stdout: &stdout, Colorizer: colors.Never}
+	require.NoError(t, cmd.Stage(path, source, destB, []string{"urn:pulumi:sourceStack::test::a:b:c::one"}))
+
+	cmd = stateMoveCmd{
+		Stdout:    &stdout,
+		Colorizer: colors.Never,
+		Force:     true,
+		NewParent: "urn:pulumi:destC::other::a:b:c::parent",
+		Excludes:  []string{"urn:pulumi:sourceStack::test::a:b:c::three"},
+	}
+	require.NoError(t, cmd.Stage(path, source, destC, []string{
+		"urn:pulumi:sourceStack::test::a:b:c::two",
+		"urn:pulumi:sourceStack::test::a:b:c::t*",
+	}))
+
+	contents, err := os.ReadFile(path)
+	require.NoError(t, err)
+	require.Equal(t, `operations:
+    - move:
+        source: organization/test/sourceStack
+        dest: organization/test/destB
+        resources:
+            - urn:pulumi:sourceStack::test::a:b:c::one
+        force: false
+    - move:
+        source: organization/test/sourceStack
+        dest: organization/other/destC
+        resources:
+            - urn:pulumi:sourceStack::test::a:b:c::two
+            - urn:pulumi:sourceStack::test::a:b:c::t*
+        exclude:
+            - urn:pulumi:sourceStack::test::a:b:c::three
+        parent: urn:pulumi:destC::other::a:b:c::parent
+        force: true
+`, string(contents))
+
+	//nolint:lll
+	expectedStdout := `Staged moving the following resources from organization/test/sourceStack to organization/test/destB in ` + path + `:
+
+  - urn:pulumi:sourceStack::test::a:b:c::one
+Staged moving the following resources from organization/test/sourceStack to organization/other/destC in ` + path + `:
+
+  - urn:pulumi:sourceStack::test::a:b:c::two
+  - urn:pulumi:sourceStack::test::a:b:c::t*
+
+Excluding:
+
+  - urn:pulumi:sourceStack::test::a:b:c::three
+`
+	require.Equal(t, expectedStdout, stdout.String())
+
+	sourceSnapshot, err := source.Snapshot(ctx, b64SecretsProvider())
+	require.NoError(t, err)
+	require.Empty(t, sourceSnapshot.Resources)
+}

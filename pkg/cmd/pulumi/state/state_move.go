@@ -15,10 +15,12 @@
 package state
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"slices"
 	"strings"
@@ -46,6 +48,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
 )
 
 const providerPrefix = "pulumi:providers:"
@@ -90,6 +93,36 @@ type stackMove struct {
 	Options moveOptions
 }
 
+// stagedOperations is the file format written by --stage.
+type stagedOperations struct {
+	// Operations are the staged operations, in the order they will be applied.
+	Operations []stagedOperation `yaml:"operations"`
+}
+
+// stagedOperation is a single staged operation. Exactly one of its fields is set.
+type stagedOperation struct {
+	// Move is a staged `pulumi state move`.
+	Move *stagedMove `yaml:"move,omitempty"`
+}
+
+// stagedMove holds the arguments of a staged `pulumi state move`.
+type stagedMove struct {
+	// Source is the fully qualified name of the stack to move resources from.
+	Source string `yaml:"source"`
+	// Dest is the fully qualified name of the stack to move resources to.
+	Dest string `yaml:"dest"`
+	// Resources are the URNs of the resources to move, which may contain wildcards.
+	Resources []string `yaml:"resources"`
+	// Exclude are the URNs of resources to leave in the source stack, which may contain wildcards.
+	Exclude []string `yaml:"exclude,omitempty"`
+	// IncludeParents moves the parents of the moved resources as well.
+	IncludeParents bool `yaml:"includeParents,omitempty"`
+	// Parent is the URN of a resource in the destination stack to parent moved resources under.
+	Parent string `yaml:"parent,omitempty"`
+	// Force uses existing providers in the destination stack, even if their inputs differ.
+	Force bool `yaml:"force"`
+}
+
 func newStateMoveCommand() *cobra.Command {
 	var sourceStackName string
 	var destStackName string
@@ -98,6 +131,7 @@ func newStateMoveCommand() *cobra.Command {
 	var newParent string
 	var force bool
 	var excludes []string
+	var stageFile string
 	stateMove := &stateMoveCmd{
 		Colorizer: cmdutil.GetGlobalColorization(),
 	}
@@ -112,6 +146,8 @@ splitting a stack into multiple stacks or when merging multiple stacks into one.
 
 URNs may contain wildcards (*, **), and --exclude can be used to leave matching
 resources in the source stack.
+
+Moves can be staged in a local file using --stage, without modifying any stacks.
 `,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -175,6 +211,9 @@ resources in the source stack.
 			if stateMove.Stdout == nil {
 				stateMove.Stdout = cmd.OutOrStdout()
 			}
+			if stageFile != "" {
+				return stateMove.Stage(stageFile, sourceStack, destStack, args)
+			}
 			return stateMove.Run(ctx, sourceStack, destStack, args, sourceSecretsProvider, destSecretsProvider)
 		},
 	}
@@ -202,8 +241,60 @@ resources in the source stack.
 		"Specify a resource URN to leave in the source stack."+
 			" Multiple resources can be specified using --exclude urn1 --exclude urn2."+
 			" Wildcards (*, **) are also supported")
+	cmd.Flags().StringVar(&stageFile, "stage", "",
+		"Append the move to the given `file` instead of performing it")
 
 	return cmd
+}
+
+func readStagedOperations(path string) (stagedOperations, error) {
+	var staged stagedOperations
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		return staged, err
+	}
+	decoder := yaml.NewDecoder(bytes.NewReader(contents))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&staged); err != nil && !errors.Is(err, io.EOF) {
+		return staged, fmt.Errorf("parsing staged operations in %s: %w", path, err)
+	}
+	return staged, nil
+}
+
+func (cmd *stateMoveCmd) Stage(path string, source backend.Stack, dest backend.Stack, args []string) error {
+	staged, err := readStagedOperations(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	staged.Operations = append(staged.Operations, stagedOperation{Move: &stagedMove{
+		Source:         source.Ref().FullyQualifiedName().String(),
+		Dest:           dest.Ref().FullyQualifiedName().String(),
+		Resources:      args,
+		Exclude:        cmd.Excludes,
+		IncludeParents: cmd.IncludeParents,
+		Parent:         string(cmd.NewParent),
+		Force:          cmd.Force,
+	}})
+	contents, err := yaml.Marshal(staged)
+	if err != nil {
+		return fmt.Errorf("marshaling staged operations: %w", err)
+	}
+	if err := os.WriteFile(path, contents, 0o600); err != nil {
+		return fmt.Errorf("writing staged operations to %s: %w", path, err)
+	}
+
+	fmt.Fprintf(cmd.Stdout, "Staged moving the following resources from %s to %s in %s:\n\n",
+		source.Ref().FullyQualifiedName(), dest.Ref().FullyQualifiedName(), path)
+	for _, arg := range args {
+		fmt.Fprintf(cmd.Stdout, "  - %s\n", arg)
+	}
+	if len(cmd.Excludes) > 0 {
+		fmt.Fprintf(cmd.Stdout, "\nExcluding:\n\n")
+		for _, exclude := range cmd.Excludes {
+			fmt.Fprintf(cmd.Stdout, "  - %s\n", exclude)
+		}
+	}
+	return nil
 }
 
 func (cmd *stateMoveCmd) Run(
