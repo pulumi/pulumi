@@ -114,8 +114,8 @@ type agentClientFactory func(ctx context.Context, orgFlag string) (agentClients,
 func NewAgentCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent",
-		Short: "[EXPERIMENTAL] Manage agents and the tasks they run in Pulumi Cloud",
-		Long: "[EXPERIMENTAL] Manage agents and the tasks they run in Pulumi Cloud.\n" +
+		Short: "[EXPERIMENTAL] Manage agents, their tasks, and their automations in Pulumi Cloud",
+		Long: "[EXPERIMENTAL] Manage agents, their tasks, and their automations in Pulumi Cloud.\n" +
 			"\n" +
 			"An agent is a saved configuration that tasks run as: its instructions, the role that sets\n" +
 			"what it can access, and the integrations it can use. A task is one piece of work that runs\n" +
