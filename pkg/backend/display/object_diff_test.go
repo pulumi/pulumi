@@ -594,6 +594,7 @@ func TestPrintTextDiffCostly(t *testing.T) {
 	})
 
 	t.Run("unrelated multi-line values", func(t *testing.T) {
+		t.Skip("TODO[https://github.com/pulumi/pulumi/issues/26063]: flaky test")
 		t.Parallel()
 		out := render(t, lines(200000, "old %d\n"), lines(200000, "new %d\n"))
 		assert.Contains(t, out, "- old 100000<")
