@@ -1,0 +1,6 @@
+component: cli
+kind: feat
+body: Add experimental `pulumi org start-trial` command to start a Pulumi Cloud trial for an organization
+time: 2026-12-01T18:31:08+02:00
+custom:
+  PR: "25953"
