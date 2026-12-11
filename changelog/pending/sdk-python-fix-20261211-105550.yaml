@@ -1,0 +1,4 @@
+component: sdk/python
+kind: fix
+body: Avoid duplicate program-exit errors for Python RunError exceptions
+time: 2026-12-11T10:55:50.458219+01:00

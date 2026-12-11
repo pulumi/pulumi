@@ -81,6 +81,42 @@ def test_executor_reports_program_exceptions(tmp_path: Path):
     assert "__main__.py" in result.stdout + result.stderr
 
 
+@pytest.mark.parametrize(
+    "program, message",
+    [
+        (
+            'import pulumi; pulumi.Config().require("missing")',
+            "Missing required configuration variable 'project:missing'",
+        ),
+        (
+            'import pulumi; pulumi.Config().require_secret("missing")',
+            "Missing required configuration variable 'project:missing'",
+        ),
+        (
+            """
+            import pulumi
+            pulumi.runtime.set_config("project:port", "invalid")
+            pulumi.Config().require_int("port")
+            """,
+            "Configuration 'project:port' value 'invalid' is not a valid 'int'",
+        ),
+        (
+            'import pulumi; raise pulumi.RunError("actionable failure")',
+            "actionable failure",
+        ),
+    ],
+    ids=["missing-config", "missing-secret-config", "invalid-config-type", "run-error"],
+)
+def test_executor_reported_run_errors_use_handled_exit_code(
+    tmp_path: Path, program: str, message: str
+):
+    result = run_executor(tmp_path, program)
+    output = result.stdout + result.stderr
+    assert result.returncode == 32, output
+    assert output.count(message) == 1
+    assert "Traceback" not in output
+
+
 def test_executor_reports_cleanup_exceptions(tmp_path: Path):
     result = run_executor(
         tmp_path,
