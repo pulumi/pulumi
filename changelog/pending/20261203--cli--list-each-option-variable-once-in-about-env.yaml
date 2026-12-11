@@ -1,0 +1,4 @@
+component: cli
+kind: fix
+body: List each `PULUMI_OPTION_*` variable once in `pulumi about env`
+time: 2026-12-03T12:00:00.000000+00:00
