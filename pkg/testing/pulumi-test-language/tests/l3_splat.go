@@ -27,6 +27,7 @@ func init() {
 	LanguageTests["l3-splat"] = LanguageTest{
 		Providers: []func() plugin.Provider{
 			func() plugin.Provider { return &providers.NestedObjectProvider{} },
+			func() plugin.Provider { return &providers.OptionalPrimitiveRefProvider{} },
 		},
 		Runs: []TestRun{
 			{
@@ -40,6 +41,15 @@ func init() {
 							property.New("computed-b"),
 						}),
 					}), resource.FromResourcePropertyMap(sink.Inputs))
+
+					// A splat that projects an optional primitive keeps the null elements.
+					stack := RequireSingleResource(l, res.Snap.Resources, "pulumi:pulumi:Stack")
+					assert.Equal(l, property.NewMap(map[string]property.Value{
+						"listSplat": property.New([]property.Value{
+							property.New("set"),
+							property.New(property.Null),
+						}),
+					}), resource.FromResourcePropertyMap(stack.Outputs))
 				},
 			},
 		},
