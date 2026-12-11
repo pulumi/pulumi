@@ -28,20 +28,24 @@ type cacheKey struct {
 	hint      hintKey
 }
 
-// hintKey is the comparable form of a *MapperPackageHint.
+// hintKey is the comparable form of a *MapperPackageHint. A nil hint and a nil parameterization are kept apart from
+// their empty values, because a Mapper can treat them differently.
 type hintKey struct {
-	pluginName   string
-	paramName    string
-	paramVersion string
-	paramValue   string
+	present       bool
+	pluginName    string
+	parameterized bool
+	paramName     string
+	paramVersion  string
+	paramValue    string
 }
 
 func newHintKey(hint *MapperPackageHint) hintKey {
 	if hint == nil {
 		return hintKey{}
 	}
-	key := hintKey{pluginName: hint.PluginName}
+	key := hintKey{present: true, pluginName: hint.PluginName}
 	if p := hint.Parameterization; p != nil {
+		key.parameterized = true
 		key.paramName = p.Name
 		key.paramVersion = p.Version.String()
 		key.paramValue = string(p.Value)

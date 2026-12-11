@@ -16,6 +16,7 @@ package convert
 
 import (
 	"context"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -183,4 +184,37 @@ func TestCachingPluginMapper_KeysByHint(t *testing.T) {
 
 	assert.Equal(t, names, got)
 	assert.Equal(t, 2, inner.calls, "each hint should reach the inner mapper once")
+}
+
+// callIndexMapper returns the index of the call as the mapping, so that a cached result shows the call it came from.
+type callIndexMapper struct {
+	calls int
+}
+
+func (m *callIndexMapper) GetMapping(context.Context, string, *MapperPackageHint, string) ([]byte, error) {
+	m.calls++
+	return []byte(strconv.Itoa(m.calls)), nil
+}
+
+// Tests that the caching mapper keeps a nil hint and a nil parameterization apart from their empty values.
+func TestCachingPluginMapper_KeysByHintPresence(t *testing.T) {
+	t.Parallel()
+
+	mapper := NewCachingMapper(&callIndexMapper{})
+
+	hints := []*MapperPackageHint{
+		nil,
+		{},
+		{Parameterization: &workspace.Parameterization{}},
+	}
+	got := make([]string, 0, 2*len(hints))
+	for range 2 {
+		for _, hint := range hints {
+			data, err := mapper.GetMapping(t.Context(), "prov", hint, "terraform")
+			require.NoError(t, err)
+			got = append(got, string(data))
+		}
+	}
+
+	assert.Equal(t, []string{"1", "2", "3", "1", "2", "3"}, got)
 }
