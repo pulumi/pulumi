@@ -161,6 +161,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorgsearch"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorgsearchai"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorgsetdefault"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorgstarttrial"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorgusage"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorgusageget"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optpreview"
@@ -168,6 +169,9 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optprojectnew"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optrefresh"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optschemacheck"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optskillget"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optskillinstall"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optskilllist"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optstateedit"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optstateget"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optstatemove"
@@ -6909,6 +6913,10 @@ func (a *API) EnvProviderGcpLoginOidc(
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
 
+	if o.ProjectId != "" {
+		final = append(final, "--project-id", fmt.Sprint(o.ProjectId))
+	}
+
 	final = append(final, "--provider-id", fmt.Sprint(o.ProviderId))
 
 	if o.Reason != "" {
@@ -7023,6 +7031,10 @@ func (a *API) EnvProviderGcpLoginStatic(
 
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.ProjectId != "" {
+		final = append(final, "--project-id", fmt.Sprint(o.ProjectId))
 	}
 
 	if o.Reason != "" {
@@ -13770,6 +13782,84 @@ func (a *API) OrgSetDefault(
 	}, final)
 }
 
+// OrgStartTrial corresponds to `pulumi org start-trial`.
+//
+// [EXPERIMENTAL] Start a Pulumi Cloud trial for an organization.
+//
+// Starts a free trial for an organization on the Free plan. No payment
+// method is required. You must be an organization admin or billing manager.
+func (a *API) OrgStartTrial(
+	ctx context.Context,
+	opts ...optorgstarttrial.Option,
+) (base.CommandResult, error) {
+	o := optorgstarttrial.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"org", "start-trial"}
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.Org != "" {
+		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Output != "" {
+		final = append(final, "--output", fmt.Sprint(o.Output))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
 // OrgUsage corresponds to `pulumi org usage`.
 func (a *API) OrgUsage(
 	ctx context.Context,
@@ -14746,6 +14836,241 @@ func (a *API) SchemaCheck(
 	if len(args) > 0 {
 		final = append(final, "--")
 		final = append(final, args...)
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
+// SkillGet corresponds to `pulumi skill get`.
+//
+// [EXPERIMENTAL] Print an agent skill.
+//
+// Prints the skill's SKILL.md, so a coding agent can use the skill without installing it, followed by the skill's base directory. Paths in SKILL.md, such as references/ and scripts/, are relative to that directory.
+func (a *API) SkillGet(
+	ctx context.Context,
+	skill string,
+	opts ...optskillget.Option,
+) (base.CommandResult, error) {
+	o := optskillget.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"skill", "get"}
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	args := []string{}
+	args = append(args, fmt.Sprint(skill))
+	if len(args) > 0 {
+		final = append(final, "--")
+		final = append(final, args...)
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
+// SkillInstall corresponds to `pulumi skill install`.
+//
+// [EXPERIMENTAL] Install Pulumi's agent skills for AI coding agents.
+//
+// Without arguments, this installs Pulumi's default skills; name skills to install only those. The skills go into .agents/skills, which most coding agents read, and into Claude Code's .claude/skills. Running it again updates the skills to the latest release. Skills that were changed since they were installed, or that Pulumi didn't install, are left alone.
+//
+// With --scope global (the default), the skills are installed in your home directory, only for the agents that are installed there. With --scope project, they are installed into the current Pulumi project for all agents, so they can be committed with it.
+//
+// Agents load skills when a session starts, so start a new agent session to use them.
+func (a *API) SkillInstall(
+	ctx context.Context,
+	skill []string,
+	opts ...optskillinstall.Option,
+) (base.CommandResult, error) {
+	o := optskillinstall.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"skill", "install"}
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.Scope != "" {
+		final = append(final, "--scope", fmt.Sprint(o.Scope))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	args := []string{}
+	for _, v := range skill {
+		args = append(args, fmt.Sprint(v))
+	}
+	if len(args) > 0 {
+		final = append(final, "--")
+		final = append(final, args...)
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
+// SkillList corresponds to `pulumi skill list`.
+//
+// [EXPERIMENTAL] List the agent skills Pulumi offers, from the latest release of https://github.com/pulumi/agent-skills.
+func (a *API) SkillList(
+	ctx context.Context,
+	opts ...optskilllist.Option,
+) (base.CommandResult, error) {
+	o := optskilllist.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"skill", "list"}
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Output != "" {
+		final = append(final, "--output", fmt.Sprint(o.Output))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
 	}
 
 	return a.run(ctx, base.BaseOptions{
