@@ -1,0 +1,4 @@
+component: sdk/python
+kind: fix
+body: Hide internal loader tracebacks when reporting Python syntax errors
+time: 2026-12-11T11:53:35.334066+01:00
