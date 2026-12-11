@@ -22,6 +22,8 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
+	propertytest "github.com/pulumi/pulumi/sdk/v3/go/property/testing"
 	"github.com/stretchr/testify/require"
 	"pgregory.net/rapid"
 )
@@ -104,6 +106,7 @@ func (ps *ProgramSpec) AsLanguageRuntimeF(t require.TestingT) deploytest.Languag
 			}
 			opts := deploytest.ResourceOptions{
 				Protect:        r.Protect,
+				Inputs:         r.Inputs,
 				RetainOnDelete: &r.RetainOnDelete,
 				Parent:         rewriteURN(parent),
 				Provider:       rewriteProviderRef(r.Provider),
@@ -203,6 +206,7 @@ type ProgramSpecOptions struct {
 	PrependResourceOpts  ResourceSpecOptions
 	Action               *rapid.Generator[ProgramSpecAction]
 	InsertResourceOpts   ResourceSpecOptions
+	UpdateInputs         *rapid.Generator[property.Map]
 	UpdateProtect        *rapid.Generator[*bool]
 	UpdateRetainOnDelete *rapid.Generator[bool]
 	AddAliases           *rapid.Generator[bool]
@@ -234,6 +238,9 @@ func (pso ProgramSpecOptions) With(overrides ProgramSpecOptions) ProgramSpecOpti
 		pso.Action = overrides.Action
 	}
 	pso.InsertResourceOpts = pso.InsertResourceOpts.With(overrides.InsertResourceOpts)
+	if overrides.UpdateInputs != nil {
+		pso.UpdateInputs = overrides.UpdateInputs
+	}
 	if overrides.UpdateProtect != nil {
 		pso.UpdateProtect = overrides.UpdateProtect
 	}
@@ -258,6 +265,7 @@ var defaultProgramSpecOptions = ProgramSpecOptions{
 	PrependResourceOpts:  defaultResourceSpecOptions,
 	Action:               rapid.SampledFrom(programSpecActions),
 	InsertResourceOpts:   defaultResourceSpecOptions,
+	UpdateInputs:         propertytest.Map(3),
 	UpdateProtect:        rapid.Ptr(rapid.Bool(), true),
 	UpdateRetainOnDelete: rapid.Bool(),
 	AddAliases:           rapid.Bool(),
@@ -461,6 +469,9 @@ func GeneratedProgramSpec(
 				rds := GeneratedResourceDependencies(newSS, r, includeAll).
 					Draw(t, fmt.Sprintf("ProgramSpec.UpdatedResource[%d].Dependencies", i))
 
+				if pso.UpdateInputs != nil && !providers.IsProviderType(r.Type) {
+					r.Inputs = pso.UpdateInputs.Draw(t, fmt.Sprintf("ProgramSpec.UpdatedResource[%d].Inputs", i))
+				}
 				if pso.UpdateProtect != nil {
 					r.Protect = pso.UpdateProtect.Draw(t, fmt.Sprintf("ProgramSpec.UpdatedResource[%d].Protect", i))
 				}

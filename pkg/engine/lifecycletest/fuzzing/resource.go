@@ -27,6 +27,8 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
+	propertytest "github.com/pulumi/pulumi/sdk/v3/go/property/testing"
 	"pgregory.net/rapid"
 )
 
@@ -51,6 +53,7 @@ type ResourceSpec struct {
 	DeletedWith          resource.URN
 	ReplaceWith          []resource.URN
 	Aliases              []resource.URN
+	Inputs               property.Map
 
 	// A set of tags associated with the resource. These have no bearing on any tests but are included to aid in debugging
 	// and identifying the causes of snapshot integrity issues.
@@ -80,6 +83,7 @@ func FromResource(r *pkgresource.State) *ResourceSpec {
 		PropertyDependencies: propDeps,
 		DeletedWith:          r.DeletedWith,
 		Aliases:              aliases,
+		Inputs:               resource.FromResourcePropertyMap(r.Inputs),
 		Tags:                 map[string]bool{},
 	}
 }
@@ -164,6 +168,7 @@ func (r *ResourceSpec) Copy() *ResourceSpec {
 		PropertyDependencies: propDeps,
 		DeletedWith:          r.DeletedWith,
 		Aliases:              aliases,
+		Inputs:               r.Inputs,
 		Tags:                 tags,
 	}
 }
@@ -197,9 +202,7 @@ func (r *ResourceSpec) AsResource() *pkgresource.State {
 	// In order to allow us to control generated resource IDs (e.g. such as those returned by a provider Create call),
 	// we'll set the ResourceSpec's ID field as an input property.
 	if !providers.IsProviderType(r.Type) {
-		s.Inputs = resource.PropertyMap{
-			"__id": resource.NewProperty(r.ID.String()),
-		}
+		s.Inputs = resource.ToResourcePropertyMap(r.Inputs.Set("__id", property.New(r.ID.String())))
 	}
 
 	return s
@@ -341,6 +344,7 @@ var GeneratedResourceID = rapid.Custom(func(t *rapid.T) resource.ID {
 
 // A set of options for configuring the generation of a ResourceSpec.
 type ResourceSpecOptions struct {
+	Inputs             *rapid.Generator[property.Map]
 	Custom             *rapid.Generator[bool]
 	Protect            *rapid.Generator[*bool]
 	PendingReplacement *rapid.Generator[bool]
@@ -349,6 +353,9 @@ type ResourceSpecOptions struct {
 
 // Returns a copy of the given ResourceSpecOptions with the given overrides applied.
 func (rso ResourceSpecOptions) With(overrides ResourceSpecOptions) ResourceSpecOptions {
+	if overrides.Inputs != nil {
+		rso.Inputs = overrides.Inputs
+	}
 	if overrides.Custom != nil {
 		rso.Custom = overrides.Custom
 	}
@@ -367,6 +374,7 @@ func (rso ResourceSpecOptions) With(overrides ResourceSpecOptions) ResourceSpecO
 
 // A default set of ResourceSpecOptions. By default, all configurations are equally likely.
 var defaultResourceSpecOptions = ResourceSpecOptions{
+	Inputs:             propertytest.Map(3),
 	Custom:             rapid.Bool(),
 	Protect:            rapid.Ptr(rapid.Bool(), true),
 	PendingReplacement: rapid.Bool(),
@@ -427,6 +435,7 @@ func GeneratedResourceSpec(
 		typ := GeneratedResourceType(pkg).Draw(t, "ResourceSpec.Type")
 		name := GeneratedResourceName.Draw(t, "ResourceSpec.Name")
 		custom := rso.Custom.Draw(t, "ResourceSpec.Custom")
+		inputs := rso.Inputs.Draw(t, "ResourceSpec.Inputs")
 		id := resource.ID("")
 		if custom {
 			id = GeneratedResourceID.Draw(t, "ResourceSpec.ID")
@@ -444,6 +453,7 @@ func GeneratedResourceSpec(
 			Protect:            rso.Protect.Draw(t, "ResourceSpec.Protect"),
 			PendingReplacement: rso.PendingReplacement.Draw(t, "ResourceSpec.PendingReplacement"),
 			RetainOnDelete:     rso.RetainOnDelete.Draw(t, "ResourceSpec.RetainOnDelete"),
+			Inputs:             inputs,
 
 			Provider:             fmt.Sprintf("%s::%s", provider.URN(), provider.ID),
 			Dependencies:         []resource.URN{},

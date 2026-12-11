@@ -17,6 +17,7 @@ package fuzzing
 import (
 	"fmt"
 	"maps"
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ import (
 	lt "github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest/framework"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/stretchr/testify/require"
 )
 
@@ -78,6 +80,7 @@ func writePackageImports(b *strings.Builder) {
 import (
 	"context"
 	"fmt"
+	"math"
 	"testing"
 
 	"github.com/blang/semver"
@@ -90,6 +93,9 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/archive"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/asset"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/urn"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
 
 	lt "github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest/framework"
@@ -154,6 +160,97 @@ func (g *generator) writeBlock(
 	block(g)
 	g.dedent()
 	g.writeLine(suffix)
+}
+
+func propertyMapExpression(m property.Map) string {
+	var b strings.Builder
+	b.WriteString("property.NewMap(map[string]property.Value{")
+	for k, v := range m.AllStable() {
+		fmt.Fprintf(&b, "%q: %s,", k, propertyValueExpression(v))
+	}
+	b.WriteString("})")
+	return b.String()
+}
+
+func propertyValueExpression(v property.Value) string {
+	var expression string
+	switch {
+	case v.IsNull():
+		expression = "property.Value{}"
+	case v.IsBool():
+		expression = fmt.Sprintf("property.New(%t)", v.AsBool())
+	case v.IsNumber():
+		expression = fmt.Sprintf("property.New(math.Float64frombits(%#x))", math.Float64bits(v.AsNumber()))
+	case v.IsString():
+		expression = fmt.Sprintf("property.New(%q)", v.AsString())
+	case v.IsComputed():
+		expression = "property.New(property.Computed)"
+	case v.IsArray():
+		var b strings.Builder
+		b.WriteString("property.New([]property.Value{")
+		for _, element := range v.AsArray().All() {
+			b.WriteString(propertyValueExpression(element))
+			b.WriteByte(',')
+		}
+		b.WriteString("})")
+		expression = b.String()
+	case v.IsMap():
+		expression = "property.New(" + propertyMapExpression(v.AsMap()) + ")"
+	case v.IsAsset():
+		a := v.AsAsset()
+		expression = fmt.Sprintf(
+			"property.New[property.Asset](&asset.Asset{Sig: %q, Hash: %q, Text: %q, Path: %q, URI: %q})",
+			a.Sig, a.Hash, a.Text, a.Path, a.URI)
+	case v.IsArchive():
+		expression = "property.New[property.Archive](" + archiveExpression(v.AsArchive()) + ")"
+	case v.IsResourceReference():
+		ref := v.AsResourceReference()
+		expression = fmt.Sprintf(
+			"property.New(property.ResourceReference{URN: urn.URN(%q), Name: %q, Type: %q, ID: %s, PackageVersion: %q})",
+			ref.URN, ref.Name, ref.Type, propertyValueExpression(ref.ID), ref.PackageVersion)
+	default:
+		panic(fmt.Sprintf("unsupported property value: %v", v))
+	}
+
+	if v.IsSecret() {
+		expression = "(" + expression + ").WithSecret(true)"
+	}
+	if dependencies := v.Dependencies(); len(dependencies) > 0 {
+		var b strings.Builder
+		fmt.Fprintf(&b, "(%s).WithDependencies([]urn.URN{", expression)
+		for _, dependency := range dependencies {
+			fmt.Fprintf(&b, "%q,", dependency)
+		}
+		b.WriteString("})")
+		expression = b.String()
+	}
+	return expression
+}
+
+func archiveExpression(a property.Archive) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "&archive.Archive{Sig: %q, Hash: %q, Path: %q, URI: %q", a.Sig, a.Hash, a.Path, a.URI)
+	if a.Assets != nil {
+		b.WriteString(", Assets: map[string]any{")
+		for _, k := range slices.Sorted(maps.Keys(a.Assets)) {
+			fmt.Fprintf(&b, "%q: ", k)
+			switch element := a.Assets[k].(type) {
+			case property.Asset:
+				fmt.Fprintf(&b, "&asset.Asset{Sig: %q, Hash: %q, Text: %q, Path: %q, URI: %q}",
+					element.Sig, element.Hash, element.Text, element.Path, element.URI)
+			case property.Archive:
+				b.WriteString(archiveExpression(element))
+			case nil:
+				b.WriteString("nil")
+			default:
+				panic(fmt.Sprintf("unsupported archive member: %T", element))
+			}
+			b.WriteByte(',')
+		}
+		b.WriteByte('}')
+	}
+	b.WriteByte('}')
+	return b.String()
 }
 
 // writeSnapshotTestFunction writes a Go test function that reproduces the scenario captured by the given *Specs using
@@ -616,13 +713,8 @@ func writeSnapshotStatements(t require.TestingT, snapSpec *SnapshotSpec) func(g 
 					}
 
 					if !providers.IsProviderType(r.Type) {
-						g.writeBlock(
-							"Inputs: resource.PropertyMap{",
-							func(g *generator) {
-								g.writeLinef("\"__id\": resource.NewProperty(\"%s\"),", r.ID.String())
-							},
-							"},",
-						)
+						inputs := r.Inputs.Set("__id", property.New(r.ID.String()))
+						g.writeLinef("Inputs: resource.ToResourcePropertyMap(%s),", propertyMapExpression(inputs))
 					}
 				},
 				"}",
@@ -772,6 +864,9 @@ func writeResourceRegistrationStatements(t require.TestingT, rs []*ResourceSpec)
 						g.writeLine("// PendingReplacement: true,")
 					}
 
+					if r.Inputs.Len() > 0 {
+						g.writeLinef("Inputs: %s,", propertyMapExpression(r.Inputs))
+					}
 					if r.Protect != nil {
 						g.writeLinef("Protect: new(%v),", *r.Protect)
 					}
