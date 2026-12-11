@@ -106,24 +106,23 @@ var expectedFailures = map[string]string{
 	"l2-config-default-from-invoke":      "config variable defaulting to an invoke result is never declared; generated code does not compile",                                    //nolint:lll
 	"l1-config-types-object":             "fails to compile",
 	"l1-operator-precedence":             "exporting a conditional expression of type string passes a string, not a pulumi.Input; does not compile", //nolint:lll
-	"l1-config-types-optional":           "fails to compile: cfg.GetObject signature mismatch (same as l1-config-types-object)",                     //nolint:lll
 	"l1-builtin-try":                     "pulumi#18506 Support try in Go program generation",
 	"l1-expand-final":                    "Go program generation does not support `...` argument expansion",
 	"l1-builtin-can":                     "pulumi#18570 Support can in Go program generation",
-	"l1-builtin-list":                    "list(string) config decoded as string; element/split emit TODO stubs",
+	"l1-builtin-list":                    "the singleOrNone helper panics on an empty list instead of returning null",
 	"l1-builtin-object":                  "entries/lookup emit TODO stubs",
 	"l1-builtin-range":                   "range emits a TODO stub",
 	"l2-builtin-object":                  "entries/lookup emit TODO stubs",
 	"l1-builtin-to-json":                 "Go doesn't support output based toJSON",
-	"l2-resource-config-objects":         "cannot convert plainBooleanMap (variable of type string) to type pulumi.BoolMap", //nolint:lll
+	"l2-resource-config-objects":         "cannot use plainNumberArray (variable of type []float64) as pulumi.Float64ArrayInput", //nolint:lll
 	"l2-resource-schema-secret":          "does not preserve schema-secret unknown outputs",
 
 	"l2-plain": "map literals nested in plain list elements render without a type; generated code does not compile",
 
 	// pulumi/pulumi#18345
-	"l2-component-program-resource-ref":   "pulumi#18140: cannot use ref.Value (variable of type pulumi.StringOutput) as string value in return statement",               //nolint:lll
-	"l2-component-component-resource-ref": "pulumi#18140: cannot use ref.Value (variable of type pulumi.StringOutput) as string value in return statement",               //nolint:lll
-	"l3-range":                            "list(string) and map(string) config values decoded as raw JSON strings by cfg.Require; cannot range over string as list/map", //nolint:lll
+	"l2-component-program-resource-ref":   "pulumi#18140: cannot use ref.Value (variable of type pulumi.StringOutput) as string value in return statement", //nolint:lll
+	"l2-component-component-resource-ref": "pulumi#18140: cannot use ref.Value (variable of type pulumi.StringOutput) as string value in return statement", //nolint:lll
+	"l3-range":                            "fails with syntax errors: index < createBool (mismatched types int and bool)",
 	"l3-range-resource-output-traversal":  "pulumi#21678: cannot range over an ArrayOutput",
 	"l3-range-invoke-output-traversal":    "pulumi#21678: len() of an invoke's ArrayOutput does not compile",
 	"l3-for":                              "syntax errors",
