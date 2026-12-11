@@ -18,8 +18,6 @@ package passphrase
 import (
 	"bufio"
 	"context"
-	cryptorand "crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,58 +31,12 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
 const Type = "passphrase"
 
 var ErrIncorrectPassphrase = errors.New("incorrect passphrase")
-
-// given a passphrase and an encryption state, construct a Crypter from it. Our encryption
-// state value is a version tag followed by version specific state information. Presently, we only have one version
-// we support (`v1`) which is AES-256-GCM using a key derived from a passphrase using 1,000,000 iterations of PDKDF2
-// using SHA256.
-func symmetricCrypterFromPhraseAndState(ctx context.Context, phrase string, state string) (config.Crypter, error) {
-	splits := strings.SplitN(state, ":", 3)
-	if len(splits) != 3 {
-		return nil, errors.New("malformed state value")
-	}
-
-	if splits[0] != "v1" {
-		return nil, errors.New("unknown state version")
-	}
-
-	salt, err := base64.StdEncoding.DecodeString(splits[1])
-	if err != nil {
-		return nil, err
-	}
-
-	decrypter := config.NewSymmetricCrypterFromPassphrase(phrase, salt)
-	decrypted, err := decrypter.DecryptValue(ctx, state[indexN(state, ":", 2)+1:])
-	if err != nil || decrypted != "pulumi" {
-		logging.V(7).Infof("incorrect passphrase: %v", err)
-		return nil, ErrIncorrectPassphrase
-	}
-
-	return decrypter, nil
-}
-
-func indexN(s string, substr string, n int) int {
-	contract.Requiref(n > 0, "n", "must be greater than 0")
-	scratch := s
-
-	for i := n; i > 0; i-- {
-		idx := strings.Index(scratch, substr)
-		if i == -1 {
-			return -1
-		}
-
-		scratch = scratch[idx+1:]
-	}
-
-	return len(s) - (len(scratch) + len(substr))
-}
 
 type localSecretsManagerState struct {
 	Salt string `json:"salt"`
@@ -159,19 +111,11 @@ func setCachedSecretsManager(state string, sm secrets.Manager) {
 }
 
 func NewPassphraseSecretsManager(ctx context.Context, phrase string) (string, secrets.Manager, error) {
-	// Produce a new salt.
-	salt := make([]byte, 8)
-	_, err := cryptorand.Read(salt)
-	contract.AssertNoErrorf(err, "could not read from system random")
+	state, crypter, err := newState(ctx, phrase)
+	if err != nil {
+		return "", nil, err
+	}
 
-	// Encrypt a message and store it with the salt so we can test if the password is correct later.
-	crypter := config.NewSymmetricCrypterFromPassphrase(phrase, salt)
-
-	msg, err := crypter.EncryptValue(ctx, "pulumi")
-	contract.AssertNoErrorf(err, "could not encrypt message")
-
-	// Encode the salt as the passphrase secrets manager state.
-	state := fmt.Sprintf("v1:%s:%s", base64.StdEncoding.EncodeToString(salt), msg)
 	jsonState, err := json.Marshal(localSecretsManagerState{
 		Salt: state,
 	})

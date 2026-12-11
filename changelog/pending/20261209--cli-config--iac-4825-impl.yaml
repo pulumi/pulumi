@@ -1,0 +1,4 @@
+component: cli/config
+kind: improvement
+body: Update salt length for the passphrase key derivation algorithm to 16 byte
+time: 2026-12-09T09:25:45.105140536+01:00
