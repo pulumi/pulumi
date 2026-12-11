@@ -1,0 +1,385 @@
+// Copyright 2026, Pulumi Corporation.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package org
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/pkg/browser"
+	"github.com/spf13/cobra"
+
+	"github.com/pulumi/pulumi/pkg/v3/backend/display"
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
+	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
+	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
+	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/agentdetect"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
+)
+
+const maxOrgInvitesPerRun = 20
+
+// orgInviteClient is the subset of cloud-API operations `pulumi org invite` needs.
+type orgInviteClient interface {
+	CreateOrgInviteLink(ctx context.Context, orgName, email, role string) (client.OrgInviteLink, error)
+	SendOrgInvites(ctx context.Context, orgName string, inviteIDs []string) (client.SendOrgInvitesResponse, error)
+}
+
+// orgInviteTarget is what the factory resolves: a client, the effective
+// organization, and the console members page used in recovery messages.
+type orgInviteTarget struct {
+	client     orgInviteClient
+	org        string
+	membersURL string
+}
+
+type orgInviteClientFactory func(ctx context.Context, orgFlag string) (orgInviteTarget, error)
+
+type orgInviteArgs struct {
+	org          string
+	role         string
+	link         bool
+	noBrowser    bool
+	outputFormat outputflag.OutputFlag[orgInviteRenderFunc]
+}
+
+// orgInviteEnv holds the side effects of opening the confirmation link so tests can replace them.
+type orgInviteEnv struct {
+	// progress receives human-readable lines. It is stdout for text output and
+	// stderr for JSON output, so the JSON document on stdout stays parseable.
+	progress       io.Writer
+	canOpenBrowser func() bool
+	openBrowser    func(url string) error
+}
+
+func defaultOrgInviteEnv(stdout, stderr io.Writer, jsonOutput bool) orgInviteEnv {
+	progress := stdout
+	if jsonOutput {
+		progress = stderr
+	}
+	return orgInviteEnv{
+		progress: progress,
+		// Same rule `pulumi login` uses before launching a browser: a person at an
+		// interactive terminal, or a coding agent running on the user's machine.
+		canOpenBrowser: func() bool {
+			return cmdutil.Interactive() || agentdetect.Detect(os.Getenv) != ""
+		},
+		openBrowser: browser.OpenURL,
+	}
+}
+
+func defaultOrgInviteOutputFormat() outputflag.OutputFlag[orgInviteRenderFunc] {
+	return outputflag.OutputFlag[orgInviteRenderFunc]{
+		RenderForTerminal: renderOrgInviteText,
+		RenderJSON:        renderOrgInviteJSON,
+	}
+}
+
+func newOrgInviteCmd() *cobra.Command {
+	return newOrgInviteCmdWith(defaultOrgInviteClientFactory)
+}
+
+func newOrgInviteCmdWith(factory orgInviteClientFactory) *cobra.Command {
+	contract.Assertf(factory != nil, "orgInviteClientFactory must not be nil")
+	var args orgInviteArgs
+	args.outputFormat = defaultOrgInviteOutputFormat()
+
+	cmd := &cobra.Command{
+		Use:   "invite",
+		Short: "[EXPERIMENTAL] Invite people to an organization by email",
+		Long: "[EXPERIMENTAL] Invite people to an organization by email.\n" +
+			"\n" +
+			"Each organization can email a limited number of invitations directly from\n" +
+			"the CLI. Past that allowance, the invitations are created but not emailed:\n" +
+			"the CLI prints a link, and opens your browser if it can, where you confirm\n" +
+			"the send. The command doesn't wait for that.\n" +
+			"\n" +
+			"With --link, no email is sent: the CLI prints an invitation link for each\n" +
+			"address for you to share yourself. Only the invited address can accept it.",
+		Example: "  # Invite two people as members of your default organization\n" +
+			"  pulumi org invite alice@example.com bob@example.com\n\n" +
+			"  # Invite an admin to a specific organization\n" +
+			"  pulumi org invite carol@example.com --org acme --role admin\n\n" +
+			"  # Print invitation links to share yourself, without sending email\n" +
+			"  pulumi org invite dave@example.com --link",
+		RunE: func(cmd *cobra.Command, posArgs []string) error {
+			env := defaultOrgInviteEnv(cmd.OutOrStdout(), cmd.ErrOrStderr(), args.outputFormat.String() == "json")
+			return runOrgInvite(cmd.Context(), cmd.OutOrStdout(), env, factory, posArgs, args)
+		},
+	}
+
+	constrictor.AttachArguments(cmd, &constrictor.Arguments{
+		Arguments: []constrictor.Argument{
+			{Name: "email"},
+		},
+		Required: 1,
+		Variadic: true,
+	})
+
+	cmd.Flags().StringVar(&args.org, "org", "", "The organization to invite people to")
+	cmd.Flags().StringVar(&args.role, "role", "member", "The role to give invited people: member or admin")
+	cmd.Flags().BoolVar(&args.link, "link", false,
+		"Print an invitation link for each address instead of sending email")
+	cmd.Flags().BoolVar(&args.noBrowser, "no-browser", false,
+		"Don't open a browser when the send needs confirmation; print the link only")
+	outputflag.VarP(cmd.Flags(), &args.outputFormat)
+
+	return cmd
+}
+
+func defaultOrgInviteClientFactory(ctx context.Context, orgFlag string) (orgInviteTarget, error) {
+	ws := pkgWorkspace.Instance
+	opts := display.Options{Color: cmdutil.GetGlobalColorization()}
+
+	be, err := cmdBackend.CurrentBackend(ctx, ws, cmdBackend.DefaultLoginManager, nil, opts)
+	if err != nil {
+		return orgInviteTarget{}, err
+	}
+	cloudBackend, ok := be.(httpstate.Backend)
+	if !ok {
+		return orgInviteTarget{}, errors.New(
+			"inviting organization members requires the Pulumi Cloud backend; run `pulumi login`")
+	}
+
+	userName, orgs, _, err := cloudBackend.CurrentUser()
+	if err != nil {
+		return orgInviteTarget{}, err
+	}
+
+	org := orgFlag
+	if org == "" {
+		if org, err = cloudBackend.GetDefaultOrg(ctx); err != nil {
+			return orgInviteTarget{}, err
+		}
+	}
+	if org == "" || org == userName {
+		return orgInviteTarget{}, errors.New(
+			"pass --org, or set a default organization with `pulumi org set-default`; " +
+				"you can't invite people to your personal account")
+	}
+	if !slices.Contains(orgs, org) {
+		return orgInviteTarget{}, fmt.Errorf("user %s is not a member of organization %s", userName, org)
+	}
+
+	membersURL := client.CloudConsoleURL(cloudBackend.CloudURL(), org, "members")
+	if membersURL == "" {
+		membersURL = "the organization's Members page in Pulumi Cloud"
+	}
+	return orgInviteTarget{client: cloudBackend.Client(), org: org, membersURL: membersURL}, nil
+}
+
+// orgInviteResult is the final state of a run, rendered as text or JSON.
+type orgInviteResult struct {
+	Organization string `json:"organization"`
+	// Status is "sent" (emails went out), "confirmation_required" (nothing emailed
+	// until someone confirms at ConfirmationURL), or "link" (links printed, nothing emailed).
+	Status               string                  `json:"status"`
+	Invites              []orgInviteResultInvite `json:"invites"`
+	ConfirmationURL      string                  `json:"confirmationUrl,omitempty"`
+	FreeInvitesRemaining *int                    `json:"freeInvitesRemaining,omitempty"`
+}
+
+type orgInviteResultInvite struct {
+	ID              string `json:"id"`
+	Email           string `json:"email"`
+	AcceptInviteURL string `json:"acceptInviteUrl,omitempty"`
+}
+
+func runOrgInvite(
+	ctx context.Context, w io.Writer, env orgInviteEnv,
+	factory orgInviteClientFactory, rawEmails []string, args orgInviteArgs,
+) error {
+	emails, err := normalizeInviteEmails(rawEmails)
+	if err != nil {
+		return err
+	}
+	role := strings.ToLower(strings.TrimSpace(args.role))
+	if role != "member" && role != "admin" {
+		return fmt.Errorf("invalid --role %q: use member or admin", args.role)
+	}
+
+	target, err := factory(ctx, args.org)
+	if err != nil {
+		return err
+	}
+
+	result := orgInviteResult{Organization: target.org}
+	for _, email := range emails {
+		link, err := target.client.CreateOrgInviteLink(ctx, target.org, email, role)
+		if err != nil {
+			if len(result.Invites) > 0 {
+				return fmt.Errorf("%w (invitations already created for %s are pending; "+
+					"send them from %s)", err, joinEnglish(inviteEmails(result.Invites)), target.membersURL)
+			}
+			return err
+		}
+		result.Invites = append(result.Invites, orgInviteResultInvite{
+			ID: link.ID, Email: email, AcceptInviteURL: link.AcceptInviteURL,
+		})
+	}
+
+	if args.link {
+		result.Status = "link"
+		return args.outputFormat.Get()(w, result)
+	}
+
+	ids := make([]string, len(result.Invites))
+	for i, inv := range result.Invites {
+		ids[i] = inv.ID
+		result.Invites[i].AcceptInviteURL = ""
+	}
+
+	sendResp, err := target.client.SendOrgInvites(ctx, target.org, ids)
+	if err != nil {
+		return fmt.Errorf("%w (the invitations are pending; send them from %s)", err, target.membersURL)
+	}
+
+	result.FreeInvitesRemaining = sendResp.FreeInvitesRemaining
+	switch sendResp.Status {
+	case client.OrgInviteSendStatusSent:
+		result.Status = client.OrgInviteSendStatusSent
+		return args.outputFormat.Get()(w, result)
+	case client.OrgInviteSendStatusConfirmationRequired:
+		result.Status = client.OrgInviteSendStatusConfirmationRequired
+		result.ConfirmationURL = sendResp.ConfirmationURL
+		if err := args.outputFormat.Get()(w, result); err != nil {
+			return err
+		}
+		if !args.noBrowser && env.canOpenBrowser() {
+			if err := env.openBrowser(sendResp.ConfirmationURL); err != nil {
+				fmt.Fprintln(env.progress, "Couldn't open a browser; open the link above yourself.")
+			} else {
+				fmt.Fprintln(env.progress, "Opened your browser.")
+			}
+		}
+		return nil
+	default:
+		return fmt.Errorf("unexpected send status %q from Pulumi Cloud", sendResp.Status)
+	}
+}
+
+type orgInviteRenderFunc func(w io.Writer, result orgInviteResult) error
+
+func renderOrgInviteText(w io.Writer, result orgInviteResult) error {
+	if result.Status == "link" {
+		linkWord := "links"
+		if len(result.Invites) == 1 {
+			linkWord = "link"
+		}
+		fmt.Fprintf(w, "Created %d invitation %s for %s. No email was sent.\n\n",
+			len(result.Invites), linkWord, result.Organization)
+		for _, inv := range result.Invites {
+			fmt.Fprintln(w, inv.Email)
+			fmt.Fprintf(w, "  %s\n", inv.AcceptInviteURL)
+		}
+		fmt.Fprintln(w, "\nShare each link with its recipient. Only the invited email address can accept it.")
+		return nil
+	}
+
+	if result.Status == client.OrgInviteSendStatusConfirmationRequired {
+		fmt.Fprintf(w, "Created %s for %s. To email %s, confirm in your browser:\n",
+			pluralInvitations(len(result.Invites)), result.Organization, themOrIt(len(result.Invites)))
+		fmt.Fprintf(w, "  %s\n", result.ConfirmationURL)
+		return nil
+	}
+
+	fmt.Fprintf(w, "Emailed invitations to %s.\n", joinEnglish(inviteEmails(result.Invites)))
+	if result.FreeInvitesRemaining != nil {
+		fmt.Fprintf(w, "%s can send %d more %s from the CLI before needing browser confirmation.\n",
+			result.Organization, *result.FreeInvitesRemaining, pluralWord(*result.FreeInvitesRemaining))
+	}
+	return nil
+}
+
+func renderOrgInviteJSON(w io.Writer, result orgInviteResult) error {
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	return enc.Encode(result)
+}
+
+// normalizeInviteEmails trims, loosely validates, and case-insensitively dedupes
+// the addresses, keeping the first spelling of each.
+func normalizeInviteEmails(raw []string) ([]string, error) {
+	seen := map[string]bool{}
+	var emails []string
+	for _, r := range raw {
+		email := strings.TrimSpace(r)
+		local, domain, ok := strings.Cut(email, "@")
+		if !ok || local == "" || !strings.Contains(domain, ".") || strings.ContainsAny(domain, "@") ||
+			strings.ContainsAny(email, " \t<>,;") || strings.HasPrefix(domain, ".") || strings.HasSuffix(domain, ".") {
+			return nil, fmt.Errorf("%q doesn't look like an email address", r)
+		}
+		key := strings.ToLower(email)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		emails = append(emails, email)
+	}
+	if len(emails) > maxOrgInvitesPerRun {
+		return nil, fmt.Errorf("you can invite at most %d people at a time; got %d", maxOrgInvitesPerRun, len(emails))
+	}
+	return emails, nil
+}
+
+func inviteEmails(invites []orgInviteResultInvite) []string {
+	emails := make([]string, len(invites))
+	for i, inv := range invites {
+		emails[i] = inv.Email
+	}
+	return emails
+}
+
+func joinEnglish(items []string) string {
+	switch len(items) {
+	case 0:
+		return ""
+	case 1:
+		return items[0]
+	case 2:
+		return items[0] + " and " + items[1]
+	default:
+		return strings.Join(items[:len(items)-1], ", ") + ", and " + items[len(items)-1]
+	}
+}
+
+func pluralWord(n int) string {
+	if n == 1 {
+		return "invitation"
+	}
+	return "invitations"
+}
+
+func themOrIt(n int) string {
+	if n == 1 {
+		return "it"
+	}
+	return "them"
+}
+
+func pluralInvitations(n int) string {
+	return fmt.Sprintf("%d %s", n, pluralWord(n))
+}
