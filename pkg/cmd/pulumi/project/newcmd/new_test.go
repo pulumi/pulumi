@@ -1577,3 +1577,62 @@ func TestNewCmdYesDoesNotOverwriteExistingPulumiYAML(t *testing.T) {
 	require.NoError(t, readErr)
 	assert.Equal(t, "name: existing\n", string(contents))
 }
+
+func TestDeclaresPipeline(t *testing.T) {
+	t.Parallel()
+
+	pkg := func(name string, kind apitype.PluginKind) workspace.PackageDescriptor {
+		return workspace.PackageDescriptor{PluginDescriptor: workspace.PluginDescriptor{Name: name, Kind: kind}}
+	}
+	assert.True(t, declaresPipeline([]workspace.PackageDescriptor{
+		pkg("aws", apitype.ResourcePlugin), pkg("delivery", apitype.ResourcePlugin),
+	}))
+	assert.False(t, declaresPipeline([]workspace.PackageDescriptor{pkg("aws", apitype.ResourcePlugin)}))
+	assert.False(t, declaresPipeline([]workspace.PackageDescriptor{pkg("delivery", apitype.LanguagePlugin)}))
+	assert.False(t, declaresPipeline(nil))
+}
+
+func TestPrintNextSteps(t *testing.T) {
+	t.Parallel()
+
+	const pipelineNote = "This project is a Pulumi Delivery pipeline. Register it from a git repository that has an " +
+		"`origin` remote. Pipeline runs read the program from that repository, so commit and push the project.\n\n"
+	tests := []struct {
+		name         string
+		cwd          string
+		generateOnly bool
+		pipeline     bool
+		want         string
+	}{
+		{
+			name: "deploy",
+			cwd:  "/work",
+			want: "To perform an initial deployment, run `pulumi up`\n\n",
+		},
+		{
+			name:         "deploy after several commands",
+			cwd:          "/work/app",
+			generateOnly: true,
+			want: "To perform an initial deployment, run the following commands:\n\n" +
+				"   1. cd app\n   2. pulumi install\n   3. pulumi stack init\n\n" +
+				"Then, run `pulumi up`\n\n",
+		},
+		{
+			name:     "register",
+			cwd:      "/work/shop-delivery",
+			pipeline: true,
+			want: pipelineNote +
+				"To register the pipeline, run 'cd shop-delivery', then, run `pulumi delivery register`\n\n",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var buf bytes.Buffer
+			printNextSteps(&buf, &workspace.Project{}, "/work", tt.cwd, tt.generateOnly, tt.pipeline,
+				display.Options{Color: colors.Never})
+			assert.Equal(t, tt.want, buf.String())
+		})
+	}
+}

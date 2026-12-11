@@ -24,6 +24,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -453,7 +454,7 @@ func runNew(ctx context.Context, args newArgs) (err error) {
 	}
 
 	// Print out next steps.
-	printNextSteps(args.stdout, proj, originalCwd, cwd, args.generateOnly, opts)
+	printNextSteps(args.stdout, proj, originalCwd, cwd, args.generateOnly, declaresPipeline(packages), opts)
 
 	if template.Quickstart != "" {
 		fmt.Fprintln(args.stdout, template.Quickstart)
@@ -847,9 +848,18 @@ func makePromptValidator(prompt plugin.RuntimeOptionPrompt) func(string) error {
 	}
 }
 
-// printNextSteps prints out a series of commands that the user needs to run before their stack is able to be updated.
+// declaresPipeline reports whether the program uses the Pulumi Delivery provider, which makes the project a
+// pipeline that is registered rather than deployed.
+func declaresPipeline(packages []workspace.PackageDescriptor) bool {
+	return slices.ContainsFunc(packages, func(p workspace.PackageDescriptor) bool {
+		return p.Kind == apitype.ResourcePlugin && p.Name == "delivery"
+	})
+}
+
+// printNextSteps prints out a series of commands that the user needs to run before they can deploy the stack, or
+// register the pipeline when pipeline is true.
 func printNextSteps(
-	w io.Writer, proj *workspace.Project, originalCwd, cwd string, generateOnly bool, opts display.Options,
+	w io.Writer, proj *workspace.Project, originalCwd, cwd string, generateOnly, pipeline bool, opts display.Options,
 ) {
 	var commands []string
 
@@ -880,25 +890,33 @@ func printNextSteps(
 		commands = append(commands, "pulumi stack init")
 	}
 
+	goal, final := "To perform an initial deployment", "pulumi up"
+	if pipeline {
+		goal, final = "To register the pipeline", "pulumi delivery register"
+		fmt.Fprintln(w, "This project is a Pulumi Delivery pipeline. Register it from a git repository that has an "+
+			"`origin` remote. Pipeline runs read the program from that repository, so commit and push the project.")
+		fmt.Fprintln(w)
+	}
+
 	if len(commands) == 0 { // No additional commands need to be run.
-		deployMsg := "To perform an initial deployment, run `pulumi up`"
-		deployMsg = colors.Highlight(deployMsg, "pulumi up", colors.BrightBlue+colors.Bold)
+		deployMsg := fmt.Sprintf("%s, run `%s`", goal, final)
+		deployMsg = colors.Highlight(deployMsg, final, colors.BrightBlue+colors.Bold)
 		fmt.Fprintln(w, opts.Color.Colorize(deployMsg))
 		fmt.Fprintln(w)
 		return
 	}
 
 	if len(commands) == 1 { // Only one additional command need to be run.
-		deployMsg := fmt.Sprintf("To perform an initial deployment, run '%s', then, run `pulumi up`", commands[0])
+		deployMsg := fmt.Sprintf("%s, run '%s', then, run `%s`", goal, commands[0], final)
 		deployMsg = colors.Highlight(deployMsg, commands[0], colors.BrightBlue+colors.Bold)
-		deployMsg = colors.Highlight(deployMsg, "pulumi up", colors.BrightBlue+colors.Bold)
+		deployMsg = colors.Highlight(deployMsg, final, colors.BrightBlue+colors.Bold)
 		fmt.Fprintln(w, opts.Color.Colorize(deployMsg))
 		fmt.Fprintln(w)
 		return
 	}
 
 	// One or more additional commands needs to be run.
-	fmt.Fprintln(w, "To perform an initial deployment, run the following commands:")
+	fmt.Fprintf(w, "%s, run the following commands:\n", goal)
 	fmt.Fprintln(w)
 	for i, cmd := range commands {
 		cmdColors := colors.BrightBlue + colors.Bold + cmd + colors.Reset
@@ -906,7 +924,7 @@ func printNextSteps(
 	}
 	fmt.Fprintln(w)
 
-	upMsg := colors.Highlight("Then, run `pulumi up`", "pulumi up", colors.BrightBlue+colors.Bold)
+	upMsg := colors.Highlight(fmt.Sprintf("Then, run `%s`", final), final, colors.BrightBlue+colors.Bold)
 	fmt.Fprintln(w, opts.Color.Colorize(upMsg))
 	fmt.Fprintln(w)
 }
