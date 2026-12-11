@@ -44,8 +44,12 @@ import (
 func createStackWithResources(
 	t *testing.T, b diy.Backend, stackName string, resources []*pkgresource.State,
 ) backend.Stack {
-	sm := b64.NewBase64SecretsManager()
+	return createStackWithSecretsManager(t, b, stackName, b64.NewBase64SecretsManager(), resources)
+}
 
+func createStackWithSecretsManager(
+	t *testing.T, b diy.Backend, stackName string, sm secrets.Manager, resources []*pkgresource.State,
+) backend.Stack {
 	snap := deploy.NewSnapshot(deploy.Manifest{}, sm, resources, nil, deploy.SnapshotMetadata{}, nil, nil)
 	ctx := t.Context()
 
@@ -2366,6 +2370,8 @@ func TestStageMoves(t *testing.T) {
 	expectedStdout := `Staged moving the following resources from organization/test/sourceStack to organization/test/destB in ` + path + `:
 
   - urn:pulumi:sourceStack::test::a:b:c::one
+
+Run ` + "`pulumi state apply " + path + "`" + ` to perform all staged operations
 Staged moving the following resources from organization/test/sourceStack to organization/other/destC in ` + path + `:
 
   - urn:pulumi:sourceStack::test::a:b:c::two
@@ -2374,6 +2380,8 @@ Staged moving the following resources from organization/test/sourceStack to orga
 Excluding:
 
   - urn:pulumi:sourceStack::test::a:b:c::three
+
+Run ` + "`pulumi state apply " + path + "`" + ` to perform all staged operations
 `
 	require.Equal(t, expectedStdout, stdout.String())
 
