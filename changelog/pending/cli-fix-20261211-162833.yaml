@@ -1,0 +1,4 @@
+component: cli
+kind: fix
+body: Print the console URL and add --no-browser to skip opening a browser
+time: 2026-12-11T16:28:33.427971+01:00
