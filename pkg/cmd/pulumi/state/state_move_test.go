@@ -895,7 +895,7 @@ func TestEmptyDestStack(t *testing.T) {
 		return b64.NewBase64SecretsManager(), nil
 	})
 	mp = mp.Add("passphrase", func(state json.RawMessage) (secrets.Manager, error) {
-		return passphrase.NewPromptingPassphraseSecretsManagerFromState(state)
+		return passphrase.NewPromptingPassphraseSecretsManagerFromState(t.Context(), state)
 	})
 
 	t.Chdir(tmpDir)
@@ -1397,7 +1397,7 @@ func TestMoveSecret(t *testing.T) {
 		return b64.NewBase64SecretsManager(), nil
 	})
 	mp = mp.Add("passphrase", func(state json.RawMessage) (secrets.Manager, error) {
-		return passphrase.NewPromptingPassphraseSecretsManagerFromState(state)
+		return passphrase.NewPromptingPassphraseSecretsManagerFromState(t.Context(), state)
 	})
 
 	t.Chdir(tmpDir)
@@ -1496,7 +1496,7 @@ func TestMoveSecretOutsideOfProjectDir(t *testing.T) {
 		return b64.NewBase64SecretsManager(), nil
 	})
 	mp = mp.Add("passphrase", func(state json.RawMessage) (secrets.Manager, error) {
-		return passphrase.NewPromptingPassphraseSecretsManagerFromState(state)
+		return passphrase.NewPromptingPassphraseSecretsManagerFromState(t.Context(), state)
 	})
 
 	var stdout bytes.Buffer
@@ -1569,7 +1569,7 @@ func TestMoveSecretNotInDestProjectDir(t *testing.T) {
 		return b64.NewBase64SecretsManager(), nil
 	})
 	mp = mp.Add("passphrase", func(state json.RawMessage) (secrets.Manager, error) {
-		return passphrase.NewPromptingPassphraseSecretsManagerFromState(state)
+		return passphrase.NewPromptingPassphraseSecretsManagerFromState(t.Context(), state)
 	})
 
 	t.Chdir(tmpDir)

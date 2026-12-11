@@ -73,7 +73,7 @@ func CreateSecretsManagerForExistingStack(
 	if isDefaultSecretsProvider {
 		_, err = stack.DefaultSecretManager(ctx, ps)
 	} else if secretsProvider == passphrase.Type {
-		_, err = passphrase.NewPromptingPassphraseSecretsManager(ps, rotateSecretsProvider)
+		_, err = passphrase.NewPromptingPassphraseSecretsManager(ctx, ps, rotateSecretsProvider)
 	} else {
 		// All other non-default secrets providers are handled by the cloud secrets provider which
 		// uses a URL schema to identify the provider
@@ -111,7 +111,7 @@ func createSecretsManagerForNewStack(
 	if isDefaultSecretsProvider {
 		sm, err = b.DefaultSecretManager(ctx, ps)
 	} else if secretsProvider == passphrase.Type {
-		sm, err = passphrase.NewPromptingPassphraseSecretsManager(ps, false /*rotateSecretsProvider*/)
+		sm, err = passphrase.NewPromptingPassphraseSecretsManager(ctx, ps, false /*rotateSecretsProvider*/)
 	} else {
 		sm, err = cloud.NewCloudSecretsManager(ps, secretsProvider, false /*rotateSecretsProvider*/)
 	}
@@ -235,6 +235,7 @@ func (l *SecretsManagerLoader) GetSecretsManager(
 		)
 	} else if ps.EncryptionSalt != "" {
 		sm, err = passphrase.NewPromptingPassphraseSecretsManager(
+			ctx,
 			ps,
 			false, /* rotateSecretsProvider */
 		)
