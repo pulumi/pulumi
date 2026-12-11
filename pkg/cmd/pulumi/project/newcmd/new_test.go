@@ -1595,8 +1595,6 @@ func TestDeclaresPipeline(t *testing.T) {
 func TestPrintNextSteps(t *testing.T) {
 	t.Parallel()
 
-	const pipelineNote = "This project is a Pulumi Delivery pipeline. Register it from a git repository that has an " +
-		"`origin` remote. Pipeline runs read the program from that repository, so commit and push the project.\n\n"
 	tests := []struct {
 		name         string
 		cwd          string
@@ -1621,8 +1619,7 @@ func TestPrintNextSteps(t *testing.T) {
 			name:     "register",
 			cwd:      "/work/shop-delivery",
 			pipeline: true,
-			want: pipelineNote +
-				"To register the pipeline, run 'cd shop-delivery', then, run `pulumi delivery register`\n\n",
+			want:     "To register the pipeline, run 'cd shop-delivery', then, run `pulumi delivery register`\n\n",
 		},
 	}
 	for _, tt := range tests {

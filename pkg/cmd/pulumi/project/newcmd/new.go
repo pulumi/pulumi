@@ -893,9 +893,6 @@ func printNextSteps(
 	goal, final := "To perform an initial deployment", "pulumi up"
 	if pipeline {
 		goal, final = "To register the pipeline", "pulumi delivery register"
-		fmt.Fprintln(w, "This project is a Pulumi Delivery pipeline. Register it from a git repository that has an "+
-			"`origin` remote. Pipeline runs read the program from that repository, so commit and push the project.")
-		fmt.Fprintln(w)
 	}
 
 	if len(commands) == 0 { // No additional commands need to be run.
