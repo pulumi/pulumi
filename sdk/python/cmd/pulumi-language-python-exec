@@ -44,7 +44,11 @@ def get_abs_module_path(mod_path):
 
 
 def _get_user_stacktrace(user_program_abspath: str) -> str:
-    """grabs the current stacktrace and truncates it to show the only stacks pertaining to a user's program"""
+    """Format compiler syntax errors or the traceback starting at the user's program."""
+    error = sys.exc_info()[1]
+    if isinstance(error, SyntaxError) and error.filename is not None:
+        return "".join(traceback.format_exception_only(type(error), error))
+
     tb = traceback.extract_tb(sys.exc_info()[2])
 
     for frame_index, frame in enumerate(tb):

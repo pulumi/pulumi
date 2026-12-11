@@ -82,6 +82,37 @@ def test_executor_reports_program_exceptions(tmp_path: Path):
 
 
 @pytest.mark.parametrize(
+    "filename, source, line, message",
+    [
+        ("__main__.py", "def broken()\n    pass\n", 1, "SyntaxError: expected ':'"),
+        ("broken.py", "def broken()\n    pass\n", 1, "SyntaxError: expected ':'"),
+        (
+            "__main__.py",
+            "if True:\npass\n",
+            2,
+            "IndentationError: expected an indented block",
+        ),
+    ],
+    ids=["main", "imported-module", "indentation"],
+)
+def test_executor_syntax_errors_omit_loader_tracebacks(
+    tmp_path: Path, filename: str, source: str, line: int, message: str
+):
+    program = source
+    if filename != "__main__.py":
+        (tmp_path / filename).write_text(source)
+        program = f"import sys\nsys.path.insert(0, {str(tmp_path)!r})\nimport broken\n"
+    result = run_executor(tmp_path, program)
+    output = result.stdout + result.stderr
+    assert result.returncode == 32, output
+    assert f'File "{tmp_path / filename}", line {line}' in output
+    assert source.splitlines()[line - 1].strip() in output
+    assert output.count(message) == 1
+    assert "Traceback" not in output
+    assert "pulumi-language-python-exec" not in output
+
+
+@pytest.mark.parametrize(
     "program, message",
     [
         (
