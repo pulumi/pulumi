@@ -435,6 +435,7 @@ func providerPluginDialOptions(ctx *Context, pkg tokens.Package, path string) []
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		rpcutil.GrpcChannelOptions(),
 	)
+	dialOpts = append(dialOpts, rpcutil.AuthDialOptions(ctx.RunToken())...)
 
 	if ctx.DialOptions != nil {
 		metadata := map[string]any{

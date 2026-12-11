@@ -526,6 +526,9 @@ func ExecPlugin(ctx *Context, bin, prefix string, kind apitype.PluginKind,
 	}
 	// Appended last to win over ambient values.
 	environment = append(environment, cloudCredentialEnvVars(ctx)...)
+	if ctx != nil && ctx.RunToken() != "" {
+		environment = append(environment, "PULUMI_RPC_TOKEN="+ctx.RunToken())
+	}
 
 	// Check to see if we have a binary we can invoke directly
 	stat, err := os.Stat(bin)

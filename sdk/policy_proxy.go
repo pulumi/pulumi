@@ -76,12 +76,18 @@ func NewPolicyProxy(ctx context.Context, stdout io.Writer) (*PolicyProxy, io.Wri
 		}()
 	}
 
+	authOpts, err := rpcutil.AuthServerInterceptorsFromEnv()
+	if err != nil {
+		return nil, nil, err
+	}
+
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: cancel,
 		Init: func(srv *grpc.Server) error {
 			pulumirpc.RegisterAnalyzerServer(srv, analyzer)
 			return nil
 		},
+		Options: authOpts,
 	})
 	if err != nil {
 		return nil, nil, err

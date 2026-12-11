@@ -16,16 +16,22 @@ package plugin
 
 import (
 	"fmt"
+	"io"
 	"net"
+	"os"
 	"testing"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/health"
+	"google.golang.org/grpc/health/grpc_health_v1"
 )
 
 func TestLogFlowArgumentPropagation(t *testing.T) {
@@ -253,4 +259,48 @@ func TestCloudCredentialEnvVars(t *testing.T) {
 		t.Parallel()
 		assert.Empty(t, cloudCredentialEnvVars(nil))
 	})
+}
+
+func TestExecPluginPassesRunToken(t *testing.T) {
+	t.Parallel()
+
+	ctx := &Context{runToken: "run-token", baseContext: t.Context()}
+	plug, err := ExecPlugin(ctx, os.Args[0], "test", apitype.ResourcePlugin, []string{"-test.run=^$"}, "", nil, false)
+	require.NoError(t, err)
+	go func() { _, _ = io.Copy(io.Discard, plug.Stdout) }()
+	go func() { _, _ = io.Copy(io.Discard, plug.Stderr) }()
+	_, err = plug.Wait(t.Context())
+	require.NoError(t, err)
+
+	require.Equal(t, "PULUMI_RPC_TOKEN=run-token", plug.Env[len(plug.Env)-1])
+}
+
+func TestPluginDialOptionsSendRunToken(t *testing.T) {
+	t.Parallel()
+
+	ctx := &Context{runToken: "run-token"}
+	for name, dialOpts := range map[string][]grpc.DialOption{
+		"provider":  providerPluginDialOptions(ctx, "", ""),
+		"analyzer":  analyzerPluginDialOptions(ctx, ""),
+		"converter": converterPluginDialOptions(ctx, "", ""),
+		"language":  langRuntimePluginDialOptions(ctx, ""),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			lis, err := net.Listen("tcp", "127.0.0.1:0")
+			require.NoError(t, err)
+			server := grpc.NewServer(rpcutil.AuthServerInterceptors("run-token", rpcutil.AuthModeRequire)...)
+			grpc_health_v1.RegisterHealthServer(server, health.NewServer())
+			go func() { _ = server.Serve(lis) }()
+			t.Cleanup(server.Stop)
+
+			conn, err := grpc.NewClient(lis.Addr().String(), dialOpts...)
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, conn.Close()) })
+
+			_, err = grpc_health_v1.NewHealthClient(conn).Check(t.Context(), &grpc_health_v1.HealthCheckRequest{})
+			require.NoError(t, err)
+		})
+	}
 }
