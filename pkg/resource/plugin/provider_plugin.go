@@ -2061,8 +2061,10 @@ func (p *provider) Construct(ctx context.Context, req ConstructRequest) (Constru
 		// Connect to the resource monitor and create an appropriate client.
 		conn, err := grpc.NewClient(
 			req.Info.MonitorAddress,
-			grpc.WithTransportCredentials(insecure.NewCredentials()),
-			rpcutil.GrpcChannelOptions(),
+			append(rpcutil.AuthDialOptions(RunToken()),
+				grpc.WithTransportCredentials(insecure.NewCredentials()),
+				rpcutil.GrpcChannelOptions(),
+			)...,
 		)
 		if err != nil {
 			return ConstructResult{}, fmt.Errorf("could not connect to resource monitor: %w", err)

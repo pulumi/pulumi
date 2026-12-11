@@ -40,6 +40,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/pkg/v3/util/pdag"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/urn"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
@@ -468,8 +469,10 @@ func (i *Interpreter) Run(ctx context.Context) error {
 
 	monitorConn, err := grpc.NewClient(
 		i.info.MonitorAddress,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		rpcutil.GrpcChannelOptions(),
+		append(rpcutil.AuthDialOptions(env.RPCToken.Value()),
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			rpcutil.GrpcChannelOptions(),
+		)...,
 	)
 	if err != nil {
 		return fmt.Errorf("connect to monitor: %w", err)
@@ -486,8 +489,10 @@ func (i *Interpreter) Run(ctx context.Context) error {
 	if i.info.EngineAddress != "" {
 		engineConn, err := grpc.NewClient(
 			i.info.EngineAddress,
-			grpc.WithTransportCredentials(insecure.NewCredentials()),
-			rpcutil.GrpcChannelOptions(),
+			append(rpcutil.AuthDialOptions(env.RPCToken.Value()),
+				grpc.WithTransportCredentials(insecure.NewCredentials()),
+				rpcutil.GrpcChannelOptions(),
+			)...,
 		)
 		if err != nil {
 			return fmt.Errorf("connect to engine: %w", err)

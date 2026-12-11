@@ -41,6 +41,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 )
 
@@ -1590,4 +1591,40 @@ func TestInvokeSourceContext(t *testing.T) {
 			})
 		}
 	}
+}
+
+type deploymentInfoMonitor struct {
+	pulumirpc.UnimplementedResourceMonitorServer
+}
+
+func (deploymentInfoMonitor) GetDeploymentInfo(context.Context, *emptypb.Empty) (*pulumirpc.DeploymentInfo, error) {
+	return &pulumirpc.DeploymentInfo{}, nil
+}
+
+func TestNewContextSendsRunToken(t *testing.T) {
+	cancel := make(chan bool)
+	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
+		Cancel: cancel,
+		Init: func(srv *grpc.Server) error {
+			pulumirpc.RegisterResourceMonitorServer(srv, deploymentInfoMonitor{})
+			pulumirpc.RegisterEngineServer(srv, pulumirpc.UnimplementedEngineServer{})
+			return nil
+		},
+		Options: rpcutil.AuthServerInterceptors("run-token", rpcutil.AuthModeRequire),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { close(cancel); <-handle.Done })
+	addr := fmt.Sprintf("127.0.0.1:%d", handle.Port)
+	info := RunInfo{Project: "proj", Stack: "stack", MonitorAddr: addr, EngineAddr: addr}
+
+	t.Setenv("PULUMI_RPC_TOKEN", "")
+	_, err = NewContext(t.Context(), info)
+	require.ErrorContains(t, err, "missing run token")
+
+	t.Setenv("PULUMI_RPC_TOKEN", "run-token")
+	ctx, err := NewContext(t.Context(), info)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, ctx.Close()) })
+	_, err = ctx.state.engine.GetRootResource(t.Context(), &pulumirpc.GetRootResourceRequest{})
+	require.Equal(t, codes.Unimplemented, status.Code(err))
 }
