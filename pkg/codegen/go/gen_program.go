@@ -2330,14 +2330,22 @@ func (g *generator) genTempsMultiReturn(w io.Writer, temps []any, zeroValueType 
 			g.isErrAssigned = true
 		case *splatTemp:
 			argTyp := g.argumentTypeName(t.Value.Each.Type(), false)
+			// A splat that gives no elements is an empty list, not null, so do not start from a nil slice.
 			if optionalPrimitive(t.Value.Each.Type()) {
-				g.Fgenf(w, "var %s %s\n", t.Name, g.argumentTypeName(model.NewListType(t.Value.Each.Type()), false))
+				g.Fgenf(w, "%s := %s{}\n", t.Name, g.argumentTypeName(model.NewListType(t.Value.Each.Type()), false))
 			} else if strings.Contains(argTyp, ".") {
-				g.Fgenf(w, "var %s %sArray\n", t.Name, argTyp)
+				g.Fgenf(w, "%s := %sArray{}\n", t.Name, argTyp)
 			} else {
-				g.Fgenf(w, "var %s []%s\n", t.Name, argTyp)
+				g.Fgenf(w, "%s := []%s{}\n", t.Name, argTyp)
 			}
-			g.Fgenf(w, "for _, val0 := range %.v {\n", t.Value.Source)
+			switch {
+			case !t.Value.SourceIsValue():
+				g.Fgenf(w, "for _, val0 := range %.v {\n", t.Value.Source)
+			case model.IsOptionalType(t.Value.Source.Type()):
+				g.Fgenf(w, "if val0 := %.v; val0 != nil {\n", t.Value.Source)
+			default:
+				g.Fgenf(w, "{\nval0 := %.v\n", t.Value.Source)
+			}
 			g.Fgenf(w, "%s = append(%s, %.v)\n", t.Name, t.Name, t.Value.Each)
 			g.Fgenf(w, "}\n")
 		case *forTemp:
