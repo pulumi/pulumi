@@ -519,7 +519,9 @@ func (sg *stepGenerator) validateSteps(steps []Step) ([]Step, error) {
 			if resourcePlan, ok := sg.deployment.newPlans.get(urn); ok {
 				// If the resource is in the plan, add the operation to the plan.
 				resourcePlan.Ops = append(resourcePlan.Ops, s.Op())
-			} else if !ConstrainedTo(s.Op(), OpSame) {
+			} else if ConstrainedTo(s.Op(), OpSame) {
+				sg.deployment.newPlans.deferSame(urn)
+			} else {
 				return nil, fmt.Errorf("Expected a new resource plan for %v", urn)
 			}
 		}
@@ -3933,9 +3935,9 @@ func downgradeOutputPropertyValue(v property.Value) property.Value {
 	case v.IsMap():
 		v = property.WithGoValue(v, downgradeOutputValues(v.AsMap()))
 	case v.IsArray():
-		arr := v.AsArray().AsSlice()
-		newArr := make([]property.Value, len(arr))
-		for i, elem := range arr {
+		arr := v.AsArray()
+		newArr := make([]property.Value, arr.Len())
+		for i, elem := range arr.All() {
 			newArr[i] = downgradeOutputPropertyValue(elem)
 		}
 		v = property.WithGoValue(v, property.NewArray(newArr))

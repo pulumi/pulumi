@@ -28,7 +28,11 @@ func TestResolvePolicy_AzureResolvesToRoleDefinitionIDs(t *testing.T) {
 
 	s := &setupCommand{}
 
-	got, err := s.resolvePolicy("Contributor", azurePolicyChoices, false)
+	got, err := s.resolvePolicy("Owner", azurePolicyChoices, false)
+	require.NoError(t, err)
+	assert.Equal(t, "8e3af657-a8ff-443c-a75c-2fe8c4bcb635", got)
+
+	got, err = s.resolvePolicy("Contributor", azurePolicyChoices, false)
 	require.NoError(t, err)
 	assert.Equal(t, "b24988ac-6180-42a0-ab88-20f7382dd24c", got)
 
