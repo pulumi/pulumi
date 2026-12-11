@@ -308,12 +308,13 @@ func (b *cloudBackend) getTarget(ctx context.Context, secretsProvider secrets.Pr
 	}
 
 	return &deploy.Target{
-		Name:         stackID.Stack,
-		Organization: tokens.Name(stackID.Owner),
-		Config:       cfg,
-		Decrypter:    dec,
-		Snapshot:     snapshot,
-		Tags:         tags,
+		QualifiedStackName: stackRef.FullyQualifiedName(),
+		Name:               stackID.Stack,
+		Organization:       tokens.Name(stackID.Owner),
+		Config:             cfg,
+		Decrypter:          dec,
+		Snapshot:           snapshot,
+		Tags:               tags,
 	}, nil
 }
 

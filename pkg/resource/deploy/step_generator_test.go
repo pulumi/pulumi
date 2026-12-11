@@ -1016,7 +1016,7 @@ func TestStepGenerator(t *testing.T) {
 				return fakeProvider, nil
 			},
 		}
-		registry := providers.NewRegistry(newMockRegistryContext(host), false, nil)
+		registry := providers.NewRegistry(newMockRegistryContext(host), "", false, nil)
 
 		providerURN := resource.URN("urn:pulumi:stack::project::pulumi:providers:k8s::default")
 		err := registry.Same(t.Context(), &pkgresource.State{
@@ -1090,7 +1090,7 @@ func newExtensionStepDeployment(t *testing.T, prov plugin.Provider) (*Deployment
 			return prov, nil
 		},
 	}
-	registry := providers.NewRegistry(newMockRegistryContext(host), false, nil)
+	registry := providers.NewRegistry(newMockRegistryContext(host), "", false, nil)
 	providerURN := resource.URN("urn:pulumi:stack::project::pulumi:providers:k8s::default")
 	err := registry.Same(t.Context(), &pkgresource.State{
 		URN:    providerURN,
