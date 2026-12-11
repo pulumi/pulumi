@@ -17,6 +17,7 @@ package plugin
 import (
 	"context"
 	"errors"
+	"io"
 	"testing"
 
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
@@ -26,6 +27,8 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	grpc "google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func TestMakeExecutablePromptChoices(t *testing.T) {
@@ -52,6 +55,9 @@ func TestMakeExecutablePromptChoices(t *testing.T) {
 }
 
 type MockLanguageRuntimeClient struct {
+	InstallDependenciesF func(context.Context, *pulumirpc.InstallDependenciesRequest) (
+		pulumirpc.LanguageRuntime_InstallDependenciesClient, error,
+	)
 	RunPluginF (func(ctx context.Context, info *pulumirpc.RunPluginRequest,
 	) (pulumirpc.LanguageRuntime_RunPluginClient, error))
 }
@@ -89,7 +95,7 @@ func (m *MockLanguageRuntimeClient) GetPluginInfo(
 func (m *MockLanguageRuntimeClient) InstallDependencies(
 	ctx context.Context, in *pulumirpc.InstallDependenciesRequest, opts ...grpc.CallOption,
 ) (pulumirpc.LanguageRuntime_InstallDependenciesClient, error) {
-	panic("not implemented")
+	return m.InstallDependenciesF(ctx, in)
 }
 
 func (m *MockLanguageRuntimeClient) RuntimeOptionsPrompts(
@@ -209,4 +215,72 @@ func TestRunPluginPassesLoaderAddress(t *testing.T) {
 		LoaderAddress:    expectedLoaderAddr,
 	})
 	require.ErrorIs(t, err, assert.AnError)
+}
+
+type installDependenciesStream struct {
+	grpc.ClientStream
+	response *pulumirpc.InstallDependenciesResponse
+	err      error
+}
+
+func (s *installDependenciesStream) Recv() (*pulumirpc.InstallDependenciesResponse, error) {
+	if s.response != nil {
+		response := s.response
+		s.response = nil
+		return response, nil
+	}
+	return nil, s.err
+}
+
+func TestInstallDependenciesStreamCompletion(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name string
+		err  error
+	}{
+		{name: "success", err: io.EOF},
+		{name: "missing toolchain", err: status.Error(codes.Unknown, "Could not find uv executable")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			host := &langhost{client: &MockLanguageRuntimeClient{
+				InstallDependenciesF: func(context.Context, *pulumirpc.InstallDependenciesRequest) (
+					pulumirpc.LanguageRuntime_InstallDependenciesClient, error,
+				) {
+					return &installDependenciesStream{
+						response: &pulumirpc.InstallDependenciesResponse{
+							Stdout: []byte("Installing dependencies...\n"),
+							Stderr: []byte("installer details\n"),
+						},
+						err: tt.err,
+					}, nil
+				},
+			}}
+			stdout, stderr, done, err := host.InstallDependencies(t.Context(), InstallDependenciesRequest{})
+			require.NoError(t, err)
+
+			stdoutDone := make(chan struct{})
+			var stdoutOutput []byte
+			var stdoutErr error
+			go func() {
+				defer close(stdoutDone)
+				stdoutOutput, stdoutErr = io.ReadAll(stdout)
+			}()
+			output, err := io.ReadAll(stderr)
+			require.NoError(t, err)
+			assert.Equal(t, "installer details\n", string(output))
+			<-stdoutDone
+			require.NoError(t, stdoutErr)
+			assert.Equal(t, "Installing dependencies...\n", string(stdoutOutput))
+
+			err = <-done
+			if tt.err == io.EOF {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, "Could not find uv executable")
+			}
+		})
+	}
 }
