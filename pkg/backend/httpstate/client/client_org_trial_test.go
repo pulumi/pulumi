@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 )
 
@@ -42,7 +43,7 @@ func TestStartOrgTrial(t *testing.T) {
 
 		got, err := newMockClient(server).StartOrgTrial(t.Context(), "acme")
 		require.NoError(t, err)
-		assert.Equal(t, apitype.StartOrgTrialResponse{
+		assert.Equal(t, cloudapitype.StartOrganizationTrialResponse{
 			Product:  "business-enterprise",
 			TrialEnd: time.Date(2027, 1, 15, 8, 0, 0, 0, time.UTC),
 		}, got)

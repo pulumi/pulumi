@@ -21,16 +21,16 @@ import (
 
 	"github.com/spf13/cobra"
 
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 )
 
 // orgStartTrialClient is the subset of cloud-API operations the start-trial
 // command needs.
 type orgStartTrialClient interface {
-	StartOrgTrial(ctx context.Context, org string) (apitype.StartOrgTrialResponse, error)
+	StartOrgTrial(ctx context.Context, org string) (cloudapitype.StartOrganizationTrialResponse, error)
 }
 
 // orgStartTrialClientFactory resolves the cloud client and the effective org
@@ -39,7 +39,7 @@ type orgStartTrialClientFactory func(
 	ctx context.Context, orgOverride string,
 ) (orgStartTrialClient, string, error)
 
-type startTrialRender func(w io.Writer, org string, sub apitype.StartOrgTrialResponse) error
+type startTrialRender func(w io.Writer, org string, sub cloudapitype.StartOrganizationTrialResponse) error
 
 // newOrgStartTrialCmd builds `pulumi org start-trial`. Pass a nil factory to
 // use the production one backed by [resolveCloudClient].
@@ -102,12 +102,12 @@ func defaultStartTrialClientFactory(
 	return resolveCloudClient(ctx, orgOverride)
 }
 
-func renderStartTrialText(w io.Writer, org string, sub apitype.StartOrgTrialResponse) error {
+func renderStartTrialText(w io.Writer, org string, sub cloudapitype.StartOrganizationTrialResponse) error {
 	fmt.Fprintf(w, "Started a trial for organization %q.\n", org)
 	fmt.Fprintf(w, "The trial ends on %s.\n", sub.TrialEnd.UTC().Format("2006-01-02"))
 	return nil
 }
 
-func renderStartTrialJSON(w io.Writer, _ string, sub apitype.StartOrgTrialResponse) error {
+func renderStartTrialJSON(w io.Writer, _ string, sub cloudapitype.StartOrganizationTrialResponse) error {
 	return ui.FprintJSON(w, sub)
 }

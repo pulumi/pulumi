@@ -24,16 +24,18 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 )
 
 type mockStartTrialClient struct {
-	resp apitype.StartOrgTrialResponse
+	resp cloudapitype.StartOrganizationTrialResponse
 	err  error
 	org  string
 }
 
-func (m *mockStartTrialClient) StartOrgTrial(_ context.Context, org string) (apitype.StartOrgTrialResponse, error) {
+func (m *mockStartTrialClient) StartOrgTrial(
+	_ context.Context, org string,
+) (cloudapitype.StartOrganizationTrialResponse, error) {
 	m.org = org
 	return m.resp, m.err
 }
@@ -47,8 +49,8 @@ func stubStartTrialFactory(c orgStartTrialClient, resolvedOrg string) orgStartTr
 	}
 }
 
-func trialingSubscription() apitype.StartOrgTrialResponse {
-	return apitype.StartOrgTrialResponse{
+func trialingSubscription() cloudapitype.StartOrganizationTrialResponse {
+	return cloudapitype.StartOrganizationTrialResponse{
 		Product:  "business-enterprise",
 		TrialEnd: time.Date(2027, 1, 15, 8, 0, 0, 0, time.UTC),
 	}
