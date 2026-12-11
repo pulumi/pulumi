@@ -49,6 +49,18 @@ type agentClient interface {
 	DeleteAgentDefinition(ctx context.Context, orgName, definitionID string) error
 	GetOrgRole(ctx context.Context, orgName, roleID string) (apitype.Role, error)
 
+	ListAgentAutomations(
+		ctx context.Context, orgName, continuationToken string,
+	) (cloudapitype.ListAgentAutomationsV2Response, error)
+	GetAgentAutomation(ctx context.Context, orgName, automationID string) (cloudapitype.AgentAutomationV2, error)
+	CreateAgentAutomation(
+		ctx context.Context, orgName string, req cloudapitype.CreateAgentAutomationV2Request,
+	) (cloudapitype.AgentAutomationV2, error)
+	UpdateAgentAutomation(
+		ctx context.Context, orgName, automationID string, req cloudapitype.CreateAgentAutomationV2Request,
+	) (cloudapitype.AgentAutomationV2, error)
+	DeleteAgentAutomation(ctx context.Context, orgName, automationID string) error
+
 	CreateNeoTask(
 		ctx context.Context, orgName, content, stackName, projectName string, opts client.CreateNeoTaskOptions,
 	) (*client.NeoTaskResponse, error)
@@ -102,18 +114,20 @@ type agentClientFactory func(ctx context.Context, orgFlag string) (agentClients,
 func NewAgentCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent",
-		Short: "[EXPERIMENTAL] Manage agents and the tasks they run in Pulumi Cloud",
-		Long: "[EXPERIMENTAL] Manage agents and the tasks they run in Pulumi Cloud.\n" +
+		Short: "[EXPERIMENTAL] Manage agents, their tasks, and their automations in Pulumi Cloud",
+		Long: "[EXPERIMENTAL] Manage agents, their tasks, and their automations in Pulumi Cloud.\n" +
 			"\n" +
 			"An agent is a saved configuration that tasks run as: its instructions, the role that sets\n" +
 			"what it can access, and the integrations it can use. A task is one piece of work that runs\n" +
-			"in Pulumi Cloud, where you can follow it and reply to it.\n" +
+			"in Pulumi Cloud, where you can follow it and reply to it. An automation starts tasks for\n" +
+			"an agent on a schedule or when an event happens.\n" +
 			"\n" +
 			"To work with Neo interactively in your terminal, see `pulumi neo`.",
 		Example: "  pulumi agent list\n" +
 			"  pulumi agent new drift-fixer --instructions-file ./instructions.md\n" +
 			"  pulumi agent task new --agent drift-fixer --prompt \"Fix the drift in web/prod\"\n" +
-			"  pulumi agent task get <task-id>",
+			"  pulumi agent task get <task-id>\n" +
+			"  pulumi agent automation list --agent drift-fixer",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return cmd.Help()
 		},
@@ -128,6 +142,7 @@ func NewAgentCmd() *cobra.Command {
 	cmd.AddCommand(newAgentEditCmd(factory))
 	cmd.AddCommand(newAgentRemoveCmd(factory))
 	cmd.AddCommand(newAgentTaskCmd(factory))
+	cmd.AddCommand(newAgentAutomationCmd(factory))
 	return cmd
 }
 

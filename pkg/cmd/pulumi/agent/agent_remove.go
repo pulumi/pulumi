@@ -67,7 +67,8 @@ func newAgentRemoveCmd(factory agentClientFactory) *cobra.Command {
 			"confirm unless --yes is passed.\n" +
 			"\n" +
 			"Pulumi Cloud blocks the removal of an agent that automations use. Assign those automations\n" +
-			"to another agent or delete them, then try again.",
+			"to another agent with `pulumi agent automation edit`, or delete them with\n" +
+			"`pulumi agent automation remove`, then try again.",
 		Example: "  pulumi agent remove drift-fixer\n" +
 			"  pulumi agent remove drift-fixer --yes --output json",
 		RunE: func(cmd *cobra.Command, posArgs []string) error {

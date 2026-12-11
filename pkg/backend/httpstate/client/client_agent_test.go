@@ -206,3 +206,100 @@ func TestCreateNeoTaskAsAgent(t *testing.T) {
 		assert.Equal(t, tc.want, body["agentDefinitionId"])
 	}
 }
+
+func TestAgentAutomations(t *testing.T) {
+	t.Parallel()
+
+	const automation = `{"kind": "triggered", "id": "auto-1", "name": "Investigate alerts", "paused": true,
+		"asyncTriggerType": "external_signal", "notificationTargets": [{"type": "slack", "channelID": "C123"}],
+		"task": {"message": {"type": "user_message", "content": "Investigate this alert"},
+			"agentDefinitionId": "agent-1"},
+		"trigger": {"type": "webhook", "quietPeriodSeconds": 60, "webhookURL": "https://api.pulumi.com/hook",
+			"webhookPreset": "datadog", "webhookSecret": "s3cret"}}`
+	req := cloudapitype.CreateScheduledAgentAutomationV2RequestBuilder{
+		CreateAgentAutomationV2RequestBuilder: cloudapitype.CreateAgentAutomationV2RequestBuilder{
+			Name: "Weekly drift check",
+			Task: cloudapitype.CreateAgentTaskRequest{AgentDefinitionID: new("agent-1")},
+		},
+		ScheduleCron: "0 9 * * 1",
+	}.Build()
+	const reqBody = `{"kind": "scheduled", "name": "Weekly drift check", "task": {"agentDefinitionId": "agent-1"},
+		"scheduleCron": "0 9 * * 1"}`
+
+	t.Run("list", func(t *testing.T) {
+		t.Parallel()
+
+		srv, got := newRecordingServer(t, `{"automations": [`+automation+`], "continuationToken": "next"}`)
+		resp, err := newMockClient(srv).ListAgentAutomations(t.Context(), "acme", "")
+		require.NoError(t, err)
+		assert.Equal(t, recordedRequest{method: http.MethodGet, path: "/api/v2/agents/acme/automations"}, *got)
+		assert.Equal(t, new("next"), resp.ContinuationToken)
+		require.Len(t, resp.Automations, 1)
+		assert.Equal(t, "auto-1", resp.Automations[0].ID)
+
+		_, err = newMockClient(srv).ListAgentAutomations(t.Context(), "acme", "next")
+		require.NoError(t, err)
+		assert.Equal(t, "continuationToken=next", got.query)
+	})
+
+	t.Run("get", func(t *testing.T) {
+		t.Parallel()
+
+		srv, got := newRecordingServer(t, automation)
+		resp, err := newMockClient(srv).GetAgentAutomation(t.Context(), "acme", "auto-1")
+		require.NoError(t, err)
+		assert.Equal(t, recordedRequest{method: http.MethodGet, path: "/api/v2/agents/acme/automations/auto-1"}, *got)
+		assert.Equal(t, "auto-1", resp.ID)
+	})
+
+	t.Run("create", func(t *testing.T) {
+		t.Parallel()
+
+		srv, got := newRecordingServer(t, automation)
+		resp, err := newMockClient(srv).CreateAgentAutomation(t.Context(), "acme", req)
+		require.NoError(t, err)
+		assert.Equal(t, http.MethodPost, got.method)
+		assert.Equal(t, "/api/v2/agents/acme/automations", got.path)
+		assert.JSONEq(t, reqBody, got.body)
+		assert.Equal(t, "auto-1", resp.ID)
+	})
+
+	t.Run("update", func(t *testing.T) {
+		t.Parallel()
+
+		srv, got := newRecordingServer(t, automation)
+		resp, err := newMockClient(srv).UpdateAgentAutomation(t.Context(), "acme", "auto-1", req)
+		require.NoError(t, err)
+		assert.Equal(t, http.MethodPatch, got.method)
+		assert.Equal(t, "/api/v2/agents/acme/automations/auto-1", got.path)
+		assert.JSONEq(t, reqBody, got.body)
+		assert.Equal(t, "auto-1", resp.ID)
+	})
+
+	t.Run("delete", func(t *testing.T) {
+		t.Parallel()
+
+		srv, got := newRecordingServer(t, "")
+		require.NoError(t, newMockClient(srv).DeleteAgentAutomation(t.Context(), "acme", "auto-1"))
+		assert.Equal(t, recordedRequest{method: http.MethodDelete, path: "/api/v2/agents/acme/automations/auto-1"}, *got)
+	})
+
+	t.Run("errors", func(t *testing.T) {
+		t.Parallel()
+
+		srv := newMockServer(http.StatusNotFound, `{"code": 404, "message": "automation not found"}`)
+		defer srv.Close()
+		c := newMockClient(srv)
+
+		_, err := c.ListAgentAutomations(t.Context(), "acme", "")
+		assert.EqualError(t, err, "listing agent automations: [404] automation not found")
+		_, err = c.GetAgentAutomation(t.Context(), "acme", "auto-1")
+		assert.EqualError(t, err, "getting agent automation: [404] automation not found")
+		_, err = c.CreateAgentAutomation(t.Context(), "acme", req)
+		assert.EqualError(t, err, "creating agent automation: [404] automation not found")
+		_, err = c.UpdateAgentAutomation(t.Context(), "acme", "auto-1", req)
+		assert.EqualError(t, err, "updating agent automation: [404] automation not found")
+		err = c.DeleteAgentAutomation(t.Context(), "acme", "auto-1")
+		assert.EqualError(t, err, "deleting agent automation: [404] automation not found")
+	})
+}
