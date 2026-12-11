@@ -244,15 +244,23 @@ func getResourcePropertiesDetails(
 		if !summary {
 			PrintObject(&b, old.Inputs, planning, indent, step.Op, false, truncateOutput, debug, showSecrets)
 		}
-	} else if new.Outputs.Len() > 0 && step.Op != deploy.OpImport && step.Op != deploy.OpImportReplacement {
-		printOldNewDiffs(&b, old.Outputs, new.Outputs, nil, planning, indent, step.Op,
-			summary, truncateOutput, debug, showSecrets, hideDiff)
 	} else {
-		printOldNewDiffs(&b, old.Inputs, new.Inputs, step.Diffs, planning, indent, step.Op,
+		olds, news, include := diffedProperties(step)
+		printOldNewDiffs(&b, olds, news, include, planning, indent, step.Op,
 			summary, truncateOutput, debug, showSecrets, hideDiff)
 	}
 
 	return b.String()
+}
+
+// diffedProperties returns the old and new properties to compare for a step that has both states, and the
+// top-level keys to limit the comparison to (nil for all).
+func diffedProperties(step engine.StepEventMetadata) (property.Map, property.Map, []resource.PropertyKey) {
+	old, new := step.Old, step.New
+	if new.Outputs.Len() > 0 && step.Op != deploy.OpImport && step.Op != deploy.OpImportReplacement {
+		return old.Outputs, new.Outputs, nil
+	}
+	return old.Inputs, new.Inputs, step.Diffs
 }
 
 func maxKey(keys []string) int {
@@ -788,6 +796,27 @@ func printOldNewDiffs(
 	planning bool, indent int, op display.StepOp, summary bool, truncateOutput bool, debug bool, showSecrets bool,
 	hidePaths []resource.PropertyPath,
 ) {
+	diff, hiddenDiffs := diffOldNew(olds, news, hidePaths)
+
+	// We have hidden all the diffs, but there was a diff.
+	if diff == nil && len(hiddenDiffs) > 0 {
+		diff = &property.ObjectDiff{}
+	}
+
+	if diff != nil {
+		PrintObjectDiff(b, *diff, include, planning, indent, summary, truncateOutput, debug, showSecrets, hiddenDiffs)
+	} else {
+		// If there's no diff, report the op as Same - there's no diff to render
+		// so it should be rendered as if nothing changed.
+		PrintObject(b, news, planning, indent, deploy.OpSame, true, truncateOutput, debug, showSecrets)
+	}
+}
+
+// diffOldNew diffs two property maps, ignoring internal keys and anything under hidePaths. It also returns the
+// hidePaths that suppressed a diff.
+func diffOldNew(
+	olds, news property.Map, hidePaths []resource.PropertyPath,
+) (*property.ObjectDiff, []resource.PropertyPath) {
 	var hiddenDiffs []resource.PropertyPath
 
 	// Get the full diff structure between the two, and print it (recursively).
@@ -813,18 +842,7 @@ func printOldNewDiffs(
 		return a.String() == b.String()
 	})
 
-	// We have hidden all the diffs, but there was a diff.
-	if diff == nil && len(hiddenDiffs) > 0 {
-		diff = &property.ObjectDiff{}
-	}
-
-	if diff != nil {
-		PrintObjectDiff(b, *diff, include, planning, indent, summary, truncateOutput, debug, showSecrets, hiddenDiffs)
-	} else {
-		// If there's no diff, report the op as Same - there's no diff to render
-		// so it should be rendered as if nothing changed.
-		PrintObject(b, news, planning, indent, deploy.OpSame, true, truncateOutput, debug, showSecrets)
-	}
+	return diff, hiddenDiffs
 }
 
 func PrintObjectDiff(b *bytes.Buffer, diff property.ObjectDiff, include []resource.PropertyKey,
