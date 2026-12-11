@@ -250,6 +250,7 @@ if __name__ == "__main__":
         exit_code = PYTHON_PROCESS_EXITED_AFTER_SHOWING_USER_ACTIONABLE_MESSAGE_CODE
     except pulumi.RunError as e:
         pulumi.log.error(str(e))
+        exit_code = PYTHON_PROCESS_EXITED_AFTER_SHOWING_USER_ACTIONABLE_MESSAGE_CODE
     except Exception:  # noqa -- we really want to catch any exception here
         error_msg = (
             "Program failed with an unhandled exception:\n"
