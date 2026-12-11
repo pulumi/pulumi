@@ -63,6 +63,11 @@ func TestAgentEdit(t *testing.T) {
 			func(r *cloudapitype.CreateAgentDefinitionRequest) { r.Purpose, r.CustomInstructions = "", "" },
 		},
 		{
+			"clear the displayed name",
+			[]string{"--name", ""},
+			func(r *cloudapitype.CreateAgentDefinitionRequest) { r.DisplayName = "" },
+		},
+		{
 			"another role",
 			[]string{"--role", "role-2"},
 			func(r *cloudapitype.CreateAgentDefinitionRequest) { r.RoleID = new("role-2") },

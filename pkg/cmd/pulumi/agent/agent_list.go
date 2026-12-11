@@ -92,7 +92,7 @@ func renderAgentListTable(stdout, stderr io.Writer, agents []cloudapitype.AgentD
 	t := table.NewWriter()
 	t.SetOutputMirror(stdout)
 	t.SetStyle(table.StyleLight)
-	t.AppendHeader(table.Row{"NAME", "PURPOSE", "STATUS", "RUNNING TASKS", "TOTAL TASKS"})
+	t.AppendHeader(table.Row{"HANDLE", "PURPOSE", "STATUS", "RUNNING TASKS", "TOTAL TASKS"})
 	for _, a := range agents {
 		t.AppendRow(table.Row{
 			a.Name,
