@@ -25,13 +25,12 @@ import (
 )
 
 const (
-	legacyState      = "v1:fozI5u6B030=:v1:F+6ZduKKd8G0/V7L:PGMFeIzwobWRKmEAzUdaQHqC5mMRIQ=="
-	legacyCiphertext = "v1:IJFHHV9lIb2YKIX/:8/EovyybeUONh8smvjbgtAF6whzy"
-	pbkdf2State      = "v1:rFzmxBg3tOFb9EYwLU6+Xg==:v1:VMtP+Dqps9b+43fu:Cdsw+hU6j/uySJLiUzcm5Q8iEcMwxw=="
-	pbkdf2Ciphertext = "v1:WDunYjM6dMLnM5b2:3WjkxdHq8pXbUCiLs0ZZtbLSGMmc"
-	argon2idState    = "v2:MQPIWjpi62m8JRaiSILC+A==:" +
-		"v1:uSEFLqpOWL+Wj3o9:Jdfyuv56jCOv9eA0AczRvzj8mBgQ9E0jyueIJCr20QajoXEvuElgRCDoJJxbb/TQ"
-	argon2idCiphertext = "v1:veQXEF0Au4Ar4JL0:HvIlh8DfREaAkc34lG+2E/ed2V+A"
+	legacyState        = "v1:fozI5u6B030=:v1:F+6ZduKKd8G0/V7L:PGMFeIzwobWRKmEAzUdaQHqC5mMRIQ=="
+	legacyCiphertext   = "v1:IJFHHV9lIb2YKIX/:8/EovyybeUONh8smvjbgtAF6whzy"
+	pbkdf2State        = "v1:rFzmxBg3tOFb9EYwLU6+Xg==:v1:VMtP+Dqps9b+43fu:Cdsw+hU6j/uySJLiUzcm5Q8iEcMwxw=="
+	pbkdf2Ciphertext   = "v1:WDunYjM6dMLnM5b2:3WjkxdHq8pXbUCiLs0ZZtbLSGMmc"
+	argon2idState      = "v2:g7zOUAzbNdKZ/gx/WtnEOQ==:v1:7lUbhqpC1JDZ/lfk:DqOaMhKasaZkDtU9OcVdU34soHYqFA=="
+	argon2idCiphertext = "v1:dJK38lBS6jWvPIRy:DaNo+bVXtHZf8nEJnT77cdYIrXSh"
 )
 
 func TestStateDecryptsKnownCiphertext(t *testing.T) {
@@ -128,20 +127,6 @@ func TestStateRoundTrip(t *testing.T) {
 	}
 }
 
-func TestStateUsesRandomDataKey(t *testing.T) {
-	t.Parallel()
-
-	_, first, err := newStateWithVersion(t.Context(), "password", stateVersionArgon2id)
-	require.NoError(t, err)
-	_, second, err := newStateWithVersion(t.Context(), "password", stateVersionArgon2id)
-	require.NoError(t, err)
-
-	ciphertext, err := first.EncryptValue(t.Context(), "secret")
-	require.NoError(t, err)
-	_, err = second.DecryptValue(t.Context(), ciphertext)
-	require.ErrorContains(t, err, "message authentication failed")
-}
-
 func TestStateSwappedVersion(t *testing.T) {
 	t.Parallel()
 
@@ -157,18 +142,18 @@ func TestStateSwappedVersion(t *testing.T) {
 func TestStateMalformed(t *testing.T) {
 	t.Parallel()
 
-	wrapped := strings.SplitN(argon2idState, ":", 3)[2]
+	check := strings.SplitN(argon2idState, ":", 3)[2]
 	for _, tt := range []struct {
 		state string
 		err   string
 	}{
 		{"v2:NG+PIFJOGIuGWfe9vr5HVA==", "malformed state value"},
-		{"v3:NG+PIFJOGIuGWfe9vr5HVA==:" + wrapped, `unknown state version "v3"`},
-		{"v3:fozI5u6B030=:" + wrapped, `unknown state version "v3"`},
-		{"v1:!!!:" + wrapped, "malformed state value"},
-		{"v2:fozI5u6B030=:" + wrapped, "salt has the wrong length"},
-		{"v2:MQPIWjpi62m8JRaiSILC+AA=:" + wrapped, "salt has the wrong length"},
-		{"v2:!!!:" + wrapped, "malformed state value"},
+		{"v3:NG+PIFJOGIuGWfe9vr5HVA==:" + check, `unknown state version "v3"`},
+		{"v3:fozI5u6B030=:" + check, `unknown state version "v3"`},
+		{"v1:!!!:" + check, "malformed state value"},
+		{"v2:fozI5u6B030=:" + check, "salt has the wrong length"},
+		{"v2:MQPIWjpi62m8JRaiSILC+AA=:" + check, "salt has the wrong length"},
+		{"v2:!!!:" + check, "malformed state value"},
 	} {
 		_, err := symmetricCrypterFromPhraseAndState(t.Context(), "password", tt.state)
 		require.ErrorContains(t, err, tt.err, tt.state)

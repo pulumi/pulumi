@@ -35,7 +35,7 @@ const (
 	// stateVersionPBKDF2 encrypts secrets directly with a key derived using PBKDF2-HMAC-SHA256 with 1,000,000
 	// iterations. New states use a 16 byte salt, older states an 8 byte salt.
 	stateVersionPBKDF2 = "v1"
-	// stateVersionArgon2id wraps a random data key with a key derived using Argon2id with 64 MiB of memory, 3 passes
+	// stateVersionArgon2id encrypts secrets directly with a key derived using Argon2id with 64 MiB of memory, 3 passes
 	// and 4 threads, RFC 9106's second recommended option, for environments that can't spare 2 GiB.
 	stateVersionArgon2id = "v2"
 )
@@ -59,9 +59,9 @@ func newState(ctx context.Context, phrase string) (string, config.Crypter, error
 	return newStateWithVersion(ctx, phrase, stateVersionPBKDF2)
 }
 
-// newStateWithVersion generates a state of the given version. The state has the form `<version>:<salt>:<ciphertext>`.
-// For v1 the ciphertext is "pulumi" encrypted with the key derived from the passphrase, which also encrypts the
-// secrets. For v2 it is a random data key wrapped with the key derived from the passphrase.
+// newStateWithVersion generates a state of the given version. The state has the form `<version>:<salt>:<ciphertext>`,
+// where the ciphertext is "pulumi" encrypted with the key derived from the passphrase, which also encrypts the
+// stack's secrets.
 func newStateWithVersion(ctx context.Context, phrase, version string) (string, config.Crypter, error) {
 	salt := make([]byte, saltBytes)
 	_, err := cryptorand.Read(salt)
@@ -72,21 +72,10 @@ func newStateWithVersion(ctx context.Context, phrase, version string) (string, c
 		return "", nil, fmt.Errorf("deriving key from passphrase: %w", err)
 	}
 	crypter := config.NewSymmetricCrypter(key)
-
-	plaintext := "pulumi"
-	if version == stateVersionArgon2id {
-		dataKey := make([]byte, config.SymmetricCrypterKeyBytes)
-		_, err = cryptorand.Read(dataKey)
-		contract.AssertNoErrorf(err, "could not read from system random")
-		plaintext = string(dataKey)
-	}
-	ciphertext, err := crypter.EncryptValue(ctx, plaintext)
+	ciphertext, err := crypter.EncryptValue(ctx, "pulumi")
 	contract.AssertNoErrorf(err, "could not encrypt state")
 
 	state := fmt.Sprintf("%s:%s:%s", version, base64.StdEncoding.EncodeToString(salt), ciphertext)
-	if version == stateVersionArgon2id {
-		crypter = config.NewSymmetricCrypter([]byte(plaintext))
-	}
 	return state, crypter, nil
 }
 
@@ -116,20 +105,10 @@ func symmetricCrypterFromPhraseAndState(ctx context.Context, phrase string, stat
 	}
 	crypter := config.NewSymmetricCrypter(key)
 	plaintext, err := crypter.DecryptValue(ctx, ciphertext)
-	if err != nil {
+	if err != nil || plaintext != "pulumi" {
 		logging.V(7).Infof("incorrect passphrase: %v", err)
 		return nil, ErrIncorrectPassphrase
 	}
 
-	if version == stateVersionPBKDF2 {
-		if plaintext != "pulumi" {
-			return nil, ErrIncorrectPassphrase
-		}
-		return crypter, nil
-	}
-
-	if len(plaintext) != config.SymmetricCrypterKeyBytes {
-		return nil, errors.New("malformed state value: data key has the wrong length")
-	}
-	return config.NewSymmetricCrypter([]byte(plaintext)), nil
+	return crypter, nil
 }
