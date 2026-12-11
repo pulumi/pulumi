@@ -21,10 +21,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/blang/semver"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 
 	"github.com/pulumi/pulumi/pkg/v3/engine"
 	lt "github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest/framework"
@@ -36,7 +40,64 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
+	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 )
+
+func TestDefaultProviderCheckFailureAlreadyReported(t *testing.T) {
+	t.Parallel()
+
+	const message = "No valid credential sources found"
+	loader := deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
+		return &deploytest.Provider{
+			CheckConfigF: func(_ context.Context, req plugin.CheckConfigRequest) (plugin.CheckConfigResponse, error) {
+				return plugin.CheckConfigResponse{
+					Properties: req.News,
+					Failures:   []plugin.CheckConfigFailure{{Reason: message}},
+				}, nil
+			},
+		}, nil
+	})
+	program := deploytest.NewLanguageRuntimeF(func(info plugin.RunInfo, _ *deploytest.ResourceMonitor) error {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		conn, err := grpc.NewClient(info.MonitorAddress, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		require.NoError(t, err)
+		defer func() { require.NoError(t, conn.Close()) }()
+		var trailers metadata.MD
+		_, err = pulumirpc.NewResourceMonitorClient(conn).RegisterResource(ctx, &pulumirpc.RegisterResourceRequest{
+			Type: "pkgA:index:Service", Name: "site", Custom: true,
+		}, grpc.Trailer(&trailers))
+		require.ErrorContains(t, err, "context canceled")
+		assert.Contains(t, trailers.Get(plugin.ErrorAlreadyReportedTrailer), "true")
+		return nil
+	})
+	plan := &lt.TestPlan{
+		Options: lt.TestUpdateOptions{
+			T: t, HostF: deploytest.NewPluginHostF(nil, nil, program, nil, nil, loader), SkipDisplayTests: true,
+		},
+		Steps: []lt.TestStep{{
+			Op: engine.Update, ExpectFailure: true,
+			Validate: func(
+				_ workspace.Project, _ deploy.Target, _ engine.JournalEntries, events []engine.Event, err error,
+			) error {
+				var diagnostics []engine.DiagEventPayload
+				for _, event := range events {
+					if event.Type == engine.DiagEvent {
+						diagnostic := event.Payload().(engine.DiagEventPayload)
+						if diagnostic.Severity == diag.Error {
+							diagnostics = append(diagnostics, diagnostic)
+						}
+					}
+				}
+				require.Len(t, diagnostics, 1)
+				assert.Contains(t, diagnostics[0].Message, message)
+				assert.Contains(t, string(diagnostics[0].URN), "pulumi:providers:pkgA::default")
+				return err
+			},
+		}},
+	}
+	plan.Run(t, nil)
+}
 
 func TestDeleteFailureDoesNotRenderSavedSourceContext(t *testing.T) {
 	t.Parallel()
