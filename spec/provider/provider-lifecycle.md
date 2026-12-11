@@ -1,0 +1,368 @@
+# Provider Lifecycle and Configuration
+
+A Pulumi resource provider runs as a separate process (typically `pulumi-resource-<name>`) exposing the `pulumirpc.ResourceProvider` gRPC service. Within a Pulumi stack, each configured provider instance is also modeled as a custom provider resource (`pulumi:providers:<pkg>`) whose `Check`, `Diff`, `Create`, `Update`, and `Same` engine steps drive `CheckConfig2`/`CheckConfig`, `DiffConfig`, and `Configure`.
+
+The Go examples throughout this document come directly from a compiled, tested reference provider (`kv`) in [refprovider/provider.go](../../pkg/engine/lifecycletest/providerspec/refprovider/provider.go) and are exercised against the real Pulumi deployment engine in [provider_lifecycle_test.go](../../pkg/engine/lifecycletest/providerspec/provider_lifecycle_test.go).
+
+## High-Level Provider Lifecycle
+
+```text
+spawn process & read TCP port from stdout
+  -> Handshake (or Attach in debug-attach mode)
+  -> GetPluginInfo
+  -> [optional] GetSchema (for SDK/import/tooling)
+  -> CheckConfig2 (fallback: CheckConfig)      [when inputs come from program]
+  -> DiffConfig                                [when updating an existing provider resource]
+  -> Configure                                 [skipped if any non-"version" input is unknown]
+  -> Resource / Function RPCs (Check, Diff, Create, Read, Update, Delete, ...)
+  -> Cancel
+  -> Close (gRPC close + process termination)
+```
+
+## 1. Process Startup and Connection
+
+### Engine
+
+* In normal spawn mode, the engine launches the provider binary with `[--logtostderr] [-v=N] [--tracing ...] <engine_address>` and reads the first line written to `stdout` as the loopback TCP port number on which the provider's gRPC server is listening.
+* In debug-attach mode (`PULUMI_DEBUG_PROVIDERS`), the engine skips spawning, dials `127.0.0.1:<port>`, calls `Handshake`, and then unconditionally calls `Attach` with the engine address.
+* After dialing, the engine waits for gRPC readiness and calls `Handshake`, retrying on `codes.Unavailable`.
+
+### Provider
+
+* On startup, a provider MUST bind a gRPC server implementing `pulumirpc.ResourceProvider` on loopback (`127.0.0.1`), write only the decimal port number followed by a newline (`\n`) to `stdout`, and flush `stdout` before serving requests. Subsequent logs MUST be sent via the `pulumirpc.Engine.Log` RPC or `stderr`, not `stdout`.
+
+## 2. `Handshake` and Capability Negotiation
+
+### Engine
+
+* `Handshake` MUST be the first RPC called on a newly started provider process. The current engine sets:
+  * `engine_address`: gRPC address of the `pulumirpc.Engine` service
+  * `root_directory`, `program_directory`: plugin directory (omitted in attach mode)
+  * `configure_with_urn`: `true`
+  * `supports_views`: `true`
+  * `supports_refresh_before_update`: `true` (unless disabled via `PULUMI_DISABLE_REFRESH_BEFORE_UPDATE`)
+  * `invoke_with_preview`: `true`
+  * `accepts_byte_string`: `true`
+  * `sends_old_outputs_to_check`: `true`
+  * `accepts_outputs_in_invoke`: `true`
+  * `accepts_outputs_in_call`: `true`
+  * `accepts_outputs_in_check`: `false`
+  * Optional `mapper_target`, `loader_target`, `resolver_target` when available.
+* When `Handshake` succeeds, the engine unconditionally assumes `supportsPreview = true` for that provider and ignores `ConfigureResponse` capability flags.
+* *(Legacy)* If `Handshake` returns `codes.Unimplemented`, the engine proceeds and derives capabilities from `ConfigureResponse` instead (leaving handshake-only capabilities such as `accepts_byte_string` as `false`). Any other gRPC error from `Handshake` aborts provider startup.
+
+### Provider
+
+* A modern provider MUST implement `Handshake` and return its supported capabilities (`accept_secrets`, `accept_resources`, `accept_outputs`, `supports_autonaming_configuration`, `accepts_byte_string`, and any opted-in output flags).
+* *(Compatibility with older engines)* A provider that implements `Handshake` SHOULD return matching values for `acceptSecrets`, `acceptResources`, `acceptOutputs`, `supports_autonaming_configuration`, and `supportsPreview: true` in `ConfigureResponse`.
+
+### Example
+
+<!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/provider.go#handshake -->
+```go
+func (p *Provider) Handshake(
+	_ context.Context, _ *pulumirpc.ProviderHandshakeRequest,
+) (*pulumirpc.ProviderHandshakeResponse, error) {
+	return &pulumirpc.ProviderHandshakeResponse{
+		AcceptSecrets:     true,
+		AcceptResources:   true,
+		AcceptsByteString: true,
+	}, nil
+}
+```
+
+## 3. `GetPluginInfo` and `GetSchema`
+
+### Engine
+
+* After `Handshake`, the host calls `GetPluginInfo`. If `GetPluginInfo` fails, the host sends `Cancel` (5s timeout) and closes the provider.
+
+### Provider
+
+* `GetPluginInfo` MUST return the provider's semver version string in `PluginInfo.version`.
+* `GetSchema` MUST return a valid JSON-encoded Pulumi Package Schema conforming to the Pulumi metaschema describing the provider's `config`, `resources`, `types`, and `functions`.
+
+### Example
+
+<!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/provider.go#info-and-schema -->
+```go
+func (p *Provider) GetPluginInfo(_ context.Context, _ *emptypb.Empty) (*pulumirpc.PluginInfo, error) {
+	return &pulumirpc.PluginInfo{Version: p.version}, nil
+}
+
+func (p *Provider) GetSchema(
+	_ context.Context, _ *pulumirpc.GetSchemaRequest,
+) (*pulumirpc.GetSchemaResponse, error) {
+	schema := map[string]any{
+		"name":    "kv",
+		"version": p.version,
+		"config": map[string]any{
+			"variables": map[string]any{
+				"namespace": map[string]any{"type": "string", "default": "default"},
+				"apiToken":  map[string]any{"type": "string", "secret": true},
+			},
+			"defaults": []string{"namespace"},
+		},
+		"resources": map[string]any{
+			"kv:index:Item": map[string]any{
+				"inputProperties": map[string]any{
+					"value": map[string]any{"type": "string"},
+				},
+				"requiredInputs": []string{"value"},
+				"properties": map[string]any{
+					"namespace": map[string]any{"type": "string"},
+					"value":     map[string]any{"type": "string"},
+				},
+				"required": []string{"namespace", "value"},
+			},
+		},
+	}
+	raw, err := json.Marshal(schema)
+	if err != nil {
+		return nil, err
+	}
+	return &pulumirpc.GetSchemaResponse{Schema: string(raw)}, nil
+}
+```
+
+## 4. `CheckConfig2` and `CheckConfig`
+
+`CheckConfig2` (and its predecessor `CheckConfig`) validates user-supplied provider configuration and computes any dynamic defaults. It is invoked when provider inputs originate from a program or CLI config; it is skipped when reusing already-checked inputs from state (for example during `refresh` or `destroy`).
+
+### Engine
+
+* Before calling `CheckConfig2`/`CheckConfig`, the engine strips `__internal` metadata from provider inputs while retaining `"version"`.
+* The engine MUST call `CheckConfig2` first (`urn`, `name`, `type`, `old_inputs`, `new_inputs`). Only if `CheckConfig2` returns `codes.Unimplemented` MUST the engine fall back to `CheckConfig` (`urn`, `name`, `type`, `olds`, `news`).
+* *(Legacy)* If `CheckConfig` also returns `codes.Unimplemented`, the engine treats configuration as valid and uses `news` unchanged.
+* The engine currently invokes `CheckConfig` with `AllowUnknowns: true` (even during non-preview updates) and unwraps secrets and resource references before sending, re-annotating secrets onto the returned `inputs` from `news`.
+* If the provider omits `"version"` from the returned `inputs`, the engine restores `"version"` from `news`. If the provider returns a different `"version"`, the engine fails the check. The engine also restores `__internal` metadata.
+* If `CheckConfig2`/`CheckConfig` returns an error or non-empty `failures`, the engine closes the unconfigured provider and fails provider registration.
+
+### Provider
+
+* `CheckConfig2`/`CheckConfig` MUST be deterministic (given the same inputs and prior config) and MUST NOT perform mutating cloud operations.
+* Returned `inputs` MUST conform to the provider's schema for `config` and SHOULD preserve the user's original representation where possible (because checked inputs are persisted to state and shown in diffs).
+* A provider MUST NOT alter `"version"` or write `"__internal"` in returned `inputs`.
+* Validation errors SHOULD be returned as structured `failures` (`property`, `reason`, and on `CheckConfig2` optional `remediations` and `hint`) rather than raw gRPC errors whenever inputs are invalid.
+
+### Example
+
+<!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/provider.go#check-config -->
+```go
+func (p *Provider) CheckConfig2(
+	_ context.Context, req *pulumirpc.CheckConfigRequest,
+) (*pulumirpc.CheckConfigResponse, error) {
+	news, err := propertyrpc.Unmarshal(req.GetNewInputs())
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "decoding config inputs: %v", err)
+	}
+
+	checked := news.AsMap()
+	var failures []*pulumirpc.CheckConfigFailure
+
+	// Apply a deterministic default for namespace when omitted, while tolerating unknowns.
+	if ns, ok := checked["namespace"]; !ok || ns.IsNull() {
+		checked["namespace"] = property.New("default")
+	} else if !ns.IsComputed() && !ns.IsString() {
+		failures = append(failures, &pulumirpc.CheckConfigFailure{
+			Property: "namespace",
+			Reason:   "namespace must be a string",
+		})
+	}
+
+	// Report invalid or expired credentials as structured CheckConfigFailure values.
+	if tok, ok := checked["apiToken"]; ok && !tok.IsNull() && !tok.IsComputed() {
+		if !tok.IsString() {
+			failures = append(failures, &pulumirpc.CheckConfigFailure{
+				Property: "apiToken",
+				Reason:   "apiToken must be a string",
+			})
+		} else if tok.AsString() == "expired" {
+			failures = append(failures, &pulumirpc.CheckConfigFailure{
+				Property: "apiToken",
+				Reason:   "apiToken has expired; refresh your credentials",
+				Hint: &pulumirpc.Hint{
+					Kind:    pulumirpc.Hint_DYNAMIC_CREDENTIALS,
+					Message: "Use short-lived credentials to avoid expired API tokens.",
+				},
+			})
+		}
+	}
+
+	// Preserve "version" untouched and never write "__internal".
+	return &pulumirpc.CheckConfigResponse{
+		Inputs:   propertyrpc.Marshal(property.NewMap(checked)),
+		Failures: failures,
+	}, nil
+}
+```
+
+## 5. `DiffConfig`
+
+`DiffConfig` compares a provider's prior configuration against its new checked configuration to decide whether existing resources managed by that provider can still be managed by the new configuration or must be replaced.
+
+### Engine
+
+* The engine calls `DiffConfig` with `urn`, `name`, `type`, `old_inputs` (prior checked config), `olds` (prior provider outputs), `news` (new checked config), and `ignoreChanges`. `id` is empty. Unknowns are preserved; secrets and resource references are stripped.
+* *(Legacy)* If `DiffConfig` returns `codes.Unimplemented` or `DiffChanges.DIFF_UNKNOWN`, the engine computes equality locally (`oldOutputs == filteredNewInputs`) and treats differences as in-place updates (never replacements).
+* If `DiffConfig` indicates replacement (either via non-empty `replaces` or any `*_REPLACE` entry in `detailedDiff`), the engine schedules replacement of the provider resource and **every custom resource managed by that provider**.
+
+### Provider
+
+* `DiffConfig` MUST satisfy the same `DiffResponse` invariants as `Diff` (see [Custom Resources](./custom-resources.md#2-diff)).
+* `DiffConfig` MUST ONLY indicate replacement when the new configuration changes the provider's **management boundary** such that resource IDs from the old configuration no longer identify the same physical objects (for example, changing AWS region, Kubernetes cluster, or target database). Credential rotation (for example, changing an access key or OIDC token for the same account/region) MUST NOT trigger replacement.
+
+### Example
+
+<!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/provider.go#diff-config -->
+```go
+func (p *Provider) DiffConfig(
+	_ context.Context, req *pulumirpc.DiffRequest,
+) (*pulumirpc.DiffResponse, error) {
+	olds, err := propertyrpc.Unmarshal(req.GetOldInputs())
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "decoding old config: %v", err)
+	}
+	news, err := propertyrpc.Unmarshal(req.GetNews())
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "decoding new config: %v", err)
+	}
+
+	detailed := map[string]*pulumirpc.PropertyDiff{}
+	var diffs, replaces []string
+
+	for _, key := range []string{"namespace", "apiToken"} {
+		if slices.Contains(req.GetIgnoreChanges(), key) {
+			continue
+		}
+		oldVal, hasOld := olds.GetOk(key)
+		newVal, hasNew := news.GetOk(key)
+		if hasOld == hasNew && oldVal.Equals(newVal) {
+			continue
+		}
+
+		// Changing namespace switches the management boundary, so existing
+		// resource IDs no longer identify objects in the new namespace.
+		// Rotating apiToken keeps the same management boundary and updates in place.
+		isReplace := key == "namespace"
+		kind := propertyDiffKind(hasOld, hasNew, isReplace)
+		detailed[key] = &pulumirpc.PropertyDiff{Kind: kind, InputDiff: true}
+		diffs = append(diffs, key)
+		if isReplace {
+			replaces = append(replaces, key)
+		}
+	}
+
+	sort.Strings(diffs)
+	sort.Strings(replaces)
+	changes := pulumirpc.DiffResponse_DIFF_NONE
+	if len(diffs) > 0 {
+		changes = pulumirpc.DiffResponse_DIFF_SOME
+	}
+	return &pulumirpc.DiffResponse{
+		Changes:         changes,
+		Diffs:           diffs,
+		Replaces:        replaces,
+		HasDetailedDiff: true,
+		DetailedDiff:    detailed,
+	}, nil
+}
+```
+
+## 6. `Configure`
+
+`Configure` initializes a provider instance with checked configuration values. Each provider process receives at most one `Configure` call.
+
+### Engine
+
+* When all non-`"version"` configuration properties are known, the engine calls `Configure` with:
+  * `args`: checked configuration map (including `"version"` and preserving `Secret` and `ResourceReference` envelopes regardless of `Handshake`)
+  * `variables`: *(deprecated)* string map `<pkg>:config:<key>` excluding `"version"`, with secrets stripped and non-strings JSON-encoded
+  * `acceptSecrets: true`, `acceptResources: true`, `sends_old_inputs: true`, `sends_old_inputs_to_delete: true`
+  * `id`, `urn`, `name`, `type` (when `configure_with_urn: true`).
+* If `Configure` fails with gRPC error details containing `pulumirpc.ConfigureErrorMissingKeys`, the engine formats each `MissingKey` into an actionable missing-config error referencing the Pulumi config key name.
+* **Unknown-config short-circuit:** If *any* non-`"version"` configuration input contains an `Unknown` value (typically during `preview` when provider config depends on a not-yet-created resource), the engine **MUST NOT call `Configure`**. Instead, it marks the provider as having unknown configuration:
+  * Subsequent `Check` calls skip the RPC and return `news` unchanged.
+  * Subsequent `Diff` calls skip the RPC and return `DiffUnavailableError` (causing the engine to warn and conservatively plan an update).
+  * Subsequent `Create` and `Update` calls with `preview: true` skip the RPC and return empty outputs (or inputs under legacy preview).
+  * Subsequent `Read` calls skip the RPC and return empty inputs/outputs with `StatusUnknown`.
+  * Non-preview `Create`, `Update`, and `Delete` cannot run on an unconfigured provider.
+
+### Provider
+
+* Providers MUST read configuration from `ConfigureRequest.args` (not the deprecated `variables` map) and MUST handle `Secret` envelopes inside `args` even if they do not set `accept_secrets: true`.
+* If required configuration keys are missing, the provider SHOULD return a gRPC error with `ConfigureErrorMissingKeys` details using **Pulumi schema key names** (not upstream/internal names).
+* Providers MAY assume at most one `Configure` call per provider process instance.
+
+### Example
+
+<!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/provider.go#configure -->
+```go
+func (p *Provider) Configure(
+	_ context.Context, req *pulumirpc.ConfigureRequest,
+) (*pulumirpc.ConfigureResponse, error) {
+	// Read from Args (not deprecated Variables). propertyrpc.Unmarshal handles
+	// Secret envelopes transparently so apiToken works whether secret or plain.
+	args, err := propertyrpc.Unmarshal(req.GetArgs())
+	if err != nil {
+		return nil, status.Errorf(codes.InvalidArgument, "decoding configure args: %v", err)
+	}
+
+	tok, ok := args.GetOk("apiToken")
+	if !ok || tok.IsNull() || !tok.IsString() || tok.AsString() == "" {
+		st, detailErr := status.New(codes.InvalidArgument, "missing required configuration").WithDetails(
+			&pulumirpc.ConfigureErrorMissingKeys{
+				MissingKeys: []*pulumirpc.ConfigureErrorMissingKeys_MissingKey{{
+					Name:        "kv:apiToken",
+					Description: "API token used to authenticate with the KV store",
+				}},
+			},
+		)
+		if detailErr != nil {
+			return nil, detailErr
+		}
+		return nil, st.Err()
+	}
+
+	ns := "default"
+	if v, hasNS := args.GetOk("namespace"); hasNS && v.IsString() && v.AsString() != "" {
+		ns = v.AsString()
+	}
+
+	p.mu.Lock()
+	p.namespace = ns
+	p.apiToken = tok.AsString()
+	p.mu.Unlock()
+
+	// Match the capabilities advertised in Handshake for compatibility with older engines.
+	return &pulumirpc.ConfigureResponse{
+		AcceptSecrets:   true,
+		AcceptResources: true,
+		SupportsPreview: true,
+	}, nil
+}
+```
+
+## 7. `Cancel` and Shutdown
+
+### Engine
+
+* On user cancellation, the engine invokes `Cancel` on live providers (30s timeout). On normal teardown (`ReleaseContext` / `Host.Close` / provider close), the engine invokes `Cancel` (5s timeout) before closing the gRPC connection and terminating the process (interrupt, 5s grace period, then force kill).
+* `Cancel` returning `codes.Unimplemented` is treated as acknowledged by the engine.
+* Deleting a provider resource in a stack never calls `ResourceProvider.Delete`; the engine removes the provider from its registry and shuts down the plugin process.
+
+### Provider
+
+* `Cancel` MUST be non-blocking and advisory: the provider SHOULD signal cancellation to all in-flight RPCs (such as polling loops in `Create`/`Update`/`Delete`) and return from `Cancel` promptly.
+* When an in-flight `Create` or `Update` is canceled after creating or mutating a remote object, the provider SHOULD return `ErrorResourceInitFailed` containing the created ID and known partial state so the engine does not leak the resource.
+
+### Example
+
+<!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/provider.go#cancel -->
+```go
+func (p *Provider) Cancel(_ context.Context, _ *emptypb.Empty) (*emptypb.Empty, error) {
+	// Advisory and non-blocking: signal in-flight RPCs to stop and return promptly.
+	p.cancelAll()
+	return &emptypb.Empty{}, nil
+}
+```
