@@ -26,8 +26,8 @@ func newAgentGetCmd(factory agentClientFactory) *cobra.Command {
 	outputFormat := agentOutputFormat()
 	cmd := &cobra.Command{
 		Use:   "get",
-		Short: "Show an agent's instructions, role, and integrations",
-		Long: "Show an agent's instructions, role, and integrations.\n" +
+		Short: "[EXPERIMENTAL] Show an agent's instructions, role, and integrations",
+		Long: "[EXPERIMENTAL] Show an agent's instructions, role, and integrations.\n" +
 			"\n" +
 			"Shows how an agent is configured: its instructions, the role its tasks assume, the\n" +
 			"integrations it can use, and whether it's paused.",

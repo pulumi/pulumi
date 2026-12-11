@@ -59,8 +59,8 @@ func newAgentTaskGetCmd(factory agentClientFactory) *cobra.Command {
 	}
 	cmd := &cobra.Command{
 		Use:   "get",
-		Short: "Show a task's status, findings, and links",
-		Long: "Show a task's status, findings, and links.\n" +
+		Short: "[EXPERIMENTAL] Show a task's status, findings, and links",
+		Long: "[EXPERIMENTAL] Show a task's status, findings, and links.\n" +
 			"\n" +
 			"Shows whether a task is running or idle, the stacks and pull requests it works on, its\n" +
 			"link in Pulumi Cloud, and the last message that the agent wrote. An idle task has finished\n" +

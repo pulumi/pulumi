@@ -31,8 +31,8 @@ func newAgentNewCmd(factory agentClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "new",
 		Aliases: []string{"create", "setup"},
-		Short:   "Create an agent",
-		Long: "Create an agent.\n" +
+		Short:   "[EXPERIMENTAL] Create an agent",
+		Long: "[EXPERIMENTAL] Create an agent.\n" +
 			"\n" +
 			"Creates an agent that tasks and automations can run as. The <name> argument is the handle\n" +
 			"you use for the agent in other commands: lower-case letters, digits, and hyphens, unique\n" +

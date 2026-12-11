@@ -29,8 +29,8 @@ import (
 func newAgentTaskCmd(factory agentClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "task",
-		Short: "Start and follow the tasks that agents run",
-		Long: "Start and follow the tasks that agents run.\n" +
+		Short: "[EXPERIMENTAL] Start and follow the tasks that agents run",
+		Long: "[EXPERIMENTAL] Start and follow the tasks that agents run.\n" +
 			"\n" +
 			"A task is one piece of work that an agent runs in Pulumi Cloud. It keeps running after\n" +
 			"the command that started it returns: check on it with `get`, and answer its questions\n" +

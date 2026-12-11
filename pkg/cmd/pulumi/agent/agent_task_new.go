@@ -57,8 +57,8 @@ func newAgentTaskNewCmd(factory agentClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "new",
 		Aliases: []string{"create", "setup"},
-		Short:   "Start a task in Pulumi Cloud",
-		Long: "Start a task in Pulumi Cloud.\n" +
+		Short:   "[EXPERIMENTAL] Start a task in Pulumi Cloud",
+		Long: "[EXPERIMENTAL] Start a task in Pulumi Cloud.\n" +
 			"\n" +
 			"Starts a task with the given prompt and returns once the task is created. The task runs in\n" +
 			"Pulumi Cloud: check on it with `pulumi agent task get`.\n" +

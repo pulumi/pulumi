@@ -63,8 +63,8 @@ func newAgentTaskListCmd(factory agentClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
-		Short:   "List tasks",
-		Long: "List tasks.\n" +
+		Short:   "[EXPERIMENTAL] List tasks",
+		Long: "[EXPERIMENTAL] List tasks.\n" +
 			"\n" +
 			"Lists the tasks that you can view in the organization, most recently active first. Pass\n" +
 			"--agent to list only the tasks that ran as one agent.\n" +
