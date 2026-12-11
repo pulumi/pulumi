@@ -176,6 +176,9 @@ func renderDiffDiagEvent(payload engine.DiagEventPayload, opts Options) string {
 	if payload.Severity == diag.Error {
 		message = appendDiagnosticSourceContext(message, payload.SourceContext)
 	}
+	if opts.Color == colors.Never {
+		message = matchAnsiControlCodes.ReplaceAllString(message, "")
+	}
 	return opts.Color.Colorize(message)
 }
 
