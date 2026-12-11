@@ -31,8 +31,8 @@ func TestAgentGet(t *testing.T) {
 	stdout, _, err := runAgentCmd(t, newAgentGetCmd, c, nil, "drift-fixer")
 	require.NoError(t, err)
 	assert.Equal(t, ""+
-		"Name:           drift-fixer\n"+
-		"Display name:   Drift Fixer\n"+
+		"Name:           Drift Fixer\n"+
+		"Handle:         drift-fixer\n"+
 		"ID:             agent-1\n"+
 		"Purpose:        Fixes drift\n"+
 		"Status:         active\n"+
@@ -49,6 +49,7 @@ func TestAgentGet(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, ""+
 		"Name:           cost-reviewer\n"+
+		"Handle:         cost-reviewer\n"+
 		"ID:             agent-2\n"+
 		"Status:         paused: Too noisy\n"+
 		"Role:           none\n"+

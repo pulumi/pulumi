@@ -79,10 +79,9 @@ func agentOutputFormat() outputflag.OutputFlag[agentRenderFunc] {
 func renderAgentText(w io.Writer, a agentDetails) error {
 	row := func(label, value string) { fmt.Fprintf(w, "%-15s %s\n", label, value) }
 
-	row("Name:", a.Name)
-	if a.DisplayName != "" && a.DisplayName != a.Name {
-		row("Display name:", a.DisplayName)
-	}
+	// --name sets the display name, so that is the name to show. An agent without one is shown by its handle.
+	row("Name:", cmp.Or(a.DisplayName, a.Name))
+	row("Handle:", a.Name)
 	row("ID:", a.ID)
 	if a.Purpose != "" {
 		row("Purpose:", a.Purpose)

@@ -26,6 +26,7 @@ import (
 
 	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
+	cmdCmd "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
@@ -75,6 +76,10 @@ func newAgentTaskListCmd(factory agentClientFactory) *cobra.Command {
 			"  pulumi agent task list --agent drift-fixer --output json\n" +
 			"  pulumi agent task list --all",
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if cmd.Flags().Changed("count") && args.count < 1 {
+				return cmdCmd.ConfigurationError{Message: fmt.Sprintf(
+					"invalid --count %d: expected a number of at least 1", args.count)}
+			}
 			return runAgentTaskList(cmd.Context(), cmd.OutOrStdout(), cmd.ErrOrStderr(), factory, args)
 		},
 	}
