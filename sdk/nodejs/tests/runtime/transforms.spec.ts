@@ -64,7 +64,7 @@ describe("transforms", () => {
         request.setType("test:index:Component");
         request.setName("component");
         request.setProperties(gstruct.Struct.fromJavaScript(props));
-        request.setOptions(new resproto.TransformResourceOptions());
+        request.setOptions(new resproto.ResourceOptions());
 
         const server = new CallbackServer({} as any);
         try {
@@ -78,7 +78,7 @@ describe("transforms", () => {
 
     // TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL supports transforms.
     it("keeps hideDiffs", async () => {
-        const options = new resproto.TransformResourceOptions();
+        const options = new resproto.ResourceOptions();
         options.setHideDiffList(["foo", "bar"]);
 
         const request = new resproto.TransformRequest();

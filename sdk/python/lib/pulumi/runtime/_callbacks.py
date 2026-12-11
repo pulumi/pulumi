@@ -568,7 +568,7 @@ class _CallbackServicer(callback_pb2_grpc.CallbacksServicer):
         opts = (
             request.options
             if request.HasField("options")
-            else resource_pb2.TransformResourceOptions()
+            else resource_pb2.ResourceOptions()
         )
 
         ropts = ResourceOptions()
@@ -627,8 +627,10 @@ class _CallbackServicer(callback_pb2_grpc.CallbacksServicer):
         if hide_diffs:
             ropts.hide_diffs = hide_diffs
 
-        if request.parent:
-            ropts.parent = DependencyResource(request.parent)
+        # Prefer options.parent (set by newer engines); fall back to the top-level parent field.
+        parent_urn = opts.parent if opts.parent else request.parent
+        if parent_urn:
+            ropts.parent = DependencyResource(parent_urn)
 
         if opts.plugin_download_url:
             ropts.plugin_download_url = opts.plugin_download_url
@@ -684,7 +686,7 @@ class _CallbackServicer(callback_pb2_grpc.CallbacksServicer):
         self,
         opts: ResourceOptions,
         resource_name: str,
-    ) -> resource_pb2.TransformResourceOptions:
+    ) -> resource_pb2.ResourceOptions:
         from ._depends_on import (
             _resolve_depends_on_urns,
         )
@@ -743,7 +745,12 @@ class _CallbackServicer(callback_pb2_grpc.CallbacksServicer):
                 resolved, [], "replacement_trigger", None, None, None, False, False
             )
 
-        result = resource_pb2.TransformResourceOptions(
+        # Marshal parent back symmetrically. The engine will warn and ignore any attempt to change it.
+        parent_urn = ""
+        if opts.parent is not None:
+            parent_urn = cast(str, await opts.parent.urn.future())
+
+        result = resource_pb2.ResourceOptions(
             aliases=aliases or None,
             custom_timeouts=custom_timeouts,
             depends_on=depends_on or None,
@@ -753,6 +760,7 @@ class _CallbackServicer(callback_pb2_grpc.CallbacksServicer):
             additional_secret_outputs=additional_secret_outputs,
             hooks=hooks,
             replacement_trigger=replacement_trigger,
+            parent=parent_urn,
         )
 
         if opts.import_ is not None:

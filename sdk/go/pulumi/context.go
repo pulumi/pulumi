@@ -382,10 +382,15 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 			return nil, fmt.Errorf("unmarshaling transform properties: %w", err)
 		}
 
-		// Unmarshal the resource options.
+		// Unmarshal the resource options. Prefer `options.parent` (set by newer engines) and
+		// fall back to the top-level `parent` field for older engines.
+		parentURN := rpcReq.Parent
+		if rpcReq.Options != nil && rpcReq.Options.Parent != "" {
+			parentURN = rpcReq.Options.Parent
+		}
 		var parent Resource
-		if rpcReq.Parent != "" {
-			parent = ctx.newDependencyResource(URN(rpcReq.Parent))
+		if parentURN != "" {
+			parent = ctx.newDependencyResource(URN(parentURN))
 		}
 
 		var opts ResourceOptions
@@ -538,15 +543,22 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 				return nil, fmt.Errorf("marshaling aliases: %w", err)
 			}
 
-			// It's an error to try and change the parent and the engine doesn't even let you send it back so
-			// sanity check that here.
-			if opts.Parent != parent {
-				return nil, errors.New("cannot change parent in transform")
+			// Marshal the parent back onto the response options. The engine will warn and ignore
+			// any attempt to change it; we pass it through symmetrically rather than erroring here
+			// so the diagnostic surfaces in a single consistent place.
+			var parentURN string
+			if opts.Parent != nil {
+				urn, _, _, perr := opts.Parent.URN().awaitURN(ctx.ctx)
+				if perr != nil {
+					return nil, fmt.Errorf("marshaling parent: %w", perr)
+				}
+				parentURN = string(urn)
 			}
 
-			rpcRes.Options = &pulumirpc.TransformResourceOptions{
+			rpcRes.Options = &pulumirpc.ResourceOptions{
 				AdditionalSecretOutputs: opts.AdditionalSecretOutputs,
 				Aliases:                 alias,
+				Parent:                  parentURN,
 			}
 
 			if opts.CustomTimeouts != nil {

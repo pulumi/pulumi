@@ -352,8 +352,8 @@ type TransformFunction func(
 	ctx context.Context,
 	name, typ string, custom bool, parent resource.URN,
 	props property.Map,
-	opts *pulumirpc.TransformResourceOptions,
-) (property.Map, *pulumirpc.TransformResourceOptions, error)
+	opts *pulumirpc.ResourceOptions,
+) (property.Map, *pulumirpc.ResourceOptions, error)
 
 // A transformation function that can be applied to an invoke.
 type TransformInvokeFunction func(
@@ -1685,8 +1685,8 @@ func (rm *resmon) wrapTransformCallback(cb *pulumirpc.Callback) (TransformFuncti
 	token := cb.Token
 	return func(
 		ctx context.Context, name, typ string, custom bool, parent resource.URN,
-		props property.Map, opts *pulumirpc.TransformResourceOptions,
-	) (property.Map, *pulumirpc.TransformResourceOptions, error) {
+		props property.Map, opts *pulumirpc.ResourceOptions,
+	) (property.Map, *pulumirpc.ResourceOptions, error) {
 		logging.V(5).Infof("Transform: name=%v type=%v custom=%v parent=%v props=%v opts=%v",
 			name, typ, custom, parent, props, opts)
 
@@ -1707,13 +1707,25 @@ func (rm *resmon) wrapTransformCallback(cb *pulumirpc.Callback) (TransformFuncti
 			PreferOutputValues: true,
 		})
 
+		// Mirror the parent onto options.parent so newer SDKs can read all options (including parent)
+		// uniformly from the options message. Older SDKs still read the top-level `parent` field.
+		reqOpts := opts
+		if reqOpts == nil {
+			reqOpts = &pulumirpc.ResourceOptions{}
+		}
+		if reqOpts.Parent == "" {
+			optsCopy := *reqOpts
+			optsCopy.Parent = string(parent)
+			reqOpts = &optsCopy
+		}
+
 		request, err := proto.Marshal(&pulumirpc.TransformRequest{
 			Name:       name,
 			Type:       typ,
 			Parent:     string(parent),
 			Custom:     custom,
 			Properties: mprops,
-			Options:    opts,
+			Options:    reqOpts,
 		})
 		if err != nil {
 			return property.Map{}, nil, fmt.Errorf("marshaling transform request: %w", err)
@@ -1737,6 +1749,18 @@ func (rm *resmon) wrapTransformCallback(cb *pulumirpc.Callback) (TransformFuncti
 		newOpts := opts
 		if response.Options != nil {
 			newOpts = response.Options
+			// Transforms cannot change the parent of a resource — doing so is unsafe because the
+			// order transforms run in is determined by the resource's parent chain. An empty
+			// options.parent means "unchanged" (for back-compat with SDKs that don't populate it);
+			// a non-empty value that differs from the incoming parent is a user mistake. Warn and
+			// restore the original parent so the engine proceeds as if the transform hadn't touched it.
+			if newOpts.Parent != "" && newOpts.Parent != string(parent) {
+				rm.diagnostics.Warningf(diag.Message(parent,
+					"transform attempted to change the parent of resource '%s' from '%s' to '%s'; "+
+						"transforms cannot change a resource's parent. Use aliases to re-parent a resource instead."),
+					name, parent, newOpts.Parent)
+				newOpts.Parent = string(parent)
+			}
 		}
 
 		newProps := props
@@ -2625,7 +2649,7 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 		provider = rm.resolveProvider(req.GetProvider(), req.GetProviders(), parent, t.Package())
 	}
 
-	opts := &pulumirpc.TransformResourceOptions{
+	opts := &pulumirpc.ResourceOptions{
 		Import:                  req.ImportId,
 		DependsOn:               req.GetDependencies(),
 		Protect:                 req.Protect,

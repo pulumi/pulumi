@@ -217,7 +217,9 @@ export class CallbackServer implements ICallbackServer {
         const cb = async (bytes: Uint8Array): Promise<jspb.Message> => {
             const request = resproto.TransformRequest.deserializeBinary(bytes);
 
-            let opts = request.getOptions() || new resproto.TransformResourceOptions();
+            let opts = request.getOptions() || new resproto.ResourceOptions();
+            // Prefer `options.parent` (set by newer engines) over the top-level `parent` field.
+            const parentUrn = opts.getParent() !== "" ? opts.getParent() : request.getParent();
 
             let ropts: ResourceOptions;
             if (request.getCustom()) {
@@ -275,7 +277,7 @@ export class CallbackServer implements ICallbackServer {
             ropts.dependsOn = opts.getDependsOnList().map((dep) => new DependencyResource(dep));
             ropts.ignoreChanges = opts.getIgnoreChangesList();
             ropts.hideDiffs = opts.getHideDiffList();
-            ropts.parent = request.getParent() !== "" ? new DependencyResource(request.getParent()) : undefined;
+            ropts.parent = parentUrn !== "" ? new DependencyResource(parentUrn) : undefined;
             ropts.pluginDownloadURL = opts.getPluginDownloadUrl() !== "" ? opts.getPluginDownloadUrl() : undefined;
             ropts.protect = opts.getProtect();
             ropts.provider = opts.getProvider() !== "" ? new DependencyProviderResource(opts.getProvider()) : undefined;
@@ -309,7 +311,14 @@ export class CallbackServer implements ICallbackServer {
 
                 // Copy the options over.
                 if (result.opts !== undefined) {
-                    opts = new resproto.TransformResourceOptions();
+                    opts = new resproto.ResourceOptions();
+
+                    // Pass parent back symmetrically. The engine will warn and ignore any attempt
+                    // to change it; emitting the diagnostic engine-side keeps it consistent across
+                    // SDKs.
+                    if (result.opts.parent !== undefined) {
+                        opts.setParent(await result.opts.parent.urn.promise());
+                    }
 
                     if (result.opts.aliases !== undefined) {
                         const aliases = [];
