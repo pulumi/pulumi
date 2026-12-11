@@ -1,0 +1,4 @@
+component: engine
+kind: fix
+body: Keep the cached mappings of two packages apart when both map the same source provider, such as `google` and `google-beta`
+time: 2026-12-11T11:09:52.558024+01:00

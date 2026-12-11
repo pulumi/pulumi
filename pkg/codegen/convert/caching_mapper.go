@@ -19,19 +19,44 @@ import (
 	"sync"
 )
 
-// cacheKey identifies a cached mapping by the ecosystem it was requested for and the source provider name.
-// Both matter: the same provider name can resolve to different mappings under different ecosystems.
+// cacheKey identifies a cached mapping by the ecosystem it was requested for, the source provider name and the hint.
+// All three matter: the same provider name can resolve to different mappings under different ecosystems, and two
+// packages can map the same provider name. For example, the "google" and "google-beta" parameterizations of the
+// "terraform-provider" plugin both map the "google" Terraform provider, each to its own Pulumi package.
 type cacheKey struct {
 	ecosystem string
 	provider  string
+	hint      hintKey
 }
 
-// cachingMapper wraps another Mapper, caching the results of GetMapping calls by (ecosystem, source provider).
+// hintKey is the comparable form of a *MapperPackageHint. The zero value stands for a nil hint. A non-nil
+// parameterization always has a non-empty paramVersion, so it never collides with a nil parameterization.
+type hintKey struct {
+	pluginName   string
+	paramName    string
+	paramVersion string
+	paramValue   string
+}
+
+func newHintKey(hint *MapperPackageHint) hintKey {
+	if hint == nil {
+		return hintKey{}
+	}
+	key := hintKey{pluginName: hint.PluginName}
+	if p := hint.Parameterization; p != nil {
+		key.paramName = p.Name
+		key.paramVersion = p.Version.String()
+		key.paramValue = string(p.Value)
+	}
+	return key
+}
+
+// cachingMapper wraps another Mapper, caching the results of GetMapping calls by (ecosystem, source provider, hint).
 type cachingMapper struct {
 	// The underlying Mapper to which calls will be delegated when there is no cache hit.
 	mapper Mapper
 
-	// A cache of provider mappings, keyed by (ecosystem, source provider name).
+	// A cache of provider mappings, keyed by (ecosystem, source provider name, hint).
 	entries map[cacheKey][]byte
 
 	// Mutex to protect concurrent access to the entries map
@@ -46,14 +71,14 @@ func NewCachingMapper(mapper Mapper) Mapper {
 	}
 }
 
-// Implements Mapper.GetMapping. Returned results are cached by (ecosystem, source provider) key.
+// Implements Mapper.GetMapping. Returned results are cached by (ecosystem, source provider, hint) key.
 func (m *cachingMapper) GetMapping(
 	ctx context.Context,
 	provider string,
 	hint *MapperPackageHint,
 	ecosystem string,
 ) ([]byte, error) {
-	entryKey := cacheKey{ecosystem: ecosystem, provider: provider}
+	entryKey := cacheKey{ecosystem: ecosystem, provider: provider, hint: newHintKey(hint)}
 
 	m.mu.RLock()
 	mapping, ok := m.entries[entryKey]

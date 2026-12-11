@@ -15,6 +15,7 @@
 package convert
 
 import (
+	"context"
 	"sync"
 	"testing"
 
@@ -139,4 +140,47 @@ func TestCachingPluginMapper_ConcurrentAccess(t *testing.T) {
 	// Assert.
 	// This test will fail with "concurrent map writes" without proper locking
 	// If it reaches here, the test passes
+}
+
+// hintEchoMapper returns the name of the hint's parameterization as the mapping, and counts its calls.
+type hintEchoMapper struct {
+	calls int
+}
+
+func (m *hintEchoMapper) GetMapping(
+	_ context.Context, _ string, hint *MapperPackageHint, _ string,
+) ([]byte, error) {
+	m.calls++
+	return []byte(hint.Parameterization.Name), nil
+}
+
+// Tests that the caching mapper keeps the mappings of two parameterizations of one plugin apart when both map the
+// same source provider, as the "google" and "google-beta" parameterizations of "terraform-provider" do.
+func TestCachingPluginMapper_KeysByHint(t *testing.T) {
+	t.Parallel()
+
+	inner := &hintEchoMapper{}
+	mapper := NewCachingMapper(inner)
+
+	hint := func(name string) *MapperPackageHint {
+		return &MapperPackageHint{
+			PluginName: "terraform-provider",
+			Parameterization: &workspace.Parameterization{
+				Name:    name,
+				Version: semver.MustParse("1.0.0"),
+				Value:   []byte(name),
+			},
+		}
+	}
+
+	names := []string{"google", "google-beta", "google", "google-beta"}
+	got := make([]string, 0, len(names))
+	for _, name := range names {
+		data, err := mapper.GetMapping(t.Context(), "google", hint(name), "terraform")
+		require.NoError(t, err)
+		got = append(got, string(data))
+	}
+
+	assert.Equal(t, names, got)
+	assert.Equal(t, 2, inner.calls, "each hint should reach the inner mapper once")
 }
