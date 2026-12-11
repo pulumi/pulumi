@@ -1758,205 +1758,8 @@ func (x *ResourceCallRequest) GetAcceptOutputValues() bool {
 	return false
 }
 
-// TransformResourceOptions is a subset of all resource options that are relevant to transforms.
-type TransformResourceOptions struct {
-	state                   protoimpl.MessageState                        `protogen:"open.v1"`
-	DependsOn               []string                                      `protobuf:"bytes,1,rep,name=depends_on,json=dependsOn,proto3" json:"depends_on,omitempty"`
-	Protect                 *bool                                         `protobuf:"varint,2,opt,name=protect,proto3,oneof" json:"protect,omitempty"`
-	IgnoreChanges           []string                                      `protobuf:"bytes,3,rep,name=ignore_changes,json=ignoreChanges,proto3" json:"ignore_changes,omitempty"`
-	ReplaceOnChanges        []string                                      `protobuf:"bytes,4,rep,name=replace_on_changes,json=replaceOnChanges,proto3" json:"replace_on_changes,omitempty"`
-	Version                 string                                        `protobuf:"bytes,5,opt,name=version,proto3" json:"version,omitempty"`
-	Aliases                 []*Alias                                      `protobuf:"bytes,6,rep,name=aliases,proto3" json:"aliases,omitempty"`
-	Provider                string                                        `protobuf:"bytes,7,opt,name=provider,proto3" json:"provider,omitempty"`
-	CustomTimeouts          *RegisterResourceRequest_CustomTimeouts       `protobuf:"bytes,8,opt,name=custom_timeouts,json=customTimeouts,proto3" json:"custom_timeouts,omitempty"`
-	PluginDownloadUrl       string                                        `protobuf:"bytes,9,opt,name=plugin_download_url,json=pluginDownloadUrl,proto3" json:"plugin_download_url,omitempty"`
-	RetainOnDelete          *bool                                         `protobuf:"varint,10,opt,name=retain_on_delete,json=retainOnDelete,proto3,oneof" json:"retain_on_delete,omitempty"`
-	DeletedWith             string                                        `protobuf:"bytes,11,opt,name=deleted_with,json=deletedWith,proto3" json:"deleted_with,omitempty"`
-	DeleteBeforeReplace     *bool                                         `protobuf:"varint,12,opt,name=delete_before_replace,json=deleteBeforeReplace,proto3,oneof" json:"delete_before_replace,omitempty"`
-	AdditionalSecretOutputs []string                                      `protobuf:"bytes,13,rep,name=additional_secret_outputs,json=additionalSecretOutputs,proto3" json:"additional_secret_outputs,omitempty"`
-	Providers               map[string]string                             `protobuf:"bytes,14,rep,name=providers,proto3" json:"providers,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	PluginChecksums         map[string][]byte                             `protobuf:"bytes,15,rep,name=plugin_checksums,json=pluginChecksums,proto3" json:"plugin_checksums,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	Hooks                   *RegisterResourceRequest_ResourceHooksBinding `protobuf:"bytes,16,opt,name=hooks,proto3" json:"hooks,omitempty"`
-	Import                  string                                        `protobuf:"bytes,17,opt,name=import,proto3" json:"import,omitempty"`
-	HideDiff                []string                                      `protobuf:"bytes,18,rep,name=hide_diff,json=hideDiff,proto3" json:"hide_diff,omitempty"`
-	ReplaceWith             []string                                      `protobuf:"bytes,19,rep,name=replace_with,json=replaceWith,proto3" json:"replace_with,omitempty"`
-	ReplacementTrigger      *structpb.Value                               `protobuf:"bytes,20,opt,name=replacement_trigger,json=replacementTrigger,proto3" json:"replacement_trigger,omitempty"`
-	unknownFields           protoimpl.UnknownFields
-	sizeCache               protoimpl.SizeCache
-}
-
-func (x *TransformResourceOptions) Reset() {
-	*x = TransformResourceOptions{}
-	mi := &file_pulumi_resource_proto_msgTypes[13]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *TransformResourceOptions) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*TransformResourceOptions) ProtoMessage() {}
-
-func (x *TransformResourceOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[13]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use TransformResourceOptions.ProtoReflect.Descriptor instead.
-func (*TransformResourceOptions) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{13}
-}
-
-func (x *TransformResourceOptions) GetDependsOn() []string {
-	if x != nil {
-		return x.DependsOn
-	}
-	return nil
-}
-
-func (x *TransformResourceOptions) GetProtect() bool {
-	if x != nil && x.Protect != nil {
-		return *x.Protect
-	}
-	return false
-}
-
-func (x *TransformResourceOptions) GetIgnoreChanges() []string {
-	if x != nil {
-		return x.IgnoreChanges
-	}
-	return nil
-}
-
-func (x *TransformResourceOptions) GetReplaceOnChanges() []string {
-	if x != nil {
-		return x.ReplaceOnChanges
-	}
-	return nil
-}
-
-func (x *TransformResourceOptions) GetVersion() string {
-	if x != nil {
-		return x.Version
-	}
-	return ""
-}
-
-func (x *TransformResourceOptions) GetAliases() []*Alias {
-	if x != nil {
-		return x.Aliases
-	}
-	return nil
-}
-
-func (x *TransformResourceOptions) GetProvider() string {
-	if x != nil {
-		return x.Provider
-	}
-	return ""
-}
-
-func (x *TransformResourceOptions) GetCustomTimeouts() *RegisterResourceRequest_CustomTimeouts {
-	if x != nil {
-		return x.CustomTimeouts
-	}
-	return nil
-}
-
-func (x *TransformResourceOptions) GetPluginDownloadUrl() string {
-	if x != nil {
-		return x.PluginDownloadUrl
-	}
-	return ""
-}
-
-func (x *TransformResourceOptions) GetRetainOnDelete() bool {
-	if x != nil && x.RetainOnDelete != nil {
-		return *x.RetainOnDelete
-	}
-	return false
-}
-
-func (x *TransformResourceOptions) GetDeletedWith() string {
-	if x != nil {
-		return x.DeletedWith
-	}
-	return ""
-}
-
-func (x *TransformResourceOptions) GetDeleteBeforeReplace() bool {
-	if x != nil && x.DeleteBeforeReplace != nil {
-		return *x.DeleteBeforeReplace
-	}
-	return false
-}
-
-func (x *TransformResourceOptions) GetAdditionalSecretOutputs() []string {
-	if x != nil {
-		return x.AdditionalSecretOutputs
-	}
-	return nil
-}
-
-func (x *TransformResourceOptions) GetProviders() map[string]string {
-	if x != nil {
-		return x.Providers
-	}
-	return nil
-}
-
-func (x *TransformResourceOptions) GetPluginChecksums() map[string][]byte {
-	if x != nil {
-		return x.PluginChecksums
-	}
-	return nil
-}
-
-func (x *TransformResourceOptions) GetHooks() *RegisterResourceRequest_ResourceHooksBinding {
-	if x != nil {
-		return x.Hooks
-	}
-	return nil
-}
-
-func (x *TransformResourceOptions) GetImport() string {
-	if x != nil {
-		return x.Import
-	}
-	return ""
-}
-
-func (x *TransformResourceOptions) GetHideDiff() []string {
-	if x != nil {
-		return x.HideDiff
-	}
-	return nil
-}
-
-func (x *TransformResourceOptions) GetReplaceWith() []string {
-	if x != nil {
-		return x.ReplaceWith
-	}
-	return nil
-}
-
-func (x *TransformResourceOptions) GetReplacementTrigger() *structpb.Value {
-	if x != nil {
-		return x.ReplacementTrigger
-	}
-	return nil
-}
-
 // ResourceOptions is a subset of all resource options that are relevant to
-// hook callbacks.
+// transforms and hook callbacks.
 type ResourceOptions struct {
 	state                   protoimpl.MessageState                        `protogen:"open.v1"`
 	DependsOn               []string                                      `protobuf:"bytes,1,rep,name=depends_on,json=dependsOn,proto3" json:"depends_on,omitempty"`
@@ -1986,7 +1789,7 @@ type ResourceOptions struct {
 
 func (x *ResourceOptions) Reset() {
 	*x = ResourceOptions{}
-	mi := &file_pulumi_resource_proto_msgTypes[14]
+	mi := &file_pulumi_resource_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1998,7 +1801,7 @@ func (x *ResourceOptions) String() string {
 func (*ResourceOptions) ProtoMessage() {}
 
 func (x *ResourceOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[14]
+	mi := &file_pulumi_resource_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2011,7 +1814,7 @@ func (x *ResourceOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceOptions.ProtoReflect.Descriptor instead.
 func (*ResourceOptions) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{14}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *ResourceOptions) GetDependsOn() []string {
@@ -2162,20 +1965,23 @@ func (x *ResourceOptions) GetParent() string {
 }
 
 type TransformRequest struct {
-	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Type          string                    `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`             // the type of the resource.
-	Name          string                    `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`             // the name of the resource.
-	Custom        bool                      `protobuf:"varint,3,opt,name=custom,proto3" json:"custom,omitempty"`        // true if the resource is a custom resource, else it's a component resource.
-	Parent        string                    `protobuf:"bytes,4,opt,name=parent,proto3" json:"parent,omitempty"`         // the parent of the resource, this can't be changed by the transform.
-	Properties    *structpb.Struct          `protobuf:"bytes,5,opt,name=properties,proto3" json:"properties,omitempty"` // the input properties of the resource.
-	Options       *TransformResourceOptions `protobuf:"bytes,6,opt,name=options,proto3" json:"options,omitempty"`       // the options for the resource.
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Type   string                 `protobuf:"bytes,1,opt,name=type,proto3" json:"type,omitempty"`      // the type of the resource.
+	Name   string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`      // the name of the resource.
+	Custom bool                   `protobuf:"varint,3,opt,name=custom,proto3" json:"custom,omitempty"` // true if the resource is a custom resource, else it's a component resource.
+	// The parent of the resource. Retained for back-compat with older SDKs that predate `options.parent`;
+	// engines should prefer `options.parent` when it is set. Transforms cannot change the parent of a
+	// resource — the engine will warn and ignore any such change.
+	Parent        string           `protobuf:"bytes,4,opt,name=parent,proto3" json:"parent,omitempty"`
+	Properties    *structpb.Struct `protobuf:"bytes,5,opt,name=properties,proto3" json:"properties,omitempty"` // the input properties of the resource.
+	Options       *ResourceOptions `protobuf:"bytes,6,opt,name=options,proto3" json:"options,omitempty"`       // the options for the resource.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TransformRequest) Reset() {
 	*x = TransformRequest{}
-	mi := &file_pulumi_resource_proto_msgTypes[15]
+	mi := &file_pulumi_resource_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2187,7 +1993,7 @@ func (x *TransformRequest) String() string {
 func (*TransformRequest) ProtoMessage() {}
 
 func (x *TransformRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[15]
+	mi := &file_pulumi_resource_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2200,7 +2006,7 @@ func (x *TransformRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransformRequest.ProtoReflect.Descriptor instead.
 func (*TransformRequest) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{15}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *TransformRequest) GetType() string {
@@ -2238,7 +2044,7 @@ func (x *TransformRequest) GetProperties() *structpb.Struct {
 	return nil
 }
 
-func (x *TransformRequest) GetOptions() *TransformResourceOptions {
+func (x *TransformRequest) GetOptions() *ResourceOptions {
 	if x != nil {
 		return x.Options
 	}
@@ -2246,16 +2052,16 @@ func (x *TransformRequest) GetOptions() *TransformResourceOptions {
 }
 
 type TransformResponse struct {
-	state         protoimpl.MessageState    `protogen:"open.v1"`
-	Properties    *structpb.Struct          `protobuf:"bytes,1,opt,name=properties,proto3" json:"properties,omitempty"` // the transformed input properties.
-	Options       *TransformResourceOptions `protobuf:"bytes,2,opt,name=options,proto3" json:"options,omitempty"`       // the options for the resource.
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Properties    *structpb.Struct       `protobuf:"bytes,1,opt,name=properties,proto3" json:"properties,omitempty"` // the transformed input properties.
+	Options       *ResourceOptions       `protobuf:"bytes,2,opt,name=options,proto3" json:"options,omitempty"`       // the options for the resource.
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *TransformResponse) Reset() {
 	*x = TransformResponse{}
-	mi := &file_pulumi_resource_proto_msgTypes[16]
+	mi := &file_pulumi_resource_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2267,7 +2073,7 @@ func (x *TransformResponse) String() string {
 func (*TransformResponse) ProtoMessage() {}
 
 func (x *TransformResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[16]
+	mi := &file_pulumi_resource_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2280,7 +2086,7 @@ func (x *TransformResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransformResponse.ProtoReflect.Descriptor instead.
 func (*TransformResponse) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{16}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *TransformResponse) GetProperties() *structpb.Struct {
@@ -2290,7 +2096,7 @@ func (x *TransformResponse) GetProperties() *structpb.Struct {
 	return nil
 }
 
-func (x *TransformResponse) GetOptions() *TransformResourceOptions {
+func (x *TransformResponse) GetOptions() *ResourceOptions {
 	if x != nil {
 		return x.Options
 	}
@@ -2309,7 +2115,7 @@ type TransformInvokeRequest struct {
 
 func (x *TransformInvokeRequest) Reset() {
 	*x = TransformInvokeRequest{}
-	mi := &file_pulumi_resource_proto_msgTypes[17]
+	mi := &file_pulumi_resource_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2321,7 +2127,7 @@ func (x *TransformInvokeRequest) String() string {
 func (*TransformInvokeRequest) ProtoMessage() {}
 
 func (x *TransformInvokeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[17]
+	mi := &file_pulumi_resource_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2334,7 +2140,7 @@ func (x *TransformInvokeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransformInvokeRequest.ProtoReflect.Descriptor instead.
 func (*TransformInvokeRequest) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{17}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *TransformInvokeRequest) GetToken() string {
@@ -2369,7 +2175,7 @@ type TransformInvokeResponse struct {
 
 func (x *TransformInvokeResponse) Reset() {
 	*x = TransformInvokeResponse{}
-	mi := &file_pulumi_resource_proto_msgTypes[18]
+	mi := &file_pulumi_resource_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2381,7 +2187,7 @@ func (x *TransformInvokeResponse) String() string {
 func (*TransformInvokeResponse) ProtoMessage() {}
 
 func (x *TransformInvokeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[18]
+	mi := &file_pulumi_resource_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2394,7 +2200,7 @@ func (x *TransformInvokeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransformInvokeResponse.ProtoReflect.Descriptor instead.
 func (*TransformInvokeResponse) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{18}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *TransformInvokeResponse) GetArgs() *structpb.Struct {
@@ -2424,7 +2230,7 @@ type TransformInvokeOptions struct {
 
 func (x *TransformInvokeOptions) Reset() {
 	*x = TransformInvokeOptions{}
-	mi := &file_pulumi_resource_proto_msgTypes[19]
+	mi := &file_pulumi_resource_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2436,7 +2242,7 @@ func (x *TransformInvokeOptions) String() string {
 func (*TransformInvokeOptions) ProtoMessage() {}
 
 func (x *TransformInvokeOptions) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[19]
+	mi := &file_pulumi_resource_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2449,7 +2255,7 @@ func (x *TransformInvokeOptions) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TransformInvokeOptions.ProtoReflect.Descriptor instead.
 func (*TransformInvokeOptions) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{19}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *TransformInvokeOptions) GetProvider() string {
@@ -2495,7 +2301,7 @@ type StateMigrationRequest struct {
 
 func (x *StateMigrationRequest) Reset() {
 	*x = StateMigrationRequest{}
-	mi := &file_pulumi_resource_proto_msgTypes[20]
+	mi := &file_pulumi_resource_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2507,7 +2313,7 @@ func (x *StateMigrationRequest) String() string {
 func (*StateMigrationRequest) ProtoMessage() {}
 
 func (x *StateMigrationRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[20]
+	mi := &file_pulumi_resource_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2520,7 +2326,7 @@ func (x *StateMigrationRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateMigrationRequest.ProtoReflect.Descriptor instead.
 func (*StateMigrationRequest) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{20}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *StateMigrationRequest) GetUrn() string {
@@ -2554,7 +2360,7 @@ type StateMigrationResponse struct {
 
 func (x *StateMigrationResponse) Reset() {
 	*x = StateMigrationResponse{}
-	mi := &file_pulumi_resource_proto_msgTypes[21]
+	mi := &file_pulumi_resource_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2566,7 +2372,7 @@ func (x *StateMigrationResponse) String() string {
 func (*StateMigrationResponse) ProtoMessage() {}
 
 func (x *StateMigrationResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[21]
+	mi := &file_pulumi_resource_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2579,7 +2385,7 @@ func (x *StateMigrationResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StateMigrationResponse.ProtoReflect.Descriptor instead.
 func (*StateMigrationResponse) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{21}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *StateMigrationResponse) GetNewState() []byte {
@@ -2615,7 +2421,7 @@ type ResourceHookRequest struct {
 
 func (x *ResourceHookRequest) Reset() {
 	*x = ResourceHookRequest{}
-	mi := &file_pulumi_resource_proto_msgTypes[22]
+	mi := &file_pulumi_resource_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2627,7 +2433,7 @@ func (x *ResourceHookRequest) String() string {
 func (*ResourceHookRequest) ProtoMessage() {}
 
 func (x *ResourceHookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[22]
+	mi := &file_pulumi_resource_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2640,7 +2446,7 @@ func (x *ResourceHookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceHookRequest.ProtoReflect.Descriptor instead.
 func (*ResourceHookRequest) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{22}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *ResourceHookRequest) GetUrn() string {
@@ -2723,7 +2529,7 @@ type ResourceHookResponse struct {
 
 func (x *ResourceHookResponse) Reset() {
 	*x = ResourceHookResponse{}
-	mi := &file_pulumi_resource_proto_msgTypes[23]
+	mi := &file_pulumi_resource_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2735,7 +2541,7 @@ func (x *ResourceHookResponse) String() string {
 func (*ResourceHookResponse) ProtoMessage() {}
 
 func (x *ResourceHookResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[23]
+	mi := &file_pulumi_resource_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2748,7 +2554,7 @@ func (x *ResourceHookResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResourceHookResponse.ProtoReflect.Descriptor instead.
 func (*ResourceHookResponse) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{23}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ResourceHookResponse) GetError() string {
@@ -2778,7 +2584,7 @@ type ErrorHookRequest struct {
 
 func (x *ErrorHookRequest) Reset() {
 	*x = ErrorHookRequest{}
-	mi := &file_pulumi_resource_proto_msgTypes[24]
+	mi := &file_pulumi_resource_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2790,7 +2596,7 @@ func (x *ErrorHookRequest) String() string {
 func (*ErrorHookRequest) ProtoMessage() {}
 
 func (x *ErrorHookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[24]
+	mi := &file_pulumi_resource_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2803,7 +2609,7 @@ func (x *ErrorHookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErrorHookRequest.ProtoReflect.Descriptor instead.
 func (*ErrorHookRequest) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{24}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *ErrorHookRequest) GetUrn() string {
@@ -2894,7 +2700,7 @@ type ErrorHookResponse struct {
 
 func (x *ErrorHookResponse) Reset() {
 	*x = ErrorHookResponse{}
-	mi := &file_pulumi_resource_proto_msgTypes[25]
+	mi := &file_pulumi_resource_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2906,7 +2712,7 @@ func (x *ErrorHookResponse) String() string {
 func (*ErrorHookResponse) ProtoMessage() {}
 
 func (x *ErrorHookResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[25]
+	mi := &file_pulumi_resource_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2919,7 +2725,7 @@ func (x *ErrorHookResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ErrorHookResponse.ProtoReflect.Descriptor instead.
 func (*ErrorHookResponse) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{25}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *ErrorHookResponse) GetError() string {
@@ -2950,7 +2756,7 @@ type RegisterPackageRequest struct {
 
 func (x *RegisterPackageRequest) Reset() {
 	*x = RegisterPackageRequest{}
-	mi := &file_pulumi_resource_proto_msgTypes[26]
+	mi := &file_pulumi_resource_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2962,7 +2768,7 @@ func (x *RegisterPackageRequest) String() string {
 func (*RegisterPackageRequest) ProtoMessage() {}
 
 func (x *RegisterPackageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[26]
+	mi := &file_pulumi_resource_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2975,7 +2781,7 @@ func (x *RegisterPackageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterPackageRequest.ProtoReflect.Descriptor instead.
 func (*RegisterPackageRequest) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{26}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{25}
 }
 
 func (x *RegisterPackageRequest) GetName() string {
@@ -3032,7 +2838,7 @@ type RegisterPackageResponse struct {
 
 func (x *RegisterPackageResponse) Reset() {
 	*x = RegisterPackageResponse{}
-	mi := &file_pulumi_resource_proto_msgTypes[27]
+	mi := &file_pulumi_resource_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3044,7 +2850,7 @@ func (x *RegisterPackageResponse) String() string {
 func (*RegisterPackageResponse) ProtoMessage() {}
 
 func (x *RegisterPackageResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[27]
+	mi := &file_pulumi_resource_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3057,7 +2863,7 @@ func (x *RegisterPackageResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterPackageResponse.ProtoReflect.Descriptor instead.
 func (*RegisterPackageResponse) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{27}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *RegisterPackageResponse) GetRef() string {
@@ -3078,7 +2884,7 @@ type Parameterization struct {
 
 func (x *Parameterization) Reset() {
 	*x = Parameterization{}
-	mi := &file_pulumi_resource_proto_msgTypes[28]
+	mi := &file_pulumi_resource_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3090,7 +2896,7 @@ func (x *Parameterization) String() string {
 func (*Parameterization) ProtoMessage() {}
 
 func (x *Parameterization) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[28]
+	mi := &file_pulumi_resource_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3103,7 +2909,7 @@ func (x *Parameterization) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Parameterization.ProtoReflect.Descriptor instead.
 func (*Parameterization) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{28}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{27}
 }
 
 func (x *Parameterization) GetName() string {
@@ -3142,7 +2948,7 @@ type RegisterResourceHookRequest struct {
 
 func (x *RegisterResourceHookRequest) Reset() {
 	*x = RegisterResourceHookRequest{}
-	mi := &file_pulumi_resource_proto_msgTypes[29]
+	mi := &file_pulumi_resource_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3154,7 +2960,7 @@ func (x *RegisterResourceHookRequest) String() string {
 func (*RegisterResourceHookRequest) ProtoMessage() {}
 
 func (x *RegisterResourceHookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[29]
+	mi := &file_pulumi_resource_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3167,7 +2973,7 @@ func (x *RegisterResourceHookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterResourceHookRequest.ProtoReflect.Descriptor instead.
 func (*RegisterResourceHookRequest) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{29}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *RegisterResourceHookRequest) GetName() string {
@@ -3210,7 +3016,7 @@ type RegisterErrorHookRequest struct {
 
 func (x *RegisterErrorHookRequest) Reset() {
 	*x = RegisterErrorHookRequest{}
-	mi := &file_pulumi_resource_proto_msgTypes[30]
+	mi := &file_pulumi_resource_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3222,7 +3028,7 @@ func (x *RegisterErrorHookRequest) String() string {
 func (*RegisterErrorHookRequest) ProtoMessage() {}
 
 func (x *RegisterErrorHookRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[30]
+	mi := &file_pulumi_resource_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3235,7 +3041,7 @@ func (x *RegisterErrorHookRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterErrorHookRequest.ProtoReflect.Descriptor instead.
 func (*RegisterErrorHookRequest) Descriptor() ([]byte, []int) {
-	return file_pulumi_resource_proto_rawDescGZIP(), []int{30}
+	return file_pulumi_resource_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *RegisterErrorHookRequest) GetName() string {
@@ -3262,7 +3068,7 @@ type RegisterResourceRequest_PropertyDependencies struct {
 
 func (x *RegisterResourceRequest_PropertyDependencies) Reset() {
 	*x = RegisterResourceRequest_PropertyDependencies{}
-	mi := &file_pulumi_resource_proto_msgTypes[34]
+	mi := &file_pulumi_resource_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3274,7 +3080,7 @@ func (x *RegisterResourceRequest_PropertyDependencies) String() string {
 func (*RegisterResourceRequest_PropertyDependencies) ProtoMessage() {}
 
 func (x *RegisterResourceRequest_PropertyDependencies) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[34]
+	mi := &file_pulumi_resource_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3310,7 +3116,7 @@ type RegisterResourceRequest_CustomTimeouts struct {
 
 func (x *RegisterResourceRequest_CustomTimeouts) Reset() {
 	*x = RegisterResourceRequest_CustomTimeouts{}
-	mi := &file_pulumi_resource_proto_msgTypes[35]
+	mi := &file_pulumi_resource_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3322,7 +3128,7 @@ func (x *RegisterResourceRequest_CustomTimeouts) String() string {
 func (*RegisterResourceRequest_CustomTimeouts) ProtoMessage() {}
 
 func (x *RegisterResourceRequest_CustomTimeouts) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[35]
+	mi := &file_pulumi_resource_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3381,7 +3187,7 @@ type RegisterResourceRequest_ResourceHooksBinding struct {
 
 func (x *RegisterResourceRequest_ResourceHooksBinding) Reset() {
 	*x = RegisterResourceRequest_ResourceHooksBinding{}
-	mi := &file_pulumi_resource_proto_msgTypes[39]
+	mi := &file_pulumi_resource_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3393,7 +3199,7 @@ func (x *RegisterResourceRequest_ResourceHooksBinding) String() string {
 func (*RegisterResourceRequest_ResourceHooksBinding) ProtoMessage() {}
 
 func (x *RegisterResourceRequest_ResourceHooksBinding) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[39]
+	mi := &file_pulumi_resource_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3468,7 +3274,7 @@ type RegisterResourceResponse_PropertyDependencies struct {
 
 func (x *RegisterResourceResponse_PropertyDependencies) Reset() {
 	*x = RegisterResourceResponse_PropertyDependencies{}
-	mi := &file_pulumi_resource_proto_msgTypes[41]
+	mi := &file_pulumi_resource_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3480,7 +3286,7 @@ func (x *RegisterResourceResponse_PropertyDependencies) String() string {
 func (*RegisterResourceResponse_PropertyDependencies) ProtoMessage() {}
 
 func (x *RegisterResourceResponse_PropertyDependencies) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[41]
+	mi := &file_pulumi_resource_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3513,7 +3319,7 @@ type ResourceCallRequest_ArgumentDependencies struct {
 
 func (x *ResourceCallRequest_ArgumentDependencies) Reset() {
 	*x = ResourceCallRequest_ArgumentDependencies{}
-	mi := &file_pulumi_resource_proto_msgTypes[44]
+	mi := &file_pulumi_resource_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3525,7 +3331,7 @@ func (x *ResourceCallRequest_ArgumentDependencies) String() string {
 func (*ResourceCallRequest_ArgumentDependencies) ProtoMessage() {}
 
 func (x *ResourceCallRequest_ArgumentDependencies) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_resource_proto_msgTypes[44]
+	mi := &file_pulumi_resource_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3785,40 +3591,7 @@ const file_pulumi_resource_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01J\x04\b\x06\x10\aJ\x04\b\a\x10\bJ\x04\b\b\x10\tJ\x04\b\t\x10\n" +
 	"J\x04\b\n" +
-	"\x10\vJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\x0e\x10\x0fR\aprojectR\x05stackR\x06configR\x10configSecretKeysR\x06dryRunR\bparallelR\x0fmonitorEndpointR\forganization\"\xc6\t\n" +
-	"\x18TransformResourceOptions\x12\x1d\n" +
-	"\n" +
-	"depends_on\x18\x01 \x03(\tR\tdependsOn\x12\x1d\n" +
-	"\aprotect\x18\x02 \x01(\bH\x00R\aprotect\x88\x01\x01\x12%\n" +
-	"\x0eignore_changes\x18\x03 \x03(\tR\rignoreChanges\x12,\n" +
-	"\x12replace_on_changes\x18\x04 \x03(\tR\x10replaceOnChanges\x12\x18\n" +
-	"\aversion\x18\x05 \x01(\tR\aversion\x12*\n" +
-	"\aaliases\x18\x06 \x03(\v2\x10.pulumirpc.AliasR\aaliases\x12\x1a\n" +
-	"\bprovider\x18\a \x01(\tR\bprovider\x12Z\n" +
-	"\x0fcustom_timeouts\x18\b \x01(\v21.pulumirpc.RegisterResourceRequest.CustomTimeoutsR\x0ecustomTimeouts\x12.\n" +
-	"\x13plugin_download_url\x18\t \x01(\tR\x11pluginDownloadUrl\x12-\n" +
-	"\x10retain_on_delete\x18\n" +
-	" \x01(\bH\x01R\x0eretainOnDelete\x88\x01\x01\x12!\n" +
-	"\fdeleted_with\x18\v \x01(\tR\vdeletedWith\x127\n" +
-	"\x15delete_before_replace\x18\f \x01(\bH\x02R\x13deleteBeforeReplace\x88\x01\x01\x12:\n" +
-	"\x19additional_secret_outputs\x18\r \x03(\tR\x17additionalSecretOutputs\x12P\n" +
-	"\tproviders\x18\x0e \x03(\v22.pulumirpc.TransformResourceOptions.ProvidersEntryR\tproviders\x12c\n" +
-	"\x10plugin_checksums\x18\x0f \x03(\v28.pulumirpc.TransformResourceOptions.PluginChecksumsEntryR\x0fpluginChecksums\x12M\n" +
-	"\x05hooks\x18\x10 \x01(\v27.pulumirpc.RegisterResourceRequest.ResourceHooksBindingR\x05hooks\x12\x16\n" +
-	"\x06import\x18\x11 \x01(\tR\x06import\x12\x1b\n" +
-	"\thide_diff\x18\x12 \x03(\tR\bhideDiff\x12!\n" +
-	"\freplace_with\x18\x13 \x03(\tR\vreplaceWith\x12G\n" +
-	"\x13replacement_trigger\x18\x14 \x01(\v2\x16.google.protobuf.ValueR\x12replacementTrigger\x1a<\n" +
-	"\x0eProvidersEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aB\n" +
-	"\x14PluginChecksumsEntry\x12\x10\n" +
-	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01B\n" +
-	"\n" +
-	"\b_protectB\x13\n" +
-	"\x11_retain_on_deleteB\x18\n" +
-	"\x16_delete_before_replace\"\xc3\t\n" +
+	"\x10\vJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\x0e\x10\x0fR\aprojectR\x05stackR\x06configR\x10configSecretKeysR\x06dryRunR\bparallelR\x0fmonitorEndpointR\forganization\"\xc3\t\n" +
 	"\x0fResourceOptions\x12\x1d\n" +
 	"\n" +
 	"depends_on\x18\x01 \x03(\tR\tdependsOn\x12\x1d\n" +
@@ -3852,7 +3625,7 @@ const file_pulumi_resource_proto_rawDesc = "" +
 	"\n" +
 	"\b_protectB\x13\n" +
 	"\x11_retain_on_deleteB\x18\n" +
-	"\x16_delete_before_replace\"\xe2\x01\n" +
+	"\x16_delete_before_replace\"\xd9\x01\n" +
 	"\x10TransformRequest\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -3860,13 +3633,13 @@ const file_pulumi_resource_proto_rawDesc = "" +
 	"\x06parent\x18\x04 \x01(\tR\x06parent\x127\n" +
 	"\n" +
 	"properties\x18\x05 \x01(\v2\x17.google.protobuf.StructR\n" +
-	"properties\x12=\n" +
-	"\aoptions\x18\x06 \x01(\v2#.pulumirpc.TransformResourceOptionsR\aoptions\"\x8b\x01\n" +
+	"properties\x124\n" +
+	"\aoptions\x18\x06 \x01(\v2\x1a.pulumirpc.ResourceOptionsR\aoptions\"\x82\x01\n" +
 	"\x11TransformResponse\x127\n" +
 	"\n" +
 	"properties\x18\x01 \x01(\v2\x17.google.protobuf.StructR\n" +
-	"properties\x12=\n" +
-	"\aoptions\x18\x02 \x01(\v2#.pulumirpc.TransformResourceOptionsR\aoptions\"\x98\x01\n" +
+	"properties\x124\n" +
+	"\aoptions\x18\x02 \x01(\v2\x1a.pulumirpc.ResourceOptionsR\aoptions\"\x98\x01\n" +
 	"\x16TransformInvokeRequest\x12\x14\n" +
 	"\x05token\x18\x01 \x01(\tR\x05token\x12+\n" +
 	"\x04args\x18\x02 \x01(\v2\x17.google.protobuf.StructR\x04args\x12;\n" +
@@ -4015,7 +3788,7 @@ func file_pulumi_resource_proto_rawDescGZIP() []byte {
 }
 
 var file_pulumi_resource_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_pulumi_resource_proto_msgTypes = make([]protoimpl.MessageInfo, 54)
+var file_pulumi_resource_proto_msgTypes = make([]protoimpl.MessageInfo, 51)
 var file_pulumi_resource_proto_goTypes = []any{
 	(ResourceMonitorFeature)(0),                          // 0: pulumirpc.ResourceMonitorFeature
 	(Result)(0),                                          // 1: pulumirpc.Result
@@ -4032,170 +3805,161 @@ var file_pulumi_resource_proto_goTypes = []any{
 	(*ResourceInvokeRequest)(nil),                        // 12: pulumirpc.ResourceInvokeRequest
 	(*ResourceInvokeResponse)(nil),                       // 13: pulumirpc.ResourceInvokeResponse
 	(*ResourceCallRequest)(nil),                          // 14: pulumirpc.ResourceCallRequest
-	(*TransformResourceOptions)(nil),                     // 15: pulumirpc.TransformResourceOptions
-	(*ResourceOptions)(nil),                              // 16: pulumirpc.ResourceOptions
-	(*TransformRequest)(nil),                             // 17: pulumirpc.TransformRequest
-	(*TransformResponse)(nil),                            // 18: pulumirpc.TransformResponse
-	(*TransformInvokeRequest)(nil),                       // 19: pulumirpc.TransformInvokeRequest
-	(*TransformInvokeResponse)(nil),                      // 20: pulumirpc.TransformInvokeResponse
-	(*TransformInvokeOptions)(nil),                       // 21: pulumirpc.TransformInvokeOptions
-	(*StateMigrationRequest)(nil),                        // 22: pulumirpc.StateMigrationRequest
-	(*StateMigrationResponse)(nil),                       // 23: pulumirpc.StateMigrationResponse
-	(*ResourceHookRequest)(nil),                          // 24: pulumirpc.ResourceHookRequest
-	(*ResourceHookResponse)(nil),                         // 25: pulumirpc.ResourceHookResponse
-	(*ErrorHookRequest)(nil),                             // 26: pulumirpc.ErrorHookRequest
-	(*ErrorHookResponse)(nil),                            // 27: pulumirpc.ErrorHookResponse
-	(*RegisterPackageRequest)(nil),                       // 28: pulumirpc.RegisterPackageRequest
-	(*RegisterPackageResponse)(nil),                      // 29: pulumirpc.RegisterPackageResponse
-	(*Parameterization)(nil),                             // 30: pulumirpc.Parameterization
-	(*RegisterResourceHookRequest)(nil),                  // 31: pulumirpc.RegisterResourceHookRequest
-	(*RegisterErrorHookRequest)(nil),                     // 32: pulumirpc.RegisterErrorHookRequest
-	nil,                                                  // 33: pulumirpc.DeploymentInfo.ConfigEntry
-	nil,                                                  // 34: pulumirpc.ReadResourceRequest.PluginChecksumsEntry
-	nil,                                                  // 35: pulumirpc.ExistsResourceRequest.PluginChecksumsEntry
-	(*RegisterResourceRequest_PropertyDependencies)(nil), // 36: pulumirpc.RegisterResourceRequest.PropertyDependencies
-	(*RegisterResourceRequest_CustomTimeouts)(nil),       // 37: pulumirpc.RegisterResourceRequest.CustomTimeouts
-	nil, // 38: pulumirpc.RegisterResourceRequest.PropertyDependenciesEntry
-	nil, // 39: pulumirpc.RegisterResourceRequest.ProvidersEntry
-	nil, // 40: pulumirpc.RegisterResourceRequest.PluginChecksumsEntry
-	(*RegisterResourceRequest_ResourceHooksBinding)(nil), // 41: pulumirpc.RegisterResourceRequest.ResourceHooksBinding
-	nil, // 42: pulumirpc.RegisterResourceRequest.EnvVarMappingsEntry
-	(*RegisterResourceResponse_PropertyDependencies)(nil), // 43: pulumirpc.RegisterResourceResponse.PropertyDependencies
-	nil, // 44: pulumirpc.RegisterResourceResponse.PropertyDependenciesEntry
-	nil, // 45: pulumirpc.ResourceInvokeRequest.PluginChecksumsEntry
-	(*ResourceCallRequest_ArgumentDependencies)(nil), // 46: pulumirpc.ResourceCallRequest.ArgumentDependencies
-	nil,                     // 47: pulumirpc.ResourceCallRequest.ArgDependenciesEntry
-	nil,                     // 48: pulumirpc.ResourceCallRequest.PluginChecksumsEntry
-	nil,                     // 49: pulumirpc.TransformResourceOptions.ProvidersEntry
-	nil,                     // 50: pulumirpc.TransformResourceOptions.PluginChecksumsEntry
-	nil,                     // 51: pulumirpc.ResourceOptions.ProvidersEntry
-	nil,                     // 52: pulumirpc.ResourceOptions.PluginChecksumsEntry
-	nil,                     // 53: pulumirpc.TransformInvokeOptions.PluginChecksumsEntry
-	nil,                     // 54: pulumirpc.StateMigrationResponse.SuccessorsEntry
-	nil,                     // 55: pulumirpc.RegisterPackageRequest.ChecksumsEntry
-	(*structpb.Struct)(nil), // 56: google.protobuf.Struct
-	(*SourcePosition)(nil),  // 57: pulumirpc.SourcePosition
-	(*StackTrace)(nil),      // 58: pulumirpc.StackTrace
-	(*Alias)(nil),           // 59: pulumirpc.Alias
-	(*structpb.Value)(nil),  // 60: google.protobuf.Value
-	(*Callback)(nil),        // 61: pulumirpc.Callback
-	(*CheckFailure)(nil),    // 62: pulumirpc.CheckFailure
-	(*emptypb.Empty)(nil),   // 63: google.protobuf.Empty
-	(*CallResponse)(nil),    // 64: pulumirpc.CallResponse
+	(*ResourceOptions)(nil),                              // 15: pulumirpc.ResourceOptions
+	(*TransformRequest)(nil),                             // 16: pulumirpc.TransformRequest
+	(*TransformResponse)(nil),                            // 17: pulumirpc.TransformResponse
+	(*TransformInvokeRequest)(nil),                       // 18: pulumirpc.TransformInvokeRequest
+	(*TransformInvokeResponse)(nil),                      // 19: pulumirpc.TransformInvokeResponse
+	(*TransformInvokeOptions)(nil),                       // 20: pulumirpc.TransformInvokeOptions
+	(*StateMigrationRequest)(nil),                        // 21: pulumirpc.StateMigrationRequest
+	(*StateMigrationResponse)(nil),                       // 22: pulumirpc.StateMigrationResponse
+	(*ResourceHookRequest)(nil),                          // 23: pulumirpc.ResourceHookRequest
+	(*ResourceHookResponse)(nil),                         // 24: pulumirpc.ResourceHookResponse
+	(*ErrorHookRequest)(nil),                             // 25: pulumirpc.ErrorHookRequest
+	(*ErrorHookResponse)(nil),                            // 26: pulumirpc.ErrorHookResponse
+	(*RegisterPackageRequest)(nil),                       // 27: pulumirpc.RegisterPackageRequest
+	(*RegisterPackageResponse)(nil),                      // 28: pulumirpc.RegisterPackageResponse
+	(*Parameterization)(nil),                             // 29: pulumirpc.Parameterization
+	(*RegisterResourceHookRequest)(nil),                  // 30: pulumirpc.RegisterResourceHookRequest
+	(*RegisterErrorHookRequest)(nil),                     // 31: pulumirpc.RegisterErrorHookRequest
+	nil,                                                  // 32: pulumirpc.DeploymentInfo.ConfigEntry
+	nil,                                                  // 33: pulumirpc.ReadResourceRequest.PluginChecksumsEntry
+	nil,                                                  // 34: pulumirpc.ExistsResourceRequest.PluginChecksumsEntry
+	(*RegisterResourceRequest_PropertyDependencies)(nil), // 35: pulumirpc.RegisterResourceRequest.PropertyDependencies
+	(*RegisterResourceRequest_CustomTimeouts)(nil),       // 36: pulumirpc.RegisterResourceRequest.CustomTimeouts
+	nil, // 37: pulumirpc.RegisterResourceRequest.PropertyDependenciesEntry
+	nil, // 38: pulumirpc.RegisterResourceRequest.ProvidersEntry
+	nil, // 39: pulumirpc.RegisterResourceRequest.PluginChecksumsEntry
+	(*RegisterResourceRequest_ResourceHooksBinding)(nil), // 40: pulumirpc.RegisterResourceRequest.ResourceHooksBinding
+	nil, // 41: pulumirpc.RegisterResourceRequest.EnvVarMappingsEntry
+	(*RegisterResourceResponse_PropertyDependencies)(nil), // 42: pulumirpc.RegisterResourceResponse.PropertyDependencies
+	nil, // 43: pulumirpc.RegisterResourceResponse.PropertyDependenciesEntry
+	nil, // 44: pulumirpc.ResourceInvokeRequest.PluginChecksumsEntry
+	(*ResourceCallRequest_ArgumentDependencies)(nil), // 45: pulumirpc.ResourceCallRequest.ArgumentDependencies
+	nil,                     // 46: pulumirpc.ResourceCallRequest.ArgDependenciesEntry
+	nil,                     // 47: pulumirpc.ResourceCallRequest.PluginChecksumsEntry
+	nil,                     // 48: pulumirpc.ResourceOptions.ProvidersEntry
+	nil,                     // 49: pulumirpc.ResourceOptions.PluginChecksumsEntry
+	nil,                     // 50: pulumirpc.TransformInvokeOptions.PluginChecksumsEntry
+	nil,                     // 51: pulumirpc.StateMigrationResponse.SuccessorsEntry
+	nil,                     // 52: pulumirpc.RegisterPackageRequest.ChecksumsEntry
+	(*structpb.Struct)(nil), // 53: google.protobuf.Struct
+	(*SourcePosition)(nil),  // 54: pulumirpc.SourcePosition
+	(*StackTrace)(nil),      // 55: pulumirpc.StackTrace
+	(*Alias)(nil),           // 56: pulumirpc.Alias
+	(*structpb.Value)(nil),  // 57: google.protobuf.Value
+	(*Callback)(nil),        // 58: pulumirpc.Callback
+	(*CheckFailure)(nil),    // 59: pulumirpc.CheckFailure
+	(*emptypb.Empty)(nil),   // 60: google.protobuf.Empty
+	(*CallResponse)(nil),    // 61: pulumirpc.CallResponse
 }
 var file_pulumi_resource_proto_depIdxs = []int32{
-	33, // 0: pulumirpc.DeploymentInfo.config:type_name -> pulumirpc.DeploymentInfo.ConfigEntry
+	32, // 0: pulumirpc.DeploymentInfo.config:type_name -> pulumirpc.DeploymentInfo.ConfigEntry
 	0,  // 1: pulumirpc.DeploymentInfo.supportedFeatures:type_name -> pulumirpc.ResourceMonitorFeature
-	56, // 2: pulumirpc.ReadResourceRequest.properties:type_name -> google.protobuf.Struct
-	34, // 3: pulumirpc.ReadResourceRequest.pluginChecksums:type_name -> pulumirpc.ReadResourceRequest.PluginChecksumsEntry
-	57, // 4: pulumirpc.ReadResourceRequest.sourcePosition:type_name -> pulumirpc.SourcePosition
-	58, // 5: pulumirpc.ReadResourceRequest.stackTrace:type_name -> pulumirpc.StackTrace
-	56, // 6: pulumirpc.ReadResourceResponse.properties:type_name -> google.protobuf.Struct
+	53, // 2: pulumirpc.ReadResourceRequest.properties:type_name -> google.protobuf.Struct
+	33, // 3: pulumirpc.ReadResourceRequest.pluginChecksums:type_name -> pulumirpc.ReadResourceRequest.PluginChecksumsEntry
+	54, // 4: pulumirpc.ReadResourceRequest.sourcePosition:type_name -> pulumirpc.SourcePosition
+	55, // 5: pulumirpc.ReadResourceRequest.stackTrace:type_name -> pulumirpc.StackTrace
+	53, // 6: pulumirpc.ReadResourceResponse.properties:type_name -> google.protobuf.Struct
 	1,  // 7: pulumirpc.ReadResourceResponse.result:type_name -> pulumirpc.Result
-	56, // 8: pulumirpc.ExistsResourceRequest.properties:type_name -> google.protobuf.Struct
-	35, // 9: pulumirpc.ExistsResourceRequest.pluginChecksums:type_name -> pulumirpc.ExistsResourceRequest.PluginChecksumsEntry
-	56, // 10: pulumirpc.RegisterResourceRequest.object:type_name -> google.protobuf.Struct
-	38, // 11: pulumirpc.RegisterResourceRequest.propertyDependencies:type_name -> pulumirpc.RegisterResourceRequest.PropertyDependenciesEntry
-	37, // 12: pulumirpc.RegisterResourceRequest.customTimeouts:type_name -> pulumirpc.RegisterResourceRequest.CustomTimeouts
-	39, // 13: pulumirpc.RegisterResourceRequest.providers:type_name -> pulumirpc.RegisterResourceRequest.ProvidersEntry
-	40, // 14: pulumirpc.RegisterResourceRequest.pluginChecksums:type_name -> pulumirpc.RegisterResourceRequest.PluginChecksumsEntry
-	59, // 15: pulumirpc.RegisterResourceRequest.aliases:type_name -> pulumirpc.Alias
-	60, // 16: pulumirpc.RegisterResourceRequest.replacement_trigger:type_name -> google.protobuf.Value
-	57, // 17: pulumirpc.RegisterResourceRequest.sourcePosition:type_name -> pulumirpc.SourcePosition
-	58, // 18: pulumirpc.RegisterResourceRequest.stackTrace:type_name -> pulumirpc.StackTrace
-	61, // 19: pulumirpc.RegisterResourceRequest.transforms:type_name -> pulumirpc.Callback
-	41, // 20: pulumirpc.RegisterResourceRequest.hooks:type_name -> pulumirpc.RegisterResourceRequest.ResourceHooksBinding
-	42, // 21: pulumirpc.RegisterResourceRequest.envVarMappings:type_name -> pulumirpc.RegisterResourceRequest.EnvVarMappingsEntry
-	61, // 22: pulumirpc.RegisterResourceRequest.state_migrations:type_name -> pulumirpc.Callback
-	56, // 23: pulumirpc.RegisterResourceResponse.object:type_name -> google.protobuf.Struct
-	44, // 24: pulumirpc.RegisterResourceResponse.propertyDependencies:type_name -> pulumirpc.RegisterResourceResponse.PropertyDependenciesEntry
+	53, // 8: pulumirpc.ExistsResourceRequest.properties:type_name -> google.protobuf.Struct
+	34, // 9: pulumirpc.ExistsResourceRequest.pluginChecksums:type_name -> pulumirpc.ExistsResourceRequest.PluginChecksumsEntry
+	53, // 10: pulumirpc.RegisterResourceRequest.object:type_name -> google.protobuf.Struct
+	37, // 11: pulumirpc.RegisterResourceRequest.propertyDependencies:type_name -> pulumirpc.RegisterResourceRequest.PropertyDependenciesEntry
+	36, // 12: pulumirpc.RegisterResourceRequest.customTimeouts:type_name -> pulumirpc.RegisterResourceRequest.CustomTimeouts
+	38, // 13: pulumirpc.RegisterResourceRequest.providers:type_name -> pulumirpc.RegisterResourceRequest.ProvidersEntry
+	39, // 14: pulumirpc.RegisterResourceRequest.pluginChecksums:type_name -> pulumirpc.RegisterResourceRequest.PluginChecksumsEntry
+	56, // 15: pulumirpc.RegisterResourceRequest.aliases:type_name -> pulumirpc.Alias
+	57, // 16: pulumirpc.RegisterResourceRequest.replacement_trigger:type_name -> google.protobuf.Value
+	54, // 17: pulumirpc.RegisterResourceRequest.sourcePosition:type_name -> pulumirpc.SourcePosition
+	55, // 18: pulumirpc.RegisterResourceRequest.stackTrace:type_name -> pulumirpc.StackTrace
+	58, // 19: pulumirpc.RegisterResourceRequest.transforms:type_name -> pulumirpc.Callback
+	40, // 20: pulumirpc.RegisterResourceRequest.hooks:type_name -> pulumirpc.RegisterResourceRequest.ResourceHooksBinding
+	41, // 21: pulumirpc.RegisterResourceRequest.envVarMappings:type_name -> pulumirpc.RegisterResourceRequest.EnvVarMappingsEntry
+	58, // 22: pulumirpc.RegisterResourceRequest.state_migrations:type_name -> pulumirpc.Callback
+	53, // 23: pulumirpc.RegisterResourceResponse.object:type_name -> google.protobuf.Struct
+	43, // 24: pulumirpc.RegisterResourceResponse.propertyDependencies:type_name -> pulumirpc.RegisterResourceResponse.PropertyDependenciesEntry
 	1,  // 25: pulumirpc.RegisterResourceResponse.result:type_name -> pulumirpc.Result
-	56, // 26: pulumirpc.RegisterResourceOutputsRequest.outputs:type_name -> google.protobuf.Struct
-	56, // 27: pulumirpc.ResourceInvokeRequest.args:type_name -> google.protobuf.Struct
-	45, // 28: pulumirpc.ResourceInvokeRequest.pluginChecksums:type_name -> pulumirpc.ResourceInvokeRequest.PluginChecksumsEntry
-	57, // 29: pulumirpc.ResourceInvokeRequest.sourcePosition:type_name -> pulumirpc.SourcePosition
-	58, // 30: pulumirpc.ResourceInvokeRequest.stackTrace:type_name -> pulumirpc.StackTrace
-	56, // 31: pulumirpc.ResourceInvokeResponse.return:type_name -> google.protobuf.Struct
-	62, // 32: pulumirpc.ResourceInvokeResponse.failures:type_name -> pulumirpc.CheckFailure
-	56, // 33: pulumirpc.ResourceCallRequest.args:type_name -> google.protobuf.Struct
-	47, // 34: pulumirpc.ResourceCallRequest.argDependencies:type_name -> pulumirpc.ResourceCallRequest.ArgDependenciesEntry
-	48, // 35: pulumirpc.ResourceCallRequest.pluginChecksums:type_name -> pulumirpc.ResourceCallRequest.PluginChecksumsEntry
-	57, // 36: pulumirpc.ResourceCallRequest.sourcePosition:type_name -> pulumirpc.SourcePosition
-	58, // 37: pulumirpc.ResourceCallRequest.stackTrace:type_name -> pulumirpc.StackTrace
-	59, // 38: pulumirpc.TransformResourceOptions.aliases:type_name -> pulumirpc.Alias
-	37, // 39: pulumirpc.TransformResourceOptions.custom_timeouts:type_name -> pulumirpc.RegisterResourceRequest.CustomTimeouts
-	49, // 40: pulumirpc.TransformResourceOptions.providers:type_name -> pulumirpc.TransformResourceOptions.ProvidersEntry
-	50, // 41: pulumirpc.TransformResourceOptions.plugin_checksums:type_name -> pulumirpc.TransformResourceOptions.PluginChecksumsEntry
-	41, // 42: pulumirpc.TransformResourceOptions.hooks:type_name -> pulumirpc.RegisterResourceRequest.ResourceHooksBinding
-	60, // 43: pulumirpc.TransformResourceOptions.replacement_trigger:type_name -> google.protobuf.Value
-	59, // 44: pulumirpc.ResourceOptions.aliases:type_name -> pulumirpc.Alias
-	37, // 45: pulumirpc.ResourceOptions.custom_timeouts:type_name -> pulumirpc.RegisterResourceRequest.CustomTimeouts
-	51, // 46: pulumirpc.ResourceOptions.providers:type_name -> pulumirpc.ResourceOptions.ProvidersEntry
-	52, // 47: pulumirpc.ResourceOptions.plugin_checksums:type_name -> pulumirpc.ResourceOptions.PluginChecksumsEntry
-	41, // 48: pulumirpc.ResourceOptions.hooks:type_name -> pulumirpc.RegisterResourceRequest.ResourceHooksBinding
-	60, // 49: pulumirpc.ResourceOptions.replacement_trigger:type_name -> google.protobuf.Value
-	56, // 50: pulumirpc.TransformRequest.properties:type_name -> google.protobuf.Struct
-	15, // 51: pulumirpc.TransformRequest.options:type_name -> pulumirpc.TransformResourceOptions
-	56, // 52: pulumirpc.TransformResponse.properties:type_name -> google.protobuf.Struct
-	15, // 53: pulumirpc.TransformResponse.options:type_name -> pulumirpc.TransformResourceOptions
-	56, // 54: pulumirpc.TransformInvokeRequest.args:type_name -> google.protobuf.Struct
-	21, // 55: pulumirpc.TransformInvokeRequest.options:type_name -> pulumirpc.TransformInvokeOptions
-	56, // 56: pulumirpc.TransformInvokeResponse.args:type_name -> google.protobuf.Struct
-	21, // 57: pulumirpc.TransformInvokeResponse.options:type_name -> pulumirpc.TransformInvokeOptions
-	53, // 58: pulumirpc.TransformInvokeOptions.plugin_checksums:type_name -> pulumirpc.TransformInvokeOptions.PluginChecksumsEntry
-	54, // 59: pulumirpc.StateMigrationResponse.successors:type_name -> pulumirpc.StateMigrationResponse.SuccessorsEntry
-	56, // 60: pulumirpc.ResourceHookRequest.new_inputs:type_name -> google.protobuf.Struct
-	56, // 61: pulumirpc.ResourceHookRequest.old_inputs:type_name -> google.protobuf.Struct
-	56, // 62: pulumirpc.ResourceHookRequest.new_outputs:type_name -> google.protobuf.Struct
-	56, // 63: pulumirpc.ResourceHookRequest.old_outputs:type_name -> google.protobuf.Struct
-	16, // 64: pulumirpc.ResourceHookRequest.old_options:type_name -> pulumirpc.ResourceOptions
-	16, // 65: pulumirpc.ResourceHookRequest.new_options:type_name -> pulumirpc.ResourceOptions
-	56, // 66: pulumirpc.ErrorHookRequest.new_inputs:type_name -> google.protobuf.Struct
-	56, // 67: pulumirpc.ErrorHookRequest.old_inputs:type_name -> google.protobuf.Struct
-	56, // 68: pulumirpc.ErrorHookRequest.old_outputs:type_name -> google.protobuf.Struct
-	16, // 69: pulumirpc.ErrorHookRequest.old_options:type_name -> pulumirpc.ResourceOptions
-	16, // 70: pulumirpc.ErrorHookRequest.new_options:type_name -> pulumirpc.ResourceOptions
-	55, // 71: pulumirpc.RegisterPackageRequest.checksums:type_name -> pulumirpc.RegisterPackageRequest.ChecksumsEntry
-	30, // 72: pulumirpc.RegisterPackageRequest.parameterization:type_name -> pulumirpc.Parameterization
-	30, // 73: pulumirpc.RegisterPackageRequest.extension:type_name -> pulumirpc.Parameterization
-	61, // 74: pulumirpc.RegisterResourceHookRequest.callback:type_name -> pulumirpc.Callback
-	61, // 75: pulumirpc.RegisterErrorHookRequest.callback:type_name -> pulumirpc.Callback
-	36, // 76: pulumirpc.RegisterResourceRequest.PropertyDependenciesEntry.value:type_name -> pulumirpc.RegisterResourceRequest.PropertyDependencies
-	43, // 77: pulumirpc.RegisterResourceResponse.PropertyDependenciesEntry.value:type_name -> pulumirpc.RegisterResourceResponse.PropertyDependencies
-	46, // 78: pulumirpc.ResourceCallRequest.ArgDependenciesEntry.value:type_name -> pulumirpc.ResourceCallRequest.ArgumentDependencies
-	63, // 79: pulumirpc.ResourceMonitor.GetDeploymentInfo:input_type -> google.protobuf.Empty
-	3,  // 80: pulumirpc.ResourceMonitor.SupportsFeature:input_type -> pulumirpc.SupportsFeatureRequest
-	12, // 81: pulumirpc.ResourceMonitor.Invoke:input_type -> pulumirpc.ResourceInvokeRequest
-	14, // 82: pulumirpc.ResourceMonitor.Call:input_type -> pulumirpc.ResourceCallRequest
-	5,  // 83: pulumirpc.ResourceMonitor.ReadResource:input_type -> pulumirpc.ReadResourceRequest
-	7,  // 84: pulumirpc.ResourceMonitor.ExistsResource:input_type -> pulumirpc.ExistsResourceRequest
-	9,  // 85: pulumirpc.ResourceMonitor.RegisterResource:input_type -> pulumirpc.RegisterResourceRequest
-	11, // 86: pulumirpc.ResourceMonitor.RegisterResourceOutputs:input_type -> pulumirpc.RegisterResourceOutputsRequest
-	61, // 87: pulumirpc.ResourceMonitor.RegisterStackTransform:input_type -> pulumirpc.Callback
-	61, // 88: pulumirpc.ResourceMonitor.RegisterStackInvokeTransform:input_type -> pulumirpc.Callback
-	31, // 89: pulumirpc.ResourceMonitor.RegisterResourceHook:input_type -> pulumirpc.RegisterResourceHookRequest
-	32, // 90: pulumirpc.ResourceMonitor.RegisterErrorHook:input_type -> pulumirpc.RegisterErrorHookRequest
-	28, // 91: pulumirpc.ResourceMonitor.RegisterPackage:input_type -> pulumirpc.RegisterPackageRequest
-	63, // 92: pulumirpc.ResourceMonitor.SignalAndWaitForShutdown:input_type -> google.protobuf.Empty
-	2,  // 93: pulumirpc.ResourceMonitor.GetDeploymentInfo:output_type -> pulumirpc.DeploymentInfo
-	4,  // 94: pulumirpc.ResourceMonitor.SupportsFeature:output_type -> pulumirpc.SupportsFeatureResponse
-	13, // 95: pulumirpc.ResourceMonitor.Invoke:output_type -> pulumirpc.ResourceInvokeResponse
-	64, // 96: pulumirpc.ResourceMonitor.Call:output_type -> pulumirpc.CallResponse
-	6,  // 97: pulumirpc.ResourceMonitor.ReadResource:output_type -> pulumirpc.ReadResourceResponse
-	8,  // 98: pulumirpc.ResourceMonitor.ExistsResource:output_type -> pulumirpc.ExistsResourceResponse
-	10, // 99: pulumirpc.ResourceMonitor.RegisterResource:output_type -> pulumirpc.RegisterResourceResponse
-	63, // 100: pulumirpc.ResourceMonitor.RegisterResourceOutputs:output_type -> google.protobuf.Empty
-	63, // 101: pulumirpc.ResourceMonitor.RegisterStackTransform:output_type -> google.protobuf.Empty
-	63, // 102: pulumirpc.ResourceMonitor.RegisterStackInvokeTransform:output_type -> google.protobuf.Empty
-	63, // 103: pulumirpc.ResourceMonitor.RegisterResourceHook:output_type -> google.protobuf.Empty
-	63, // 104: pulumirpc.ResourceMonitor.RegisterErrorHook:output_type -> google.protobuf.Empty
-	29, // 105: pulumirpc.ResourceMonitor.RegisterPackage:output_type -> pulumirpc.RegisterPackageResponse
-	63, // 106: pulumirpc.ResourceMonitor.SignalAndWaitForShutdown:output_type -> google.protobuf.Empty
-	93, // [93:107] is the sub-list for method output_type
-	79, // [79:93] is the sub-list for method input_type
-	79, // [79:79] is the sub-list for extension type_name
-	79, // [79:79] is the sub-list for extension extendee
-	0,  // [0:79] is the sub-list for field type_name
+	53, // 26: pulumirpc.RegisterResourceOutputsRequest.outputs:type_name -> google.protobuf.Struct
+	53, // 27: pulumirpc.ResourceInvokeRequest.args:type_name -> google.protobuf.Struct
+	44, // 28: pulumirpc.ResourceInvokeRequest.pluginChecksums:type_name -> pulumirpc.ResourceInvokeRequest.PluginChecksumsEntry
+	54, // 29: pulumirpc.ResourceInvokeRequest.sourcePosition:type_name -> pulumirpc.SourcePosition
+	55, // 30: pulumirpc.ResourceInvokeRequest.stackTrace:type_name -> pulumirpc.StackTrace
+	53, // 31: pulumirpc.ResourceInvokeResponse.return:type_name -> google.protobuf.Struct
+	59, // 32: pulumirpc.ResourceInvokeResponse.failures:type_name -> pulumirpc.CheckFailure
+	53, // 33: pulumirpc.ResourceCallRequest.args:type_name -> google.protobuf.Struct
+	46, // 34: pulumirpc.ResourceCallRequest.argDependencies:type_name -> pulumirpc.ResourceCallRequest.ArgDependenciesEntry
+	47, // 35: pulumirpc.ResourceCallRequest.pluginChecksums:type_name -> pulumirpc.ResourceCallRequest.PluginChecksumsEntry
+	54, // 36: pulumirpc.ResourceCallRequest.sourcePosition:type_name -> pulumirpc.SourcePosition
+	55, // 37: pulumirpc.ResourceCallRequest.stackTrace:type_name -> pulumirpc.StackTrace
+	56, // 38: pulumirpc.ResourceOptions.aliases:type_name -> pulumirpc.Alias
+	36, // 39: pulumirpc.ResourceOptions.custom_timeouts:type_name -> pulumirpc.RegisterResourceRequest.CustomTimeouts
+	48, // 40: pulumirpc.ResourceOptions.providers:type_name -> pulumirpc.ResourceOptions.ProvidersEntry
+	49, // 41: pulumirpc.ResourceOptions.plugin_checksums:type_name -> pulumirpc.ResourceOptions.PluginChecksumsEntry
+	40, // 42: pulumirpc.ResourceOptions.hooks:type_name -> pulumirpc.RegisterResourceRequest.ResourceHooksBinding
+	57, // 43: pulumirpc.ResourceOptions.replacement_trigger:type_name -> google.protobuf.Value
+	53, // 44: pulumirpc.TransformRequest.properties:type_name -> google.protobuf.Struct
+	15, // 45: pulumirpc.TransformRequest.options:type_name -> pulumirpc.ResourceOptions
+	53, // 46: pulumirpc.TransformResponse.properties:type_name -> google.protobuf.Struct
+	15, // 47: pulumirpc.TransformResponse.options:type_name -> pulumirpc.ResourceOptions
+	53, // 48: pulumirpc.TransformInvokeRequest.args:type_name -> google.protobuf.Struct
+	20, // 49: pulumirpc.TransformInvokeRequest.options:type_name -> pulumirpc.TransformInvokeOptions
+	53, // 50: pulumirpc.TransformInvokeResponse.args:type_name -> google.protobuf.Struct
+	20, // 51: pulumirpc.TransformInvokeResponse.options:type_name -> pulumirpc.TransformInvokeOptions
+	50, // 52: pulumirpc.TransformInvokeOptions.plugin_checksums:type_name -> pulumirpc.TransformInvokeOptions.PluginChecksumsEntry
+	51, // 53: pulumirpc.StateMigrationResponse.successors:type_name -> pulumirpc.StateMigrationResponse.SuccessorsEntry
+	53, // 54: pulumirpc.ResourceHookRequest.new_inputs:type_name -> google.protobuf.Struct
+	53, // 55: pulumirpc.ResourceHookRequest.old_inputs:type_name -> google.protobuf.Struct
+	53, // 56: pulumirpc.ResourceHookRequest.new_outputs:type_name -> google.protobuf.Struct
+	53, // 57: pulumirpc.ResourceHookRequest.old_outputs:type_name -> google.protobuf.Struct
+	15, // 58: pulumirpc.ResourceHookRequest.old_options:type_name -> pulumirpc.ResourceOptions
+	15, // 59: pulumirpc.ResourceHookRequest.new_options:type_name -> pulumirpc.ResourceOptions
+	53, // 60: pulumirpc.ErrorHookRequest.new_inputs:type_name -> google.protobuf.Struct
+	53, // 61: pulumirpc.ErrorHookRequest.old_inputs:type_name -> google.protobuf.Struct
+	53, // 62: pulumirpc.ErrorHookRequest.old_outputs:type_name -> google.protobuf.Struct
+	15, // 63: pulumirpc.ErrorHookRequest.old_options:type_name -> pulumirpc.ResourceOptions
+	15, // 64: pulumirpc.ErrorHookRequest.new_options:type_name -> pulumirpc.ResourceOptions
+	52, // 65: pulumirpc.RegisterPackageRequest.checksums:type_name -> pulumirpc.RegisterPackageRequest.ChecksumsEntry
+	29, // 66: pulumirpc.RegisterPackageRequest.parameterization:type_name -> pulumirpc.Parameterization
+	29, // 67: pulumirpc.RegisterPackageRequest.extension:type_name -> pulumirpc.Parameterization
+	58, // 68: pulumirpc.RegisterResourceHookRequest.callback:type_name -> pulumirpc.Callback
+	58, // 69: pulumirpc.RegisterErrorHookRequest.callback:type_name -> pulumirpc.Callback
+	35, // 70: pulumirpc.RegisterResourceRequest.PropertyDependenciesEntry.value:type_name -> pulumirpc.RegisterResourceRequest.PropertyDependencies
+	42, // 71: pulumirpc.RegisterResourceResponse.PropertyDependenciesEntry.value:type_name -> pulumirpc.RegisterResourceResponse.PropertyDependencies
+	45, // 72: pulumirpc.ResourceCallRequest.ArgDependenciesEntry.value:type_name -> pulumirpc.ResourceCallRequest.ArgumentDependencies
+	60, // 73: pulumirpc.ResourceMonitor.GetDeploymentInfo:input_type -> google.protobuf.Empty
+	3,  // 74: pulumirpc.ResourceMonitor.SupportsFeature:input_type -> pulumirpc.SupportsFeatureRequest
+	12, // 75: pulumirpc.ResourceMonitor.Invoke:input_type -> pulumirpc.ResourceInvokeRequest
+	14, // 76: pulumirpc.ResourceMonitor.Call:input_type -> pulumirpc.ResourceCallRequest
+	5,  // 77: pulumirpc.ResourceMonitor.ReadResource:input_type -> pulumirpc.ReadResourceRequest
+	7,  // 78: pulumirpc.ResourceMonitor.ExistsResource:input_type -> pulumirpc.ExistsResourceRequest
+	9,  // 79: pulumirpc.ResourceMonitor.RegisterResource:input_type -> pulumirpc.RegisterResourceRequest
+	11, // 80: pulumirpc.ResourceMonitor.RegisterResourceOutputs:input_type -> pulumirpc.RegisterResourceOutputsRequest
+	58, // 81: pulumirpc.ResourceMonitor.RegisterStackTransform:input_type -> pulumirpc.Callback
+	58, // 82: pulumirpc.ResourceMonitor.RegisterStackInvokeTransform:input_type -> pulumirpc.Callback
+	30, // 83: pulumirpc.ResourceMonitor.RegisterResourceHook:input_type -> pulumirpc.RegisterResourceHookRequest
+	31, // 84: pulumirpc.ResourceMonitor.RegisterErrorHook:input_type -> pulumirpc.RegisterErrorHookRequest
+	27, // 85: pulumirpc.ResourceMonitor.RegisterPackage:input_type -> pulumirpc.RegisterPackageRequest
+	60, // 86: pulumirpc.ResourceMonitor.SignalAndWaitForShutdown:input_type -> google.protobuf.Empty
+	2,  // 87: pulumirpc.ResourceMonitor.GetDeploymentInfo:output_type -> pulumirpc.DeploymentInfo
+	4,  // 88: pulumirpc.ResourceMonitor.SupportsFeature:output_type -> pulumirpc.SupportsFeatureResponse
+	13, // 89: pulumirpc.ResourceMonitor.Invoke:output_type -> pulumirpc.ResourceInvokeResponse
+	61, // 90: pulumirpc.ResourceMonitor.Call:output_type -> pulumirpc.CallResponse
+	6,  // 91: pulumirpc.ResourceMonitor.ReadResource:output_type -> pulumirpc.ReadResourceResponse
+	8,  // 92: pulumirpc.ResourceMonitor.ExistsResource:output_type -> pulumirpc.ExistsResourceResponse
+	10, // 93: pulumirpc.ResourceMonitor.RegisterResource:output_type -> pulumirpc.RegisterResourceResponse
+	60, // 94: pulumirpc.ResourceMonitor.RegisterResourceOutputs:output_type -> google.protobuf.Empty
+	60, // 95: pulumirpc.ResourceMonitor.RegisterStackTransform:output_type -> google.protobuf.Empty
+	60, // 96: pulumirpc.ResourceMonitor.RegisterStackInvokeTransform:output_type -> google.protobuf.Empty
+	60, // 97: pulumirpc.ResourceMonitor.RegisterResourceHook:output_type -> google.protobuf.Empty
+	60, // 98: pulumirpc.ResourceMonitor.RegisterErrorHook:output_type -> google.protobuf.Empty
+	28, // 99: pulumirpc.ResourceMonitor.RegisterPackage:output_type -> pulumirpc.RegisterPackageResponse
+	60, // 100: pulumirpc.ResourceMonitor.SignalAndWaitForShutdown:output_type -> google.protobuf.Empty
+	87, // [87:101] is the sub-list for method output_type
+	73, // [73:87] is the sub-list for method input_type
+	73, // [73:73] is the sub-list for extension type_name
+	73, // [73:73] is the sub-list for extension extendee
+	0,  // [0:73] is the sub-list for field type_name
 }
 
 func init() { file_pulumi_resource_proto_init() }
@@ -4209,15 +3973,14 @@ func file_pulumi_resource_proto_init() {
 	file_pulumi_callback_proto_init()
 	file_pulumi_resource_proto_msgTypes[7].OneofWrappers = []any{}
 	file_pulumi_resource_proto_msgTypes[13].OneofWrappers = []any{}
-	file_pulumi_resource_proto_msgTypes[14].OneofWrappers = []any{}
-	file_pulumi_resource_proto_msgTypes[22].OneofWrappers = []any{}
+	file_pulumi_resource_proto_msgTypes[21].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pulumi_resource_proto_rawDesc), len(file_pulumi_resource_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   54,
+			NumMessages:   51,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
