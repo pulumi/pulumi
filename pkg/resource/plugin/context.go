@@ -29,6 +29,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	interceptors "github.com/pulumi/pulumi/sdk/v3/go/pulumi-internal/rpcdebug"
 )
@@ -56,6 +57,9 @@ type Context struct {
 	DebugTraceMutex *sync.Mutex // used internally to syncronize debug tracing
 
 	tracingSpan opentracing.Span // the OpenTracing span to parent requests within.
+
+	// runToken authenticates gRPC traffic between the engine and the plugins launched with this context.
+	runToken string
 
 	cancel      context.CancelFunc
 	baseContext context.Context
@@ -172,6 +176,12 @@ func (ctx *Context) LifetimeContext() *Context {
 	return ctx
 }
 
+// RunToken returns the bearer token that authenticates gRPC traffic between the engine and the plugins launched
+// with this context.
+func (ctx *Context) RunToken() string {
+	return ctx.runToken
+}
+
 // Config returns the stack configuration this context was built with, if any.
 func (ctx *Context) Config() map[config.Key]string {
 	return ctx.config
@@ -249,6 +259,7 @@ func NewContextWithRoot(ctx context.Context, d, statusD diag.Sink, host Host,
 		Pwd:                    pwd,
 		Root:                   root,
 		tracingSpan:            parentSpan,
+		runToken:               rpcutil.ProcessRunToken(),
 		DebugTraceMutex:        &sync.Mutex{},
 		baseContext:            ctx,
 		cancel:                 cancel,
@@ -320,6 +331,7 @@ func NewContextWithHost(
 		Pwd:             pwd,
 		Root:            root,
 		tracingSpan:     parentSpan,
+		runToken:        rpcutil.ProcessRunToken(),
 		DebugTraceMutex: &sync.Mutex{},
 		cancel:          cancel,
 		baseContext:     ctx,
