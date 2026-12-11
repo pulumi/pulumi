@@ -379,8 +379,10 @@ jobs:
 
           mkdir -p bin
 
-          # Extract files to temporary directory:
-          find "$PWD/artifacts/cli" -name '*.zip' -print0 -exec unzip {} -d "$TMPDIR" \;
+          # Extract files to temporary directory.
+          #
+          # TODO[https://github.com/actions/runner-images/issues/15504]: Windows runner images do not ship `unzip`.
+          find "$PWD/artifacts/cli" -name '*.zip' -print0 -exec python -m zipfile -e {} "$TMPDIR" \;
           find "$PWD/artifacts/cli" -name '*.tar.gz' -print0 -exec tar -xzvf {} -C "$TMPDIR" \;
 
           # Windows .zip files have an extra "bin" path part, support both:
