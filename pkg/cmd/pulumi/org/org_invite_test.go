@@ -1,0 +1,205 @@
+// Copyright 2026, Pulumi Corporation.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+package org
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
+)
+
+type mockOrgInviteClient struct {
+	createdEmails []string
+	createdRoles  []string
+	sentIDs       []string
+	sendResp      client.SendOrgInvitesResponse
+	sendCalls     int
+}
+
+func (m *mockOrgInviteClient) CreateOrgInviteLink(
+	_ context.Context, _, email, role string,
+) (client.OrgInviteLink, error) {
+	m.createdEmails = append(m.createdEmails, email)
+	m.createdRoles = append(m.createdRoles, role)
+	id := "inv-" + email[:1]
+	return client.OrgInviteLink{ID: id, AcceptInviteURL: "https://app.pulumi.com/accept/" + id}, nil
+}
+
+func (m *mockOrgInviteClient) SendOrgInvites(
+	_ context.Context, _ string, ids []string,
+) (client.SendOrgInvitesResponse, error) {
+	m.sendCalls++
+	m.sentIDs = ids
+	return m.sendResp, nil
+}
+
+func stubOrgInviteFactory(c orgInviteClient) orgInviteClientFactory {
+	return func(context.Context, string) (orgInviteTarget, error) {
+		return orgInviteTarget{client: c, org: "acme", membersURL: "https://app.pulumi.com/acme/members"}, nil
+	}
+}
+
+func testOrgInviteEnv(progress io.Writer, opened *[]string) orgInviteEnv {
+	return orgInviteEnv{
+		progress:       progress,
+		canOpenBrowser: func() bool { return true },
+		openBrowser: func(url string) error {
+			*opened = append(*opened, url)
+			return nil
+		},
+	}
+}
+
+func TestOrgInvite_Sent(t *testing.T) {
+	t.Parallel()
+
+	c := &mockOrgInviteClient{sendResp: client.SendOrgInvitesResponse{
+		Status: client.OrgInviteSendStatusSent, FreeInvitesRemaining: new(17),
+	}}
+	var buf bytes.Buffer
+	var opened []string
+	err := runOrgInvite(t.Context(), &buf, testOrgInviteEnv(&buf, &opened), stubOrgInviteFactory(c),
+		[]string{"alice@example.com", "bob@example.com", "Alice@Example.com"},
+		orgInviteArgs{role: "member", outputFormat: defaultOrgInviteOutputFormat()})
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"alice@example.com", "bob@example.com"}, c.createdEmails)
+	assert.Equal(t, []string{"inv-a", "inv-b"}, c.sentIDs)
+	assert.Empty(t, opened)
+	assert.Equal(t,
+		"Emailed invitations to alice@example.com and bob@example.com.\n"+
+			"acme can send 17 more invitations from the CLI before needing browser confirmation.\n",
+		buf.String())
+}
+
+func TestOrgInvite_ConfirmationRequired(t *testing.T) {
+	t.Parallel()
+
+	confirmURL := "https://app.pulumi.com/acme/settings/access-management/members?invite=send&inviteIds=inv-a%2Cinv-b"
+	c := &mockOrgInviteClient{sendResp: client.SendOrgInvitesResponse{
+		Status:               client.OrgInviteSendStatusConfirmationRequired,
+		ConfirmationURL:      confirmURL,
+		FreeInvitesRemaining: new(0),
+	}}
+	var buf bytes.Buffer
+	var opened []string
+	err := runOrgInvite(t.Context(), &buf, testOrgInviteEnv(&buf, &opened), stubOrgInviteFactory(c),
+		[]string{"alice@example.com", "bob@example.com"},
+		orgInviteArgs{role: "admin", outputFormat: defaultOrgInviteOutputFormat()})
+	require.NoError(t, err)
+
+	assert.Equal(t, []string{"admin", "admin"}, c.createdRoles)
+	assert.Equal(t, 1, c.sendCalls)
+	assert.Equal(t, []string{confirmURL}, opened)
+	assert.Equal(t,
+		"Created 2 invitations for acme. To email them, confirm in your browser:\n"+
+			"  "+confirmURL+"\n"+
+			"Opened your browser.\n",
+		buf.String())
+}
+
+func TestOrgInvite_ConfirmationRequiredJSON(t *testing.T) {
+	t.Parallel()
+
+	c := &mockOrgInviteClient{sendResp: client.SendOrgInvitesResponse{
+		Status:          client.OrgInviteSendStatusConfirmationRequired,
+		ConfirmationURL: "https://app.pulumi.com/acme/settings/access-management/members?invite=send&inviteIds=inv-a",
+	}}
+	var stdout, progress bytes.Buffer
+	var opened []string
+	args := orgInviteArgs{role: "member", noBrowser: true, outputFormat: defaultOrgInviteOutputFormat()}
+	require.NoError(t, args.outputFormat.Set("json"))
+	err := runOrgInvite(t.Context(), &stdout, testOrgInviteEnv(&progress, &opened), stubOrgInviteFactory(c),
+		[]string{"alice@example.com"}, args)
+	require.NoError(t, err)
+
+	assert.Empty(t, opened)
+	assert.Empty(t, progress.String())
+	assert.JSONEq(t, `{
+		"organization": "acme",
+		"status": "confirmation_required",
+		"invites": [{"id": "inv-a", "email": "alice@example.com"}],
+		"confirmationUrl": "https://app.pulumi.com/acme/settings/access-management/members?invite=send&inviteIds=inv-a"
+	}`, stdout.String())
+}
+
+func TestOrgInvite_Link(t *testing.T) {
+	t.Parallel()
+
+	c := &mockOrgInviteClient{}
+	var buf bytes.Buffer
+	var opened []string
+	err := runOrgInvite(t.Context(), &buf, testOrgInviteEnv(&buf, &opened), stubOrgInviteFactory(c),
+		[]string{"alice@example.com", "bob@example.com"},
+		orgInviteArgs{role: "member", link: true, outputFormat: defaultOrgInviteOutputFormat()})
+	require.NoError(t, err)
+
+	assert.Equal(t, 0, c.sendCalls)
+	assert.Equal(t,
+		"Created 2 invitation links for acme. No email was sent.\n\n"+
+			"alice@example.com\n"+
+			"  https://app.pulumi.com/accept/inv-a\n"+
+			"bob@example.com\n"+
+			"  https://app.pulumi.com/accept/inv-b\n"+
+			"\nShare each link with its recipient. Only the invited email address can accept it.\n",
+		buf.String())
+}
+
+func TestOrgInvite_JSON(t *testing.T) {
+	t.Parallel()
+
+	c := &mockOrgInviteClient{sendResp: client.SendOrgInvitesResponse{
+		Status: client.OrgInviteSendStatusSent, FreeInvitesRemaining: new(19),
+	}}
+	var stdout, progress bytes.Buffer
+	var opened []string
+	args := orgInviteArgs{role: "member", outputFormat: defaultOrgInviteOutputFormat()}
+	require.NoError(t, args.outputFormat.Set("json"))
+	err := runOrgInvite(t.Context(), &stdout, testOrgInviteEnv(&progress, &opened), stubOrgInviteFactory(c),
+		[]string{"alice@example.com"}, args)
+	require.NoError(t, err)
+
+	assert.JSONEq(t, `{
+		"organization": "acme",
+		"status": "sent",
+		"invites": [{"id": "inv-a", "email": "alice@example.com"}],
+		"freeInvitesRemaining": 19
+	}`, stdout.String())
+}
+
+func TestOrgInvite_Validation(t *testing.T) {
+	t.Parallel()
+
+	_, err := normalizeInviteEmails([]string{"not-an-email"})
+	require.ErrorContains(t, err, `"not-an-email" doesn't look like an email address`)
+
+	many := make([]string, 21)
+	for i := range many {
+		many[i] = string(rune('a'+i)) + "@example.com"
+	}
+	_, err = normalizeInviteEmails(many)
+	require.ErrorContains(t, err, "at most 20")
+
+	c := &mockOrgInviteClient{}
+	err = runOrgInvite(t.Context(), io.Discard, orgInviteEnv{}, stubOrgInviteFactory(c),
+		[]string{"alice@example.com"}, orgInviteArgs{role: "owner", outputFormat: defaultOrgInviteOutputFormat()})
+	require.ErrorContains(t, err, `invalid --role "owner"`)
+}
