@@ -74,13 +74,20 @@ type moveOptions struct {
 	Excludes       []string
 }
 
+// stackMove is a single move of resources from one stack to another.
 type stackMove struct {
-	Source        backend.Stack
-	Dest          backend.Stack
+	// Source is the stack to move resources from.
+	Source backend.Stack
+	// Dest is the stack to move resources to.
+	Dest backend.Stack
+	// SourceSecrets is the secrets provider used to load the source stack's snapshot.
 	SourceSecrets secrets.Provider
-	DestSecrets   secrets.Provider
-	Resources     []string
-	Options       moveOptions
+	// DestSecrets is the secrets provider used to load the destination stack's snapshot.
+	DestSecrets secrets.Provider
+	// Resources are the URNs of the resources to move, which may contain wildcards.
+	Resources []string
+	// Options are the options for this move.
+	Options moveOptions
 }
 
 func newStateMoveCommand() *cobra.Command {
@@ -218,11 +225,18 @@ func (cmd *stateMoveCmd) Run(
 	}})
 }
 
+// moveStackState tracks a stack touched by one or more moves while they are applied.
 type moveStackState struct {
-	name     string
-	stack    backend.Stack
+	// name is the fully qualified name of the stack.
+	name string
+	// stack is the stack the snapshot is saved to.
+	stack backend.Stack
+	// snapshot is the stack's snapshot, modified in memory by each move.
 	snapshot *deploy.Snapshot
+	// original is the stack's deployment before any moves, used to restore it if saving fails.
 	original *apitype.UntypedDeployment
+	// receives is true if the stack is the destination of at least one move. Receiving stacks are
+	// saved first, so that if a save fails, moved resources are still tracked in some stack.
 	receives bool
 }
 
@@ -270,14 +284,14 @@ func (cmd *stateMoveCmd) ApplyMoves(ctx context.Context, moves []stackMove) erro
 		if err != nil {
 			return err
 		}
+		if source.snapshot == nil {
+			return errors.New("source stack has no resources")
+		}
 		dest, err := load(m.Dest, m.DestSecrets, "destination")
 		if err != nil {
 			return err
 		}
 
-		if source.snapshot == nil {
-			return errors.New("source stack has no resources")
-		}
 		if dest.snapshot == nil {
 			dest.snapshot = &deploy.Snapshot{}
 		}
