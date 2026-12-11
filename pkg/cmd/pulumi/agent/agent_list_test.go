@@ -32,7 +32,7 @@ func TestAgentList(t *testing.T) {
 	assert.Empty(t, stderr)
 	assert.Equal(t, ""+
 		"┌───────────────┬─────────────┬────────┬───────────────┬─────────────┐\n"+
-		"│ NAME          │ PURPOSE     │ STATUS │ RUNNING TASKS │ TOTAL TASKS │\n"+
+		"│ HANDLE        │ PURPOSE     │ STATUS │ RUNNING TASKS │ TOTAL TASKS │\n"+
 		"├───────────────┼─────────────┼────────┼───────────────┼─────────────┤\n"+
 		"│ drift-fixer   │ Fixes drift │ active │             3 │          12 │\n"+
 		"│ cost-reviewer │             │ paused │             0 │           0 │\n"+

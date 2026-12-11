@@ -46,7 +46,10 @@ func TestAgentNew(t *testing.T) {
 		ApprovalMode:        cloudapitype.NeoApprovalModeBalanced,
 	}}, c.gotCreated)
 	assert.Equal(t, "Created agent drift-fixer in organization acme\n", stderr)
-	assert.True(t, strings.HasPrefix(stdout, "Name:           drift-fixer\nID:             agent-new\n"), stdout)
+	assert.True(t, strings.HasPrefix(stdout, ""+
+		"Name:           drift-fixer\n"+
+		"Handle:         drift-fixer\n"+
+		"ID:             agent-new\n"), stdout)
 }
 
 // Only a name is required. Pulumi Cloud then chooses the agent's role and gives it every integration.
