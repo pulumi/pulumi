@@ -60,8 +60,8 @@ func newAgentRemoveCmd(factory agentClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:     "remove",
 		Aliases: []string{"rm", "delete"},
-		Short:   "Delete an agent",
-		Long: "Delete an agent.\n" +
+		Short:   "[EXPERIMENTAL] Delete an agent",
+		Long: "[EXPERIMENTAL] Delete an agent.\n" +
 			"\n" +
 			"Permanently deletes an agent. The tasks it already ran are kept. You will be prompted to\n" +
 			"confirm unless --yes is passed.\n" +
