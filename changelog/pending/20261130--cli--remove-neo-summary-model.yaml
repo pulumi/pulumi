@@ -1,0 +1,3 @@
+component: cli
+kind: chore
+body: Remove `PULUMI_NEO_SUMMARY_MODEL`. Pulumi Cloud ignores the model the CLI sends for Neo error summaries and chooses its own
