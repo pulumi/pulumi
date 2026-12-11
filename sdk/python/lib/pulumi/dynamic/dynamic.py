@@ -25,7 +25,7 @@ from typing import (
 )
 
 import dill
-import dill._dill
+import dill._dill  # type: ignore[import-untyped]
 
 import pulumi
 
