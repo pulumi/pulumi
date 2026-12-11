@@ -75,14 +75,13 @@ func processCmdErrors(ctx context.Context, err error, stderr io.Writer) error {
 	// `pulumi api` errors have already had their structured envelope
 	// written to stderr by runWithEnvelope, so suppress the generic
 	// message print. ExitCodeFor still recovers the semantic exit code via
-	// errors.As.
-	var apiErr *cloud.APIError
-	if errors.As(err, &apiErr) && apiErr.Silent {
+	// errors.AsType.
+	if apiErr, ok := errors.AsType[*cloud.APIError](err); ok && apiErr.Silent {
 		return result.BailError(err)
 	}
 
 	if isAuthRequiredError(err) {
-		if message := agentauth.AuthRequiredMessage(time.Now()); message != "" {
+		if message := agentauth.AuthRequiredMessage(ctx, time.Now()); message != "" {
 			_, printErr := fmt.Fprint(stderr, message)
 			contract.IgnoreError(printErr)
 			return result.BailError(err)
@@ -109,10 +108,10 @@ func processCmdErrors(ctx context.Context, err error, stderr io.Writer) error {
 }
 
 func isAuthRequiredError(err error) bool {
-	var apiErr *apitype.ErrorResponse
+	apiErr, ok := errors.AsType[*apitype.ErrorResponse](err)
 	return errors.Is(err, backenderr.LoginRequiredError{}) ||
 		errors.Is(err, httpstate.ErrUnauthorized) ||
-		errors.As(err, &apiErr) && apiErr.Code == http.StatusUnauthorized
+		ok && apiErr.Code == http.StatusUnauthorized
 }
 
 // A type-specific handler for engine.DecryptErrors that prints out help text
@@ -147,7 +146,7 @@ func printSnapshotIntegrityError(err error, sie snapshot.SnapshotIntegrityError)
 		fmt.Fprintf(&message, "The Pulumi CLI attempted to automatically repair this error but was unable to\n"+
 			"do so (%v). You can try to repair the snapshot by passing the `--disable-integrity-checking` flag."+
 			"This will disable integrity checking on many Pulumi commands. This will allow you to execute "+
-			"fine-grained repairs using e.g. `pulumi state delete`",
+			"fine-grained repairs using e.g. `pulumi state remove`",
 			sie.AutoRepairErr)
 	} else {
 		message.WriteString(`You can try to repair your snapshot as follows:
@@ -156,7 +155,7 @@ func printSnapshotIntegrityError(err error, sie snapshot.SnapshotIntegrityError)
   Run ` + "`pulumi state repair --help`" + ` for more information.
 ` + "* Passing the `--disable-integrity-checking` flag." + ` This will disable integrity
   checking on many Pulumi commands. This is riskier, but may allow you to
-  execute fine-grained repairs using e.g. ` + "`pulumi state delete`" + `.
+  execute fine-grained repairs using e.g. ` + "`pulumi state remove`" + `.
 `)
 	}
 

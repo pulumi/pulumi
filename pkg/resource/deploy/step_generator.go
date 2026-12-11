@@ -58,6 +58,11 @@ const (
 	refreshMode
 )
 
+type extensionStepKey struct {
+	provider sdkproviders.Reference
+	ref      apitype.ExtensionRef
+}
+
 // stepGenerator is responsible for turning resource events into steps that can be fed to the deployment executor.
 // It does this by consulting the deployment and calculating the appropriate step action based on the requested goal
 // state and the existing state of the world.
@@ -90,6 +95,9 @@ type stepGenerator struct {
 
 	refreshAliasLock sync.Mutex // lock to protect calls to deployment.depGraph.Alias
 
+	// stepExecutionBarrier pauses resource operations while a state migration updates deployment state.
+	stepExecutionBarrier sync.Locker
+
 	// A map of original state which will be what's seen by the snapshot system to their new refreshed state.
 	refreshStates map[*pkgresource.State]*pkgresource.State
 
@@ -101,6 +109,11 @@ type stepGenerator struct {
 	// the set of resources that need to be destroyed in this deployment after running other steps on them.
 	toDelete []*pkgresource.State
 
+	// the set of resources that failed or were skipped under --continue-on-error. Resources that depend on
+	// these will be skipped too, so they aren't sent to providers or analyzers: their inputs may be missing
+	// values that the failed resources would have provided.
+	skipped mapset.Set[resource.URN]
+
 	// untargeted same steps queued for old-state dependencies of resources in a constrained
 	// operation, prepended to the next validated batch so they precede their consumers in the snapshot
 	pendingUntargetedSames    []Step
@@ -108,6 +121,9 @@ type stepGenerator struct {
 
 	pendingDeletes map[*pkgresource.State]bool         // set of resources (not URNs!) that are pending deletion
 	providers      map[resource.URN]*pkgresource.State // URN map of providers that we have seen so far.
+
+	// the extension parameterize steps emitted so far, each resolved once its step has applied.
+	extensionSteps map[extensionStepKey]*promise.Promise[struct{}]
 
 	// a map from URN to a list of property keys that caused the replacement of a dependent resource during a
 	// delete-before-replace.
@@ -213,6 +229,24 @@ func (sg *stepGenerator) isExcludedFromUpdate(res *pkgresource.State) bool {
 	return false
 }
 
+// recordActualTargeting adds `res` to the set of resources that are actually targeted or excluded,
+// so that `--target-dependents`/`--exclude-dependents` can propagate through it. Resources are
+// visited in topological order, so a dependency is always recorded before its dependents are
+// considered.
+func (sg *stepGenerator) recordActualTargeting(isTargeted bool, res *pkgresource.State) {
+	if sg.deployment.opts.Excludes.IsConstrained() && !isTargeted && sg.isExcludedFromUpdate(res) {
+		sg.excludesActual.addLiteral(res.URN)
+	} else if isTargeted && sg.isTargetedForUpdate(res) {
+		sg.targetsActual.addLiteral(res.URN)
+	}
+}
+
+// dependsOnSkipped returns true if the given resource depends on a resource that failed or was skipped
+// under --continue-on-error, in which case it will be skipped too.
+func (sg *stepGenerator) dependsOnSkipped(res *pkgresource.State) bool {
+	return sg.skipped != nil && doesResourceDependOn(res, sg.skipped)
+}
+
 func (sg *stepGenerator) isTargetedReplace(urn resource.URN, old *pkgresource.State) bool {
 	// If this was specified by a replace target explicitly by URN, it will be replaced.
 	if sg.deployment.opts.ReplaceTargets.IsConstrained() && sg.deployment.opts.ReplaceTargets.Contains(urn) {
@@ -279,6 +313,9 @@ func (sg *stepGenerator) generateURN(
 ) (resource.URN, error) {
 	// Generate a URN for this new resource, confirm we haven't seen it before in this deployment.
 	urn := sg.deployment.generateURN(parent, ty, name)
+	if err := sg.deployment.rejectStateMigrationPredecessorURN(urn); err != nil {
+		return "", err
+	}
 	if sg.urns[urn] {
 		// TODO[pulumi/pulumi-framework#19]: improve this error message!
 		return "", sg.bailDiag(diag.GetDuplicateResourceURNError(urn), urn)
@@ -314,7 +351,7 @@ func (sg *stepGenerator) GenerateReadSteps(event ReadResourceEvent) ([]Step, err
 		Custom:                  true,
 		Delete:                  false,
 		ID:                      event.ID(),
-		Inputs:                  event.Properties(),
+		Inputs:                  resource.ToResourcePropertyMap(event.Properties()),
 		Outputs:                 make(resource.PropertyMap),
 		Parent:                  parent,
 		Protect:                 false,
@@ -350,6 +387,22 @@ func (sg *stepGenerator) GenerateReadSteps(event ReadResourceEvent) ([]Step, err
 		return nil, fmt.Errorf("Expected an ID for %v", urn)
 	}
 
+	sg.recordActualTargeting(sg.isIncludedInOperation(newState), newState)
+
+	// During preview, if any dependsOn target is being newly created or replaced in this run,
+	// the referenced resource doesn't actually exist yet — invoking the provider's Read against
+	// its id would fail in the real world. Skip the provider call and signal unknown outputs
+	// back to the SDK. See https://github.com/pulumi/pulumi/issues/16395.
+	skipProvider := false
+	if sg.deployment.opts.DryRun {
+		for _, dep := range event.Dependencies() {
+			if sg.creates[dep] || sg.replaces[dep] {
+				skipProvider = true
+				break
+			}
+		}
+	}
+
 	// If the snapshot has an old resource for this URN and it's not external, we're going
 	// to have to delete the old resource and conceptually replace it with the resource we
 	// are about to read.
@@ -369,7 +422,7 @@ func (sg *stepGenerator) GenerateReadSteps(event ReadResourceEvent) ([]Step, err
 		)
 		sg.replaces[urn] = true
 		return []Step{
-			NewReadReplacementStep(sg.deployment, event, old, newState),
+			NewReadReplacementStep(sg.deployment, event, old, newState, skipProvider),
 			NewReplaceStep(sg.deployment, old, newState, nil, nil, nil, true),
 		}, nil
 	}
@@ -385,7 +438,7 @@ func (sg *stepGenerator) GenerateReadSteps(event ReadResourceEvent) ([]Step, err
 
 	sg.reads[urn] = true
 	return []Step{
-		NewReadStep(sg.deployment, event, old, newState),
+		NewReadStep(sg.deployment, event, old, newState, skipProvider),
 	}, nil
 }
 
@@ -435,8 +488,14 @@ func (sg *stepGenerator) validateSteps(steps []Step) ([]Step, error) {
 	for _, s := range steps {
 		logging.V(5).Infof("Checking step %s for %s", s.Op(), s.URN())
 
+		// Untargeted same steps retain the old URN, but their plans use the aliased program URN.
+		urn, isAliased := sg.aliased[s.URN()]
+		if !isAliased {
+			urn = s.URN()
+		}
+
 		if sg.deployment.plan != nil {
-			if resourcePlan, ok := sg.deployment.plan.ResourcePlans[s.URN()]; ok {
+			if resourcePlan, ok := sg.deployment.plan.ResourcePlans[urn]; ok {
 				if len(resourcePlan.Ops) == 0 {
 					return nil, fmt.Errorf("%v is not allowed by the plan: no more steps were expected for this resource", s.Op())
 				}
@@ -457,15 +516,12 @@ func (sg *stepGenerator) validateSteps(steps []Step) ([]Step, error) {
 
 		// If we're generating plans add the operation to the plan being generated
 		if sg.deployment.opts.GeneratePlan {
-			// Resource plan might be aliased
-			urn, isAliased := sg.aliased[s.URN()]
-			if !isAliased {
-				urn = s.URN()
-			}
 			if resourcePlan, ok := sg.deployment.newPlans.get(urn); ok {
 				// If the resource is in the plan, add the operation to the plan.
 				resourcePlan.Ops = append(resourcePlan.Ops, s.Op())
-			} else if !ConstrainedTo(s.Op(), OpSame) {
+			} else if ConstrainedTo(s.Op(), OpSame) {
+				sg.deployment.newPlans.deferSame(urn)
+			} else {
 				return nil, fmt.Errorf("Expected a new resource plan for %v", urn)
 			}
 		}
@@ -652,12 +708,25 @@ func (sg *stepGenerator) generateAliases(
 	return result
 }
 
+// generateRewrittenAliases resolves registration aliases through state migration rewrites committed earlier in the
+// update. A program may continue to name a predecessor URN even though a migration has already replaced that state
+// with its successor in the deployment's old-resource map.
+func (sg *stepGenerator) generateRewrittenAliases(
+	name string, typ tokens.Type, parent resource.URN, resAliases []resource.Alias,
+) []resource.URN {
+	aliases := sg.generateAliases(name, typ, parent, resAliases)
+	for i, alias := range aliases {
+		aliases[i] = sg.deployment.rewriteStateMigrationURN(alias)
+	}
+	return aliases
+}
+
 func (sg *stepGenerator) getOldResource(
 	urn resource.URN, name string, typ tokens.Type, parent resource.URN, resAliases []resource.Alias,
 ) (*pkgresource.State, bool, resource.URN) {
 	invalid := false
 	// Generate the aliases for this resource.
-	aliases := sg.generateAliases(name, typ, parent, resAliases)
+	aliases := sg.generateRewrittenAliases(name, typ, parent, resAliases)
 	// Log the aliases we're going to use to help with debugging aliasing issues.
 	logging.V(7).Infof("Generated aliases for %s: %v", urn, aliases)
 
@@ -715,8 +784,10 @@ func (sg *stepGenerator) getOldResource(
 func (sg *stepGenerator) generateSteps(ctx context.Context, event RegisterResourceEvent) ([]Step, bool, error) {
 	goal := event.Goal()
 
+	parent := sg.deployment.rewriteStateMigrationURN(goal.Parent)
+
 	// Some goal settings are based on the parent settings so make sure our parent is correct.
-	parent, err := sg.checkParent(goal.Parent, goal.Type)
+	parent, err := sg.checkParent(parent, goal.Type)
 	if err != nil {
 		return nil, false, err
 	}
@@ -735,19 +806,20 @@ func (sg *stepGenerator) generateSteps(ctx context.Context, event RegisterResour
 		if err != nil {
 			return nil, false, fmt.Errorf("could not parse provider reference %s for extension: %w", providerName, err)
 		}
-		provider, ok := sg.deployment.providers.GetProvider(providerRef)
-		if !ok {
+		if _, ok := sg.deployment.providers.GetProvider(providerRef); !ok {
 			return nil, false, fmt.Errorf("provider %s not registered", providerRef)
 		}
-		existing, created := sg.deployment.LookupOrRegisterExtension(providerRef, event.ExtensionRef())
-		// The first caller for a (provider, ref) pair gets the CompletionSource and emits the
-		// parameterize step; later callers get the in-flight promise and emit nothing.
-		parameterized := existing
+		// The first resource for a (provider, ref) pair emits the parameterize step, which also records the
+		// extension blob in the snapshot. Later resources wait for that step and emit nothing.
+		key := extensionStepKey{providerRef, event.ExtensionRef()}
+		parameterized, has := sg.extensionSteps[key]
 		var steps []Step
-		if created != nil {
+		if !has {
+			created := &promise.CompletionSource[struct{}]{}
 			parameterized = created.Promise()
+			sg.extensionSteps[key] = parameterized
 			steps = []Step{NewExtensionParameterizeStep(
-				sg.deployment, provider, event.ExtensionRef(), *event.Extension(), created,
+				sg.deployment, providerRef, event.ExtensionRef(), *event.Extension(), created,
 			)}
 		}
 		// Continue the resource registration once the extension is parameterized.
@@ -768,6 +840,25 @@ func (sg *stepGenerator) generateResourceSteps(
 	ctx context.Context, event RegisterResourceEvent, urn resource.URN,
 ) ([]Step, bool, error) {
 	goal := event.Goal()
+
+	// If the registration carries state migrations, run them against the prior state of this resource and its
+	// descendants before any of that state is read for diffing.
+	if err := sg.applyStateMigrations(ctx, event, urn); err != nil {
+		return nil, false, err
+	}
+
+	if err := sg.deployment.normalizeStateMigrationGoal(goal); err != nil {
+		return nil, false, fmt.Errorf("normalizing resource goal for %s after state migration: %w", urn, err)
+	}
+
+	// source_eval stamps all per-property dependencies onto goal.Properties as OutputValue deps.
+	// Populate goal.PropertyDependencies from those values (it is the step generator's job to derive
+	// this map; source_eval does not set it), then downgrade to plain values so the rest of the engine
+	// (provider Check calls, state storage) continues to see the historical shape. Remote components
+	// do not reach the step generator; their OutputValues flow through Construct untouched.
+	goal.PropertyDependencies = extractPropertyDependencies(goal.Properties, goal.PropertyDependencies)
+	goal.Properties = downgradeOutputValues(goal.Properties)
+
 	old, invalid, alias := sg.getOldResource(urn, goal.Name, goal.Type, goal.Parent, goal.Aliases)
 
 	var aliasUrns []resource.URN
@@ -863,7 +954,7 @@ func (sg *stepGenerator) generateResourceSteps(
 			// but a goroutine blocked on Result and then posting to a channel is very cheap.
 			state, err := cts.Promise().Result(context.Background())
 			// alias this new "old" state in the dependency graph to it's original state.
-			if state != nil {
+			if state != nil && state != old {
 				// This mutates depGraph but this in a goroutine so might race other Alias calls so we need to lock around this.
 				sg.refreshAliasLock.Lock()
 				sg.deployment.depGraph.Alias(state, old)
@@ -1071,6 +1162,23 @@ func (sg *stepGenerator) continueStepsFromRefresh(
 		// All other resources are handled as normal but need to be tagged as 'toDelete' for after we
 		// create/update them. We can use the new inputs for these so that providers get fresh configuration.
 		sg.toDelete = append(sg.toDelete, new)
+	}
+
+	// If this resource depends on a resource (or provider) that failed or was skipped under --continue-on-error, the
+	// executor will skip its step too. Generate that step now, without involving its provider or any analyzers: its
+	// inputs may be missing values that the failed resources would have provided, which Check would reject, and its
+	// provider may have failed. It's a same step rather than a create or update, because nothing happens to the
+	// resource: any existing state is kept, and an update plan allows a same step wherever it allows a create or
+	// update. SameStep.Skip reports what the create or update would have produced.
+	if sg.dependsOnSkipped(new) {
+		sg.sames[urn] = true
+		if old != nil {
+			new.Inputs = old.Inputs
+			new.Outputs = old.Outputs
+			return []Step{NewSameStep(sg.deployment, event, old, new)}, false, nil
+		}
+		sg.skippedCreates[urn] = true
+		return []Step{NewSkippedCreateStep(sg.deployment, event, new)}, false, nil
 	}
 
 	// Fetch the provider for this resource.
@@ -1314,7 +1422,7 @@ func (sg *stepGenerator) continueStepsFromImport(
 		if !isTargeted {
 			// If not targeted, stub out the provider check and use the old inputs directly.
 			checkInputs = func(context.Context, plugin.CheckRequest) (plugin.CheckResponse, error) {
-				return plugin.CheckResponse{Properties: oldInputs}, nil
+				return plugin.CheckResponse{Properties: resource.FromResourcePropertyMap(oldInputs)}, nil
 			}
 		}
 
@@ -1325,7 +1433,7 @@ func (sg *stepGenerator) continueStepsFromImport(
 		if recreating || wasExternal || sg.isTargetedReplace(urn, old) || old == nil {
 			resp, err = checkInputs(context.TODO(), plugin.CheckRequest{
 				URN:           urn,
-				News:          resource.ToResourcePropertyMap(goal.Properties),
+				NewInputs:     goal.Properties,
 				AllowUnknowns: allowUnknowns,
 				RandomSeed:    randomSeed,
 				Autonaming:    autonaming,
@@ -1333,14 +1441,15 @@ func (sg *stepGenerator) continueStepsFromImport(
 		} else {
 			resp, err = checkInputs(context.TODO(), plugin.CheckRequest{
 				URN:           urn,
-				Olds:          oldInputs,
-				News:          inputs,
+				OldInputs:     resource.FromResourcePropertyMap(oldInputs),
+				NewInputs:     resource.FromResourcePropertyMap(inputs),
+				OldOutputs:    resource.FromResourcePropertyMap(oldOutputs),
 				AllowUnknowns: allowUnknowns,
 				RandomSeed:    randomSeed,
 				Autonaming:    autonaming,
 			})
 		}
-		inputs = resp.Properties
+		inputs = resource.ToResourcePropertyMap(resp.Properties)
 
 		if err != nil {
 			return nil, false, err
@@ -1359,7 +1468,7 @@ func (sg *stepGenerator) continueStepsFromImport(
 		if recreating || wasExternal || sg.isTargetedReplace(urn, old) || old == nil {
 			oldInputs = nil
 		}
-		inputDiff := oldInputs.Diff(inputs)
+		inputDiff := resource.FromResourceObjectDiff(oldInputs.Diff(inputs))
 
 		// Generate the output goal plan, if we're recreating or imported this it should already exist
 		if recreating || imported {
@@ -1388,11 +1497,17 @@ func (sg *stepGenerator) continueStepsFromImport(
 		if !ok {
 			if old == nil {
 				// We could error here, but we'll trigger an error later on anyway that Create isn't valid here
-			} else if err := checkMissingPlan(old, inputs, goal); err != nil {
+			} else if err := checkMissingPlan(
+				old,
+				resource.FromResourcePropertyMap(inputs),
+				goal, sg.deployment.opts.ShowSecrets); err != nil {
 				return nil, false, fmt.Errorf("resource %s violates plan: %w", urn, err)
 			}
 		} else {
-			if err := resourcePlan.checkGoal(oldInputs, inputs, goal); err != nil {
+			if err := resourcePlan.checkGoal(
+				resource.FromResourcePropertyMap(oldInputs),
+				resource.FromResourcePropertyMap(inputs),
+				goal, sg.deployment.opts.ShowSecrets); err != nil {
 				return nil, false, fmt.Errorf("resource %s violates plan: %w", urn, err)
 			}
 		}
@@ -1450,7 +1565,7 @@ func (sg *stepGenerator) continueStepsFromImport(
 					Message:           tresult.Diagnostic,
 					EnforcementLevel:  apitype.Advisory,
 					URN:               new.URN,
-				})
+				}, nil)
 			} else {
 				// Emit a nice message so users know what was remediated.
 				sg.deployment.events.OnPolicyRemediation(new.URN, tresult,
@@ -1527,11 +1642,7 @@ func (sg *stepGenerator) continueStepsFromImport(
 	// `excludesActual`. Because we go through our resources in topological
 	// order, this means that, if a parent `P` of a dependency `D` is targeted or
 	// excluded, `P` will be added to the relevant list before we consider `D`.
-	if sg.deployment.opts.Excludes.IsConstrained() && !isTargeted && sg.isExcludedFromUpdate(new) {
-		sg.excludesActual.addLiteral(urn)
-	} else if isTargeted && sg.isTargetedForUpdate(new) {
-		sg.targetsActual.addLiteral(urn)
-	}
+	sg.recordActualTargeting(isTargeted, new)
 
 	// Case 3: hasOld
 	//  In this case, the resource we are operating upon now exists in the old snapshot.
@@ -1665,6 +1776,8 @@ func (sg *stepGenerator) continueStepsFromImport(
 				sg.sames[urn] = true
 				sg.sames[old.URN] = true
 
+				var waitFor []resource.URN
+
 				providerRef, allDeps := old.GetAllDependencies()
 				if providerRef != "" {
 					provRef, err := sdkproviders.ParseReference(providerRef)
@@ -1687,12 +1800,16 @@ func (sg *stepGenerator) continueStepsFromImport(
 							}
 							steps = append(steps, depSteps...)
 						}
+					} else {
+						waitFor = append(waitFor, provURN)
 					}
 				}
 
 				for _, dep := range allDeps {
 					generatedDep := sg.hasGeneratedStep(dep.URN)
-					if !generatedDep {
+					if generatedDep {
+						waitFor = append(waitFor, dep.URN)
+					} else {
 						depOld, has := sg.deployment.Olds()[dep.URN]
 						if !has {
 							var message string
@@ -1718,7 +1835,6 @@ func (sg *stepGenerator) continueStepsFromImport(
 								)
 							}
 
-							//nolint:govet
 							return nil, result.BailErrorf("%s", message)
 						}
 
@@ -1733,7 +1849,7 @@ func (sg *stepGenerator) continueStepsFromImport(
 
 				new := old.Copy()
 				new.ID = ""
-				rootStep := NewUntargetedSameStep(sg.deployment, event, old, new)
+				rootStep := NewUntargetedSameStep(sg.deployment, event, old, new, waitFor)
 				steps = append(steps, rootStep)
 				return steps, nil
 			}
@@ -2008,13 +2124,13 @@ func (sg *stepGenerator) continueStepsFromDiff(diffEvent ContinueResourceDiffEve
 			if prov != nil && !sg.isTargetedReplace(urn, old) {
 				resp, err := prov.Check(context.TODO(), plugin.CheckRequest{
 					URN:           urn,
-					News:          resource.ToResourcePropertyMap(goal.Properties),
+					NewInputs:     goal.Properties,
 					AllowUnknowns: allowUnknowns,
 					RandomSeed:    randomSeed,
 					Autonaming:    autonaming,
 				})
 				failures := resp.Failures
-				inputs := resp.Properties
+				inputs := resource.ToResourcePropertyMap(resp.Properties)
 				if err != nil {
 					return nil, err
 				} else if issueCheckErrors(sg.deployment, new, urn, failures) {
@@ -2072,7 +2188,7 @@ func (sg *stepGenerator) continueStepsFromDiff(diffEvent ContinueResourceDiffEve
 					}
 				}
 
-				replacedWith, err := sg.findResourcesReplacedWith(urn)
+				replacedWith, err := sg.findDependentCascadeReplacements(urn)
 				if err != nil {
 					return nil, err
 				}
@@ -2085,6 +2201,14 @@ func (sg *stepGenerator) continueStepsFromDiff(diffEvent ContinueResourceDiffEve
 
 					// If we already deleted this resource due to some other DBR, don't do it again.
 					if sg.pendingDeletes[dependentResource] {
+						continue
+					}
+
+					// If the resource is already pending replacement its delete has already been performed by
+					// an earlier interrupted operation, so there is nothing left to delete. The resource will
+					// be recreated when it is registered, or removed from the state by GenerateDeletes if it
+					// no longer is.
+					if dependentResource.PendingReplacement {
 						continue
 					}
 
@@ -2106,7 +2230,8 @@ func (sg *stepGenerator) continueStepsFromDiff(diffEvent ContinueResourceDiffEve
 					// This resource might already be pending-delete
 					if dependentResource.Delete {
 						oldViews := sg.deployment.GetOldViews(dependentResource.URN)
-						steps = append(steps, NewDeleteStep(sg.deployment, sg.deletes, dependentResource, oldViews))
+						steps = append(steps, NewDeleteReplacementStep(
+							sg.deployment, sg.deletes, dependentResource, false, oldViews))
 					} else {
 						// Check if the resource is protected, if it is we can't do this replacement chain.
 						if dependentResource.Protect && !sg.deployment.opts.IgnoreProtect {
@@ -2141,6 +2266,9 @@ func (sg *stepGenerator) continueStepsFromDiff(diffEvent ContinueResourceDiffEve
 				// currently pending replace resource will get removed from the state when the CreateReplacementStep is
 				// successful.
 				if !old.PendingReplacement {
+					// Mark the old resource as deleted so that dependents DeletedWith it can see the
+					// deletion and skip their own provider Delete calls.
+					sg.deletes[old.URN] = true
 					oldViews := sg.deployment.GetOldViews(old.URN)
 					steps = append(steps, NewDeleteReplacementStep(sg.deployment, sg.deletes, old, true, oldViews))
 				}
@@ -2152,6 +2280,18 @@ func (sg *stepGenerator) continueStepsFromDiff(diffEvent ContinueResourceDiffEve
 						sg.deployment, event, old, new, diff.ReplaceKeys, diff.ChangedKeys, diff.DetailedDiff, false,
 					),
 				), nil
+			}
+
+			// If the resource is already pending replacement its delete has already been performed, so
+			// all that's left is to create the replacement. The "old" currently pending replace resource
+			// will get removed from the state when the CreateReplacementStep is successful.
+			if old.PendingReplacement {
+				return []Step{
+					NewReplaceStep(sg.deployment, old, new, diff.ReplaceKeys, diff.ChangedKeys, diff.DetailedDiff, false),
+					NewCreateReplacementStep(
+						sg.deployment, event, old, new, diff.ReplaceKeys, diff.ChangedKeys, diff.DetailedDiff, false,
+					),
+				}, nil
 			}
 
 			return []Step{
@@ -2215,20 +2355,30 @@ func (sg *stepGenerator) queueUntargetedDependencySames(new *pkgresource.State) 
 			return
 		}
 		sg.pendingUntargetedSameURNs[urn] = true
+		var waitFor []resource.URN
 		if old.Provider != "" {
 			if ref, err := sdkproviders.ParseReference(old.Provider); err == nil {
 				if provOld, ok := sg.deployment.olds[ref.URN()]; ok && provOld.ID == ref.ID() {
-					queue(ref.URN())
+					if sg.hasGeneratedStep(ref.URN()) {
+						waitFor = append(waitFor, ref.URN())
+					} else {
+						queue(ref.URN())
+					}
 				}
 			}
 		}
 		_, allDeps := old.GetAllDependencies()
 		for _, dep := range allDeps {
-			queue(dep.URN)
+			if sg.hasGeneratedStep(dep.URN) {
+				waitFor = append(waitFor, dep.URN)
+			} else {
+				queue(dep.URN)
+			}
 		}
 		copied := old.Copy()
 		copied.ID = ""
-		sg.pendingUntargetedSames = append(sg.pendingUntargetedSames, NewUntargetedSameStep(sg.deployment, nil, old, copied))
+		sg.pendingUntargetedSames = append(sg.pendingUntargetedSames,
+			NewUntargetedSameStep(sg.deployment, nil, old, copied, waitFor))
 	}
 	_, allDeps := new.GetAllDependencies()
 	for _, dep := range allDeps {
@@ -2417,8 +2567,15 @@ func (sg *stepGenerator) GenerateDeletes(targetsOpt UrnTargets, excludesOpt UrnT
 
 					logging.V(7).Infof("Planner decided to delete '%v' due to replacement", res.URN)
 					sg.deletes[res.URN] = true
-					oldViews := sg.deployment.GetOldViews(res.URN)
-					deleteSteps = append(deleteSteps, NewDeleteReplacementStep(sg.deployment, sg.deletes, res, false, oldViews))
+					if res.PendingReplacement {
+						// A state written by an older CLI can contain a pending-delete resource that is also
+						// pending replacement; its delete has already been performed, so just remove it.
+						deleteSteps = append(deleteSteps, NewRemovePendingReplaceStep(sg.deployment, res))
+					} else {
+						oldViews := sg.deployment.GetOldViews(res.URN)
+						deleteSteps = append(deleteSteps,
+							NewDeleteReplacementStep(sg.deployment, sg.deletes, res, false, oldViews))
+					}
 				} else if !sg.isOperatedOn(res.URN) {
 					logging.V(7).Infof("Planner decided to delete '%v'", res.URN)
 					sg.deletes[res.URN] = true
@@ -2447,7 +2604,7 @@ func (sg *stepGenerator) GenerateDeletes(targetsOpt UrnTargets, excludesOpt UrnT
 				if !sg.isOperatedOn(res.URN) {
 					new := res.Copy()
 					new.ID = ""
-					sameSteps = append(sameSteps, NewUntargetedSameStep(sg.deployment, nil, res, new))
+					sameSteps = append(sameSteps, NewUntargetedSameStep(sg.deployment, nil, res, new, nil))
 				}
 			}
 		}
@@ -2643,7 +2800,7 @@ func (sg *stepGenerator) determineAllowedResourcesToDeleteFromTargets(
 				return nil, err
 			}
 
-			replacedWith, err := sg.findResourcesReplacedWith(target)
+			replacedWith, err := sg.findDependentCascadeReplacements(target)
 			if err != nil {
 				return nil, err
 			}
@@ -2853,9 +3010,9 @@ func (sg *stepGenerator) providerChanged(urn resource.URN, old, new *pkgresource
 
 	diff, err := newProv.DiffConfig(context.TODO(), plugin.DiffConfigRequest{
 		URN:           newRef.URN(),
-		OldInputs:     providers.FilterProviderConfig(oldRes.Inputs),
-		OldOutputs:    oldRes.Outputs,
-		NewInputs:     providers.FilterProviderConfig(newRes.Inputs),
+		OldInputs:     providers.FilterProviderConfig(resource.FromResourcePropertyMap(oldRes.Inputs)),
+		OldOutputs:    resource.FromResourcePropertyMap(oldRes.Outputs),
+		NewInputs:     providers.FilterProviderConfig(resource.FromResourcePropertyMap(newRes.Inputs)),
 		AllowUnknowns: true,
 	})
 	if err != nil {
@@ -2902,6 +3059,16 @@ func (sg *stepGenerator) diff(
 				return plugin.DiffResult{Changes: plugin.DiffSome, ReplaceKeys: []resource.PropertyKey{"replaceWith"}}, nil, nil
 			}
 		}
+	}
+
+	// Check if this resource should be replaced because the resource it is DeletedWith is being replaced.
+	if new.DeletedWith != "" && sg.replaces[new.DeletedWith] {
+		logging.V(7).Infof(
+			"Resource %v marked for replacement because %v (its DeletedWith resource) is being replaced",
+			urn,
+			new.DeletedWith,
+		)
+		return plugin.DiffResult{Changes: plugin.DiffSome, ReplaceKeys: []resource.PropertyKey{"deletedWith"}}, nil, nil
 	}
 
 	// Before diffing the resource, diff the provider field. If the provider field changes, we may or may
@@ -2972,9 +3139,9 @@ func diffResource(d diag.Sink, urn resource.URN, id resource.ID, oldInputs, oldO
 		Name:          urn.Name(),
 		Type:          urn.Type(),
 		ID:            id,
-		OldInputs:     oldInputs,
-		OldOutputs:    oldOutputs,
-		NewInputs:     newInputs,
+		OldInputs:     resource.FromResourcePropertyMap(oldInputs),
+		OldOutputs:    resource.FromResourcePropertyMap(oldOutputs),
+		NewInputs:     resource.FromResourcePropertyMap(newInputs),
 		AllowUnknowns: allowUnknowns,
 		IgnoreChanges: ignoreChanges,
 	})
@@ -2983,7 +3150,7 @@ func diffResource(d diag.Sink, urn resource.URN, id resource.ID, oldInputs, oldO
 	}
 	if diff.Changes == plugin.DiffUnknown {
 		new := processIgnoreChanges(d, urn, newInputs, oldInputs, ignoreChanges)
-		tmp := oldInputs.Diff(new)
+		tmp := unwrapResourceSecretsAndOutputs(oldInputs).Diff(unwrapResourceSecretsAndOutputs(new))
 		if tmp.AnyChanges() {
 			diff.Changes = plugin.DiffSome
 			diff.ChangedKeys = tmp.ChangedKeys()
@@ -2995,25 +3162,73 @@ func diffResource(d diag.Sink, urn resource.URN, id resource.ID, oldInputs, oldO
 	return diff, nil
 }
 
-// issueCheckErrors prints any check errors to the diagnostics error sink.
-func issueCheckErrors(deployment *Deployment, new *pkgresource.State, urn resource.URN,
-	failures []plugin.CheckFailure,
-) bool {
-	return issueCheckFailures(deployment.Diag().Errorf, new, urn, failures)
+func unwrapResourceSecretsAndOutputs(properties resource.PropertyMap) resource.PropertyMap {
+	unwrapped := make(resource.PropertyMap, len(properties))
+	for k, v := range properties {
+		unwrapped[k] = unwrapResourcePropertySecretsAndOutputs(v)
+	}
+	return unwrapped
 }
 
-// issueCheckErrors prints any check errors to the given printer function.
-func issueCheckFailures(printf func(*diag.Diag, ...any), new *pkgresource.State, urn resource.URN,
+func unwrapResourcePropertySecretsAndOutputs(value resource.PropertyValue) resource.PropertyValue {
+	switch {
+	case value.IsSecret():
+		return unwrapResourcePropertySecretsAndOutputs(value.SecretValue().Element)
+	case value.IsOutput():
+		return unwrapResourcePropertySecretsAndOutputs(value.OutputValue().Element)
+	case value.IsComputed():
+		return resource.NewProperty(resource.Computed{
+			Element: unwrapResourcePropertySecretsAndOutputs(value.Input().Element),
+		})
+	case value.IsArray():
+		elements := value.ArrayValue()
+		unwrapped := make([]resource.PropertyValue, len(elements))
+		for i, element := range elements {
+			unwrapped[i] = unwrapResourcePropertySecretsAndOutputs(element)
+		}
+		return resource.NewProperty(unwrapped)
+	case value.IsObject():
+		return resource.NewProperty(unwrapResourceSecretsAndOutputs(value.ObjectValue()))
+	case value.IsResourceReference():
+		ref := value.ResourceReferenceValue()
+		ref.ID = unwrapResourcePropertySecretsAndOutputs(ref.ID)
+		return resource.NewProperty(ref)
+	default:
+		return value
+	}
+}
+
+// issueCheckErrors prints any check errors to the diagnostics error sink.
+func issueCheckErrors(deployment *Deployment, new *pkgresource.State, urn resource.URN,
 	failures []plugin.CheckFailure,
 ) bool {
 	if len(failures) == 0 {
 		return false
 	}
+	sourceContext := renderSourceContext(deployment.sourceContextProjectRoot(), new.SourcePosition, new.StackTrace)
+	return issueCheckFailures(func(d *diag.Diag, args ...any) {
+		d.SourceContext = sourceContext
+		deployment.Diag().Errorf(d, args...)
+		sourceContext = nil
+	}, new, urn, failures, deployment.opts.ShowSecrets)
+}
+
+// issueCheckFailures prints any check failures to printf, redacting secret values unless showSecrets is set.
+func issueCheckFailures(printf func(*diag.Diag, ...any), new *pkgresource.State, urn resource.URN,
+	failures []plugin.CheckFailure, showSecrets bool,
+) bool {
+	if len(failures) == 0 {
+		return false
+	}
+	render := resource.PropertyValue.RedactSecrets
+	if showSecrets {
+		render = resource.PropertyValue.String
+	}
 	inputs := new.Inputs
 	for _, failure := range failures {
 		if failure.Property != "" {
 			printf(diag.GetResourcePropertyInvalidValueError(urn),
-				new.Type, urn.Name(), failure.Property, inputs[failure.Property], failure.Reason)
+				new.Type, urn.Name(), failure.Property, render(inputs[failure.Property]), failure.Reason)
 		} else {
 			printf(
 				diag.GetResourceInvalidError(urn), new.Type, urn.Name(), failure.Reason,
@@ -3085,7 +3300,8 @@ func (sg *stepGenerator) loadResourceProvider(
 			sg.pendingUntargetedSameURNs[old.URN] = true
 			new := old.Copy()
 			new.ID = ""
-			sg.pendingUntargetedSames = append(sg.pendingUntargetedSames, NewUntargetedSameStep(sg.deployment, nil, old, new))
+			sg.pendingUntargetedSames = append(sg.pendingUntargetedSames,
+				NewUntargetedSameStep(sg.deployment, nil, old, new, nil))
 		}
 		p, ok = sg.deployment.GetProvider(ref)
 		contract.Assertf(ok, "EnsureProvider succeeded but provider %v is not registered", ref)
@@ -3267,6 +3483,12 @@ func (sg *stepGenerator) calculateDependentReplacements(root *pkgresource.State)
 			}
 		}
 
+		// A resource deleted with a replaced resource is destroyed by that delete, so it must be replaced
+		// regardless of property diffs.
+		if r.DeletedWith != "" && replaceSet[r.DeletedWith] {
+			return true, nil, nil
+		}
+
 		// Scan the properties of this resource in order to determine whether or not any of them depend on a resource
 		// that requires replacement and build a set of input properties for the provider diff.
 		hasDependencyInReplaceSet, inputsForDiff := false, resource.PropertyMap{}
@@ -3360,15 +3582,18 @@ func (sg *stepGenerator) calculateDependentReplacements(root *pkgresource.State)
 	return toReplace, nil
 }
 
-// If we want resource X to `replace_with` resource Y, then every time we want
-// to replace Y, we have to search for replace X to include it in the
-// replacement set.
-func (sg *stepGenerator) findResourcesReplacedWith(urn resource.URN) ([]dependentReplace, error) {
+// If we want resource X to `replace_with` or be `deletedWith` resource Y, then every time we want
+// to replace Y, we have to search for and replace X to include it in the replacement set.
+func (sg *stepGenerator) findDependentCascadeReplacements(urn resource.URN) ([]dependentReplace, error) {
 	resources := []dependentReplace{}
 	seen := map[resource.URN]bool{}
 
+	cascades := func(state *pkgresource.State) bool {
+		return (state.ReplaceWith != nil && slices.Contains(state.ReplaceWith, urn)) || state.DeletedWith == urn
+	}
+
 	sg.deployment.news.Range(func(check resource.URN, state *pkgresource.State) bool {
-		if !seen[check] && state.ReplaceWith != nil && slices.Contains(state.ReplaceWith, urn) {
+		if !seen[check] && cascades(state) {
 			resources = append(resources, dependentReplace{res: state, keys: []resource.PropertyKey{}})
 			seen[check] = true
 		}
@@ -3376,7 +3601,7 @@ func (sg *stepGenerator) findResourcesReplacedWith(urn resource.URN) ([]dependen
 	})
 
 	for check, state := range sg.deployment.olds {
-		if !seen[check] && state.ReplaceWith != nil && slices.Contains(state.ReplaceWith, urn) {
+		if !seen[check] && cascades(state) {
 			resources = append(resources, dependentReplace{res: state, keys: []resource.PropertyKey{}})
 			seen[check] = true
 		}
@@ -3426,7 +3651,8 @@ func (sg *stepGenerator) analyzeAll(
 		}
 	}
 
-	invalid, sawError, err := analyzeResource(ctx, analyzers, r, sg.deployment.events, sg.deployment.opts.DryRun)
+	invalid, sawError, err := analyzeResource(
+		ctx, analyzers, sg.deployment.policyExceptions, r, sg.deployment.events, sg.deployment.opts.DryRun)
 	if err != nil {
 		return false, err
 	}
@@ -3549,13 +3775,14 @@ func (sg *stepGenerator) AnalyzeResources(ctx context.Context) error {
 					d.EnforcementLevel = apitype.Mandatory
 				}
 
-				if d.EnforcementLevel == apitype.Mandatory {
-					sawError.Store(true)
-				}
 				urn := resolveStackPolicyViolationURN(d.URN,
 					resource.DefaultRootStackURN(sg.deployment.Target().Name.Q(), sg.deployment.source.Project()),
 					func(u resource.URN) bool { _, ok := sg.deployment.news.Load(u); return ok })
-				sg.deployment.events.OnPolicyViolation(urn, d)
+				exceptions := sg.deployment.policyExceptions[analyzer].Match(d.PolicyName, urn)
+				if d.EnforcementLevel == apitype.Mandatory && len(exceptions) == 0 {
+					sawError.Store(true)
+				}
+				sg.deployment.events.OnPolicyViolation(urn, d, exceptions)
 			}
 
 			summary := resourceanalyzer.NewAnalyzeStackPolicySummary(response, info)
@@ -3594,6 +3821,7 @@ func newStepGenerator(
 		mode:                      mode,
 		refresh:                   refresh,
 		urns:                      make(map[resource.URN]bool),
+		extensionSteps:            make(map[extensionStepKey]*promise.Promise[struct{}]),
 		reads:                     make(map[resource.URN]bool),
 		creates:                   make(map[resource.URN]bool),
 		sames:                     make(map[resource.URN]bool),
@@ -3647,7 +3875,7 @@ func unwrapSecretsAndOutputs(value property.Value) property.Value {
 
 	if value.IsArray() {
 		arr := []property.Value{}
-		for _, e := range value.AsArray().All {
+		for _, e := range value.AsArray().All() {
 			arr = append(arr, unwrapSecretsAndOutputs(e))
 		}
 		return property.New(arr)
@@ -3655,11 +3883,68 @@ func unwrapSecretsAndOutputs(value property.Value) property.Value {
 
 	if value.IsMap() {
 		obj := map[string]property.Value{}
-		for key, e := range value.AsMap().All {
+		for key, e := range value.AsMap().All() {
 			obj[key] = unwrapSecretsAndOutputs(e)
 		}
 		return property.New(obj)
 	}
 
 	return value
+}
+
+// extractPropertyDependencies returns the per-property dependency map derived from the OutputValue
+// deps carried on each top-level value in m, unioned with the entries already present in existing.
+// Returns nil if the result would be empty.
+func extractPropertyDependencies(
+	m property.Map, existing map[resource.PropertyKey][]resource.URN,
+) map[resource.PropertyKey][]resource.URN {
+	var result map[resource.PropertyKey][]resource.URN
+	add := func(k resource.PropertyKey, deps []resource.URN) {
+		if len(deps) == 0 {
+			return
+		}
+		if result == nil {
+			result = map[resource.PropertyKey][]resource.URN{}
+		}
+		result[k] = deps
+	}
+	for k, v := range m.All() {
+		pk := resource.PropertyKey(k)
+		add(pk, extendOutputDependencies(existing[pk], v))
+	}
+	for k, deps := range existing {
+		if _, has := result[k]; !has {
+			add(k, deps)
+		}
+	}
+	return result
+}
+
+// downgradeOutputValues recursively strips dependency information from a [property.Map].
+func downgradeOutputValues(m property.Map) property.Map {
+	result := map[string]property.Value{}
+	for k, v := range m.All() {
+		result[k] = downgradeOutputPropertyValue(v)
+	}
+	return property.NewMap(result)
+}
+
+func downgradeOutputPropertyValue(v property.Value) property.Value {
+	v = v.WithDependencies(nil)
+	switch {
+	case v.IsMap():
+		v = property.WithGoValue(v, downgradeOutputValues(v.AsMap()))
+	case v.IsArray():
+		arr := v.AsArray()
+		newArr := make([]property.Value, arr.Len())
+		for i, elem := range arr.All() {
+			newArr[i] = downgradeOutputPropertyValue(elem)
+		}
+		v = property.WithGoValue(v, property.NewArray(newArr))
+	case v.IsResourceReference():
+		ref := v.AsResourceReference()
+		ref.ID = downgradeOutputPropertyValue(ref.ID)
+		v = property.WithGoValue(v, ref)
+	}
+	return v
 }

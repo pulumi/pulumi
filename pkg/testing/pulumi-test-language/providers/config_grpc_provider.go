@@ -28,6 +28,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 )
 
@@ -241,7 +242,8 @@ func (p *ConfigGrpcProvider) GetPluginInfo(context.Context) (plugin.PluginInfo, 
 func (p *ConfigGrpcProvider) Check(
 	_ context.Context, req plugin.CheckRequest,
 ) (plugin.CheckResponse, error) {
-	return plugin.CheckResponse{Properties: req.News}, nil
+	news := resource.ToResourcePropertyMap(req.NewInputs)
+	return plugin.CheckResponse{Properties: resource.FromResourcePropertyMap(news)}, nil
 }
 
 func (p *ConfigGrpcProvider) CheckConfig(
@@ -275,9 +277,9 @@ func (p *ConfigGrpcProvider) Create(
 		// Send out Config-related requests.
 		return plugin.CreateResponse{
 			ID: resource.ID(id),
-			Properties: resource.PropertyMap{
-				"config": resource.NewProperty(string(requestsJSON)),
-			},
+			Properties: property.NewMap(map[string]property.Value{
+				"config": property.New(string(requestsJSON)),
+			}),
 			Status: resource.StatusOK,
 		}, nil
 	}
@@ -295,11 +297,11 @@ func (p *ConfigGrpcProvider) Invoke(
 ) (plugin.InvokeResponse, error) {
 	switch {
 	case string(req.Tok) == fmt.Sprintf("%s:index:toSecret", p.pkg()):
-		secreted := req.Args.Copy()
+		secreted := req.Args.AsMap()
 		for k, v := range secreted {
-			secreted[k] = resource.MakeSecret(v)
+			secreted[k] = v.WithSecret(true)
 		}
-		return plugin.InvokeResponse{Properties: secreted}, nil
+		return plugin.InvokeResponse{Properties: property.NewMap(secreted)}, nil
 	default:
 		return plugin.InvokeResponse{}, errors.New("Unknown function")
 	}

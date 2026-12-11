@@ -19,11 +19,13 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/pulumi/pulumi/pkg/v3/resource/graph"
+	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	sdkproviders "github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
@@ -48,6 +50,17 @@ type deploymentExecutor struct {
 	// The number of expected events remaining from step generaton, this tells us we're still expecting events
 	// to be posted back to us from async work such as DiffSteps.
 	asyncEventsExpected int32
+
+	// The completion tokens for each URN. These can be used to wait for a resource to complete before continuing.
+	// This can be used for example for waiting for dependencies in untargeted same steps.
+	chainTokens map[resource.URN]completionToken
+}
+
+func newDeploymentExecutor(deployment *Deployment) *deploymentExecutor {
+	return &deploymentExecutor{
+		deployment:  deployment,
+		chainTokens: map[resource.URN]completionToken{},
+	}
 }
 
 // checkTargets validates that all the targets passed in refer to existing resources.  Diagnostics
@@ -206,6 +219,18 @@ func (ex *deploymentExecutor) Execute(callerCtx context.Context) (_ *Plan, err e
 				ex.reportError("", closeErr)
 				err = result.BailError(closeErr)
 			}
+		} else {
+			shutdownCtx, cancel := context.WithTimeout(callerCtx, 5*time.Second)
+			defer cancel()
+			shutdownDone := make(chan struct{})
+			go func() {
+				defer close(shutdownDone)
+				contract.IgnoreError(src.Cancel(shutdownCtx))
+			}()
+			select {
+			case <-shutdownDone:
+			case <-shutdownCtx.Done():
+			}
 		}
 	}()
 
@@ -229,6 +254,7 @@ func (ex *deploymentExecutor) Execute(callerCtx context.Context) (_ *Plan, err e
 	// these events back to the step gen in the main loop with program events.
 	stepGenEvents := make(chan SourceEvent)
 	ex.stepGen = newStepGenerator(ex.deployment, refresh, mode, stepGenEvents)
+	ex.stepGen.skipped = ex.skipped
 
 	// Derive a cancellable context for this deployment. We will only cancel this context if some piece of the
 	// deployment's execution fails.
@@ -236,6 +262,8 @@ func (ex *deploymentExecutor) Execute(callerCtx context.Context) (_ *Plan, err e
 
 	// Set up a step generator and executor for this deployment.
 	ex.stepExec = newStepExecutor(ctx, cancel, ex.deployment, false)
+	// Let state migrations pause resource execution while they update deployment state.
+	ex.stepGen.stepExecutionBarrier = ex.stepExec
 
 	// We iterate the source in its own goroutine because iteration is blocking and we want the main loop to be able to
 	// respond to cancellation requests promptly.
@@ -275,21 +303,57 @@ func (ex *deploymentExecutor) Execute(callerCtx context.Context) (_ *Plan, err e
 		// generator is done when its async counter is 0, i.e. for each async event it said it was going to do we've
 		// seen and posted that event back to it.
 		seenNil := false
+		// The source-event select case is disabled while migrationPlanningFence is set, so at most one migration can
+		// be pending here.
+		var pendingMigrationEvent RegisterResourceEvent
+		migrationPlanningFence := false
+
+		handleEvent := func(event SourceEvent) error {
+			if err := ex.handleSingleEvent(ctx, event); err != nil {
+				if !result.IsBail(err) {
+					logging.V(4).Infof("deploymentExecutor.Execute(...): error handling event: %v", err)
+					ex.reportError(ex.deployment.generateEventURN(event), err)
+				}
+				cancel()
+				return result.BailError(err)
+			}
+			return nil
+		}
+
+		// A registration with migrations creates a planning fence. The loop stops accepting source events while it
+		// drains earlier planning continuations, handles the migration registration, and drains any planning work it
+		// starts.
 		for {
+			// Earlier planning has drained, so the pending migration registration can now be handled.
+			if pendingMigrationEvent != nil && ex.asyncEventsExpected == 0 {
+				event := pendingMigrationEvent
+				pendingMigrationEvent = nil
+				if err := handleEvent(event); err != nil {
+					return false, err
+				}
+			}
+			// The migration registration has been handled and no earlier or migration-triggered planning continuations
+			// remain, we can unblock source event consumption.
+			if migrationPlanningFence && pendingMigrationEvent == nil && ex.asyncEventsExpected == 0 {
+				migrationPlanningFence = false
+			}
+
+			sourceEvents := incomingEvents
+			if migrationPlanningFence {
+				// A nil channel disables the select case below. Stop accepting source events until all planning before
+				// and for the migration registration is complete.
+				sourceEvents = nil
+			}
+
 			select {
 			case event := <-stepGenEvents:
 				logging.V(4).Infof("deploymentExecutor.Execute(...): incoming async event")
 
-				if err := ex.handleSingleEvent(ctx, event); err != nil {
-					if !result.IsBail(err) {
-						logging.V(4).Infof("deploymentExecutor.Execute(...): error handling event: %v", err)
-						ex.reportError(ex.deployment.generateEventURN(event), err)
-					}
-					cancel()
-					return false, result.BailError(err)
+				if err := handleEvent(event); err != nil {
+					return false, err
 				}
 
-			case event := <-incomingEvents:
+			case event := <-sourceEvents:
 				logging.V(4).Infof("deploymentExecutor.Execute(...): incoming source event (nil? %v, %v)", event.Event == nil,
 					event.Error)
 
@@ -306,13 +370,18 @@ func (ex *deploymentExecutor) Execute(callerCtx context.Context) (_ *Plan, err e
 				if event.Event == nil {
 					seenNil = true
 				} else {
-					if err := ex.handleSingleEvent(ctx, event.Event); err != nil {
-						if !result.IsBail(err) {
-							logging.V(4).Infof("deploymentExecutor.Execute(...): error handling event: %v", err)
-							ex.reportError(ex.deployment.generateEventURN(event.Event), err)
+					registration, hasMigration := event.Event.(RegisterResourceEvent)
+					hasMigration = hasMigration && len(registration.StateMigrations()) != 0
+					if hasMigration {
+						migrationPlanningFence = true
+						if ex.asyncEventsExpected != 0 {
+							pendingMigrationEvent = registration
+							continue
 						}
-						cancel()
-						return false, result.BailError(err)
+					}
+
+					if err := handleEvent(event.Event); err != nil {
+						return false, err
 					}
 				}
 			case <-ctx.Done():
@@ -357,6 +426,10 @@ func (ex *deploymentExecutor) Execute(callerCtx context.Context) (_ *Plan, err e
 			ex.deployment.PostStepError() != nil
 		finalizingStackOutputs := true
 		if err := ex.stepExec.executeRegisterResourceOutputs(e, errored, finalizingStackOutputs); err != nil {
+			if !result.IsBail(err) {
+				logging.V(4).Infof("deploymentExecutor.Execute(...): error finalizing stack outputs: %v", err)
+				ex.reportError(e.URN(), err)
+			}
 			return nil, result.BailError(err)
 		}
 	}
@@ -436,6 +509,19 @@ func (ex *deploymentExecutor) Execute(callerCtx context.Context) (_ *Plan, err e
 	} else if canceled {
 		ex.reportExecResult("canceled")
 		return nil, result.BailErrorf("canceled")
+	}
+
+	// If any step ended in an await (no other real errors above), surface a dedicated error so the
+	// CLI can exit with the await-specific exit code. Emit a warning-level diagnostic rather than
+	// the standard "update failed" error, since nothing failed — the engine just couldn't await
+	// one or more operations.
+	if ex.stepExec.Awaited() {
+		kind := "update"
+		if ex.deployment.opts.DryRun {
+			kind = "preview"
+		}
+		ex.deployment.Diag().Warningf(diag.RawMessage("", kind+" has awaiting resources"))
+		return nil, result.BailError(&plugin.AwaitError{})
 	}
 
 	return ex.deployment.newPlans.plan(), err
@@ -563,10 +649,21 @@ func doesStepDependOn(step Step, skipped mapset.Set[urn.URN]) bool {
 	if res == nil {
 		return false
 	}
-	_, allDeps := res.GetAllDependencies()
+	return doesResourceDependOn(res, skipped)
+}
+
+func doesResourceDependOn(res *pkgresource.State, skipped mapset.Set[urn.URN]) bool {
+	provider, allDeps := res.GetAllDependencies()
 	for _, dep := range allDeps {
 		if skipped.Contains(dep.URN) {
 			return true
+		}
+	}
+	if provider != "" {
+		if ref, err := sdkproviders.ParseReference(provider); err == nil {
+			if skipped.Contains(ref.URN()) {
+				return true
+			}
 		}
 	}
 
@@ -578,8 +675,20 @@ func doesStepDependOn(step Step, skipped mapset.Set[urn.URN]) bool {
 func (ex *deploymentExecutor) handleSingleEvent(ctx context.Context, event SourceEvent) error {
 	contract.Requiref(event != nil, "event", "must not be nil")
 
+	// A program may still send references that use resource names from before a migration.
+	normalizedEvent, err := ex.deployment.normalizeStateMigrationSourceEvent(event)
+	if err != nil {
+		return err
+	}
+	event = normalizedEvent
+
+	// Record errored steps before generating new ones, so that the step generator doesn't send
+	// resources that depend on them (or on a failed provider) to providers or analyzers.
+	for _, errored := range ex.stepExec.GetErroredSteps() {
+		ex.skipped.Add(errored.Res().URN)
+	}
+
 	var steps []Step
-	var err error
 	switch e := event.(type) {
 	case ContinueResourceImportEvent:
 		logging.V(4).Infof("deploymentExecutor.handleSingleEvent(...): received ContinueResourceImportEvent")
@@ -621,6 +730,11 @@ func (ex *deploymentExecutor) handleSingleEvent(ctx context.Context, event Sourc
 		steps, err = ex.stepGen.GenerateReadSteps(e)
 	case RegisterResourceOutputsEvent:
 		logging.V(4).Infof("deploymentExecutor.handleSingleEvent(...): received register resource outputs")
+		// A skipped resource was never operated on, so there's nothing to record its outputs against.
+		if ex.skipped.Contains(e.URN()) {
+			e.Done()
+			return nil
+		}
 		return ex.stepExec.ExecuteRegisterResourceOutputs(e)
 	}
 
@@ -648,7 +762,21 @@ func (ex *deploymentExecutor) handleSingleEvent(ctx context.Context, event Sourc
 		return nil
 	}
 
-	ex.stepExec.ExecuteSerial(newSteps)
+	stepURNs := make([]resource.URN, len(newSteps))
+	for i, step := range newSteps {
+		stepURNs[i] = step.URN()
+		if same, ok := step.(*SameStep); ok {
+			for _, urn := range same.waitURNs {
+				if tok, has := ex.chainTokens[urn]; has {
+					same.waitTokens = append(same.waitTokens, tok)
+				}
+			}
+		}
+	}
+	tok := ex.stepExec.ExecuteSerial(newSteps)
+	for _, urn := range stepURNs {
+		ex.chainTokens[urn] = tok
+	}
 	return nil
 }
 

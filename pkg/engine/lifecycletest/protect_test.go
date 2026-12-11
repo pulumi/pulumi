@@ -25,14 +25,16 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pulumi/pulumi/pkg/v3/engine"
-	. "github.com/pulumi/pulumi/pkg/v3/engine" //nolint:revive
+	. "github.com/pulumi/pulumi/pkg/v3/engine"
 	lt "github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest/framework"
+	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/deploytest"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 )
 
 // TestMultipleProtectedDeletes tests that a preview and up can see multiple protect delete errors.
@@ -113,12 +115,12 @@ func TestMultipleProtectedDeletes(t *testing.T) {
 	}
 	_, err = lt.TestOp(Update).
 		RunStep(p.GetProject(), p.GetTarget(t, snap), p.Options, true, p.BackendClient, validate, "1")
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 
 	// Run an update that will try and delete both resA and resB.
 	_, err = lt.TestOp(Update).
 		RunStep(p.GetProject(), p.GetTarget(t, snap), p.Options, false, p.BackendClient, validate, "2")
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 }
 
 // TestProtectInheritance tests that the protect option is inherited from parent resources but can be overridden.
@@ -221,7 +223,7 @@ func TestProtectedDeleteChainsWithDuplicateDeletedResources(t *testing.T) {
 		require.NoError(t, err)
 
 		_, err = monitor.RegisterResource("pkgA:modA:typA", "resB", true, deploytest.ResourceOptions{
-			Protect:      ptr(true),
+			Protect:      new(true),
 			Dependencies: []resource.URN{resA.URN},
 		})
 		require.NoError(t, err)
@@ -269,7 +271,7 @@ func TestProtectedDeleteChainsWithDuplicateDeletedResources(t *testing.T) {
 		require.NoError(t, err)
 
 		_, err = monitor.RegisterResource("pkgA:modA:typA", "resB", true, deploytest.ResourceOptions{
-			Protect:      ptr(true),
+			Protect:      new(true),
 			Dependencies: []resource.URN{resA.URN},
 		})
 		require.NoError(t, err)
@@ -326,6 +328,105 @@ func TestProtectedDeleteChainsWithDuplicateDeletedResources(t *testing.T) {
 	require.Equal(t, "resB", snap.Resources[2].URN.Name())
 }
 
+// Regression test for https://github.com/pulumi/pulumi/issues/25014.
+func TestDeleteBeforeReplaceWithProtectedPendingDeleteDependent(t *testing.T) {
+	t.Parallel()
+
+	p := &lt.TestPlan{}
+
+	resAURN := p.NewURN("pkgA:m:typA", "resA", "")
+	resBURN := p.NewURN("pkgA:m:typA", "resB", "")
+
+	loaders := []*deploytest.ProviderLoader{
+		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
+			return &deploytest.Provider{
+				DiffF: func(_ context.Context, req plugin.DiffRequest) (plugin.DiffResult, error) {
+					if req.URN.Name() == "resA" {
+						return plugin.DiffResult{
+							Changes:             plugin.DiffSome,
+							ReplaceKeys:         []resource.PropertyKey{"foo"},
+							DeleteBeforeReplace: true,
+						}, nil
+					}
+					return plugin.DiffResult{}, nil
+				},
+			}, nil
+		}),
+	}
+
+	// The program registers resA with a changed input so the provider reports a
+	// delete-before-replace. resB stays out of the program: it is pending deletion.
+	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
+		_, err := monitor.RegisterResource("pkgA:m:typA", "resA", true, deploytest.ResourceOptions{
+			Inputs: property.NewMap(map[string]property.Value{"foo": property.New("changed")}),
+		})
+		require.NoError(t, err)
+		return nil
+	})
+
+	hostF := deploytest.NewPluginHostF(nil, nil, programF, nil, nil, loaders...)
+	p.Options.HostF = hostF
+	p.Options.T = t
+
+	// Starting state: resA, plus resB which is protected, pending deletion, and deletedWith resA.
+	old := &deploy.Snapshot{
+		Resources: []*pkgresource.State{
+			{
+				Type:    resAURN.Type(),
+				URN:     resAURN,
+				Custom:  true,
+				ID:      "resA-id",
+				Inputs:  resource.PropertyMap{},
+				Outputs: resource.PropertyMap{},
+			},
+			{
+				Type:        resBURN.Type(),
+				URN:         resBURN,
+				Custom:      true,
+				ID:          "resB-id",
+				Inputs:      resource.PropertyMap{},
+				Outputs:     resource.PropertyMap{},
+				Protect:     true,
+				Delete:      true,
+				DeletedWith: resAURN,
+			},
+		},
+	}
+
+	p.Steps = []lt.TestStep{{
+		Op:          Update,
+		SkipPreview: true,
+		Validate: func(_ workspace.Project, _ deploy.Target, entries JournalEntries,
+			_ []Event, err error,
+		) error {
+			require.NoError(t, err)
+
+			// resB must be deleted as part of the replacement chain
+			// (OpDeleteReplaced), not as a standalone delete (OpDelete),
+			// which the protection check would refuse and which broke the
+			// replacement chain.
+			var sawReplacementDelete bool
+			for _, s := range SuccessfulSteps(entries) {
+				if s.URN() == resBURN {
+					assert.NotEqual(t, deploy.OpDelete, s.Op(),
+						"resB must not be deleted as a standalone step")
+					if s.Op() == deploy.OpDeleteReplaced {
+						sawReplacementDelete = true
+					}
+				}
+			}
+			assert.True(t, sawReplacementDelete,
+				"expected a replacement delete step for resB")
+			return err
+		},
+	}}
+	snap := p.Run(t, old)
+
+	// resB is gone from the state and resA was replaced.
+	require.Len(t, snap.Resources, 2)
+	assert.Equal(t, "resA", snap.Resources[1].URN.Name())
+}
+
 // TestIgnoreProtect tests that a preview and up can delete protected resources when
 // IgnoreProtect is set (i.e. the --ignore-protect flag), and that the flag does not
 // modify the protect option of resources that remain in the state.
@@ -350,12 +451,12 @@ func TestIgnoreProtect(t *testing.T) {
 
 		if creating {
 			_, err = monitor.RegisterResource("pkgA:m:typA", "resA", true, deploytest.ResourceOptions{
-				Protect: ptr(true),
+				Protect: new(true),
 			})
 			require.NoError(t, err)
 
 			_, err = monitor.RegisterResource("pkgA:m:typA", "resB", true, deploytest.ResourceOptions{
-				Protect: ptr(true),
+				Protect: new(true),
 			})
 			require.NoError(t, err)
 		}
@@ -425,7 +526,7 @@ func TestIgnoreProtectReplace(t *testing.T) {
 		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
 			return &deploytest.Provider{
 				DiffF: func(_ context.Context, req plugin.DiffRequest) (plugin.DiffResult, error) {
-					if !req.OldOutputs["A"].DeepEquals(req.NewInputs["A"]) {
+					if !req.OldOutputs.Get("A").Equals(req.NewInputs.Get("A")) {
 						return plugin.DiffResult{
 							ReplaceKeys: []resource.PropertyKey{"A"},
 						}, nil
@@ -443,13 +544,17 @@ func TestIgnoreProtectReplace(t *testing.T) {
 		}),
 	}
 
-	inputsA := resource.NewPropertyMapFromMap(map[string]any{"A": "foo"})
+	inputsA := property.NewMap(map[string]property.Value{
+		"A": property.New("foo"),
+	})
 	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
 		_, err := monitor.RegisterResource("pkgA:m:typA", "resA", true, deploytest.ResourceOptions{
 			Inputs:  inputsA,
-			Protect: ptr(true),
+			Protect: new(true),
 		})
-		require.NoError(t, err)
+		if err != nil {
+			return err
+		}
 
 		return nil
 	})
@@ -466,7 +571,7 @@ func TestIgnoreProtectReplace(t *testing.T) {
 	require.Len(t, snap.Resources, 2)
 
 	// Change the input to trigger a replace, this should error because of the protect flag.
-	inputsA["A"] = resource.NewProperty("bar")
+	inputsA = inputsA.Set("A", property.New("bar"))
 	_, err = lt.TestOp(Update).
 		RunStep(p.GetProject(), p.GetTarget(t, snap), p.Options, false, p.BackendClient, nil, "1")
 	assert.ErrorContains(t, err, "as it is currently marked for protection")
@@ -500,7 +605,7 @@ func TestIgnoreProtectDBRChain(t *testing.T) {
 		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
 			return &deploytest.Provider{
 				DiffF: func(_ context.Context, req plugin.DiffRequest) (plugin.DiffResult, error) {
-					if !req.OldOutputs["A"].DeepEquals(req.NewInputs["A"]) {
+					if !req.OldOutputs.Get("A").Equals(req.NewInputs.Get("A")) {
 						return plugin.DiffResult{
 							ReplaceKeys:         []resource.PropertyKey{"A"},
 							DeleteBeforeReplace: true,
@@ -521,21 +626,23 @@ func TestIgnoreProtectDBRChain(t *testing.T) {
 
 	const resType = "pkgA:index:typ"
 
-	inputsA := resource.NewPropertyMapFromMap(map[string]any{"A": "foo"})
-	inputsB := resource.NewPropertyMapFromMap(map[string]any{"A": "foo"})
+	inputsA := property.NewMap(map[string]property.Value{"A": property.New("foo")})
+	inputsB := property.NewMap(map[string]property.Value{"A": property.New("foo")})
 
 	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
 		respA, err := monitor.RegisterResource(resType, "resA", true, deploytest.ResourceOptions{
 			Inputs: inputsA,
 		})
-		require.NoError(t, err)
+		if err != nil {
+			return err
+		}
 
 		inputDepsB := map[resource.PropertyKey][]resource.URN{"A": {respA.URN}}
 		_, err = monitor.RegisterResource(resType, "resB", true, deploytest.ResourceOptions{
 			Inputs:       inputsB,
 			Dependencies: []resource.URN{respA.URN},
 			PropertyDeps: inputDepsB,
-			Protect:      ptr(true),
+			Protect:      new(true),
 		})
 		require.NoError(t, err)
 
@@ -556,7 +663,7 @@ func TestIgnoreProtectDBRChain(t *testing.T) {
 
 	// Update A to trigger a delete-before-replace chain that includes the protected resource B.
 	// This should error because of the protect flag on B.
-	inputsA["A"] = resource.NewProperty("bar")
+	inputsA = inputsA.Set("A", property.New("bar"))
 	_, err = lt.TestOp(Update).RunStep(project, p.GetTarget(t, snap), p.Options, false, p.BackendClient, nil, "1")
 	assert.ErrorContains(t, err, "as it is currently marked for protection")
 
@@ -593,7 +700,7 @@ func TestIgnoreProtectDestroy(t *testing.T) {
 
 	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
 		_, err := monitor.RegisterResource("pkgA:m:typA", "resA", true, deploytest.ResourceOptions{
-			Protect: ptr(true),
+			Protect: new(true),
 		})
 		require.NoError(t, err)
 
@@ -629,8 +736,4 @@ func TestIgnoreProtectDestroy(t *testing.T) {
 		RunStep(p.GetProject(), p.GetTarget(t, snap), ignoreProtectOptions, false, p.BackendClient, nil, "2")
 	require.NoError(t, err)
 	require.Len(t, snap.Resources, 0)
-}
-
-func ptr[T any](v T) *T {
-	return &v
 }

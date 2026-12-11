@@ -17,7 +17,6 @@ package ints
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -34,9 +33,7 @@ func TestPolicyWithConfig(t *testing.T) {
 	defer e.DeleteIfNotFailed()
 
 	// Confirm we have credentials.
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Fatal("PULUMI_ACCESS_TOKEN not found, aborting tests.")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	name, _ := e.RunCommand("pulumi", "whoami")
 	orgName := strings.TrimSpace(name)
@@ -105,9 +102,7 @@ func TestPolicyWithoutConfig(t *testing.T) {
 	defer e.DeleteIfNotFailed()
 
 	// Confirm we have credentials.
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Fatal("PULUMI_ACCESS_TOKEN not found, aborting tests.")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	name, _ := e.RunCommand("pulumi", "whoami")
 	orgName := strings.TrimSpace(name)
@@ -155,7 +150,6 @@ type policyGroupsJSON struct {
 	NumStacks      int    `json:"numStacks"`
 }
 
-//nolint:unused // Used by skipped test
 func assertJSON(e *ptesting.Environment, out string, respObj any) {
 	err := json.Unmarshal([]byte(out), &respObj)
 	if err != nil {
@@ -165,8 +159,6 @@ func assertJSON(e *ptesting.Environment, out string, respObj any) {
 
 // publishPolicyPackWithVersion updates the version in package.json so we can
 // dynamically publish different versions for testing.
-//
-//nolint:unused // Used by skipped test
 func publishPolicyPackWithVersion(e *ptesting.Environment, orgName, version string) {
 	cmd := fmt.Sprintf(`sed 's/{ policyVersion }/%s/g' package.json.tmpl | tee package.json`, version)
 	e.RunCommand("bash", "-c", cmd)

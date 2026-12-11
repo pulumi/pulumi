@@ -28,7 +28,10 @@ import {
     containsUnknownValues,
 } from "./rpc";
 import { awaitStackRegistrations, excessiveDebugOutput, getMonitor, rpcKeepAlive, terminateRpcs } from "./settings";
-import { getStore } from "./state";
+import { getParentStackTraceHandle, getStore } from "./state";
+import { getStackTrace, marshalSourcePosition, marshalStackTrace } from "./stackTrace";
+import type { SourcePosition } from "./resource";
+import { ensureNotInStateMigration } from "./stateMigration";
 
 import { CustomResource, DependencyResource, ProviderResource, Resource } from "../resource";
 import * as utils from "../utils";
@@ -87,6 +90,8 @@ export function invoke(
     opts: InvokeOptions = {},
     packageRef?: Promise<string | undefined>,
 ): Promise<any> {
+    ensureNotInStateMigration("invoke");
+
     const optsCopy = { ...opts };
     if ("dependsOn" in optsCopy) {
         // DependsOn is only allowed for invokeOutput.
@@ -110,6 +115,8 @@ export function invokeOutput<T>(
     opts: InvokeOutputOptions = {},
     packageRef?: Promise<string | undefined>,
 ): Output<T> {
+    ensureNotInStateMigration("invoke");
+
     const [output, resolve] = createOutput<T>(`invoke(${tok})`);
     invokeAsync(tok, props, opts, packageRef, true /* checkDependencies */)
         .then((response) => {
@@ -144,6 +151,8 @@ export function invokeSingle(
     opts: InvokeOptions = {},
     packageRef?: Promise<string | undefined>,
 ): Promise<any> {
+    ensureNotInStateMigration("invoke");
+
     return invokeAsync(tok, props, opts, packageRef).then((response) => {
         // ignore secrets for plain invoke
         const { result } = response;
@@ -161,6 +170,8 @@ export function invokeSingleOutput<T>(
     opts: InvokeOptions = {},
     packageRef?: Promise<string | undefined>,
 ): Output<T> {
+    ensureNotInStateMigration("invoke");
+
     const [output, resolve] = createOutput<T>(`invokeSingleOutput(${tok})`);
     invokeAsync(tok, props, opts, packageRef, true /* checkDependencies */)
         .then((response) => {
@@ -187,6 +198,9 @@ async function invokeAsync(
     containsSecrets: boolean;
     dependencies: Resource[];
 }> {
+    const stackTrace = getStackTrace(0);
+    const sourcePosition = getInvokeSourcePosition(stackTrace);
+    const parentStackTraceHandle = getParentStackTraceHandle();
     const label = `Invoking function: tok=${tok} asynchronously`;
     log.debug(label + (excessiveDebugOutput ? `, props=${JSON.stringify(props)}` : ``));
 
@@ -261,7 +275,7 @@ async function invokeAsync(
         }
 
         log.debug(
-            `Invoke RPC prepared: tok=${tok}` + excessiveDebugOutput ? `, obj=${JSON.stringify(serialized)}` : ``,
+            `Invoke RPC prepared: tok=${tok}` + (excessiveDebugOutput ? `, obj=${JSON.stringify(serialized)}` : ``),
         );
 
         // Fetch the monitor and make an RPC request.
@@ -272,11 +286,14 @@ async function invokeAsync(
         // if any of the inputs are secret, the invoke response should be marked as secret
         const [plainInputs, inputsContainSecrets] = unwrapSecretValues(serialized);
         const req = await createInvokeRequest(tok, plainInputs, provider, opts, packageRef, invokeDependsOn);
+        req.setSourceposition(marshalSourcePosition(sourcePosition));
+        req.setStacktrace(marshalStackTrace(stackTrace));
+        req.setParentstacktracehandle(parentStackTraceHandle || "");
 
         const resp: any = await debuggablePromise(
             new Promise((innerResolve, innerReject) =>
                 monitor.invoke(req, (err: grpc.ServiceError, innerResponse: any) => {
-                    log.debug(`Invoke RPC finished: tok=${tok}; err: ${err}, resp: ${innerResponse}`);
+                    log.debug(`Invoke RPC finished: tok=${tok}; err: ${err}`);
                     if (err) {
                         // If the monitor is unavailable, it is in the process of shutting down or has already
                         // shut down. Don't emit an error and don't do any more RPCs, just exit.
@@ -329,6 +346,26 @@ async function invokeAsync(
     } finally {
         done();
     }
+}
+
+function getInvokeSourcePosition(stackTrace: (SourcePosition | undefined)[]): SourcePosition | undefined {
+    // Generated SDK functions call the runtime's Invoke helpers. Walk past our internal frames (the ones in this file),
+    // then skip the SDK wrapper to select its caller in the user's program. The stack is captured in invokeAsync, so its
+    // first frame identifies this file. If the core Invoke implementation spans multiple files, we need to update this
+    // boundary detection.
+    const invokeURI = stackTrace[0]?.uri;
+    if (invokeURI === undefined) {
+        return undefined;
+    }
+    for (let index = 0; index < stackTrace.length; index++) {
+        if (stackTrace[index]?.uri === invokeURI) {
+            continue;
+        }
+        const callerIndex = index + 1; // skip the wrapper in the SDK
+        const caller = stackTrace[callerIndex];
+        return caller && !caller.uri.startsWith("node:") ? caller : stackTrace[index];
+    }
+    return undefined;
 }
 
 async function createInvokeRequest(
@@ -469,7 +506,8 @@ function callAsync<T>(
                     throw err;
                 }
                 log.debug(
-                    `Call RPC prepared: tok=${tok}` + excessiveDebugOutput ? `, obj=${JSON.stringify(serialized)}` : ``,
+                    `Call RPC prepared: tok=${tok}` +
+                        (excessiveDebugOutput ? `, obj=${JSON.stringify(serialized)}` : ``),
                 );
 
                 const req = await createCallRequest(
@@ -492,7 +530,7 @@ function callAsync<T>(
                         monitor.call(
                             req,
                             (err: grpc.ServiceError | null, innerResponse: providerproto.CallResponse) => {
-                                log.debug(`Call RPC finished: tok=${tok}; err: ${err}, resp: ${innerResponse}`);
+                                log.debug(`Call RPC finished: tok=${tok}; err: ${err}`);
                                 if (err) {
                                     // If the monitor is unavailable, it is in the process of shutting down or has already
                                     // shut down. Don't emit an error and don't do any more RPCs, just exit.
@@ -556,6 +594,8 @@ export function call<T>(
     res?: Resource,
     packageRef?: Promise<string | undefined>,
 ): Output<T> {
+    ensureNotInStateMigration("call");
+
     const [output, resolve] = createOutput<T>(`call(${tok})`);
     callAsync(tok, props, res, packageRef)
         .then((response) => {
@@ -585,6 +625,8 @@ export function callSingle<T>(
     res?: Resource,
     packageRef?: Promise<string | undefined>,
 ): Output<T> {
+    ensureNotInStateMigration("call");
+
     const [output, resolve] = createOutput<T>(`callSingle(${tok})`);
     callAsync(tok, props, res, packageRef)
         .then((response) => {

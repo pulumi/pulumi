@@ -17,6 +17,7 @@ package deploy
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"sort"
 	"strconv"
@@ -30,10 +31,24 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/version"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
+	"github.com/pulumi/pulumi/sdk/v3/go/propertyprint"
 )
+
+func init() {
+	// property.Map and property.Value have unexported fields that copystructure can't traverse. Both types have
+	// immutable, copy-on-write semantics, so a shallow copy is safe.
+	copystructure.Copiers[reflect.TypeFor[property.Map]()] = func(v any) (any, error) {
+		return v, nil
+	}
+	copystructure.Copiers[reflect.TypeFor[property.Value]()] = func(v any) (any, error) {
+		return v, nil
+	}
+}
 
 // A Plan is a mapping from URNs to ResourcePlans. The plan defines an expected set of resources and the expected
 // inputs and operations for each. The inputs and operations are treated as constraints, and may allow for inputs or
@@ -83,32 +98,40 @@ func (plan *Plan) Clone() *Plan {
 
 // PlanDiff holds the results of diffing two object property maps.
 type PlanDiff struct {
-	Adds    resource.PropertyMap   // the resource's properties we expect to add.
-	Deletes []resource.PropertyKey // the resource's properties we expect to delete.
-	Updates resource.PropertyMap   // the resource's properties we expect to update.
+	Adds    property.Map // the resource's properties we expect to add.
+	Deletes []string     // the resource's properties we expect to delete.
+	Updates property.Map // the resource's properties we expect to update.
 }
 
 // Returns true if the Deletes array contains the given key
-func (planDiff *PlanDiff) ContainsDelete(key resource.PropertyKey) bool {
-	found := slices.Contains(planDiff.Deletes, key)
-	return found
+func (planDiff *PlanDiff) ContainsDelete(key string) bool {
+	return slices.Contains(planDiff.Deletes, key)
+}
+
+func renderValue(v property.Value, showSecrets bool) string {
+	var sb strings.Builder
+	if err := propertyprint.Value(&sb, v, showSecrets); err != nil {
+		return fmt.Sprintf("<error: %v>", err)
+	}
+	return sb.String()
 }
 
 func (planDiff *PlanDiff) MakeError(
-	key resource.PropertyKey,
+	key string,
 	actualOperation string,
-	actualValue *resource.PropertyValue,
+	actualValue *property.Value,
+	showSecrets bool,
 ) string {
 	// diff wants to do 'actualOperation' (one of '+', '~', '-', '=') but plan differs. This function looks up what
 	// key wanted to do to print a more useful error message
 
 	// See if the plan was an add, remove, update, or nothing to give a better error message
 	var expectedOperation string
-	var expectedValue *resource.PropertyValue
-	if expected, has := planDiff.Adds[key]; has {
+	var expectedValue *property.Value
+	if expected, has := planDiff.Adds.GetOk(key); has {
 		expectedValue = &expected
 		expectedOperation = "+"
-	} else if expected, has = planDiff.Updates[key]; has {
+	} else if expected, has := planDiff.Updates.GetOk(key); has {
 		expectedValue = &expected
 		expectedOperation = "~"
 	} else if planDiff.ContainsDelete(key) {
@@ -118,13 +141,13 @@ func (planDiff *PlanDiff) MakeError(
 	}
 	diff := ""
 	if actualValue != nil && expectedValue != nil {
-		diff = "[" + expectedValue.String() + "!=" + actualValue.String() + "]"
+		diff = "[" + renderValue(*expectedValue, showSecrets) + "!=" + renderValue(*actualValue, showSecrets) + "]"
 	} else if actualValue != nil {
-		diff = "[" + actualValue.String() + "]"
+		diff = "[" + renderValue(*actualValue, showSecrets) + "]"
 	} else if expectedValue != nil {
-		diff = "[" + expectedValue.String() + "]"
+		diff = "[" + renderValue(*expectedValue, showSecrets) + "]"
 	}
-	return expectedOperation + actualOperation + string(key) + diff
+	return expectedOperation + actualOperation + key + diff
 }
 
 // Goal is a desired state for a resource object.  Normally it represents a subset of the resource's state expressed by
@@ -164,32 +187,45 @@ type GoalPlan struct {
 	CustomTimeouts resource.CustomTimeouts
 }
 
-func NewPlanDiff(inputDiff *resource.ObjectDiff) PlanDiff {
-	var adds resource.PropertyMap
-	var deletes []resource.PropertyKey
-	var updates resource.PropertyMap
+// isInternalPlanKey reports whether a property key is internal and should be excluded from plan constraints. Providers
+// may inject bookkeeping properties like "__defaults" during Check whose values are not stable across runs, so treating
+// them as plan constraints would produce spurious plan violations.
+func isInternalPlanKey(key string) bool {
+	return strings.HasPrefix(key, "_")
+}
 
+func NewPlanDiff(inputDiff *property.ObjectDiff) PlanDiff {
 	var diff PlanDiff
 	if inputDiff != nil {
-		adds = inputDiff.Adds
-		updates = make(resource.PropertyMap)
+		adds := make(map[string]property.Value)
+		for k, v := range inputDiff.Adds {
+			if isInternalPlanKey(k) {
+				continue
+			}
+			adds[k] = v
+		}
+		updates := make(map[string]property.Value)
 		for k := range inputDiff.Updates {
+			if isInternalPlanKey(k) {
+				continue
+			}
 			updates[k] = inputDiff.Updates[k].New
 		}
-		deletes = make([]resource.PropertyKey, len(inputDiff.Deletes))
-		i := 0
+		deletes := make([]string, 0, len(inputDiff.Deletes))
 		for k := range inputDiff.Deletes {
-			deletes[i] = k
-			i = i + 1
+			if isInternalPlanKey(k) {
+				continue
+			}
+			deletes = append(deletes, k)
 		}
 
-		diff = PlanDiff{Adds: adds, Deletes: deletes, Updates: updates}
+		diff = PlanDiff{Adds: property.NewMap(adds), Deletes: deletes, Updates: property.NewMap(updates)}
 	}
 
 	return diff
 }
 
-func NewGoalPlan(inputDiff *resource.ObjectDiff, goal *pkgresource.Goal) *GoalPlan {
+func NewGoalPlan(inputDiff *property.ObjectDiff, goal *pkgresource.Goal) *GoalPlan {
 	if goal == nil {
 		return nil
 	}
@@ -226,33 +262,19 @@ func NewGoalPlan(inputDiff *resource.ObjectDiff, goal *pkgresource.Goal) *GoalPl
 type ResourcePlan struct {
 	Goal    *GoalPlan
 	Ops     []display.StepOp
-	Outputs resource.PropertyMap
+	Outputs property.Map
 	// The random byte seed used for resource goal.
 	Seed []byte
 }
 
 func (rp *ResourcePlan) diffURNs(a, b []resource.URN) (message string, changed bool) {
-	stringsA := make([]string, len(a))
-	for i, urn := range a {
-		stringsA[i] = string(urn)
-	}
-	stringsB := make([]string, len(b))
-	for i, urn := range b {
-		stringsB[i] = string(urn)
-	}
+	stringsA := slice.Cast[string](a)
+	stringsB := slice.Cast[string](b)
 	return rp.diffStringSets(stringsA, stringsB)
 }
 
 func (rp *ResourcePlan) diffPropertyKeys(a, b []resource.PropertyKey) (message string, changed bool) {
-	stringsA := make([]string, len(a))
-	for i, key := range a {
-		stringsA[i] = string(key)
-	}
-	stringsB := make([]string, len(a))
-	for i, key := range b {
-		stringsB[i] = string(key)
-	}
-	return rp.diffStringSets(stringsA, stringsB)
+	return rp.diffStringSets(slice.Cast[string](a), slice.Cast[string](b))
 }
 
 func (rp *ResourcePlan) diffStringSets(a, b []string) (message string, changed bool) {
@@ -343,8 +365,9 @@ func (rp *ResourcePlan) diffAliases(a, b []resource.Alias) (message string, chan
 // This simple checks that we're not changing anything.
 func checkMissingPlan(
 	oldState *pkgresource.State,
-	newInputs resource.PropertyMap,
+	newInputs property.Map,
 	programGoal *pkgresource.Goal,
+	showSecrets bool,
 ) error {
 	// We new up a fake ResourcePlan that matches the old state and then simply call checkGoal on it.
 	goal := &GoalPlan{
@@ -367,44 +390,53 @@ func checkMissingPlan(
 	}
 
 	rp := ResourcePlan{Goal: goal}
-	return rp.checkGoal(oldState.Inputs, newInputs, programGoal)
+	return rp.checkGoal(resource.FromResourcePropertyMap(oldState.Inputs), newInputs, programGoal, showSecrets)
 }
 
-func checkDiff(olds, news resource.PropertyMap, planDiff PlanDiff) error {
+func checkDiff(olds, news property.Map, planDiff PlanDiff, showSecrets bool) error {
+	equals := func(a, b property.Value) bool {
+		return a.Equals(b, property.EqualRelaxComputed)
+	}
+
 	changes := []string{}
-	var diff *resource.ObjectDiff
-	if diff = olds.DiffIncludeUnknowns(news); diff != nil {
+	var diff *property.ObjectDiff
+	if diff = olds.Diff(news); diff != nil {
 		// Check that any adds are in the goal for adds
-		for k := range diff.Adds {
-			actual := diff.Adds[k]
-			if expected, has := planDiff.Adds[k]; has {
-				if !expected.DeepEqualsIncludeUnknowns(actual) {
+		for k, actual := range diff.Adds {
+			if isInternalPlanKey(k) {
+				continue
+			}
+			if expected, has := planDiff.Adds.GetOk(k); has {
+				if !equals(expected, actual) {
 					// diff wants to add this with value X but constraint wants to add with value Y
-					changes = append(changes, planDiff.MakeError(k, "+", &actual))
+					changes = append(changes, planDiff.MakeError(k, "+", &actual, showSecrets))
 				}
 			} else {
 				// diff wants to add this, but not listed as an add in the constraints
-				changes = append(changes, planDiff.MakeError(k, "+", &actual))
+				changes = append(changes, planDiff.MakeError(k, "+", &actual, showSecrets))
 			}
 		}
 
 		// Check that any removes are in the goal for removes
 		for k := range diff.Deletes {
+			if isInternalPlanKey(k) {
+				continue
+			}
 			if !planDiff.ContainsDelete(k) {
 				// diff wants to delete this, but not listed as a delete in the constraints
 
 				// Check if this was recorded as an Update with <computed>
-				if expected, has := planDiff.Updates[k]; has {
+				if expected, has := planDiff.Updates.GetOk(k); has {
 					if expected.IsComputed() {
 						// This was planned as an Update to <computed> it probably resolved to undefined and so became
 						// a delete, this is not a plan violation
 					} else {
 						// diff wants to delete this, plan wants to update it
-						changes = append(changes, planDiff.MakeError(k, "-", nil))
+						changes = append(changes, planDiff.MakeError(k, "-", nil, showSecrets))
 					}
 				} else {
 					// diff wants to delete this, but not listed as a delete in the constraints
-					changes = append(changes, planDiff.MakeError(k, "-", nil))
+					changes = append(changes, planDiff.MakeError(k, "-", nil, showSecrets))
 				}
 			}
 		}
@@ -414,34 +446,36 @@ func checkDiff(olds, news resource.PropertyMap, planDiff PlanDiff) error {
 		// added K=W we don't consider it a constraint violation to update K to V.
 		// This is similar to how if we have a Create resource constraint we don't consider it
 		// a violation to just update it instead of creating it.
-		for k := range diff.Updates {
-			actual := diff.Updates[k].New
-			if expected, has := planDiff.Updates[k]; has {
-				if !expected.DeepEqualsIncludeUnknowns(actual) {
+		for k, v := range diff.Updates {
+			if isInternalPlanKey(k) {
+				continue
+			}
+			actual := v.New
+			if expected, has := planDiff.Updates.GetOk(k); has {
+				if !equals(expected, actual) {
 					// diff wants to change this with value X but constraint wants to change with value Y
-					changes = append(changes, planDiff.MakeError(k, "~", &actual))
+					changes = append(changes, planDiff.MakeError(k, "~", &actual, showSecrets))
 				}
-			} else if expected, has := planDiff.Adds[k]; has {
-				if !expected.DeepEqualsIncludeUnknowns(actual) {
+			} else if expected, has := planDiff.Adds.GetOk(k); has {
+				if !equals(expected, actual) {
 					// diff wants to change this with value X but constraint wants to add with value Y
-					changes = append(changes, planDiff.MakeError(k, "~", &actual))
+					changes = append(changes, planDiff.MakeError(k, "~", &actual, showSecrets))
 				}
 			} else {
 				// diff wants to update this, but not listed as an update in the constraints
-				changes = append(changes, planDiff.MakeError(k, "~", &actual))
+				changes = append(changes, planDiff.MakeError(k, "~", &actual, showSecrets))
 			}
 		}
 	} else {
 		// No diff, just new up an empty ObjectDiff for checks below
-		diff = &resource.ObjectDiff{}
+		diff = &property.ObjectDiff{}
 	}
 
 	// Symmetric check, check that the constraints didn't expect things to happen that aren't in the new inputs
 
-	for k := range planDiff.Adds {
+	for k, expected := range planDiff.Adds.All() {
 		// We expected an add, make sure the value is in the new inputs.
 		// That means it's either an add, update, or a same, both are ok for an add constraint.
-		expected := planDiff.Adds[k]
 
 		// If this is in diff.Adds or diff.Updates we'll of already checked it
 		_, inAdds := diff.Adds[k]
@@ -449,10 +483,10 @@ func checkDiff(olds, news resource.PropertyMap, planDiff PlanDiff) error {
 
 		if !inAdds && !inUpdates {
 			// It wasn't in the diff as an add or update so check we have a same
-			if actual, has := news[k]; has {
-				if !expected.DeepEqualsIncludeUnknowns(actual) {
+			if actual, has := news.GetOk(k); has {
+				if !equals(expected, actual) {
 					// diff wants to same this with value X but constraint wants to add with value Y
-					changes = append(changes, planDiff.MakeError(k, "=", &actual))
+					changes = append(changes, planDiff.MakeError(k, "=", &actual, showSecrets))
 				}
 			} else {
 				// Not a same, update or an add but constraint wants to add it
@@ -460,15 +494,14 @@ func checkDiff(olds, news resource.PropertyMap, planDiff PlanDiff) error {
 				// Check if this was <computed> origionally because that could of resolved to undefined
 				// and thus it's ok to be missing, else this is a real missing property
 				if !expected.IsComputed() {
-					changes = append(changes, planDiff.MakeError(k, "-", nil))
+					changes = append(changes, planDiff.MakeError(k, "-", nil, showSecrets))
 				}
 			}
 		}
 	}
 
-	for k := range planDiff.Updates {
+	for k, expected := range planDiff.Updates.All() {
 		// We expected an update, make sure the value is in the new inputs as an update (not an add)
-		expected := planDiff.Updates[k]
 
 		// If this is in diff.Updates we'll of already checked it
 		_, inUpdates := diff.Updates[k]
@@ -477,12 +510,12 @@ func checkDiff(olds, news resource.PropertyMap, planDiff PlanDiff) error {
 			// Check if this was in adds, it's not ok to have an update constraint but actually do an add
 			if actual, has := diff.Adds[k]; has {
 				// Constraint wants to update it, but diff wants to add it
-				changes = append(changes, planDiff.MakeError(k, "+", &actual))
-			} else if actual, has := news[k]; has {
+				changes = append(changes, planDiff.MakeError(k, "+", &actual, showSecrets))
+			} else if actual, has := news.GetOk(k); has {
 				// It wasn't in the diff as an add so check we have a same
-				if !expected.DeepEqualsIncludeUnknowns(actual) {
+				if !equals(expected, actual) {
 					// diff wants to same this with value X but constraint wants to update with value Y
-					changes = append(changes, planDiff.MakeError(k, "=", &actual))
+					changes = append(changes, planDiff.MakeError(k, "=", &actual, showSecrets))
 				}
 			} else {
 				// Not a same or an update but constraint wants to update it
@@ -490,15 +523,14 @@ func checkDiff(olds, news resource.PropertyMap, planDiff PlanDiff) error {
 				// Check if this was <computed> origionally because that could of resolved to undefined
 				// and thus it's ok to be missing, else this is a real missing property
 				if !expected.IsComputed() {
-					changes = append(changes, planDiff.MakeError(k, "-", nil))
+					changes = append(changes, planDiff.MakeError(k, "-", nil, showSecrets))
 				}
 			}
 		}
 	}
 
-	for i := range planDiff.Deletes {
+	for _, k := range planDiff.Deletes {
 		// We expected a delete, make sure its not present
-		k := planDiff.Deletes[i]
 
 		// If this is in diff.Deletes we'll of already checked it
 		_, inDeletes := diff.Deletes[k]
@@ -506,13 +538,13 @@ func checkDiff(olds, news resource.PropertyMap, planDiff PlanDiff) error {
 			// See if this is an add, update, or same
 			if actual, has := diff.Adds[k]; has {
 				// Constraint wants to delete this but diff wants to add it
-				changes = append(changes, planDiff.MakeError(k, "+", &actual))
+				changes = append(changes, planDiff.MakeError(k, "+", &actual, showSecrets))
 			} else if actual, has := diff.Updates[k]; has {
 				// Constraint wants to delete this but diff wants to update it
-				changes = append(changes, planDiff.MakeError(k, "~", &actual.New))
+				changes = append(changes, planDiff.MakeError(k, "~", &actual.New, showSecrets))
 			} else if actual, has := diff.Sames[k]; has {
 				// Constraint wants to delete this but diff wants to leave it same
-				changes = append(changes, planDiff.MakeError(k, "=", &actual))
+				changes = append(changes, planDiff.MakeError(k, "=", &actual, showSecrets))
 			}
 		}
 	}
@@ -527,19 +559,21 @@ func checkDiff(olds, news resource.PropertyMap, planDiff PlanDiff) error {
 }
 
 func (rp *ResourcePlan) checkOutputs(
-	oldOutputs resource.PropertyMap,
-	newOutputs resource.PropertyMap,
+	oldOutputs property.Map,
+	newOutputs property.Map,
+	showSecrets bool,
 ) error {
 	contract.Assertf(rp.Goal != nil, "resource plan goal must be set")
 
 	// Check that the property diffs meet the constraints set in the plan.
-	return checkDiff(oldOutputs, newOutputs, rp.Goal.OutputDiff)
+	return checkDiff(oldOutputs, newOutputs, rp.Goal.OutputDiff, showSecrets)
 }
 
 func (rp *ResourcePlan) checkGoal(
-	oldInputs resource.PropertyMap,
-	newInputs resource.PropertyMap,
+	oldInputs property.Map,
+	newInputs property.Map,
 	programGoal *pkgresource.Goal,
+	showSecrets bool,
 ) error {
 	contract.Requiref(programGoal != nil, "programGoal", "must not be nil")
 	// rp.Goal may be nil, but if it isn't Type and Name should match
@@ -651,7 +685,7 @@ func (rp *ResourcePlan) checkGoal(
 	}
 
 	// Check that the property diffs meet the constraints set in the plan
-	if err := checkDiff(oldInputs, newInputs, rp.Goal.InputDiff); err != nil {
+	if err := checkDiff(oldInputs, newInputs, rp.Goal.InputDiff, showSecrets); err != nil {
 		return err
 	}
 

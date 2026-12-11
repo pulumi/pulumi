@@ -19,6 +19,7 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cloud"
+	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
 )
 
@@ -36,6 +37,7 @@ const (
 	ExitNoChanges           = 7
 	ExitCancelled           = 8
 	ExitTimeout             = 9
+	ExitAwaitError          = 10 // a provider needs to await an operation
 	ExitInternalError       = 255
 )
 
@@ -74,9 +76,15 @@ func ExitCodeFor(err error) int {
 	// / etc.) reaches the shell instead of collapsing to the generic bail
 	// default. Checked before the bail branch because processCmdErrors
 	// wraps these in a BailError to suppress double-printing the message.
-	var apiErr *cloud.APIError
-	if errors.As(err, &apiErr) {
+	if apiErr, ok := errors.AsType[*cloud.APIError](err); ok {
 		return apiErr.ExitCode
+	}
+
+	// A deployment that ended with only await failures surfaces as an AwaitError. The engine wraps
+	// this in a BailError, so peek inside before mapping. Checked before the general bail branch
+	// so that the dedicated exit code wins.
+	if _, ok := errors.AsType[*plugin.AwaitError](result.UnwrapBail(err)); ok {
+		return ExitAwaitError
 	}
 
 	// Respect bail semantics first – still a failure, but don't print anything.
@@ -90,31 +98,32 @@ func ExitCodeFor(err error) int {
 	}
 
 	// Stack context problems.
+	_, isStackNotFound := errors.AsType[backenderr.StackNotFoundError](err)
+	_, isNoStacks := errors.AsType[backenderr.NoStacksError](err)
+	_, isNoStackSelected := errors.AsType[backenderr.NoStackSelectedError](err)
+	_, isStackStateNotFound := errors.AsType[backenderr.StackStateNotFoundError](err)
 	switch {
-	case errors.As(err, &backenderr.StackNotFoundError{}),
-		errors.As(err, &backenderr.NoStacksError{}),
-		errors.As(err, &backenderr.NoStackSelectedError{}),
-		errors.As(err, &backenderr.StackStateNotFoundError{}):
+	case isStackNotFound, isNoStacks, isNoStackSelected, isStackStateNotFound:
 		return ExitStackNotFound
 	}
 
 	// User-initiated cancellation.
-	if errors.As(err, &backenderr.CancelledError{}) {
+	if _, ok := errors.AsType[backenderr.CancelledError](err); ok {
 		return ExitCancelled
 	}
 
 	// Expectation / invariant failures like --expect-no-changes.
-	if errors.As(err, &backenderr.NoChangesExpectedError{}) {
+	if _, ok := errors.AsType[backenderr.NoChangesExpectedError](err); ok {
 		return ExitNoChanges
 	}
 
 	// Non-interactive mode without confirmation flags.
-	if errors.As(err, &backenderr.NoConfirmationInNonInteractiveError{}) {
+	if _, ok := errors.AsType[backenderr.NoConfirmationInNonInteractiveError](err); ok {
 		return ExitConfigurationError
 	}
 
 	// Command was invoked with malformed input
-	if errors.As(err, &ConfigurationError{}) {
+	if _, ok := errors.AsType[ConfigurationError](err); ok {
 		return ExitConfigurationError
 	}
 

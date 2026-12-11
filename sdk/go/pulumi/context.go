@@ -25,6 +25,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"reflect"
 	"runtime"
 	"slices"
@@ -32,7 +33,6 @@ import (
 	"strings"
 	"sync"
 
-	multierror "github.com/hashicorp/go-multierror"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/promise"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
@@ -49,6 +49,7 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/emptypb"
@@ -60,15 +61,16 @@ var disableResourceReferences = cmdutil.IsTruthy(os.Getenv("PULUMI_DISABLE_RESOU
 type workGroup = internal.WorkGroup
 
 type contextState struct {
-	info          RunInfo
-	stack         Resource
-	exports       map[string]Input
-	monitor       pulumirpc.ResourceMonitorClient
-	monitorConn   *grpc.ClientConn
-	engine        pulumirpc.EngineClient
-	engineConn    *grpc.ClientConn
-	callbacksLock sync.Mutex
-	callbacks     *callbackServer
+	parentStackTraceHandle string
+	info                   RunInfo
+	stack                  Resource
+	exports                map[string]Input
+	monitor                pulumirpc.ResourceMonitorClient
+	monitorConn            *grpc.ClientConn
+	engine                 pulumirpc.EngineClient
+	engineConn             *grpc.ClientConn
+	callbacksLock          sync.Mutex
+	callbacks              *callbackServer
 
 	keepResources            bool         // true if resources should be marshaled as strongly-typed references.
 	keepOutputValues         bool         // true if outputs should be marshaled as strongly-type output values.
@@ -82,6 +84,7 @@ type contextState struct {
 	supportsResourceHooks    bool         // true if resource hooks are supported by pulumi
 	supportsErrorHooks       bool         // true if error hooks are supported by pulumi
 	supportsInvokeDependsOn  bool         // true if the monitor gates invokes on their declared dependencies.
+	supportsStateMigrations  bool         // true if state migrations are supported by pulumi
 	rpcs                     int          // the number of outstanding RPC requests.
 	rpcsDone                 *sync.Cond   // an event signaling completion of RPCs.
 	rpcsLock                 sync.Mutex   // a lock protecting the RPC count and event.
@@ -91,8 +94,14 @@ type contextState struct {
 
 	join workGroup // the waitgroup for non-RPC async work associated with this context
 
-	packageRefs gsync.Map[string, *packageRefEntry] // per-context cache of parameterized provider package refs
+	packageRefs   gsync.Map[packageName, *packageRefEntry] // per-context cache of parameterized provider package refs
+	packagesByRef gsync.Map[packageRef, packageName]
 }
+
+type (
+	packageRef  = string
+	packageName = string
+)
 
 // Context handles registration of resources and exposes metadata about the current deployment context.
 type Context struct {
@@ -110,6 +119,16 @@ func NewContext(ctx context.Context, info RunInfo) (*Context, error) {
 		dialOpts := append(
 			rpcutil.TracingInterceptorDialOptions(),
 			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			grpc.WithChainUnaryInterceptor(func(ctx context.Context, method string, req, reply any,
+				cc *grpc.ClientConn, invoker grpc.UnaryInvoker, opts ...grpc.CallOption,
+			) error {
+				var trailers metadata.MD
+				err := invoker(ctx, method, req, reply, cc, append(opts, grpc.Trailer(&trailers))...)
+				if err != nil && slices.Contains(trailers.Get("pulumi-error-already-reported"), "true") {
+					return &errorAlreadyReported{err}
+				}
+				return err
+			}),
 			rpcutil.GrpcChannelOptions(),
 		)
 		conn, err := grpc.NewClient(info.MonitorAddr, dialOpts...)
@@ -189,6 +208,7 @@ func NewContext(ctx context.Context, info RunInfo) (*Context, error) {
 		supportsResourceHooks:    has(pulumirpc.ResourceMonitorFeature_RESOURCE_MONITOR_FEATURE_RESOURCE_HOOKS),
 		supportsErrorHooks:       has(pulumirpc.ResourceMonitorFeature_RESOURCE_MONITOR_FEATURE_ERROR_HOOKS),
 		supportsInvokeDependsOn:  has(pulumirpc.ResourceMonitorFeature_RESOURCE_MONITOR_FEATURE_INVOKE_DEPENDS_ON),
+		supportsStateMigrations:  has(pulumirpc.ResourceMonitorFeature_RESOURCE_MONITOR_FEATURE_STATE_MIGRATIONS),
 		registeredOutputs:        make(map[URN]bool),
 	}
 	contextState.rpcsDone = sync.NewCond(&contextState.rpcsLock)
@@ -253,6 +273,14 @@ func (ctx *Context) Close() error {
 		if err := ctx.state.monitorConn.Close(); err != nil {
 			return err
 		}
+	}
+	ctx.state.callbacksLock.Lock()
+	defer ctx.state.callbacksLock.Unlock()
+	if ctx.state.callbacks != nil {
+		if err := ctx.state.callbacks.Close(); err != nil {
+			return err
+		}
+		ctx.state.callbacks = nil
 	}
 	return nil
 }
@@ -336,13 +364,15 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 			return nil, fmt.Errorf("unmarshaling request: %w", err)
 		}
 
-		// Unmarshal the resource inputs.
-		properties, err := plugin.UnmarshalProperties(rpcReq.Properties, plugin.MarshalOptions{
+		unmarshalOptions := plugin.MarshalOptions{
 			KeepUnknowns:     true,
 			KeepSecrets:      true,
 			KeepResources:    true,
 			KeepOutputValues: true,
-		})
+		}
+
+		// Unmarshal the resource inputs.
+		properties, err := plugin.UnmarshalProperties(rpcReq.Properties, unmarshalOptions)
 		if err != nil {
 			return nil, fmt.Errorf("unmarshaling transform protobuf properties: %w", err)
 		}
@@ -394,6 +424,9 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 			if rpcReq.Options.DeleteBeforeReplace != nil {
 				opts.DeleteBeforeReplace = *rpcReq.Options.DeleteBeforeReplace
 			}
+			if rpcReq.Options.DeletedWith != "" {
+				opts.DeletedWith = ctx.newDependencyResource(URN(rpcReq.Options.DeletedWith))
+			}
 			opts.DependsOn = slice.Map(rpcReq.Options.DependsOn, func(d string) Resource {
 				return ctx.newDependencyResource(URN(d))
 			})
@@ -425,6 +458,20 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 				}
 			}
 			opts.ReplaceOnChanges = rpcReq.Options.ReplaceOnChanges
+			opts.ReplaceWith = slice.Map(rpcReq.Options.ReplaceWith, func(r string) Resource {
+				return ctx.newDependencyResource(URN(r))
+			})
+			if rpcReq.Options.ReplacementTrigger != nil {
+				trigger, err := plugin.UnmarshalPropertyValue(
+					"replacementTrigger", rpcReq.Options.ReplacementTrigger, unmarshalOptions)
+				if err != nil {
+					return nil, fmt.Errorf("unmarshaling replacementTrigger: %w", err)
+				}
+				opts.ReplacementTrigger, err = unmarshalPropertyInput(ctx, *trigger)
+				if err != nil {
+					return nil, fmt.Errorf("unmarshaling replacementTrigger: %w", err)
+				}
+			}
 			opts.RetainOnDelete = flatten(rpcReq.Options.RetainOnDelete)
 			opts.Version = rpcReq.Options.Version
 
@@ -474,10 +521,11 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 			rpcRes.Properties, err = plugin.MarshalProperties(
 				properties,
 				plugin.MarshalOptions{
-					KeepUnknowns:   true,
-					KeepSecrets:    true,
-					KeepResources:  ctx.state.keepResources,
-					KeepByteString: ctx.state.keepByteString,
+					KeepUnknowns:     true,
+					KeepSecrets:      true,
+					KeepResources:    ctx.state.keepResources,
+					KeepByteString:   ctx.state.keepByteString,
+					KeepOutputValues: ctx.state.keepOutputValues,
 				},
 			)
 			if err != nil {
@@ -523,12 +571,19 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 				return string(urn), nil
 			}
 
+			if opts.DeletedWith != nil {
+				rpcRes.Options.DeletedWith, err = marshalToUrn(opts.DeletedWith)
+				if err != nil {
+					return nil, fmt.Errorf("marshaling deletedWith: %w", err)
+				}
+			}
+
 			rpcRes.Options.DependsOn, err = slice.MapError(opts.DependsOn, marshalToUrn)
 			if err != nil {
 				return nil, fmt.Errorf("marshaling dependsOn: %w", err)
 			}
 			rpcRes.Options.IgnoreChanges = opts.IgnoreChanges
-			rpcReq.Options.HideDiff = opts.HideDiffs
+			rpcRes.Options.HideDiff = opts.HideDiffs
 			rpcRes.Options.PluginDownloadUrl = opts.PluginDownloadURL
 			rpcRes.Options.Protect = &opts.Protect
 
@@ -551,6 +606,15 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 				}
 			}
 			rpcRes.Options.ReplaceOnChanges = opts.ReplaceOnChanges
+			rpcRes.Options.ReplaceWith, err = slice.MapError(opts.ReplaceWith, marshalToUrn)
+			if err != nil {
+				return nil, fmt.Errorf("marshaling replaceWith: %w", err)
+			}
+			rpcRes.Options.ReplacementTrigger, _, err = ctx.marshalReplacementTrigger(
+				opts.ReplacementTrigger, ctx.state.keepOutputValues)
+			if err != nil {
+				return nil, err
+			}
 			rpcRes.Options.RetainOnDelete = &opts.RetainOnDelete
 			rpcRes.Options.Version = opts.Version
 
@@ -595,10 +659,14 @@ func (ctx *Context) registerTransform(t ResourceTransform) (*pulumirpc.Callback,
 		return nil, fmt.Errorf("registering callback: %w", err)
 	}
 
+	if mm, ok := ctx.state.monitor.(*mockMonitor); ok {
+		mm.recordTransform(cb.Token, t)
+	}
+
 	return cb, nil
 }
 
-// registerTransform starts up a callback server if not already running and registers the given transform.
+// registerInvokeTransform starts up a callback server if not already running and registers the given invoke transform.
 func (ctx *Context) registerInvokeTransform(t InvokeTransform) (*pulumirpc.Callback, error) {
 	if !ctx.state.supportsInvokeTransforms {
 		return nil, errors.New("the Pulumi CLI does not support invoke transforms. Please update the Pulumi CLI")
@@ -714,6 +782,10 @@ func (ctx *Context) registerInvokeTransform(t InvokeTransform) (*pulumirpc.Callb
 		return nil, fmt.Errorf("registering callback: %w", err)
 	}
 
+	if mm, ok := ctx.state.monitor.(*mockMonitor); ok {
+		mm.recordInvokeTransform(cb.Token, t)
+	}
+
 	return cb, nil
 }
 
@@ -735,7 +807,7 @@ func (ctx *Context) Invoke(tok string, args any, result any, opts ...InvokeOptio
 // existence-gated.
 func (ctx *Context) invokePackageRaw(
 	tok string, args any, marshalOpts *marshalOptions, checkDependencies bool, packageRef string,
-	options invokeOptions,
+	options invokeOptions, stackTrace *pulumirpc.StackTrace,
 ) (outProps resource.PropertyMap, deps []Resource, known, secret bool, err error) {
 	if tok == "" {
 		return nil, nil, false, false, errors.New("invoke token must not be empty")
@@ -864,18 +936,23 @@ func (ctx *Context) invokePackageRaw(
 		return nil, nil, false, false, fmt.Errorf("marshaling arguments: %w", err)
 	}
 
+	invokeSourcePosition := ctx.getInvokeSourcePosition(stackTrace)
+
 	// Now, invoke the RPC to the provider synchronously.
 	logging.V(9).Infof("Invoke(%s, #args=%d): RPC call being made synchronously", tok, len(resolvedArgsMap))
 	resp, err := ctx.state.monitor.Invoke(ctx.ctx, &pulumirpc.ResourceInvokeRequest{
-		Tok:               tok,
-		Args:              rpcArgs,
-		Provider:          providerRef,
-		Version:           options.Version,
-		PluginDownloadURL: options.PluginDownloadURL,
-		AcceptResources:   !disableResourceReferences,
-		AcceptsByteString: true,
-		PackageRef:        packageRef,
-		DependsOn:         invokeDependsOn,
+		Tok:                    tok,
+		Args:                   rpcArgs,
+		Provider:               providerRef,
+		Version:                options.Version,
+		PluginDownloadURL:      options.PluginDownloadURL,
+		AcceptResources:        !disableResourceReferences,
+		AcceptsByteString:      true,
+		PackageRef:             packageRef,
+		DependsOn:              invokeDependsOn,
+		SourcePosition:         invokeSourcePosition,
+		StackTrace:             stackTrace,
+		ParentStackTraceHandle: ctx.state.parentStackTraceHandle,
 	})
 	if err != nil {
 		logging.V(9).Infof("Invoke(%s, ...): error: %v", tok, err)
@@ -885,12 +962,11 @@ func (ctx *Context) invokePackageRaw(
 	// If there were any failures from the provider, return them.
 	if len(resp.Failures) > 0 {
 		logging.V(9).Infof("Invoke(%s, ...): success: w/ %d failures", tok, len(resp.Failures))
-		var ferr error
+		errs := make([]error, 0, len(resp.Failures))
 		for _, failure := range resp.Failures {
-			ferr = multierror.Append(ferr,
-				fmt.Errorf("%s invoke failed: %s (%s)", tok, failure.Reason, failure.Property))
+			errs = append(errs, fmt.Errorf("%s invoke failed: %s (%s)", tok, failure.Reason, failure.Property))
 		}
-		return nil, nil, false, false, ferr
+		return nil, nil, false, false, errors.Join(errs...)
 	}
 
 	// The engine declined to service the invoke because dependencies are pending creation.
@@ -934,7 +1010,7 @@ func (ctx *Context) InvokePackage(
 	invokeOpts.DependsOn = nil // Ignore the DependsOn option for direct invokes.
 
 	outProps, _, _, _, err := ctx.invokePackageRaw(tok, args, &marshalOptions{ErrorOnOutput: true},
-		false /* checkDependencies */, packageRef, *invokeOpts)
+		false /* checkDependencies */, packageRef, *invokeOpts, ctx.getStackTrace(0))
 	if err != nil {
 		return err
 	}
@@ -960,7 +1036,7 @@ func (ctx *Context) InvokePackageRaw(
 
 	options := mergeInvokeOptions(opts...)
 	outProps, _, _, _, err := ctx.invokePackageRaw(tok, args, &marshalOptions{ErrorOnOutput: true},
-		false /* checkDependencies */, packageRef, *options)
+		false /* checkDependencies */, packageRef, *options, ctx.getStackTrace(0))
 	if err != nil {
 		return false, err
 	}
@@ -997,6 +1073,7 @@ type InvokeOutputOptions struct {
 func (ctx *Context) InvokeOutput(
 	tok string, args any, output Output, options InvokeOutputOptions,
 ) Output {
+	stackTrace := ctx.getStackTrace(0)
 	output = ctx.newOutput(reflect.TypeOf(output))
 
 	go func() {
@@ -1012,7 +1089,7 @@ func (ctx *Context) InvokeOutput(
 
 		invokeOpts := mergeInvokeOptions(options.InvokeOptions...)
 		outProps, deps, known, secret, err := ctx.invokePackageRaw(tok, args, nil, /* marshalOpts */
-			true /* checkDependencies */, packageRef, *invokeOpts)
+			true /* checkDependencies */, packageRef, *invokeOpts, stackTrace)
 		if err != nil {
 			internal.RejectOutput(output, err)
 			return
@@ -1221,10 +1298,11 @@ func (ctx *Context) CallPackage(
 			logging.V(9).Infof("Call(%s, ...): error: %v", tok, err)
 		} else if len(resp.Failures) > 0 {
 			logging.V(9).Infof("Call(%s, ...): success: w/ %d failures", tok, len(resp.Failures))
+			errs := make([]error, 0, len(resp.Failures))
 			for _, failure := range resp.Failures {
-				err = multierror.Append(err,
-					fmt.Errorf("%s call failed: %s (%s)", tok, failure.Reason, failure.Property))
+				errs = append(errs, fmt.Errorf("%s call failed: %s (%s)", tok, failure.Reason, failure.Property))
 			}
+			err = errors.Join(errs...)
 		}
 
 		if resp != nil {
@@ -1430,7 +1508,7 @@ func (ctx *Context) readPackageResource(
 	}
 
 	// Get the provider for the resource.
-	provider := getProvider(t, options.Provider, providers)
+	provider := ctx.getProvider(t, packageRef, options.Provider, providers)
 	protect := options.Protect
 	if parent != nil && protect == nil {
 		protect = parent.getProtect()
@@ -1440,9 +1518,9 @@ func (ctx *Context) readPackageResource(
 	res := ctx.makeResourceState(t, name, resource, providers, provider, protect,
 		options.Version, options.PluginDownloadURL, aliasURNs, transformations)
 
-	// Get the stack trace and source position for the resource registration. Note that this assumes that there is an
-	// intermediate frame between the this function and user code.
-	stackTrace := ctx.getStackTrace(3)
+	stackTrace := ctx.getStackTrace(0)
+	// The source position assumes two intermediate frames between this function and user code.
+	// These are the public entry point and the generated getter.
 	sourcePosition := ctx.getSourcePosition(3)
 
 	// Kick off the resource read operation.  This will happen asynchronously and resolve the above properties.
@@ -1451,9 +1529,10 @@ func (ctx *Context) readPackageResource(
 		var urn, resID string
 		var inputs *resourceInputs
 		var state *structpb.Struct
+		var keepUnknowns bool
 		var err error
 		defer func() {
-			res.resolve(ctx, err, inputs, urn, resID, state, nil, false)
+			res.resolve(ctx, err, inputs, urn, resID, state, nil, keepUnknowns)
 			ctx.endRPC(err)
 		}()
 
@@ -1475,6 +1554,7 @@ func (ctx *Context) readPackageResource(
 			Parent:                  inputs.parent,
 			Properties:              inputs.rpcProps,
 			Provider:                inputs.provider,
+			Dependencies:            inputs.deps,
 			Id:                      string(idToRead),
 			AcceptSecrets:           true,
 			AcceptResources:         !disableResourceReferences,
@@ -1482,6 +1562,7 @@ func (ctx *Context) readPackageResource(
 			AdditionalSecretOutputs: inputs.additionalSecretOutputs,
 			SourcePosition:          sourcePosition,
 			StackTrace:              stackTrace,
+			ParentStackTraceHandle:  ctx.state.parentStackTraceHandle,
 			PackageRef:              packageRef,
 		})
 		if err != nil {
@@ -1490,12 +1571,133 @@ func (ctx *Context) readPackageResource(
 			logging.V(9).Infof("ReadResource(%s, %s): success: %s %s ...", t, name, resp.Urn, id)
 		}
 		if resp != nil {
-			urn, resID = resp.Urn, string(idToRead)
+			urn = resp.Urn
 			state = resp.Properties
+			// A skipped read reports Unknown=true and a failed read reports a non-success result;
+			// resolve outputs as unknown in both cases so dependents propagate unknowns instead of
+			// seeing empty values as real.
+			if resp.Result != pulumirpc.Result_SUCCESS {
+				state = nil
+			}
+			keepUnknowns = resp.Result != pulumirpc.Result_SUCCESS || resp.Unknown
+			// Prefer the id returned by the provider's Read, which may differ from the id
+			// supplied on the request. An empty response id during preview means "unknown"
+			// (resolve() will mark the output as computed); during update it indicates an
+			// older engine that did not populate the field, so fall back to the request id.
+			switch {
+			case resp.Id != "":
+				resID = resp.Id
+			case ctx.DryRun():
+				resID = ""
+			default:
+				resID = string(idToRead)
+			}
 		}
 	}()
 
 	return nil
+}
+
+// ExistsResource checks whether a resource with the given type and ID exists, using the specified package
+// reference, which may be empty. The ID is the provider ID used to look the resource up, as for an import. It
+// returns a BoolOutput that resolves to true if the resource exists, false otherwise.
+func (ctx *Context) ExistsResource(
+	t string, id StringInput, props Input, packageRef string, opts ...ResourceOption,
+) BoolOutput {
+	output := ctx.newOutput(reflect.TypeFor[BoolOutput]())
+
+	go func() {
+		options := merge(opts...)
+		if options.Parent == nil {
+			options.Parent = ctx.state.stack
+		}
+
+		// Merge providers.
+		providers, err := ctx.mergeProviders(t, options.Parent, options.Provider, options.Providers)
+		if err != nil {
+			internal.RejectOutput(output, err)
+			return
+		}
+
+		// Get the provider for the resource.
+		provider := ctx.getProvider(t, packageRef, options.Provider, providers)
+
+		// Resolve the provider reference.
+		var providerRef string
+		if provider != nil {
+			pr, err := ctx.resolveProviderReference(provider)
+			if err != nil {
+				internal.RejectOutput(output, err)
+				return
+			}
+			providerRef = pr
+		}
+
+		// Resolve the parent URN.
+		var parentURN string
+		if options.Parent != nil {
+			urn, _, _, err := options.Parent.URN().awaitURN(context.TODO())
+			if err != nil {
+				internal.RejectOutput(output, err)
+				return
+			}
+			parentURN = string(urn)
+		}
+
+		// Await the ID.
+		idToCheck, known, _, _, err := internal.AwaitOutput(context.TODO(), id.ToStringOutput())
+		if err != nil {
+			internal.RejectOutput(output, err)
+			return
+		}
+		if !known {
+			internal.ResolveOutput(output, false, false /* known */, false /* secret */, nil)
+			return
+		}
+
+		// Serialize properties if provided.
+		var rpcProps *structpb.Struct
+		if props != nil {
+			resolvedProps, _, _, err := marshalInputs(props)
+			if err != nil {
+				internal.RejectOutput(output, err)
+				return
+			}
+			rpcProps, err = plugin.MarshalProperties(
+				resolvedProps,
+				plugin.MarshalOptions{
+					KeepUnknowns:  true,
+					KeepSecrets:   true,
+					KeepResources: ctx.state.keepResources,
+				})
+			if err != nil {
+				internal.RejectOutput(output, err)
+				return
+			}
+		}
+
+		logging.V(9).Infof("ExistsResource(%s): RPC call being made", t)
+		resp, err := ctx.state.monitor.ExistsResource(ctx.ctx, &pulumirpc.ExistsResourceRequest{
+			Type:              t,
+			Id:                idToCheck.(string),
+			Parent:            parentURN,
+			Properties:        rpcProps,
+			Provider:          providerRef,
+			Version:           options.Version,
+			PluginDownloadURL: options.PluginDownloadURL,
+			PackageRef:        packageRef,
+		})
+		if err != nil {
+			logging.V(9).Infof("ExistsResource(%s): error: %v", t, err)
+			internal.RejectOutput(output, err)
+			return
+		}
+
+		logging.V(9).Infof("ExistsResource(%s): success: exists=%v unknown=%v", t, resp.Exists, resp.Unknown)
+		internal.ResolveOutput(output, resp.Exists, !resp.Unknown, false /* secret */, nil)
+	}()
+
+	return output.(BoolOutput)
 }
 
 func (ctx *Context) getResource(urn string) (*pulumirpc.RegisterResourceResponse, error) {
@@ -1532,12 +1734,11 @@ func (ctx *Context) getResource(urn string) (*pulumirpc.RegisterResourceResponse
 	// If there were any failures from the provider, return them.
 	if len(resp.Failures) > 0 {
 		logging.V(9).Infof("Invoke(%s, ...): success: w/ %d failures", tok, len(resp.Failures))
-		var ferr error
+		errs := make([]error, 0, len(resp.Failures))
 		for _, failure := range resp.Failures {
-			ferr = multierror.Append(ferr,
-				fmt.Errorf("%s invoke failed: %s (%s)", tok, failure.Reason, failure.Property))
+			errs = append(errs, fmt.Errorf("%s invoke failed: %s (%s)", tok, failure.Reason, failure.Property))
 		}
-		return nil, ferr
+		return nil, errors.Join(errs...)
 	}
 
 	return &pulumirpc.RegisterResourceResponse{
@@ -1807,7 +2008,7 @@ func (ctx *Context) registerResource(
 	}
 
 	// Get the provider for the resource.
-	provider := getProvider(t, options.Provider, providers)
+	provider := ctx.getProvider(t, packageRef, options.Provider, providers)
 	protect := options.Protect
 	if parent != nil && protect == nil {
 		protect = parent.getProtect()
@@ -1817,10 +2018,10 @@ func (ctx *Context) registerResource(
 	resState := ctx.makeResourceState(t, name, resource, providers, provider, protect,
 		options.Version, options.PluginDownloadURL, aliasURNs, transformations)
 
-	// Get the stack trace and source position for the resource registration. Note that this assumes that there are two
-	// intermediate frames between this function and user code.
-	stackTrace := ctx.getStackTrace(4)
-	sourcePosition := ctx.getSourcePosition(4)
+	stackTrace := ctx.getStackTrace(0)
+	// The source position assumes two intermediate frames between this function and user code.
+	// These are the public entry point and the generated constructor.
+	sourcePosition := ctx.getSourcePosition(3)
 
 	// Kick off the resource registration.  If we are actually performing a deployment, the resulting properties
 	// will be resolved asynchronously as the RPC operation completes.  If we're just planning, values won't resolve.
@@ -1846,6 +2047,17 @@ func (ctx *Context) registerResource(
 				return
 			}
 			transforms = append(transforms, cb)
+		}
+
+		// Register the state migration functions.
+		stateMigrations := make([]*pulumirpc.Callback, 0, len(options.StateMigrations))
+		for _, migration := range options.StateMigrations {
+			var cb *pulumirpc.Callback
+			cb, err = ctx.registerStateMigration(migration)
+			if err != nil {
+				return
+			}
+			stateMigrations = append(stateMigrations, cb)
 		}
 
 		// Collect all the hooks, waiting for their registrations.
@@ -1931,8 +2143,11 @@ func (ctx *Context) registerResource(
 				HideDiffs:                  inputs.hideDiffs,
 				SourcePosition:             sourcePosition,
 				StackTrace:                 stackTrace,
+				ParentStackTraceHandle:     ctx.state.parentStackTraceHandle,
 				Transforms:                 transforms,
+				StateMigrations:            stateMigrations,
 				SupportsResultReporting:    true,
+				SupportsPartialValues:      true,
 				PackageRef:                 packageRef,
 				Hooks:                      hooks,
 				EnvVarMappings:             inputs.envVarMappings,
@@ -1950,19 +2165,16 @@ func (ctx *Context) registerResource(
 			for key, propertyDependencies := range resp.GetPropertyDependencies() {
 				var resources []Resource
 				for _, urn := range propertyDependencies.GetUrns() {
-					resources = append(resources, &ResourceState{
-						urn: URNInput(URN(urn)).ToURNOutput(),
-					})
+					resources = append(resources, ctx.newDependencyResource(URN(urn)))
 				}
 				deps[key] = resources
 			}
-			// If the engine reported that the resource failed or was skipped, synthesize an
-			// error so downstream outputs fault. This allows Output.Recover to intercept the
-			// failure.
-			if err == nil && resp.Result != pulumirpc.Result_SUCCESS {
-				err = fmt.Errorf("resource %s [%s] failed to register", name, t)
-			}
-			if custom && resp.Result == pulumirpc.Result_SUCCESS && resp.Unknown {
+			// If the engine reported that the resource failed, resolve all of its outputs as
+			// unknown so the rest of the program can continue.
+			if resp.Result != pulumirpc.Result_SUCCESS {
+				state = nil
+				keepUnknowns = true
+			} else if custom && resp.Unknown {
 				keepUnknowns = true
 			}
 		}
@@ -2037,7 +2249,14 @@ func (ctx *Context) RegisterPackage(
 	if !ctx.state.supportsParameterization {
 		return nil, errors.New("the Pulumi CLI does not support parameterization. Please update the Pulumi CLI")
 	}
-	return ctx.state.monitor.RegisterPackage(ctx.ctx, in)
+	resp, err := ctx.state.monitor.RegisterPackage(ctx.ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	if ext := in.GetExtension(); ext != nil && in.GetName() != "" {
+		ctx.state.packagesByRef.Store(resp.Ref, in.GetName())
+	}
+	return resp, nil
 }
 
 // packageRefEntry holds a cached package reference for a parameterized provider.
@@ -2164,8 +2383,15 @@ func (ctx *Context) mergeProviders(t string, parent Resource, provider ProviderR
 }
 
 // getProvider gets the provider for the resource.
-func getProvider(t string, provider ProviderResource, providers map[string]ProviderResource) ProviderResource {
+func (ctx *Context) getProvider(
+	t string, packageRef packageRef, provider ProviderResource, providers map[string]ProviderResource,
+) ProviderResource {
 	pkg := getPackage(t)
+	if packageRef != "" {
+		if p, ok := ctx.state.packagesByRef.Load(packageRef); ok {
+			pkg = p
+		}
+	}
 	if provider == nil || provider.getPackage() != pkg {
 		provider = providers[pkg]
 	}
@@ -2411,7 +2637,9 @@ func (state *resourceState) resolve(ctx *Context, err error, inputs *resourceInp
 		}
 
 		known := true
-		if v.IsNull() || v.IsComputed() || v.IsOutput() {
+		if v.ContainsUnknowns() {
+			known = false
+		} else if v.IsNull() || v.IsOutput() {
 			known = !keepUnknowns
 		}
 
@@ -2669,10 +2897,7 @@ func (ctx *Context) prepareResourceInputs(res Resource, props Input, t string, o
 	// Convert the property dependencies map for RPC and remove duplicates.
 	rpcPropertyDeps := make(map[string]*pulumirpc.RegisterResourceRequest_PropertyDependencies)
 	for k, deps := range propertyDeps {
-		urns := make([]string, len(deps))
-		for i, d := range deps {
-			urns[i] = string(d)
-		}
+		urns := slice.Cast[string](deps)
 		sort.Strings(urns)
 
 		rpcPropertyDeps[k] = &pulumirpc.RegisterResourceRequest_PropertyDependencies{
@@ -2680,39 +2905,10 @@ func (ctx *Context) prepareResourceInputs(res Resource, props Input, t string, o
 		}
 	}
 
-	var replacementTriggerDeps []URN
-	var replacementTriggerValue *structpb.Value
-	if opts.ReplacementTrigger != nil {
-		rtValue, rtDepResources, err := marshalInput(opts.ReplacementTrigger, anyType)
-		if err != nil {
-			return nil, fmt.Errorf("marshaling replacementTrigger option: %w", err)
-		}
-
-		if len(rtDepResources) > 0 {
-			depMap, err := expandDependencies(ctx.Context(), rtDepResources)
-			if err != nil {
-				return nil, fmt.Errorf("expanding replacementTrigger dependencies: %w", err)
-			}
-			replacementTriggerDeps = slices.Collect(maps.Keys(depMap))
-		}
-
-		if !rtValue.IsNull() {
-			marshaled, err := plugin.MarshalPropertyValue(
-				resource.PropertyKey("replacementTrigger"),
-				rtValue,
-				plugin.MarshalOptions{
-					KeepUnknowns:     true,
-					KeepSecrets:      true,
-					KeepResources:    ctx.state.keepResources,
-					KeepByteString:   ctx.state.keepByteString,
-					KeepOutputValues: remote && ctx.state.keepOutputValues,
-				},
-			)
-			if err != nil {
-				return nil, fmt.Errorf("marshaling replacementTrigger option: %w", err)
-			}
-			replacementTriggerValue = marshaled
-		}
+	replacementTriggerValue, replacementTriggerDeps, err := ctx.marshalReplacementTrigger(
+		opts.ReplacementTrigger, remote && ctx.state.keepOutputValues)
+	if err != nil {
+		return nil, err
 	}
 
 	// Merge all dependencies with what we got earlier from property marshaling, and remove duplicates.
@@ -2779,6 +2975,49 @@ func (ctx *Context) prepareResourceInputs(res Resource, props Input, t string, o
 		replacementTrigger:      replacementTriggerValue,
 		envVarMappings:          opts.EnvVarMappings,
 	}, nil
+}
+
+// marshalReplacementTrigger marshals the ReplacementTrigger resource option, and returns the URNs of the resources
+// that the trigger depends on.
+func (ctx *Context) marshalReplacementTrigger(
+	trigger Input, keepOutputValues bool,
+) (*structpb.Value, []URN, error) {
+	if trigger == nil {
+		return nil, nil, nil
+	}
+
+	value, depResources, err := marshalInput(trigger, anyType)
+	if err != nil {
+		return nil, nil, fmt.Errorf("marshaling replacementTrigger option: %w", err)
+	}
+
+	var deps []URN
+	if len(depResources) > 0 {
+		depMap, err := expandDependencies(ctx.Context(), depResources)
+		if err != nil {
+			return nil, nil, fmt.Errorf("expanding replacementTrigger dependencies: %w", err)
+		}
+		deps = slices.Collect(maps.Keys(depMap))
+	}
+
+	if value.IsNull() {
+		return nil, deps, nil
+	}
+	marshaled, err := plugin.MarshalPropertyValue(
+		resource.PropertyKey("replacementTrigger"),
+		value,
+		plugin.MarshalOptions{
+			KeepUnknowns:     true,
+			KeepSecrets:      true,
+			KeepResources:    ctx.state.keepResources,
+			KeepByteString:   ctx.state.keepByteString,
+			KeepOutputValues: keepOutputValues,
+		},
+	)
+	if err != nil {
+		return nil, nil, fmt.Errorf("marshaling replacementTrigger option: %w", err)
+	}
+	return marshaled, deps, nil
 }
 
 func getTimeouts(custom *CustomTimeouts) *pulumirpc.RegisterResourceRequest_CustomTimeouts {
@@ -3123,50 +3362,45 @@ func (ctx *Context) getSourcePositionForFrame(frame runtime.Frame) *pulumirpc.So
 
 	line := int32(-1)
 	if frame.Line <= math.MaxInt32 {
-		//nolint:gosec
 		line = int32(frame.Line)
 	}
+	filename := frame.File
+	if !filepath.IsAbs(filename) {
+		filename = stackTraceMainModule().sourceFile(filename)
+	}
 	return &pulumirpc.SourcePosition{
-		Uri:  "file:///" + path.Join(slice.Map(strings.Split(frame.File, "/"), url.PathEscape)...),
+		Uri:  "file:///" + path.Join(slice.Map(strings.Split(filepath.ToSlash(filename), "/"), url.PathEscape)...),
 		Line: line,
 	}
 }
 
-// getStackTrace returns an RPC stack trace that corresponds to the set of Go frames on the stack at the time of the
-// call. The number of frames to skip is parameterized in order to account for differing call stacks for different
-// operations.
-func (ctx *Context) getStackTrace(skip int) *pulumirpc.StackTrace {
-	// Skip this frame as well.
-	skip = max(skip+1, 2)
-
-	trace := &pulumirpc.StackTrace{}
-
-	var pcs [256]uintptr
-	for {
-		callers := runtime.Callers(skip, pcs[:])
-		if callers == 0 {
-			return trace
-		}
-		skip += callers
-
-		frames := runtime.CallersFrames(pcs[:])
-		for {
-			frame, more := frames.Next()
-			trace.Frames = append(trace.Frames, &pulumirpc.StackFrame{Pc: ctx.getSourcePositionForFrame(frame)})
-			if !more {
-				break
-			}
-		}
+func (ctx *Context) getInvokeSourcePosition(stack *pulumirpc.StackTrace) *pulumirpc.SourcePosition {
+	if len(stack.GetFrames()) == 0 {
+		return nil
 	}
+	// Generated SDK functions call the runtime's Invoke helpers. Walk past our internal frames (the ones in this file),
+	// then skip the SDK wrapper to select its caller in the user's program. The stack is captured in context.go, so its
+	// first frame identifies this file. If the core Invoke implementation spans multiple files, we need to update this
+	// boundary detection.
+	invokeURI := stack.Frames[0].GetPc().GetUri()
+	for index, frame := range stack.Frames {
+		if frame.GetPc().GetUri() == invokeURI {
+			continue
+		}
+		callerIndex := index + 1 // skip the wrapper in the SDK
+		if callerIndex < len(stack.Frames) && stack.Frames[callerIndex].GetPc() != nil {
+			return stack.Frames[callerIndex].GetPc()
+		}
+		return frame.GetPc()
+	}
+	return nil
 }
 
-// Returns the source position of the Nth stack frame, where N is skip+1.
-//
-// This is used to compute the source position of the user code that instantiated a resource. The number of frames to
-// skip is parameterized in order to account for differing call stacks for different operations.
+// getSourcePosition returns its caller's source position, omitting skip additional caller frames.
+// runtime.Callers and getSourcePosition itself are always omitted.
 func (ctx *Context) getSourcePosition(skip int) *pulumirpc.SourcePosition {
 	var pcs [1]uintptr
-	if callers := runtime.Callers(skip+1, pcs[:]); callers != 1 {
+	if callers := runtime.Callers(skip+2, pcs[:]); callers != 1 {
 		return nil
 	}
 	frames := runtime.CallersFrames(pcs[:])

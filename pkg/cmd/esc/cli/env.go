@@ -19,6 +19,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"sort"
 	"strings"
@@ -84,9 +85,10 @@ func newEnvCmd(esc *escCommand) *cobra.Command {
 	cmd.AddCommand(newEnvSetCmd(env))
 	cmd.AddCommand(newEnvVersionCmd(env))
 	cmd.AddCommand(newEnvLsCmd(env))
-	cmd.AddCommand(newEnvTagCmd((env)))
+	cmd.AddCommand(newEnvTagCmd(env))
 	cmd.AddCommand(newEnvSettingsCmd(env))
 	cmd.AddCommand(newEnvProviderCmd(env))
+	cmd.AddCommand(newEnvSetupCmd(env))
 	cmd.AddCommand(newEnvRmCmd(env))
 	cmd.AddCommand(newEnvOpenCmd(env))
 	cmd.AddCommand(newEnvOpenRequestCmd(env))
@@ -95,6 +97,16 @@ func newEnvCmd(esc *escCommand) *cobra.Command {
 	cmd.AddCommand(newEnvRunCmd(env))
 	cmd.AddCommand(newEnvWebhookCmd(env))
 	cmd.AddCommand(newEnvScheduleCmd(env))
+	cmd.AddCommand(newEnvChangeRequestCmd(env))
+
+	changeRequest := newEnvChangeRequestCmd(env)
+	changeRequest.Use = "change-request"
+	changeRequest.Hidden = true
+	changeRequest.Deprecated = "use `env approval` instead"
+	for _, c := range changeRequest.Commands() {
+		c.Deprecated = fmt.Sprintf("use `env approval %v` instead", c.Name())
+	}
+	cmd.AddCommand(changeRequest)
 
 	return cmd
 }
@@ -417,11 +429,8 @@ func (cmd *envCommand) writePropertyEnvironmentDiagnostics(out io.Writer, diags 
 		b.Reset()
 
 		if d.Range != nil {
-			fmt.Fprintf(&b, "%v%v:", colors.Red, d.Range.Environment)
-			if d.Range.Begin.Line != 0 {
-				fmt.Fprintf(&b, "%v:%v:", d.Range.Begin.Line, d.Range.Begin.Column)
-			}
-			fmt.Fprintf(&b, " ")
+			b.WriteString(colors.Red)
+			b.WriteString(client.DiagnosticLocation(d.Range.Environment, d.Range.Begin.Line, d.Range.Begin.Column))
 		}
 		fmt.Fprintln(&b, d.Summary)
 
@@ -447,19 +456,47 @@ func (esc *escCommand) changeRequestURL(ref environmentRef, changeRequestID stri
 	return path + "?version=" + changeRequestID
 }
 
+// openRequestURL returns a URL to an open request in the Pulumi Cloud Console, rooted at cloudURL.
+// If there is an error, returns "".
+func (esc *escCommand) openRequestURL(ref environmentRef, changeRequestID string) string {
+	path := pulumiclient.CloudConsoleURL(
+		esc.client.URL(),
+		ref.orgName,
+		"esc",
+		ref.projectName,
+		ref.envName,
+		"change-requests",
+	)
+	if path == "" {
+		return path
+	}
+	return path + "?requestId=" + changeRequestID
+}
+
+type changeRequestJSON struct {
+	ChangeRequestID string `json:"changeRequestId"`
+	URL             string `json:"url"`
+}
+
 // updateEnvironment updates an environment.
 // If draft is empty, the environment is directly updated.
 // If draft is "new", a change request is created and submitted.
 // If draft is a change request ID, an existing change request is updated.
+// If reason is non-empty, it is used as the description of a newly created change request.
 // Progress is logged to stdout. However, diagnostics are not logged, that is left up to the caller.
 func (esc *escCommand) updateEnvironment(
 	ctx context.Context,
 	ref environmentRef,
 	draft string,
+	reason string,
 	yaml []byte,
 	tag string,
 	envUpdateSuccessMessage string,
+	format outputFormat,
 ) ([]client.EnvironmentDiagnostic, error) {
+	if err := checkReason(draft, reason); err != nil {
+		return nil, err
+	}
 	if draft == "new" {
 		changeRequestID, diags, err := esc.client.CreateEnvironmentDraft(
 			ctx,
@@ -473,12 +510,22 @@ func (esc *escCommand) updateEnvironment(
 			return nil, fmt.Errorf("creating environment draft: %w", err)
 		}
 		if !client.DiagnosticsHaveErrors(diags) {
-			fmt.Fprintf(esc.stdout, "Change request created: %v\n", changeRequestID)
-			fmt.Fprintf(esc.stdout, "Change request URL: %v\n", esc.changeRequestURL(ref, changeRequestID))
+			url := esc.changeRequestURL(ref, changeRequestID)
+			if format == outputText {
+				fmt.Fprintf(esc.stdout, "Change request created: %v\n", changeRequestID)
+				fmt.Fprintf(esc.stdout, "Change request URL: %v\n", esc.colors.Hyperlink(url, url))
+			}
 
-			err = esc.client.SubmitChangeRequest(ctx, ref.orgName, changeRequestID, nil)
+			var description *string
+			if reason != "" {
+				description = &reason
+			}
+			err = esc.client.SubmitChangeRequest(ctx, ref.orgName, changeRequestID, description)
 			if err != nil {
 				return nil, fmt.Errorf("submitting change request: %w", err)
+			}
+			if format == outputJSON {
+				return diags, writeJSON(esc.stdout, changeRequestJSON{ChangeRequestID: changeRequestID, URL: url})
 			}
 			fmt.Fprintln(esc.stdout, "Change request submitted")
 		}
@@ -490,18 +537,46 @@ func (esc *escCommand) updateEnvironment(
 			return nil, fmt.Errorf("updating environment draft: %w", err)
 		}
 		if !client.DiagnosticsHaveErrors(diags) {
+			url := esc.changeRequestURL(ref, changeRequestID)
+			if format == outputJSON {
+				return diags, writeJSON(esc.stdout, changeRequestJSON{ChangeRequestID: changeRequestID, URL: url})
+			}
 			fmt.Fprintln(esc.stdout, "Change request updated")
-			fmt.Fprintf(esc.stdout, "Change request URL: %v\n", esc.changeRequestURL(ref, changeRequestID))
+			fmt.Fprintf(esc.stdout, "Change request URL: %v\n", esc.colors.Hyperlink(url, url))
 		}
 		return diags, nil
 	} else {
 		diags, revision, err := esc.client.UpdateEnvironment(ctx, ref.orgName, ref.projectName, ref.envName, yaml, tag)
+		if isApprovalRequired(err) {
+			return nil, fmt.Errorf("updating environment definition: %w\n"+
+				"Re-run with --draft to submit your changes as a change request", err)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("updating environment definition: %w", err)
+		}
+		if !client.DiagnosticsHaveErrors(diags) && format == outputJSON {
+			return diags, writeJSON(esc.stdout, struct {
+				Revision int `json:"revision"`
+			}{revision})
 		}
 		if !client.DiagnosticsHaveErrors(diags) && envUpdateSuccessMessage != "" {
 			fmt.Fprintf(esc.stdout, "%s (revision %d)\n", envUpdateSuccessMessage, revision)
 		}
 		return diags, nil
 	}
+}
+
+// checkReason returns an error if --reason is set without --draft creating a new change request.
+func checkReason(draft, reason string) error {
+	if reason != "" && draft != "new" {
+		return errors.New("--reason requires --draft without a change request ID")
+	}
+	return nil
+}
+
+// isApprovalRequired reports whether err is the service rejecting a direct update because the
+// environment requires approvals.
+func isApprovalRequired(err error) bool {
+	errResp, ok := errors.AsType[*client.EnvironmentErrorResponse](err)
+	return ok && errResp.Code == http.StatusConflict && strings.Contains(errResp.Message, "change request")
 }

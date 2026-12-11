@@ -52,7 +52,29 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi/config"
 )
 
-var pulumiOrg = getTestOrg()
+// cloudOrg returns the organization for tests that depend on Pulumi Cloud. These tests need PULUMI_ACCESS_TOKEN.
+func cloudOrg(t testing.TB) string {
+	t.Helper()
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
+	return getTestOrg()
+}
+
+// localOrg is the only organization that the file backend accepts.
+const localOrg = "organization"
+
+// localBackend returns an option that puts a workspace's stacks in a new file backend. Use it in every test that does
+// not depend on Pulumi Cloud, so that the test does not need credentials.
+func localBackend(t testing.TB) LocalWorkspaceOption {
+	return EnvVars(map[string]string{
+		"PULUMI_BACKEND_URL":       localBackendURL(t),
+		"PULUMI_CONFIG_PASSPHRASE": "test",
+	})
+}
+
+// localBackendURL returns the URL of a new file backend, for tests that set their own environment variables.
+func localBackendURL(t testing.TB) string {
+	return "file://" + filepath.ToSlash(t.TempDir())
+}
 
 const (
 	pName         = "testproj"
@@ -90,12 +112,14 @@ func TestWorkspaceSecretsProvider(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
+	backendURL := localBackendURL(t)
 
 	mkstack := func(passphrase string) Stack {
 		opts := []LocalWorkspaceOption{
 			SecretsProvider("passphrase"),
 			EnvVars(map[string]string{
+				"PULUMI_BACKEND_URL":       backendURL,
 				"PULUMI_CONFIG_PASSPHRASE": passphrase,
 			}),
 		}
@@ -115,11 +139,8 @@ func TestWorkspaceSecretsProvider(t *testing.T) {
 	s := mkstack("password")
 
 	defer func() {
-		err := os.Unsetenv("PULUMI_CONFIG_PASSPHRASE")
-		require.NoError(t, err, "failed to unset EnvVar.")
-
 		// -- pulumi stack rm --
-		err = s.Workspace().RemoveStack(ctx, s.Name())
+		err := s.Workspace().RemoveStack(ctx, s.Name())
 		require.NoError(t, err, "failed to remove stack. Resources have leaked.")
 	}()
 
@@ -173,7 +194,7 @@ func TestWorkspaceSecretsProvider(t *testing.T) {
 func TestRemoveWithForce(t *testing.T) {
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -253,7 +274,7 @@ func TestRemoveWithForce(t *testing.T) {
 func TestNewStackLocalSource(t *testing.T) {
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -366,7 +387,7 @@ func TestNewStackLocalSource(t *testing.T) {
 func TestUpsertStackLocalSource(t *testing.T) {
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -379,7 +400,8 @@ func TestUpsertStackLocalSource(t *testing.T) {
 
 	// initialize
 	pDir := filepath.Join(".", "test", "testproj")
-	s, err := UpsertStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := UpsertStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -475,7 +497,7 @@ func TestNewStackRemoteSource(t *testing.T) {
 	ctx := t.Context()
 	pName := "go_remote_proj"
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -491,7 +513,8 @@ func TestNewStackRemoteSource(t *testing.T) {
 	}
 
 	// initialize
-	s, err := NewStackRemoteSource(ctx, stackName, repo)
+	backend := localBackend(t)
+	s, err := NewStackRemoteSource(ctx, stackName, repo, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -569,7 +592,7 @@ func TestUpsertStackRemoteSource(t *testing.T) {
 	ctx := t.Context()
 	pName := "go_remote_proj"
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -585,7 +608,8 @@ func TestUpsertStackRemoteSource(t *testing.T) {
 	}
 
 	// initialize
-	s, err := UpsertStackRemoteSource(ctx, stackName, repo)
+	backend := localBackend(t)
+	s, err := UpsertStackRemoteSource(ctx, stackName, repo, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -663,7 +687,7 @@ func TestNewStackRemoteSourceWithSetup(t *testing.T) {
 	ctx := t.Context()
 	pName := "go_remote_proj"
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -694,7 +718,8 @@ func TestNewStackRemoteSourceWithSetup(t *testing.T) {
 	}
 
 	// initialize
-	s, err := NewStackRemoteSource(ctx, stackName, repo, Project(project))
+	backend := localBackend(t)
+	s, err := NewStackRemoteSource(ctx, stackName, repo, Project(project), backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -772,7 +797,7 @@ func TestUpsertStackRemoteSourceWithSetup(t *testing.T) {
 	ctx := t.Context()
 	pName := "go_remote_proj"
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -803,7 +828,8 @@ func TestUpsertStackRemoteSourceWithSetup(t *testing.T) {
 	}
 
 	// initialize or select
-	s, err := UpsertStackRemoteSource(ctx, stackName, repo, Project(project))
+	backend := localBackend(t)
+	s, err := UpsertStackRemoteSource(ctx, stackName, repo, Project(project), backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -880,7 +906,7 @@ func TestNewStackInlineSource(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -972,8 +998,9 @@ func TestStackLifecycleInlineProgramRemoveWithoutDestroy(t *testing.T) {
 	// Arrange.
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 
+	backend := localBackend(t)
 	s, err := NewStackInlineSource(ctx, stackName, pName, func(ctx *pulumi.Context) error {
 		_, err := NewMyResource(ctx, "res")
 		if err != nil {
@@ -981,7 +1008,7 @@ func TestStackLifecycleInlineProgramRemoveWithoutDestroy(t *testing.T) {
 		}
 
 		return nil
-	})
+	}, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -1010,8 +1037,9 @@ func TestStackLifecycleInlineProgramDestroyWithRemove(t *testing.T) {
 	// Arrange.
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 
+	backend := localBackend(t)
 	s, err := NewStackInlineSource(ctx, stackName, pName, func(ctx *pulumi.Context) error {
 		_, err := NewMyResource(ctx, "res")
 		if err != nil {
@@ -1019,7 +1047,7 @@ func TestStackLifecycleInlineProgramDestroyWithRemove(t *testing.T) {
 		}
 
 		return nil
-	})
+	}, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -1047,7 +1075,7 @@ func TestUpsertStackInlineSourceParallel(t *testing.T) {
 		t.Run(strconv.Itoa(i), func(t *testing.T) {
 			t.Parallel()
 			sName := ptesting.RandomStackName()
-			stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+			stackName := FullyQualifiedStackName(localOrg, pName, sName)
 			cfg := ConfigMap{
 				"bar": ConfigValue{
 					Value: "abc",
@@ -1058,13 +1086,14 @@ func TestUpsertStackInlineSourceParallel(t *testing.T) {
 				},
 			}
 			// initialize or select
+			backend := localBackend(t)
 			s, err := UpsertStackInlineSource(ctx, stackName, pName, func(ctx *pulumi.Context) error {
 				c := config.New(ctx, "")
 				ctx.Export("exp_static", pulumi.String("foo"))
 				ctx.Export("exp_cfg", pulumi.String(c.Get("bar")))
 				ctx.Export("exp_secret", c.GetSecret("buzz"))
 				return nil
-			})
+			}, backend)
 			if err != nil {
 				t.Errorf("failed to initialize stack, err: %v", err)
 				t.FailNow()
@@ -1143,13 +1172,14 @@ func TestNestedStackFails(t *testing.T) {
 
 	testCtx := t.Context()
 	sName := ptesting.RandomStackName()
-	parentstackName := FullyQualifiedStackName(pulumiOrg, "parent", sName)
-	nestedstackName := FullyQualifiedStackName(pulumiOrg, "nested", sName)
+	parentstackName := FullyQualifiedStackName(localOrg, "parent", sName)
+	nestedstackName := FullyQualifiedStackName(localOrg, "nested", sName)
 
+	backend := localBackend(t)
 	nestedStack, err := NewStackInlineSource(testCtx, nestedstackName, "nested", func(ctx *pulumi.Context) error {
 		ctx.Export("exp_static", pulumi.String("foo"))
 		return nil
-	})
+	}, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -1159,7 +1189,7 @@ func TestNestedStackFails(t *testing.T) {
 	s, err := NewStackInlineSource(testCtx, parentstackName, "parent", func(ctx *pulumi.Context) error {
 		_, err := nestedStack.Up(testCtx)
 		return err
-	})
+	}, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -1205,7 +1235,7 @@ func TestErrorProgressStreams(t *testing.T) {
 	ctx := t.Context()
 	pName := "inline_error_progress_streams"
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 
 	logLevel := uint(4)
 	debugOptions := debug.LoggingOptions{
@@ -1214,9 +1244,10 @@ func TestErrorProgressStreams(t *testing.T) {
 	}
 
 	// initialize
+	backend := localBackend(t)
 	s, err := NewStackInlineSource(ctx, stackName, pName, func(ctx *pulumi.Context) error {
 		return nil
-	})
+	}, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -1265,7 +1296,7 @@ func TestProgressStreams(t *testing.T) {
 	ctx := t.Context()
 	pName := "inline_progress_streams"
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -1277,13 +1308,14 @@ func TestProgressStreams(t *testing.T) {
 	}
 
 	// initialize
+	backend := localBackend(t)
 	s, err := NewStackInlineSource(ctx, stackName, pName, func(ctx *pulumi.Context) error {
 		c := config.New(ctx, "")
 		ctx.Export("exp_static", pulumi.String("foo"))
 		ctx.Export("exp_cfg", pulumi.String(c.Get("bar")))
 		ctx.Export("exp_secret", c.GetSecret("buzz"))
 		return nil
-	})
+	}, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -1336,7 +1368,7 @@ func TestImportExportStack(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -1348,13 +1380,14 @@ func TestImportExportStack(t *testing.T) {
 	}
 
 	// initialize
+	backend := localBackend(t)
 	s, err := NewStackInlineSource(ctx, stackName, pName, func(ctx *pulumi.Context) error {
 		c := config.New(ctx, "")
 		ctx.Export("exp_static", pulumi.String("foo"))
 		ctx.Export("exp_cfg", pulumi.String(c.Get("bar")))
 		ctx.Export("exp_secret", c.GetSecret("buzz"))
 		return nil
-	})
+	}, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -1410,10 +1443,11 @@ func TestConfigFlagLike(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	// initialize
 	pDir := filepath.Join(".", "test", "testproj")
-	s, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -1458,7 +1492,7 @@ func TestGetAllConfigCorrectArgs(t *testing.T) {
 	require.NoError(t, err)
 
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 
 	err = workspace.CreateStack(ctx, stackName)
 	require.NoError(t, err)
@@ -1474,10 +1508,11 @@ func TestConfigWithOptions(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	// initialize
 	pDir := filepath.Join(".", "test", "testproj")
-	s, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -1889,10 +1924,11 @@ func TestConfigAllWithOptions(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	// initialize
 	pDir := filepath.Join(".", "test", "testproj")
-	s, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -2180,10 +2216,11 @@ func TestSetAllConfigJson(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	// initialize
 	pDir := filepath.Join(".", "test", "testproj")
-	s, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	require.NoError(t, err, "failed to initialize stack")
 
 	defer func() {
@@ -2245,7 +2282,7 @@ func TestNestedConfig(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, "nested_config", sName)
+	stackName := FullyQualifiedStackName(localOrg, "nested_config", sName)
 
 	// Copy the fixture to a temp dir and rename the stack config file to
 	// match the random stack name so parallel CI runs don't collide.
@@ -2254,16 +2291,15 @@ func TestNestedConfig(t *testing.T) {
 	projYAML, err := os.ReadFile(filepath.Join(srcDir, "Pulumi.yaml"))
 	require.NoError(t, err)
 
-	//nolint:gosec // writing test fixture to temp dir
 	require.NoError(t, os.WriteFile(filepath.Join(pDir, "Pulumi.yaml"), projYAML, 0o600))
 	stackYAML, err := os.ReadFile(filepath.Join(srcDir, "Pulumi.dev.yaml"))
 	require.NoError(t, err)
 
 	stackCfgName := "Pulumi." + sName + ".yaml"
-	//nolint:gosec // writing test fixture to temp dir
 	require.NoError(t, os.WriteFile(filepath.Join(pDir, stackCfgName), stackYAML, 0o600))
 
-	s, err := UpsertStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := UpsertStackLocalSource(ctx, stackName, pDir, backend)
 	require.NoError(t, err)
 
 	defer func() {
@@ -2317,7 +2353,7 @@ func TestEnvFunctions(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, ptesting.RandomStackName())
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, ptesting.RandomStackName())
 
 	pDir := filepath.Join(".", "test", pName)
 	s, err := UpsertStackLocalSource(ctx, stackName, pDir)
@@ -2329,7 +2365,7 @@ func TestEnvFunctions(t *testing.T) {
 	}()
 
 	// Errors when trying to add a non-existent env
-	assert.Error(t, s.AddEnvironments(ctx, "non-existent-env"))
+	assert.Error(t, s.AddEnvironments(ctx, "non-existent-env")) //nolint:forbidigo // pre-existing
 
 	// No error when adding an existing env
 	require.NoError(t, s.AddEnvironments(ctx, "automation-api-test-env", "automation-api-test-env-2"),
@@ -2352,7 +2388,7 @@ func TestEnvFunctions(t *testing.T) {
 
 	require.NoError(t, err, "removing environment failed, err: %v", err)
 	_, err = s.GetConfig(ctx, "new_key")
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	v, err := s.GetConfig(ctx, "also")
 	assert.Equal(t, "business", v.Value)
 
@@ -2362,7 +2398,7 @@ func TestEnvFunctions(t *testing.T) {
 	require.Len(t, envs, 0)
 	require.NoError(t, err, "removing environment failed, err: %v", err)
 	_, err = s.GetConfig(ctx, "also")
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 
 	require.NoError(t, s.AddEnvironments(ctx, "secrets-test-env-DO-NOT-DELETE"),
 		"adding environments failed, err: %v", err)
@@ -2381,7 +2417,7 @@ func TestTagFunctions(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, ptesting.RandomStackName())
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, ptesting.RandomStackName())
 
 	pDir := filepath.Join(".", "test", "testproj")
 	s, err := UpsertStackLocalSource(ctx, stackName, pDir)
@@ -2433,7 +2469,7 @@ func TestTagFunctions(t *testing.T) {
 func TestStructuredOutput(t *testing.T) {
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -2446,7 +2482,8 @@ func TestStructuredOutput(t *testing.T) {
 
 	// initialize
 	pDir := filepath.Join(".", "test", "testproj")
-	s, err := UpsertStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := UpsertStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -2556,9 +2593,10 @@ func TestStackImportResources(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, "import", sName)
+	stackName := FullyQualifiedStackName(localOrg, "import", sName)
 	pDir := filepath.Join(".", "test", "import")
-	stack, err := UpsertStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	stack, err := UpsertStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -2567,6 +2605,8 @@ func TestStackImportResources(t *testing.T) {
 		err = stack.Workspace().RemoveStack(ctx, stack.Name(), optremove.Force())
 		require.NoError(t, err, "failed to remove stack.")
 	}()
+
+	stack.Workspace().SetEnvVar("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION", "false")
 
 	randomPluginVersion := "4.16.3"
 	err = stack.Workspace().InstallPlugin(ctx, "random", randomPluginVersion)
@@ -2601,14 +2641,17 @@ func TestStackImportResourcesWithoutGenerateCode(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, "import", sName)
+	stackName := FullyQualifiedStackName(localOrg, "import", sName)
 	pDir := filepath.Join(".", "test", "import")
-	stack, err := UpsertStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	stack, err := UpsertStackLocalSource(ctx, stackName, pDir, backend)
 	require.NoError(t, err, "failed to initialize stack")
 	defer func() {
 		err = stack.Workspace().RemoveStack(ctx, stack.Name(), optremove.Force())
 		require.NoError(t, err, "failed to remove stack.")
 	}()
+
+	stack.Workspace().SetEnvVar("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION", "false")
 
 	randomPluginVersion := "4.16.3"
 	err = stack.Workspace().InstallPlugin(ctx, "random", randomPluginVersion)
@@ -2638,7 +2681,7 @@ func TestSupportsStackOutputs(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, sName)
 	cfg := ConfigMap{
 		"bar": ConfigValue{
 			Value: "abc",
@@ -2854,11 +2897,12 @@ func TestProjectSettingsRespected(t *testing.T) {
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
 	pName := "correct_project"
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	badProjectName := "project_was_overwritten"
+	backend := localBackend(t)
 	stack, err := NewStackInlineSource(ctx, stackName, badProjectName, func(ctx *pulumi.Context) error {
 		return nil
-	}, WorkDir(filepath.Join(".", "test", pName)))
+	}, WorkDir(filepath.Join(".", "test", pName)), backend)
 
 	defer func() {
 		// -- pulumi stack rm --
@@ -2878,11 +2922,12 @@ func TestSaveStackSettings(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 
 	opts := []LocalWorkspaceOption{
 		SecretsProvider("passphrase"),
 		EnvVars(map[string]string{
+			"PULUMI_BACKEND_URL":       localBackendURL(t),
 			"PULUMI_CONFIG_PASSPHRASE": "password",
 		}),
 	}
@@ -2947,7 +2992,7 @@ func TestConfigSecretWarnings(t *testing.T) {
 	t.Skip("Temporarily skipping test until we've re-enabled the warning - pulumi/pulumi#7127")
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	cfg := ConfigMap{
 		"plainstr1":    ConfigValue{Value: "1"},
 		"plainstr2":    ConfigValue{Value: "2"},
@@ -3072,6 +3117,7 @@ func TestConfigSecretWarnings(t *testing.T) {
 	}
 
 	// initialize
+	backend := localBackend(t)
 	//nolint:errcheck
 	s, err := NewStackInlineSource(ctx, stackName, pName, func(ctx *pulumi.Context) error {
 		c := config.New(ctx, "")
@@ -3208,7 +3254,7 @@ func TestConfigSecretWarnings(t *testing.T) {
 		c.TrySecretObject("obj12", &obj)
 
 		return nil
-	})
+	}, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -3376,11 +3422,12 @@ func TestWhoAmIDetailed(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, ptesting.RandomStackName())
+	stackName := FullyQualifiedStackName(localOrg, pName, ptesting.RandomStackName())
 
 	// initialize
 	pDir := filepath.Join(".", "test", "testproj")
-	s, err := UpsertStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := UpsertStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -3637,6 +3684,7 @@ func TestInstallWithUseLanguageVersionTools(t *testing.T) {
 
 func TestOrgGetSetDefault(t *testing.T) {
 	t.Parallel()
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 
@@ -3662,10 +3710,12 @@ func TestOrgGetSetDefault(t *testing.T) {
 
 func BenchmarkBulkSetConfigMixed(b *testing.B) {
 	ctx := b.Context()
-	stackName := FullyQualifiedStackName(pulumiOrg, "set_config_mixed", "dev")
+	stackName := FullyQualifiedStackName(localOrg, "set_config_mixed", "dev")
 
 	// initialize
-	s, err := NewStackInlineSource(ctx, stackName, "set_config_mixed", func(ctx *pulumi.Context) error { return nil })
+	backend := localBackend(b)
+	s, err := NewStackInlineSource(ctx, stackName, "set_config_mixed",
+		func(ctx *pulumi.Context) error { return nil }, backend)
 	if err != nil {
 		b.Errorf("failed to initialize stack, err: %v", err)
 		b.FailNow()
@@ -3729,10 +3779,12 @@ func BenchmarkBulkSetConfigMixed(b *testing.B) {
 
 func BenchmarkBulkSetConfigPlain(b *testing.B) {
 	ctx := b.Context()
-	stackName := FullyQualifiedStackName(pulumiOrg, "set_config_plain", "dev")
+	stackName := FullyQualifiedStackName(localOrg, "set_config_plain", "dev")
 
 	// initialize
-	s, err := NewStackInlineSource(ctx, stackName, "set_config_plain", func(ctx *pulumi.Context) error { return nil })
+	backend := localBackend(b)
+	s, err := NewStackInlineSource(ctx, stackName, "set_config_plain",
+		func(ctx *pulumi.Context) error { return nil }, backend)
 	if err != nil {
 		b.Errorf("failed to initialize stack, err: %v", err)
 		b.FailNow()
@@ -3796,10 +3848,12 @@ func BenchmarkBulkSetConfigPlain(b *testing.B) {
 
 func BenchmarkBulkSetConfigSecret(b *testing.B) {
 	ctx := b.Context()
-	stackName := FullyQualifiedStackName(pulumiOrg, "set_config_plain", "dev")
+	stackName := FullyQualifiedStackName(localOrg, "set_config_plain", "dev")
 
 	// initialize
-	s, err := NewStackInlineSource(ctx, stackName, "set_config_plain", func(ctx *pulumi.Context) error { return nil })
+	backend := localBackend(b)
+	s, err := NewStackInlineSource(ctx, stackName, "set_config_plain",
+		func(ctx *pulumi.Context) error { return nil }, backend)
 	if err != nil {
 		b.Errorf("failed to initialize stack, err: %v", err)
 		b.FailNow()
@@ -3891,13 +3945,11 @@ func containsSummary(log []events.EngineEvent) bool {
 
 func collectEvents(eventChannel <-chan events.EngineEvent, events *[]events.EngineEvent) *sync.WaitGroup {
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go (func() {
+	wg.Go(func() {
 		for event := range eventChannel {
 			*events = append(*events, event)
 		}
-		wg.Done()
-	})()
+	})
 	return &wg
 }
 
@@ -3920,8 +3972,9 @@ func TestStackLifecycleInlineProgramRunProgram(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 
+	backend := localBackend(t)
 	s, err := NewStackInlineSource(ctx, stackName, pName, func(ctx *pulumi.Context) error {
 		_, err := NewMyResource(ctx, "res")
 		if err != nil {
@@ -3929,7 +3982,7 @@ func TestStackLifecycleInlineProgramRunProgram(t *testing.T) {
 		}
 
 		return nil
-	})
+	}, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -4040,7 +4093,8 @@ func TestNewGenerateOnly(t *testing.T) {
 	templateDir, err := filepath.Abs(filepath.Join(".", "test", "new_template"))
 	require.NoError(t, err)
 
-	ws, err := NewLocalWorkspace(ctx, WorkDir(tmpDir))
+	ws, err := NewLocalWorkspace(ctx, WorkDir(tmpDir),
+		EnvVars(map[string]string{"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION": "false"}))
 	require.NoError(t, err)
 
 	result, err := ws.New(ctx, &NewOptions{
@@ -4068,7 +4122,8 @@ func TestNewGenerateOnlyInSubDir(t *testing.T) {
 	templateDir, err := filepath.Abs(filepath.Join(".", "test", "new_template"))
 	require.NoError(t, err)
 
-	ws, err := NewLocalWorkspace(ctx, WorkDir(tmpDir))
+	ws, err := NewLocalWorkspace(ctx, WorkDir(tmpDir),
+		EnvVars(map[string]string{"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION": "false"}))
 	require.NoError(t, err)
 
 	subDir := filepath.Join(tmpDir, "subproject")
@@ -4090,4 +4145,35 @@ func TestNewGenerateOnlyInSubDir(t *testing.T) {
 	require.NoError(t, err)
 	require.Contains(t, string(contents), "name: sub-project")
 	require.Contains(t, string(contents), "description: A sub-project for testing")
+}
+
+func TestStackSelectedThroughSymlinkedWorkDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks require elevated privileges on Windows")
+	}
+
+	root := t.TempDir()
+	t.Setenv("PULUMI_HOME", filepath.Join(root, "home"))
+	t.Setenv("PULUMI_BACKEND_URL", "file://"+filepath.ToSlash(filepath.Join(root, "state")))
+	t.Setenv("PULUMI_CONFIG_PASSPHRASE", "test")
+
+	realDir := filepath.Join(root, "real")
+	linkDir := filepath.Join(root, "link")
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "state"), 0o755))
+	require.NoError(t, os.Mkdir(realDir, 0o755))
+	require.NoError(t, os.Symlink(realDir, linkDir))
+	require.NoError(t, os.WriteFile(filepath.Join(realDir, "Pulumi.yaml"), []byte("name: p\nruntime: yaml\n"), 0o600))
+
+	cmd := exec.Command("pulumi", "stack", "init", "dev")
+	cmd.Dir = linkDir
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, err, string(out))
+
+	ws, err := NewLocalWorkspace(t.Context(), WorkDir(linkDir))
+	require.NoError(t, err)
+
+	stack, err := ws.Stack(t.Context())
+	require.NoError(t, err)
+	require.NotNil(t, stack)
+	require.Equal(t, "dev", stack.Name)
 }

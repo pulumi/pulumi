@@ -87,7 +87,7 @@ func newPackageNewCmd() *cobra.Command {
 	args := newPackageArgs{}
 
 	cmd := &cobra.Command{
-		Use:        "new [template|url]",
+		Use:        "new",
 		Aliases:    []string{"create", "setup"},
 		SuggestFor: []string{"init"},
 		Short:      "[EXPERIMENTAL] Create a new Pulumi package",
@@ -330,7 +330,7 @@ func choosePackageTemplate(
 	options, optionToTemplateMap := packageTemplatesToOptions(templates)
 
 	var option string
-	if err := survey.AskOne(&survey.Select{
+	if err := ui.AskOne(&survey.Select{
 		Message:  message,
 		Options:  options,
 		PageSize: cmd.OptimalPageSize(cmd.OptimalPageSizeOpts{Nopts: len(options)}),

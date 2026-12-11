@@ -18,6 +18,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,6 +27,7 @@ func init() {
 	LanguageTests["l3-splat"] = LanguageTest{
 		Providers: []func() plugin.Provider{
 			func() plugin.Provider { return &providers.NestedObjectProvider{} },
+			func() plugin.Provider { return &providers.OptionalPrimitiveRefProvider{} },
 		},
 		Runs: []TestRun{
 			{
@@ -33,12 +35,21 @@ func init() {
 					require.NoError(l, res.Err)
 
 					sink := RequireSingleNamedResource(l, res.Snap.Resources, "sink")
-					assert.Equal(l, resource.PropertyMap{
-						"inputs": resource.NewProperty([]resource.PropertyValue{
-							resource.NewProperty("computed-a"),
-							resource.NewProperty("computed-b"),
+					assert.Equal(l, property.NewMap(map[string]property.Value{
+						"inputs": property.New([]property.Value{
+							property.New("computed-a"),
+							property.New("computed-b"),
 						}),
-					}, sink.Inputs)
+					}), resource.FromResourcePropertyMap(sink.Inputs))
+
+					// A splat that projects an optional primitive keeps the null elements.
+					stack := RequireSingleResource(l, res.Snap.Resources, "pulumi:pulumi:Stack")
+					assert.Equal(l, property.NewMap(map[string]property.Value{
+						"listSplat": property.New([]property.Value{
+							property.New("set"),
+							property.New(property.Null),
+						}),
+					}), resource.FromResourcePropertyMap(stack.Outputs))
 				},
 			},
 		},

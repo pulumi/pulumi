@@ -57,6 +57,15 @@ type SnapshotPersister interface {
 	Save(deployment apitype.TypedDeployment) error
 }
 
+// DiscardPersister is a SnapshotPersister that drops all writes. It's used for dry-run operations
+// (preview, preview-only import) where we want a SnapshotManager to build the final in-memory
+// snapshot for consumers like import codegen, but must not persist anything.
+type DiscardPersister struct{}
+
+func (DiscardPersister) Save(apitype.TypedDeployment) error { return nil }
+
+var _ SnapshotPersister = DiscardPersister{}
+
 // SnapshotManager is an implementation of engine.SnapshotManager that inspects steps and performs
 // mutations on the global snapshot object serially. This implementation maintains two bits of state: the "base"
 // snapshot, which is completely immutable and represents the state of the world prior to the application
@@ -99,6 +108,11 @@ type SnapshotManager struct {
 	// events is an optional channel for emitting engine events. When set, the snapshot manager will emit
 	// ErrorEvents to this channel when it detects and auto-repairs snapshot integrity errors.
 	events chan<- engine.Event
+
+	// resourceOverride is set only while StateMigration synchronously persists its prospective snapshot. It lets the
+	// normal serialization and integrity-checking path operate on prepared resources without mutating the engine's
+	// shared base snapshot before persistence succeeds.
+	resourceOverride []*pkgresource.State
 }
 
 var _ engine.SnapshotManager = (*SnapshotManager)(nil)
@@ -134,7 +148,13 @@ func (sm *SnapshotManager) mutate(mutator func() bool) error {
 	result := make(chan error)
 	select {
 	case sm.mutationRequests <- mutationRequest{mutator: mutator, result: result}:
-		return <-result
+		// You'd think you could just `return <-result` here but it trips up staticcheck thinking that nil is never
+		// returned from this method.
+		err := <-result
+		if err != nil {
+			return err
+		}
+		return nil
 	case <-sm.cancel:
 		return errors.New("snapshot manager closed")
 	}
@@ -223,6 +243,67 @@ func (sm *SnapshotManager) RebuiltBaseState() error {
 	// Similar to Write() we don't need to do anything here, as the snapshot manager uses the
 	// same in-memory snapshot as the engine, that is already mutated.
 	return nil
+}
+
+func (*SnapshotManager) SupportsStateMigrations() bool {
+	return true
+}
+
+// StateMigration saves the migrated state as a full checkpoint. It changes in-memory resources only after the save
+// succeeds.
+func (sm *SnapshotManager) StateMigration(transaction *deploy.StateMigrationTransaction) error {
+	contract.Assertf(transaction != nil, "state migration transaction must not be nil")
+
+	var migrationErr error
+	err := sm.mutate(func() bool {
+		// Rewrite resources created or updated earlier in this update.
+		current := make([]*pkgresource.State, 0, len(sm.resources))
+		for _, state := range sm.resources {
+			if !sm.dones[state] {
+				current = append(current, state)
+			}
+		}
+		rewrittenCurrent, err := transaction.RewriteResources(current)
+		if err != nil {
+			migrationErr = err
+			return false
+		}
+
+		// Prepared resources may be copies. Use the original resource to check whether it has already been processed.
+		retainedOriginals := make(map[*pkgresource.State]*pkgresource.State, len(transaction.RetainedResourceRewrites))
+		for original, prepared := range transaction.RetainedResourceRewrites {
+			retainedOriginals[prepared] = original
+		}
+		preparedResources := make([]*pkgresource.State, 0, len(rewrittenCurrent)+len(transaction.PreparedPriorResources))
+		preparedResources = append(preparedResources, rewrittenCurrent...)
+		for _, state := range transaction.PreparedPriorResources {
+			original := state
+			if retained, ok := retainedOriginals[state]; ok {
+				original = retained
+			}
+			if !sm.dones[original] {
+				preparedResources = append(preparedResources, state)
+			}
+		}
+
+		// Save the migrated resources before changing any in-memory resources.
+		sm.resourceOverride = preparedResources
+		migrationErr = sm.saveSnapshot()
+		sm.resourceOverride = nil
+		if migrationErr != nil {
+			return false
+		}
+
+		// The save succeeded. Apply the same changes to the existing in-memory resource objects.
+		err = transaction.RewriteResourcesInPlace(current)
+		contract.AssertNoErrorf(err,
+			"reapplying prepared state migration rewrites after successful persistence")
+		return false
+	})
+	if err != nil {
+		return err
+	}
+	return migrationErr
 }
 
 func (sm *SnapshotManager) SetSnippets(snippets []resource.Snippet) error {
@@ -721,22 +802,27 @@ func (sm *SnapshotManager) Snap() *deploy.Snapshot {
 	//         - If any of r's dependencies were not in the current list, they must already be in the merged list, as
 	//           they would have been appended to the list before r.
 
-	// Start with a copy of the resources produced during the evaluation of the current plan.
-	resources := make([]*pkgresource.State, 0, len(sm.resources))
+	var resources []*pkgresource.State
+	if sm.resourceOverride != nil {
+		resources = slices.Clone(sm.resourceOverride)
+	} else {
+		// Start with a copy of the resources produced during the evaluation of the current plan.
+		resources = make([]*pkgresource.State, 0, len(sm.resources))
 
-	// If any resources are "done", we need to filter them out here. These could be resources that have been later
-	// deleted, or had some other operation performed on them such as an import then an update.
-	for _, res := range sm.resources {
-		if !sm.dones[res] {
-			resources = append(resources, res)
-		}
-	}
-
-	// Append any resources from the base plan that were not produced by the current plan.
-	if base := sm.baseSnapshot; base != nil {
-		for _, res := range base.Resources {
+		// If any resources are "done", we need to filter them out here. These could be resources that have been later
+		// deleted, or had some other operation performed on them such as an import then an update.
+		for _, res := range sm.resources {
 			if !sm.dones[res] {
 				resources = append(resources, res)
+			}
+		}
+
+		// Append any resources from the base plan that were not produced by the current plan.
+		if base := sm.baseSnapshot; base != nil {
+			for _, res := range base.Resources {
+				if !sm.dones[res] {
+					resources = append(resources, res)
+				}
 			}
 		}
 	}
@@ -823,6 +909,14 @@ func (sm *SnapshotManager) Deployment() (apitype.TypedDeployment, error) {
 // snapshot before it is written, in order to aid debugging should future operations
 // fail with an error.
 func (sm *SnapshotManager) saveSnapshot() error {
+	// If the persister discards writes (dry-run paths that only need the final in-memory
+	// snapshot), skip serialization entirely. Serializing re-encrypts changed secrets via the
+	// stack's secrets manager — for the service manager that's a `stack:encrypt` API call per
+	// step — and all of it would be thrown away.
+	if _, ok := sm.persister.(DiscardPersister); ok {
+		return nil
+	}
+
 	deployment, err := sm.Deployment()
 	if err != nil {
 		return err
@@ -842,6 +936,7 @@ func (sm *SnapshotManager) saveSnapshot() error {
 	// Metadata will be cleared out by a successful operation (even if integrity
 	// checking is being enforced).
 	integrityError := snapshot.VerifyIntegrity(deployment.Deployment)
+	deployment.Deployment.Metadata.ManualEditMetadata = nil
 
 	// If we detected a snapshot integrity error, and we have an events channel
 	// i.e. in the httpstate backend, try to repair the snapshot.
@@ -858,6 +953,7 @@ func (sm *SnapshotManager) saveSnapshot() error {
 			autoRepairErr = verifyErr
 		} else {
 			repairedDeployment.Deployment.Metadata.IntegrityErrorMetadata = nil
+			repairedDeployment.Deployment.Metadata.ManualEditMetadata = nil
 			if err := sm.persister.Save(repairedDeployment); err != nil {
 				return fmt.Errorf("failed to save snapshot: %w", err)
 			}
@@ -882,8 +978,7 @@ func (sm *SnapshotManager) saveSnapshot() error {
 	}
 	if !DisableIntegrityChecking && integrityError != nil {
 		if autoRepairErr != nil {
-			var sie *snapshot.SnapshotIntegrityError
-			if errors.As(integrityError, &sie) {
+			if sie, ok := errors.AsType[*snapshot.SnapshotIntegrityError](integrityError); ok {
 				sie.AutoRepairErr = autoRepairErr
 			}
 		}

@@ -48,6 +48,14 @@ export class ProviderHandshakeRequest extends jspb.Message {
     setResolverTarget(value: string): ProviderHandshakeRequest;
     getAcceptsByteString(): boolean;
     setAcceptsByteString(value: boolean): ProviderHandshakeRequest;
+    getSendsOldOutputsToCheck(): boolean;
+    setSendsOldOutputsToCheck(value: boolean): ProviderHandshakeRequest;
+    getAcceptsOutputsInInvoke(): boolean;
+    setAcceptsOutputsInInvoke(value: boolean): ProviderHandshakeRequest;
+    getAcceptsOutputsInCall(): boolean;
+    setAcceptsOutputsInCall(value: boolean): ProviderHandshakeRequest;
+    getAcceptsOutputsInCheck(): boolean;
+    setAcceptsOutputsInCheck(value: boolean): ProviderHandshakeRequest;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): ProviderHandshakeRequest.AsObject;
@@ -72,6 +80,10 @@ export namespace ProviderHandshakeRequest {
         loaderTarget?: string,
         resolverTarget?: string,
         acceptsByteString: boolean,
+        sendsOldOutputsToCheck: boolean,
+        acceptsOutputsInInvoke: boolean,
+        acceptsOutputsInCall: boolean,
+        acceptsOutputsInCheck: boolean,
     }
 }
 
@@ -86,6 +98,12 @@ export class ProviderHandshakeResponse extends jspb.Message {
     setSupportsAutonamingConfiguration(value: boolean): ProviderHandshakeResponse;
     getAcceptsByteString(): boolean;
     setAcceptsByteString(value: boolean): ProviderHandshakeResponse;
+    getAcceptsOutputsInInvoke(): boolean;
+    setAcceptsOutputsInInvoke(value: boolean): ProviderHandshakeResponse;
+    getAcceptsOutputsInCall(): boolean;
+    setAcceptsOutputsInCall(value: boolean): ProviderHandshakeResponse;
+    getAcceptsOutputsInCheck(): boolean;
+    setAcceptsOutputsInCheck(value: boolean): ProviderHandshakeResponse;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): ProviderHandshakeResponse.AsObject;
@@ -104,6 +122,9 @@ export namespace ProviderHandshakeResponse {
         acceptOutputs: boolean,
         supportsAutonamingConfiguration: boolean,
         acceptsByteString: boolean,
+        acceptsOutputsInInvoke: boolean,
+        acceptsOutputsInCall: boolean,
+        acceptsOutputsInCheck: boolean,
     }
 }
 
@@ -639,6 +660,11 @@ export class CheckRequest extends jspb.Message {
     getAutonaming(): CheckRequest.AutonamingOptions | undefined;
     setAutonaming(value?: CheckRequest.AutonamingOptions): CheckRequest;
 
+    hasOldOutputs(): boolean;
+    clearOldOutputs(): void;
+    getOldOutputs(): google_protobuf_struct_pb.Struct | undefined;
+    setOldOutputs(value?: google_protobuf_struct_pb.Struct): CheckRequest;
+
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): CheckRequest.AsObject;
     static toObject(includeInstance: boolean, msg: CheckRequest): CheckRequest.AsObject;
@@ -658,6 +684,7 @@ export namespace CheckRequest {
         name: string,
         type: string,
         autonaming?: CheckRequest.AutonamingOptions.AsObject,
+        oldOutputs?: google_protobuf_struct_pb.Struct.AsObject,
     }
 
 
@@ -742,6 +769,176 @@ export namespace CheckFailure {
         property: string,
         reason: string,
     }
+}
+
+export class CheckConfigRequest extends jspb.Message { 
+    getUrn(): string;
+    setUrn(value: string): CheckConfigRequest;
+    getName(): string;
+    setName(value: string): CheckConfigRequest;
+    getType(): string;
+    setType(value: string): CheckConfigRequest;
+
+    hasOldInputs(): boolean;
+    clearOldInputs(): void;
+    getOldInputs(): google_protobuf_struct_pb.Struct | undefined;
+    setOldInputs(value?: google_protobuf_struct_pb.Struct): CheckConfigRequest;
+
+    hasNewInputs(): boolean;
+    clearNewInputs(): void;
+    getNewInputs(): google_protobuf_struct_pb.Struct | undefined;
+    setNewInputs(value?: google_protobuf_struct_pb.Struct): CheckConfigRequest;
+
+    hasOldOutputs(): boolean;
+    clearOldOutputs(): void;
+    getOldOutputs(): google_protobuf_struct_pb.Struct | undefined;
+    setOldOutputs(value?: google_protobuf_struct_pb.Struct): CheckConfigRequest;
+    getRandomSeed(): Uint8Array | string;
+    getRandomSeed_asU8(): Uint8Array;
+    getRandomSeed_asB64(): string;
+    setRandomSeed(value: Uint8Array | string): CheckConfigRequest;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): CheckConfigRequest.AsObject;
+    static toObject(includeInstance: boolean, msg: CheckConfigRequest): CheckConfigRequest.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: CheckConfigRequest, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): CheckConfigRequest;
+    static deserializeBinaryFromReader(message: CheckConfigRequest, reader: jspb.BinaryReader): CheckConfigRequest;
+}
+
+export namespace CheckConfigRequest {
+    export type AsObject = {
+        urn: string,
+        name: string,
+        type: string,
+        oldInputs?: google_protobuf_struct_pb.Struct.AsObject,
+        newInputs?: google_protobuf_struct_pb.Struct.AsObject,
+        oldOutputs?: google_protobuf_struct_pb.Struct.AsObject,
+        randomSeed: Uint8Array | string,
+    }
+}
+
+export class CheckConfigResponse extends jspb.Message { 
+
+    hasInputs(): boolean;
+    clearInputs(): void;
+    getInputs(): google_protobuf_struct_pb.Struct | undefined;
+    setInputs(value?: google_protobuf_struct_pb.Struct): CheckConfigResponse;
+    clearFailuresList(): void;
+    getFailuresList(): Array<CheckConfigFailure>;
+    setFailuresList(value: Array<CheckConfigFailure>): CheckConfigResponse;
+    addFailures(value?: CheckConfigFailure, index?: number): CheckConfigFailure;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): CheckConfigResponse.AsObject;
+    static toObject(includeInstance: boolean, msg: CheckConfigResponse): CheckConfigResponse.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: CheckConfigResponse, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): CheckConfigResponse;
+    static deserializeBinaryFromReader(message: CheckConfigResponse, reader: jspb.BinaryReader): CheckConfigResponse;
+}
+
+export namespace CheckConfigResponse {
+    export type AsObject = {
+        inputs?: google_protobuf_struct_pb.Struct.AsObject,
+        failuresList: Array<CheckConfigFailure.AsObject>,
+    }
+}
+
+export class CheckConfigFailure extends jspb.Message { 
+    getProperty(): string;
+    setProperty(value: string): CheckConfigFailure;
+    getReason(): string;
+    setReason(value: string): CheckConfigFailure;
+    clearRemediationsList(): void;
+    getRemediationsList(): Array<CommandRemediation>;
+    setRemediationsList(value: Array<CommandRemediation>): CheckConfigFailure;
+    addRemediations(value?: CommandRemediation, index?: number): CommandRemediation;
+
+    hasHint(): boolean;
+    clearHint(): void;
+    getHint(): Hint | undefined;
+    setHint(value?: Hint): CheckConfigFailure;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): CheckConfigFailure.AsObject;
+    static toObject(includeInstance: boolean, msg: CheckConfigFailure): CheckConfigFailure.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: CheckConfigFailure, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): CheckConfigFailure;
+    static deserializeBinaryFromReader(message: CheckConfigFailure, reader: jspb.BinaryReader): CheckConfigFailure;
+}
+
+export namespace CheckConfigFailure {
+    export type AsObject = {
+        property: string,
+        reason: string,
+        remediationsList: Array<CommandRemediation.AsObject>,
+        hint?: Hint.AsObject,
+    }
+}
+
+export class CommandRemediation extends jspb.Message { 
+    getDescription(): string;
+    setDescription(value: string): CommandRemediation;
+    clearCommandList(): void;
+    getCommandList(): Array<string>;
+    setCommandList(value: Array<string>): CommandRemediation;
+    addCommand(value: string, index?: number): string;
+
+    getEnvMap(): jspb.Map<string, string>;
+    clearEnvMap(): void;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): CommandRemediation.AsObject;
+    static toObject(includeInstance: boolean, msg: CommandRemediation): CommandRemediation.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: CommandRemediation, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): CommandRemediation;
+    static deserializeBinaryFromReader(message: CommandRemediation, reader: jspb.BinaryReader): CommandRemediation;
+}
+
+export namespace CommandRemediation {
+    export type AsObject = {
+        description: string,
+        commandList: Array<string>,
+
+        envMap: Array<[string, string]>,
+    }
+}
+
+export class Hint extends jspb.Message { 
+    getKind(): Hint.Kind;
+    setKind(value: Hint.Kind): Hint;
+    getMessage(): string;
+    setMessage(value: string): Hint;
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): Hint.AsObject;
+    static toObject(includeInstance: boolean, msg: Hint): Hint.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: Hint, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): Hint;
+    static deserializeBinaryFromReader(message: Hint, reader: jspb.BinaryReader): Hint;
+}
+
+export namespace Hint {
+    export type AsObject = {
+        kind: Hint.Kind,
+        message: string,
+    }
+
+    export enum Kind {
+    UNSPECIFIED = 0,
+    DYNAMIC_CREDENTIALS = 1,
+    }
+
 }
 
 export class DiffRequest extends jspb.Message { 
@@ -1679,6 +1876,23 @@ export namespace ErrorResourceInitFailed {
         reasonsList: Array<string>,
         inputs?: google_protobuf_struct_pb.Struct.AsObject,
         refreshBeforeUpdate: boolean,
+    }
+}
+
+export class ErrorResourceAwaitFailed extends jspb.Message { 
+
+    serializeBinary(): Uint8Array;
+    toObject(includeInstance?: boolean): ErrorResourceAwaitFailed.AsObject;
+    static toObject(includeInstance: boolean, msg: ErrorResourceAwaitFailed): ErrorResourceAwaitFailed.AsObject;
+    static extensions: {[key: number]: jspb.ExtensionFieldInfo<jspb.Message>};
+    static extensionsBinary: {[key: number]: jspb.ExtensionFieldBinaryInfo<jspb.Message>};
+    static serializeBinaryToWriter(message: ErrorResourceAwaitFailed, writer: jspb.BinaryWriter): void;
+    static deserializeBinary(bytes: Uint8Array): ErrorResourceAwaitFailed;
+    static deserializeBinaryFromReader(message: ErrorResourceAwaitFailed, reader: jspb.BinaryReader): ErrorResourceAwaitFailed;
+}
+
+export namespace ErrorResourceAwaitFailed {
+    export type AsObject = {
     }
 }
 

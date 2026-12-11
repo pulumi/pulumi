@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//nolint:revive // Legacy package name we don't want to change
 package util
 
 import (
@@ -28,7 +27,19 @@ import (
 // bundled with the `pulumi` binary and must be downloaded on demand.
 var knownLanguageRuntimes = map[string]semver.Version{
 	// renovate: datasource=github-releases depName=pulumi/pulumi-hcl extractVersion=^v(?<version>.+)$
-	"hcl": semver.MustParse("0.15.0"),
+	"hcl": semver.MustParse("0.20.5"),
+	// renovate: datasource=github-releases depName=pulumi/pulumi-java extractVersion=^v(?<version>.+)$
+	"java": semver.MustParse("1.40.5"),
+	// renovate: datasource=github-releases depName=pulumi/pulumi-policy-opa extractVersion=^v(?<version>.+)$
+	"opa": semver.MustParse("1.1.3"),
+	// renovate: datasource=github-releases depName=pulumi/pulumi-yaml extractVersion=^v(?<version>.+)$
+	"yaml": semver.MustParse("1.39.2"),
+}
+
+// knownLanguageRuntimeURLs locates language runtimes whose releases are not in the default
+// `pulumi/pulumi-<name>` repository.
+var knownLanguageRuntimeURLs = map[string]string{
+	"opa": "github://api.github.com/pulumi/pulumi-policy-opa",
 }
 
 // SetKnownPluginDownloadURL fills in metadata on the given PluginDescriptor that the CLI
@@ -49,6 +60,9 @@ func SetKnownPluginDownloadURL(spec *workspace.PluginDescriptor) bool {
 	}
 
 	if spec.Kind == apitype.LanguagePlugin {
+		if url, ok := knownLanguageRuntimeURLs[spec.Name]; ok {
+			spec.PluginDownloadURL = url
+		}
 		if version, ok := knownLanguageRuntimes[spec.Name]; ok && spec.Version == nil {
 			spec.Version = &version
 			return true

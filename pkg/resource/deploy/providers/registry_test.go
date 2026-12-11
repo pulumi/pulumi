@@ -25,6 +25,7 @@ import (
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 
 	"github.com/blang/semver"
 
@@ -54,10 +55,10 @@ type testProvider struct {
 	pkg         tokens.Package
 	version     semver.Version
 	configured  bool
-	checkConfig func(resource.URN, resource.PropertyMap,
-		resource.PropertyMap, bool) (resource.PropertyMap, []plugin.CheckFailure, error)
-	diffConfig func(resource.URN, resource.PropertyMap, resource.PropertyMap, bool, []string) (plugin.DiffResult, error)
-	config     func(resource.PropertyMap) error
+	checkConfig func(resource.URN, property.Map,
+		property.Map, bool) (property.Map, []plugin.CheckConfigFailure, error)
+	diffConfig func(resource.URN, property.Map, property.Map, bool, []string) (plugin.DiffResult, error)
+	config     func(property.Map) error
 }
 
 func (prov *testProvider) GetSchema(
@@ -76,7 +77,13 @@ func (prov *testProvider) CheckConfig(
 func (prov *testProvider) DiffConfig(
 	_ context.Context, req plugin.DiffConfigRequest,
 ) (plugin.DiffConfigResponse, error) {
-	return prov.diffConfig(req.URN, req.OldOutputs, req.NewInputs, req.AllowUnknowns, req.IgnoreChanges)
+	return prov.diffConfig(
+		req.URN,
+		req.OldOutputs,
+		req.NewInputs,
+		req.AllowUnknowns,
+		req.IgnoreChanges,
+	)
 }
 
 func (prov *testProvider) Configure(
@@ -162,9 +169,9 @@ func newLoader(t *testing.T, pkg, version string,
 	}
 }
 
-func newSimpleLoader(t *testing.T, pkg, version string, config func(resource.PropertyMap) error) *providerLoader {
+func newSimpleLoader(t *testing.T, pkg, version string, config func(property.Map) error) *providerLoader {
 	if config == nil {
-		config = func(resource.PropertyMap) error {
+		config = func(property.Map) error {
 			return nil
 		}
 	}
@@ -173,11 +180,11 @@ func newSimpleLoader(t *testing.T, pkg, version string, config func(resource.Pro
 			pkg:     pkg,
 			version: ver,
 			checkConfig: func(urn resource.URN, olds,
-				news resource.PropertyMap, allowUnknowns bool,
-			) (resource.PropertyMap, []plugin.CheckFailure, error) {
+				news property.Map, allowUnknowns bool,
+			) (property.Map, []plugin.CheckConfigFailure, error) {
 				return news, nil, nil
 			},
-			diffConfig: func(urn resource.URN, olds, news resource.PropertyMap,
+			diffConfig: func(urn resource.URN, olds, news property.Map,
 				allowUnknowns bool, ignoreChanges []string,
 			) (plugin.DiffResult, error) {
 				return plugin.DiffResult{}, nil
@@ -187,19 +194,16 @@ func newSimpleLoader(t *testing.T, pkg, version string, config func(resource.Pro
 	})
 }
 
-func newProviderState(pkg, name, id string, del bool, inputs resource.PropertyMap) *pkgresource.State {
+func newProviderState(pkg, name, id string, del bool, inputs property.Map) *pkgresource.State {
 	typ := providers.MakeProviderType(tokens.Package(pkg))
 	urn := resource.NewURN("test", "test", "", typ, name)
-	if inputs == nil {
-		inputs = resource.PropertyMap{}
-	}
 	return &pkgresource.State{
 		Type:   typ,
 		URN:    urn,
 		Custom: true,
 		Delete: del,
 		ID:     resource.ID(id),
-		Inputs: inputs,
+		Inputs: resource.ToResourcePropertyMap(inputs),
 	}
 }
 
@@ -218,18 +222,18 @@ func TestNewRegistryOldState(t *testing.T) {
 
 	olds := []*pkgresource.State{
 		// Two providers from package A, each with a unique name and ID
-		newProviderState("pkgA", "a", "id1", false, nil),
-		newProviderState("pkgA", "b", "id2", false, nil),
+		newProviderState("pkgA", "a", "id1", false, property.Map{}),
+		newProviderState("pkgA", "b", "id2", false, property.Map{}),
 		// Two providers from package B, each with a unique name and ID
-		newProviderState("pkgB", "a", "id1", false, nil),
-		newProviderState("pkgB", "b", "id2", false, nil),
+		newProviderState("pkgB", "a", "id1", false, property.Map{}),
+		newProviderState("pkgB", "b", "id2", false, property.Map{}),
 		// Two providers from package C, both with the same name but with unique IDs and one marked for deletion
-		newProviderState("pkgC", "a", "id1", false, nil),
-		newProviderState("pkgC", "a", "id2", true, nil),
+		newProviderState("pkgC", "a", "id1", false, property.Map{}),
+		newProviderState("pkgC", "a", "id2", true, property.Map{}),
 		// One provider from package D with a version
-		newProviderState("pkgD", "a", "id1", false, resource.PropertyMap{
-			"version": resource.NewProperty("1.0.0"),
-		}),
+		newProviderState("pkgD", "a", "id1", false, property.NewMap(map[string]property.Value{
+			"version": property.New("1.0.0"),
+		})),
 	}
 	loaders := []*providerLoader{
 		newSimpleLoader(t, "pkgA", "", nil),
@@ -263,7 +267,7 @@ func TestNewRegistryOldState(t *testing.T) {
 
 		assert.Equal(t, providers.GetProviderPackage(old.Type), p.(*testProvider).pkg)
 
-		ver, err := GetProviderVersion(old.Inputs)
+		ver, err := GetProviderVersion(resource.FromResourcePropertyMap(old.Inputs))
 		require.NoError(t, err)
 		if ver != nil {
 			info, err := p.GetPluginInfo(t.Context())
@@ -277,9 +281,9 @@ func TestCRUD(t *testing.T) {
 	t.Parallel()
 
 	olds := []*pkgresource.State{
-		newProviderState("pkgA", "a", "id1", false, nil),
-		newProviderState("pkgB", "a", "id1", false, nil),
-		newProviderState("pkgC", "a", "id1", false, nil),
+		newProviderState("pkgA", "a", "id1", false, property.Map{}),
+		newProviderState("pkgB", "a", "id1", false, property.Map{}),
+		newProviderState("pkgC", "a", "id1", false, property.Map{}),
 	}
 	loaders := []*providerLoader{
 		newSimpleLoader(t, "pkgA", "", nil),
@@ -315,14 +319,14 @@ func TestCRUD(t *testing.T) {
 	for _, l := range loaders {
 		typ := providers.MakeProviderType(l.pkg)
 		urn := resource.NewURN("test", "test", "", typ, "b")
-		olds, news := resource.PropertyMap{}, resource.PropertyMap{}
+		olds, news := property.Map{}, property.Map{}
 		timeout := float64(120)
 
 		// Check
 		check, err := r.Check(t.Context(), plugin.CheckRequest{
-			URN:  urn,
-			Olds: olds,
-			News: news,
+			URN:       urn,
+			OldInputs: olds,
+			NewInputs: news,
 		})
 		require.NoError(t, err)
 		assert.Equal(t, news, check.Properties)
@@ -345,7 +349,7 @@ func TestCRUD(t *testing.T) {
 		assert.NotEqual(t, "", create.ID)
 		assert.NotEqual(t, UnconfiguredID, create.ID)
 		assert.NotEqual(t, UnknownID, create.ID)
-		assert.Equal(t, resource.PropertyMap{}, create.Properties)
+		assert.Equal(t, property.Map{}, create.Properties)
 		assert.Equal(t, resource.StatusOK, create.Status)
 
 		p2, ok := r.GetProvider(mustNewReference(urn, create.ID))
@@ -357,7 +361,7 @@ func TestCRUD(t *testing.T) {
 	// Update the existing provider for the first entry in olds.
 	{
 		urn, id := olds[0].URN, olds[0].ID
-		olds, news := olds[0].Inputs, olds[0].Inputs
+		olds, news := resource.FromResourcePropertyMap(olds[0].Inputs), resource.FromResourcePropertyMap(olds[0].Inputs)
 		timeout := float64(120)
 
 		// Fetch the old provider instance.
@@ -366,9 +370,9 @@ func TestCRUD(t *testing.T) {
 
 		// Check
 		check, err := r.Check(t.Context(), plugin.CheckRequest{
-			URN:  urn,
-			Olds: olds,
-			News: news,
+			URN:       urn,
+			OldInputs: olds,
+			NewInputs: news,
 		})
 		require.NoError(t, err)
 		assert.Equal(t, news, check.Properties)
@@ -404,7 +408,7 @@ func TestCRUD(t *testing.T) {
 			Timeout:    timeout,
 		})
 		require.NoError(t, err)
-		assert.Equal(t, resource.PropertyMap{}, update.Properties)
+		assert.Equal(t, property.Map{}, update.Properties)
 		assert.Equal(t, resource.StatusOK, update.Status)
 
 		p3, ok := r.GetProvider(mustNewReference(urn, id))
@@ -426,8 +430,8 @@ func TestCRUD(t *testing.T) {
 		resp, err := r.Delete(t.Context(), plugin.DeleteRequest{
 			URN:     urn,
 			ID:      id,
-			Inputs:  resource.PropertyMap{},
-			Outputs: resource.PropertyMap{},
+			Inputs:  property.Map{},
+			Outputs: property.Map{},
 			Timeout: timeout,
 		})
 		require.NoError(t, err)
@@ -442,10 +446,10 @@ func TestCRUDPreview(t *testing.T) {
 	t.Parallel()
 
 	olds := []*pkgresource.State{
-		newProviderState("pkgA", "a", "id1", false, nil),
-		newProviderState("pkgB", "a", "id1", false, nil),
-		newProviderState("pkgC", "a", "id1", false, nil),
-		newProviderState("pkgD", "a", "id1", false, nil),
+		newProviderState("pkgA", "a", "id1", false, property.Map{}),
+		newProviderState("pkgB", "a", "id1", false, property.Map{}),
+		newProviderState("pkgC", "a", "id1", false, property.Map{}),
+		newProviderState("pkgD", "a", "id1", false, property.Map{}),
 	}
 	loaders := []*providerLoader{
 		newSimpleLoader(t, "pkgA", "", nil),
@@ -456,17 +460,17 @@ func TestCRUDPreview(t *testing.T) {
 				pkg:     pkg,
 				version: ver,
 				checkConfig: func(urn resource.URN, olds,
-					news resource.PropertyMap, allowUnknowns bool,
-				) (resource.PropertyMap, []plugin.CheckFailure, error) {
+					news property.Map, allowUnknowns bool,
+				) (property.Map, []plugin.CheckConfigFailure, error) {
 					return news, nil, nil
 				},
-				diffConfig: func(urn resource.URN, olds, news resource.PropertyMap,
+				diffConfig: func(urn resource.URN, olds, news property.Map,
 					allowUnknowns bool, ignoreChanges []string,
 				) (plugin.DiffResult, error) {
 					// Always reuquire replacement.
 					return plugin.DiffResult{ReplaceKeys: []resource.PropertyKey{"id"}}, nil
 				},
-				config: func(inputs resource.PropertyMap) error {
+				config: func(inputs property.Map) error {
 					return nil
 				},
 			}, nil
@@ -501,13 +505,13 @@ func TestCRUDPreview(t *testing.T) {
 	for _, l := range loaders {
 		typ := providers.MakeProviderType(l.pkg)
 		urn := resource.NewURN("test", "test", "", typ, "b")
-		olds, news := resource.PropertyMap{}, resource.PropertyMap{}
+		olds, news := property.Map{}, property.Map{}
 
 		// Check
 		check, err := r.Check(t.Context(), plugin.CheckRequest{
-			URN:  urn,
-			Olds: olds,
-			News: news,
+			URN:       urn,
+			OldInputs: olds,
+			NewInputs: news,
 		})
 		require.NoError(t, err)
 		assert.Equal(t, news, check.Properties)
@@ -522,7 +526,7 @@ func TestCRUDPreview(t *testing.T) {
 	// Update the existing provider for the first entry in olds.
 	{
 		urn, id := olds[0].URN, olds[0].ID
-		olds, news := olds[0].Inputs, olds[0].Inputs
+		olds, news := resource.FromResourcePropertyMap(olds[0].Inputs), resource.FromResourcePropertyMap(olds[0].Inputs)
 
 		// Fetch the old provider instance.
 		old, ok := r.GetProvider(mustNewReference(urn, id))
@@ -530,9 +534,9 @@ func TestCRUDPreview(t *testing.T) {
 
 		// Check
 		check, err := r.Check(t.Context(), plugin.CheckRequest{
-			URN:  urn,
-			Olds: olds,
-			News: news,
+			URN:       urn,
+			OldInputs: olds,
+			NewInputs: news,
 		})
 		require.NoError(t, err)
 		assert.Equal(t, news, check.Properties)
@@ -564,7 +568,8 @@ func TestCRUDPreview(t *testing.T) {
 	// Replace the existing provider for the last entry in olds.
 	{
 		urn, id := olds[len(olds)-1].URN, olds[len(olds)-1].ID
-		olds, news := olds[len(olds)-1].Inputs, olds[len(olds)-1].Inputs
+		olds := resource.FromResourcePropertyMap(olds[len(olds)-1].Inputs)
+		news := olds
 
 		// Fetch the old provider instance.
 		old, ok := r.GetProvider(mustNewReference(urn, id))
@@ -572,9 +577,9 @@ func TestCRUDPreview(t *testing.T) {
 
 		// Check
 		check, err := r.Check(t.Context(), plugin.CheckRequest{
-			URN:  urn,
-			Olds: olds,
-			News: news,
+			URN:       urn,
+			OldInputs: olds,
+			NewInputs: news,
 		})
 		require.NoError(t, err)
 		assert.Equal(t, news, check.Properties)
@@ -614,17 +619,17 @@ func TestCRUDNoProviders(t *testing.T) {
 
 	typ := providers.MakeProviderType("pkgA")
 	urn := resource.NewURN("test", "test", "", typ, "b")
-	olds, news := resource.PropertyMap{}, resource.PropertyMap{}
+	olds, news := property.Map{}, property.Map{}
 
 	// Check
 	check, err := r.Check(t.Context(), plugin.CheckRequest{
-		URN:  urn,
-		Olds: olds,
-		News: news,
+		URN:       urn,
+		OldInputs: olds,
+		NewInputs: news,
 	})
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Empty(t, check.Failures)
-	assert.Nil(t, check.Properties)
+	assert.Equal(t, property.Map{}, check.Properties)
 }
 
 func TestCRUDWrongPackage(t *testing.T) {
@@ -640,17 +645,17 @@ func TestCRUDWrongPackage(t *testing.T) {
 
 	typ := providers.MakeProviderType("pkgA")
 	urn := resource.NewURN("test", "test", "", typ, "b")
-	olds, news := resource.PropertyMap{}, resource.PropertyMap{}
+	olds, news := property.Map{}, property.Map{}
 
 	// Check
 	check, err := r.Check(t.Context(), plugin.CheckRequest{
-		URN:  urn,
-		Olds: olds,
-		News: news,
+		URN:       urn,
+		OldInputs: olds,
+		NewInputs: news,
 	})
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Empty(t, check.Failures)
-	assert.Nil(t, check.Properties)
+	assert.Equal(t, property.Map{}, check.Properties)
 }
 
 func TestCRUDWrongVersion(t *testing.T) {
@@ -666,17 +671,17 @@ func TestCRUDWrongVersion(t *testing.T) {
 
 	typ := providers.MakeProviderType("pkgA")
 	urn := resource.NewURN("test", "test", "", typ, "b")
-	olds, news := resource.PropertyMap{}, resource.PropertyMap{"version": resource.NewProperty("1.0.0")}
+	olds, news := property.Map{}, property.NewMap(map[string]property.Value{"version": property.New("1.0.0")})
 
 	// Check
 	check, err := r.Check(t.Context(), plugin.CheckRequest{
-		URN:  urn,
-		Olds: olds,
-		News: news,
+		URN:       urn,
+		OldInputs: olds,
+		NewInputs: news,
 	})
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Empty(t, check.Failures)
-	assert.Nil(t, check.Properties)
+	assert.Equal(t, property.Map{}, check.Properties)
 }
 
 func TestCRUDBadVersionNotString(t *testing.T) {
@@ -692,18 +697,18 @@ func TestCRUDBadVersionNotString(t *testing.T) {
 
 	typ := providers.MakeProviderType("pkgA")
 	urn := resource.NewURN("test", "test", "", typ, "b")
-	olds, news := resource.PropertyMap{}, resource.PropertyMap{"version": resource.NewProperty(true)}
+	olds, news := property.Map{}, property.NewMap(map[string]property.Value{"version": property.New(true)})
 
 	// Check
 	check, err := r.Check(t.Context(), plugin.CheckRequest{
-		URN:  urn,
-		Olds: olds,
-		News: news,
+		URN:       urn,
+		OldInputs: olds,
+		NewInputs: news,
 	})
 	require.NoError(t, err)
 	require.Len(t, check.Failures, 1)
 	assert.Equal(t, "version", string(check.Failures[0].Property))
-	assert.Nil(t, check.Properties)
+	assert.Equal(t, property.Map{}, check.Properties)
 }
 
 func TestCRUDBadVersion(t *testing.T) {
@@ -719,21 +724,20 @@ func TestCRUDBadVersion(t *testing.T) {
 
 	typ := providers.MakeProviderType("pkgA")
 	urn := resource.NewURN("test", "test", "", typ, "b")
-	olds, news := resource.PropertyMap{}, resource.PropertyMap{"version": resource.NewProperty("foo")}
+	olds, news := property.Map{}, property.NewMap(map[string]property.Value{"version": property.New("foo")})
 
 	// Check
 	check, err := r.Check(t.Context(), plugin.CheckRequest{
-		URN:  urn,
-		Olds: olds,
-		News: news,
+		URN:       urn,
+		OldInputs: olds,
+		NewInputs: news,
 	})
 	require.NoError(t, err)
 	require.Len(t, check.Failures, 1)
 	assert.Equal(t, "version", string(check.Failures[0].Property))
-	assert.Nil(t, check.Properties)
+	assert.Equal(t, property.Map{}, check.Properties)
 }
 
-//nolint:paralleltest
 func TestLoadProvider_missingError(t *testing.T) {
 	var count int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -812,18 +816,18 @@ func TestConcurrentRegistryUsage(t *testing.T) {
 			}
 
 			// Now check that we can get the provider back.
-			olds, news := resource.PropertyMap{}, resource.PropertyMap{"version": resource.NewProperty(true)}
+			olds, news := property.Map{}, property.NewMap(map[string]property.Value{"version": property.New(true)})
 
 			// Check
 			check, err := r.Check(t.Context(), plugin.CheckRequest{
-				URN:  providerURN,
-				Olds: olds,
-				News: news,
+				URN:       providerURN,
+				OldInputs: olds,
+				NewInputs: news,
 			})
 			require.NoError(t, err)
 			require.Len(t, check.Failures, 1)
 			assert.Equal(t, "version", string(check.Failures[0].Property))
-			assert.Nil(t, check.Properties)
+			assert.Equal(t, property.Map{}, check.Properties)
 		}(i)
 	}
 }
@@ -924,13 +928,13 @@ func TestEnvironmentVariableMappings(t *testing.T) {
 	t.Run("SetAndGet", func(t *testing.T) {
 		t.Parallel()
 
-		inputs := resource.PropertyMap{}
+		inputs := property.Map{}
 		mappings := map[string]string{
 			"MY_SPECIAL_VAR": "PROVIDER_VAR",
 			"ANOTHER_VAR":    "OTHER_VAR",
 		}
 
-		SetEnvironmentVariableMappings(inputs, mappings)
+		inputs = SetEnvironmentVariableMappings(inputs, mappings)
 
 		retrieved, err := GetEnvironmentVariableMappings(inputs)
 		require.NoError(t, err)
@@ -940,7 +944,7 @@ func TestEnvironmentVariableMappings(t *testing.T) {
 	t.Run("GetEmpty", func(t *testing.T) {
 		t.Parallel()
 
-		inputs := resource.PropertyMap{}
+		inputs := property.Map{}
 		retrieved, err := GetEnvironmentVariableMappings(inputs)
 		require.NoError(t, err)
 		assert.Nil(t, retrieved)
@@ -950,9 +954,9 @@ func TestEnvironmentVariableMappings(t *testing.T) {
 		t.Parallel()
 
 		// Old state without __internal key should return nil
-		inputs := resource.PropertyMap{
-			"version": resource.NewProperty("1.0.0"),
-		}
+		inputs := property.NewMap(map[string]property.Value{
+			"version": property.New("1.0.0"),
+		})
 		retrieved, err := GetEnvironmentVariableMappings(inputs)
 		require.NoError(t, err)
 		assert.Nil(t, retrieved)
@@ -962,9 +966,9 @@ func TestEnvironmentVariableMappings(t *testing.T) {
 		t.Parallel()
 
 		// __internal is not an object (it's a string)
-		inputs := resource.PropertyMap{
-			"__internal": resource.NewProperty("not-an-object"),
-		}
+		inputs := property.NewMap(map[string]property.Value{
+			"__internal": property.New("not-an-object"),
+		})
 		retrieved, err := GetEnvironmentVariableMappings(inputs)
 		assert.ErrorContains(t, err, "'__internal' must be an object")
 		assert.Nil(t, retrieved)
@@ -974,11 +978,11 @@ func TestEnvironmentVariableMappings(t *testing.T) {
 		t.Parallel()
 
 		// envVarMappings is not an object (it's a string)
-		inputs := resource.PropertyMap{
-			"__internal": resource.NewProperty(resource.PropertyMap{
-				"envVarMappings": resource.NewProperty("not-an-object"),
+		inputs := property.NewMap(map[string]property.Value{
+			"__internal": property.New(map[string]property.Value{
+				"envVarMappings": property.New("not-an-object"),
 			}),
-		}
+		})
 		retrieved, err := GetEnvironmentVariableMappings(inputs)
 		assert.ErrorContains(t, err, "'envVarMappings' must be an object")
 		assert.Nil(t, retrieved)
@@ -988,14 +992,14 @@ func TestEnvironmentVariableMappings(t *testing.T) {
 		t.Parallel()
 
 		// A value in envVarMappings is not a string (it's a number)
-		inputs := resource.PropertyMap{
-			"__internal": resource.NewProperty(resource.PropertyMap{
-				"envVarMappings": resource.NewProperty(resource.PropertyMap{
-					"VALID_KEY":   resource.NewProperty("valid-value"),
-					"INVALID_KEY": resource.NewProperty(123.0),
+		inputs := property.NewMap(map[string]property.Value{
+			"__internal": property.New(map[string]property.Value{
+				"envVarMappings": property.New(map[string]property.Value{
+					"VALID_KEY":   property.New("valid-value"),
+					"INVALID_KEY": property.New(123.0),
 				}),
 			}),
-		}
+		})
 		retrieved, err := GetEnvironmentVariableMappings(inputs)
 		assert.ErrorContains(t, err, "'envVarMappings[INVALID_KEY]' must be a string")
 		assert.Nil(t, retrieved)
@@ -1005,9 +1009,9 @@ func TestEnvironmentVariableMappings(t *testing.T) {
 		t.Parallel()
 
 		// Create provider inputs with env mappings
-		inputs := resource.PropertyMap{}
+		inputs := property.Map{}
 		mappings := map[string]string{"SOURCE_VAR": "TARGET_VAR"}
-		SetEnvironmentVariableMappings(inputs, mappings)
+		inputs = SetEnvironmentVariableMappings(inputs, mappings)
 
 		// Create provider state
 		old := newProviderState("pkgA", "test-provider", "id1", false, inputs)
@@ -1033,7 +1037,7 @@ func TestEnvironmentVariableMappings(t *testing.T) {
 		require.NotNil(t, p)
 
 		// Verify the mappings can be retrieved from the original inputs
-		retrieved, err := GetEnvironmentVariableMappings(old.Inputs)
+		retrieved, err := GetEnvironmentVariableMappings(resource.FromResourcePropertyMap(old.Inputs))
 		require.NoError(t, err)
 		assert.Equal(t, mappings, retrieved)
 	})
@@ -1053,15 +1057,15 @@ func TestEnvironmentVariableMappings(t *testing.T) {
 		urn := resource.NewURN("test", "test", "", typ, "test-provider")
 
 		// Create news with env mappings
-		news := resource.PropertyMap{}
+		news := property.Map{}
 		mappings := map[string]string{"MY_VAR": "PROVIDER_VAR"}
-		SetEnvironmentVariableMappings(news, mappings)
+		news = SetEnvironmentVariableMappings(news, mappings)
 
 		// Check should succeed and preserve the mappings
 		check, err := r.Check(t.Context(), plugin.CheckRequest{
-			URN:  urn,
-			Olds: resource.PropertyMap{},
-			News: news,
+			URN:       urn,
+			OldInputs: property.Map{},
+			NewInputs: news,
 		})
 		require.NoError(t, err)
 		assert.Empty(t, check.Failures)
@@ -1087,15 +1091,15 @@ func TestEnvironmentVariableMappings(t *testing.T) {
 		urn := resource.NewURN("test", "test", "", typ, "test-provider")
 
 		// Create inputs with env mappings
-		inputs := resource.PropertyMap{}
+		inputs := property.Map{}
 		mappings := map[string]string{"MY_VAR": "PROVIDER_VAR"}
-		SetEnvironmentVariableMappings(inputs, mappings)
+		inputs = SetEnvironmentVariableMappings(inputs, mappings)
 
 		// Call Check first
 		check, err := r.Check(t.Context(), plugin.CheckRequest{
-			URN:  urn,
-			Olds: resource.PropertyMap{},
-			News: inputs,
+			URN:       urn,
+			OldInputs: property.Map{},
+			NewInputs: inputs,
 		})
 		require.NoError(t, err)
 
@@ -1133,14 +1137,14 @@ func TestEnvMappingsPassedToHost(t *testing.T) {
 				pkg:     tokens.Package(descriptor.Name),
 				version: semver.MustParse("1.0.0"),
 				//nolint:lll
-				checkConfig: func(urn resource.URN, olds, news resource.PropertyMap, allowUnknowns bool) (resource.PropertyMap, []plugin.CheckFailure, error) {
+				checkConfig: func(urn resource.URN, olds, news property.Map, allowUnknowns bool) (property.Map, []plugin.CheckConfigFailure, error) {
 					return news, nil, nil
 				},
 				//nolint:lll
-				diffConfig: func(urn resource.URN, olds, news resource.PropertyMap, allowUnknowns bool, ignoreChanges []string) (plugin.DiffResult, error) {
+				diffConfig: func(urn resource.URN, olds, news property.Map, allowUnknowns bool, ignoreChanges []string) (plugin.DiffResult, error) {
 					return plugin.DiffResult{}, nil
 				},
-				config: func(inputs resource.PropertyMap) error {
+				config: func(inputs property.Map) error {
 					return nil
 				},
 			}, nil
@@ -1152,15 +1156,15 @@ func TestEnvMappingsPassedToHost(t *testing.T) {
 
 	typ := providers.MakeProviderType(tokens.Package("testPackage"))
 	urn := resource.NewURN("test", "test", "", typ, "test-provider")
-	inputs := resource.PropertyMap{}
+	inputs := property.Map{}
 	mappings := map[string]string{"CUSTOM_VAR": "PROVIDER_VAR"}
-	SetEnvironmentVariableMappings(inputs, mappings)
+	inputs = SetEnvironmentVariableMappings(inputs, mappings)
 
 	// Load the provider and pass env to host
 	_, err := r.Check(t.Context(), plugin.CheckRequest{
-		URN:  urn,
-		Olds: resource.PropertyMap{},
-		News: inputs,
+		URN:       urn,
+		OldInputs: property.Map{},
+		NewInputs: inputs,
 	})
 	require.NoError(t, err)
 
@@ -1214,16 +1218,16 @@ func TestSameUpdateRace_UpdateFirst(t *testing.T) {
 					pkg:     "pkgA",
 					version: semver.MustParse("1.0.0"),
 					checkConfig: func(
-						urn resource.URN, olds, news resource.PropertyMap, allowUnknowns bool,
-					) (resource.PropertyMap, []plugin.CheckFailure, error) {
+						urn resource.URN, olds, news property.Map, allowUnknowns bool,
+					) (property.Map, []plugin.CheckConfigFailure, error) {
 						return news, nil, nil
 					},
 					diffConfig: func(
-						urn resource.URN, olds, news resource.PropertyMap, allowUnknowns bool, ignoreChanges []string,
+						urn resource.URN, olds, news property.Map, allowUnknowns bool, ignoreChanges []string,
 					) (plugin.DiffResult, error) {
 						return plugin.DiffResult{Changes: plugin.DiffSome}, nil
 					},
-					config: func(resource.PropertyMap) error { return nil },
+					config: func(property.Map) error { return nil },
 				},
 			}
 			providersMu.Lock()
@@ -1238,14 +1242,14 @@ func TestSameUpdateRace_UpdateFirst(t *testing.T) {
 
 	urn := resource.NewURN("test", "test", "", providers.MakeProviderType("pkgA"), "default")
 	id := resource.ID("id1")
-	oldInputs := resource.PropertyMap{"version": resource.NewProperty("1.0.0")}
-	newInputs := resource.PropertyMap{"version": resource.NewProperty("1.0.0"), "foo": resource.NewProperty("bar")}
+	oldInputs := property.NewMap(map[string]property.Value{"version": property.New("1.0.0")})
+	newInputs := property.NewMap(map[string]property.Value{"version": property.New("1.0.0"), "foo": property.New("bar")})
 
 	// First, do the Check/Diff/Update flow to register the provider with new config.
 	check, err := r.Check(t.Context(), plugin.CheckRequest{
-		URN:  urn,
-		Olds: oldInputs,
-		News: newInputs,
+		URN:       urn,
+		OldInputs: oldInputs,
+		NewInputs: newInputs,
 	})
 	require.NoError(t, err)
 
@@ -1302,16 +1306,16 @@ func TestSameUpdateRace_SameFirst(t *testing.T) {
 					pkg:     "pkgA",
 					version: semver.MustParse("1.0.0"),
 					checkConfig: func(
-						urn resource.URN, olds, news resource.PropertyMap, allowUnknowns bool,
-					) (resource.PropertyMap, []plugin.CheckFailure, error) {
+						urn resource.URN, olds, news property.Map, allowUnknowns bool,
+					) (property.Map, []plugin.CheckConfigFailure, error) {
 						return news, nil, nil
 					},
 					diffConfig: func(
-						urn resource.URN, olds, news resource.PropertyMap, allowUnknowns bool, ignoreChanges []string,
+						urn resource.URN, olds, news property.Map, allowUnknowns bool, ignoreChanges []string,
 					) (plugin.DiffResult, error) {
 						return plugin.DiffResult{Changes: plugin.DiffSome}, nil
 					},
-					config: func(resource.PropertyMap) error { return nil },
+					config: func(property.Map) error { return nil },
 				},
 			}
 			providersMu.Lock()
@@ -1326,8 +1330,8 @@ func TestSameUpdateRace_SameFirst(t *testing.T) {
 
 	urn := resource.NewURN("test", "test", "", providers.MakeProviderType("pkgA"), "default")
 	id := resource.ID("id1")
-	oldInputs := resource.PropertyMap{"version": resource.NewProperty("1.0.0")}
-	newInputs := resource.PropertyMap{"version": resource.NewProperty("1.0.0"), "foo": resource.NewProperty("bar")}
+	oldInputs := property.NewMap(map[string]property.Value{"version": property.New("1.0.0")})
+	newInputs := property.NewMap(map[string]property.Value{"version": property.New("1.0.0"), "foo": property.New("bar")})
 
 	// First, call Same (as EnsureProvider would) with old state.
 	// This simulates EnsureProvider running before the Update completes.
@@ -1343,9 +1347,9 @@ func TestSameUpdateRace_SameFirst(t *testing.T) {
 
 	// Now do the Check/Diff/Update flow.
 	check, err := r.Check(t.Context(), plugin.CheckRequest{
-		URN:  urn,
-		Olds: oldInputs,
-		News: newInputs,
+		URN:       urn,
+		OldInputs: oldInputs,
+		NewInputs: newInputs,
 	})
 	require.NoError(t, err)
 
@@ -1401,16 +1405,16 @@ func TestSameUpdateRace_Concurrent(t *testing.T) {
 							pkg:     "pkgA",
 							version: semver.MustParse("1.0.0"),
 							checkConfig: func(
-								urn resource.URN, olds, news resource.PropertyMap, allowUnknowns bool,
-							) (resource.PropertyMap, []plugin.CheckFailure, error) {
+								urn resource.URN, olds, news property.Map, allowUnknowns bool,
+							) (property.Map, []plugin.CheckConfigFailure, error) {
 								return news, nil, nil
 							},
 							diffConfig: func(
-								urn resource.URN, olds, news resource.PropertyMap, allowUnknowns bool, ignoreChanges []string,
+								urn resource.URN, olds, news property.Map, allowUnknowns bool, ignoreChanges []string,
 							) (plugin.DiffResult, error) {
 								return plugin.DiffResult{Changes: plugin.DiffSome}, nil
 							},
-							config: func(resource.PropertyMap) error { return nil },
+							config: func(property.Map) error { return nil },
 						},
 					}
 					providersMu.Lock()
@@ -1425,14 +1429,14 @@ func TestSameUpdateRace_Concurrent(t *testing.T) {
 
 			urn := resource.NewURN("test", "test", "", providers.MakeProviderType("pkgA"), "default")
 			id := resource.ID("id1")
-			oldInputs := resource.PropertyMap{"version": resource.NewProperty("1.0.0")}
-			newInputs := resource.PropertyMap{"version": resource.NewProperty("1.0.0"), "foo": resource.NewProperty("bar")}
+			oldInputs := property.NewMap(map[string]property.Value{"version": property.New("1.0.0")})
+			newInputs := property.NewMap(map[string]property.Value{"version": property.New("1.0.0"), "foo": property.New("bar")})
 
 			// Do Check first (outside of goroutines) since Update depends on it.
 			check, err := r.Check(t.Context(), plugin.CheckRequest{
-				URN:  urn,
-				Olds: oldInputs,
-				News: newInputs,
+				URN:       urn,
+				OldInputs: oldInputs,
+				NewInputs: newInputs,
 			})
 			require.NoError(t, err)
 

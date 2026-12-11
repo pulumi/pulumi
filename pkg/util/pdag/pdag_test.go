@@ -203,7 +203,7 @@ func TestDAG_Walk_EmptyDAG(t *testing.T) {
 	dag := pdag.New[struct{}]()
 
 	err := dag.Walk(t.Context(), func(context.Context, struct{}) error {
-		t.Fatal("should not be called")
+		assert.Fail(t, "should not be called")
 		return nil
 	})
 
@@ -569,9 +569,9 @@ func TestNewNode_BlocksUntilDone(t *testing.T) {
 	// Make sure that no nodes will be processed before we call close.
 	select {
 	case <-n1Done:
-		t.Fatal("n1 should not be processed before done1() is called")
+		require.FailNow(t, "n1 should not be processed before done1() is called")
 	case <-n2Done:
-		t.Fatal("n2 should not be processed before done1() is called")
+		require.FailNow(t, "n2 should not be processed before done1() is called")
 	case <-time.After(100 * time.Millisecond): // no nodes processed
 	}
 
@@ -580,13 +580,13 @@ func TestNewNode_BlocksUntilDone(t *testing.T) {
 	select {
 	case <-n1Done: // n1 was processed
 	case <-time.After(1 * time.Second):
-		t.Fatal("n1 should be processed after done1() is called")
+		require.FailNow(t, "n1 should be processed after done1() is called")
 	}
 
 	// n2 is still not done, so we need to wait
 	select {
 	case <-n2Done:
-		t.Fatal("n2 should not be processed before done2() is called")
+		require.FailNow(t, "n2 should not be processed before done2() is called")
 	case <-time.After(100 * time.Millisecond): // Wait
 	}
 
@@ -649,9 +649,10 @@ func TestNewNode_WaitsForPrerequisiteDone(t *testing.T) {
 	// Verify that no nodes are processed even though done2() was called
 	select {
 	case <-n1Done:
-		t.Fatal("n1 should not be processed before done1() is called")
+		require.FailNow(t, "n1 should not be processed before done1() is called")
 	case <-n2Done:
-		t.Fatal("n2 should not be processed before done1() is called (even though done2() was called)")
+		require.FailNow(t,
+			"n2 should not be processed before done1() is called (even though done2() was called)")
 	case <-time.After(100 * time.Millisecond):
 	}
 

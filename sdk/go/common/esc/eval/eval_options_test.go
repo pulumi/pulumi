@@ -37,12 +37,12 @@ func chainDepth(v *esc.Value) int {
 // topologies without testdata files.
 type inlineEnvironments map[string][]byte
 
-func (e inlineEnvironments) LoadEnvironment(_ context.Context, name string) ([]byte, Decrypter, error) {
+func (e inlineEnvironments) LoadEnvironment(_ context.Context, name string) ([]byte, string, Decrypter, error) {
 	src, ok := e[name]
 	if !ok {
-		return nil, nil, os.ErrNotExist
+		return nil, "", nil, os.ErrNotExist
 	}
-	return src, rot128{}, nil
+	return src, name, rot128{}, nil
 }
 
 func (e inlineEnvironments) AuthorizeImport(_ context.Context, _ string, _ string, _ bool) error {
@@ -67,7 +67,7 @@ func evalShared(t *testing.T, envs inlineEnvironments, opts EvalOptions) esc.Val
 	require.NoError(t, err)
 	result, diags := EvalEnvironment(t.Context(), "root", env, rot128{}, testProviders{},
 		envs, execContext, opts)
-	require.False(t, diags.HasErrors(), "%v", diags)
+	require.False(t, diags.HasErrors(), diags)
 	require.NotNil(t, result)
 	return result.Properties["shared"]
 }
@@ -112,7 +112,7 @@ func TestEvalEnvironment_TraceModeNone_NestedData(t *testing.T) {
 
 	result, diags := EvalEnvironment(t.Context(), "root", env, rot128{}, testProviders{},
 		envs, execContext, EvalOptions{TraceMode: TraceModeNone})
-	require.False(t, diags.HasErrors(), "%v", diags)
+	require.False(t, diags.HasErrors(), diags)
 	require.NotNil(t, result)
 
 	obj := result.Properties["obj"]

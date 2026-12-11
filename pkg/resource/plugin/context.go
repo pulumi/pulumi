@@ -17,6 +17,7 @@ package plugin
 import (
 	"context"
 	"io"
+	"path/filepath"
 	"sync"
 
 	"github.com/opentracing/opentracing-go"
@@ -48,6 +49,9 @@ type Context struct {
 
 	// Environment injected into every plugin launched with this context, appended by ExecPlugin.
 	CloudCredentialEnv map[string]string
+
+	// If non-nil, called with each product hint that providers loaded with this context report for their failures.
+	HintRecorder func(Hint)
 
 	DebugTraceMutex *sync.Mutex // used internally to syncronize debug tracing
 
@@ -189,12 +193,15 @@ func (ctx *Context) ProjectPlugins() []workspace.ProjectPlugin {
 // shared by several contexts.
 func NewContext(ctx context.Context, d, statusD diag.Sink, host Host, _ ConfigSource,
 	pwd string, runtimeOptions map[string]any, disableProviderPreview bool,
-	parentSpan opentracing.Span,
+	parentSpan opentracing.Span, cloudCredentialEnv map[string]string,
 ) (*Context, error) {
 	// TODO: really this ought to just take plugins *workspace.Plugins and packages map[string]workspace.PackageSpec
 	// as args, but yaml depends on this function so *sigh*. For now just see if there's a project we should be using,
 	// and use it if there is.
+	// The project's plugin and package paths are relative to the project
+	// directory, so that directory is the root when a project is found.
 	projPath, err := workspace.DetectProjectPath()
+	root := pwd
 	var plugins *workspace.Plugins
 	var packages map[string]workspace.PackageSpec
 	if err == nil && projPath != "" {
@@ -202,11 +209,12 @@ func NewContext(ctx context.Context, d, statusD diag.Sink, host Host, _ ConfigSo
 		if err == nil {
 			plugins = project.Plugins
 			packages = project.GetPackageSpecs()
+			root = filepath.Dir(projPath)
 		}
 	}
 
-	return NewContextWithRoot(ctx, d, statusD, host, pwd, pwd, runtimeOptions,
-		disableProviderPreview, parentSpan, plugins, packages, nil)
+	return NewContextWithRoot(ctx, d, statusD, host, pwd, root, runtimeOptions,
+		disableProviderPreview, parentSpan, plugins, packages, nil, cloudCredentialEnv)
 }
 
 // NewContextWithRoot is a variation of NewContext that also sets known project Root. Additionally accepts Plugins
@@ -214,6 +222,7 @@ func NewContextWithRoot(ctx context.Context, d, statusD diag.Sink, host Host,
 	pwd, root string, runtimeOptions map[string]any, disableProviderPreview bool,
 	parentSpan opentracing.Span, plugins *workspace.Plugins, packages map[string]workspace.PackageSpec,
 	config map[config.Key]string,
+	cloudCredentialEnv map[string]string,
 ) (*Context, error) {
 	contract.Assertf(host != nil, "host cannot be nil")
 	if d == nil {
@@ -224,11 +233,9 @@ func NewContextWithRoot(ctx context.Context, d, statusD diag.Sink, host Host,
 	}
 
 	var projectName tokens.PackageName
-	var project *workspace.Project
 	projPath, err := workspace.DetectProjectPath()
 	if err == nil && projPath != "" {
 		if p, loadErr := workspace.LoadProject(projPath); loadErr == nil {
-			project = p
 			projectName = p.Name
 		}
 	}
@@ -249,7 +256,7 @@ func NewContextWithRoot(ctx context.Context, d, statusD diag.Sink, host Host,
 		disableProviderPreview: disableProviderPreview,
 		config:                 config,
 		projectName:            projectName,
-		CloudCredentialEnv:     pulumiCloudCredentialEnv(env.Global(), project),
+		CloudCredentialEnv:     cloudCredentialEnv,
 	}
 
 	projectPlugins, err := projectPluginsFromProject(pctx, plugins, packages)
@@ -287,13 +294,14 @@ func NewContextWithRoot(ctx context.Context, d, statusD diag.Sink, host Host,
 // Unlike [NewContext] or [NewContextWithRoot], NewContextWithHost does not accept a nil host.
 // The host is owned by the caller: closing the returned context does not close the host.
 //
-// d, statusD and parentSpan may all be nil.
+// d, statusD, parentSpan, and cloudCredentialEnv may all be nil.
 func NewContextWithHost(
 	ctx context.Context,
 	d, statusD diag.Sink,
 	host Host,
 	pwd, root string,
 	parentSpan opentracing.Span,
+	cloudCredentialEnv map[string]string,
 ) (*Context, error) {
 	contract.Assertf(host != nil, "NewContextWithHost requires a non-nil host")
 	if d == nil {
@@ -315,6 +323,8 @@ func NewContextWithHost(
 		DebugTraceMutex: &sync.Mutex{},
 		cancel:          cancel,
 		baseContext:     ctx,
+
+		CloudCredentialEnv: cloudCredentialEnv,
 	}
 
 	if err := pctx.startServices(host); err != nil {

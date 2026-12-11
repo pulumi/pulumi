@@ -42,10 +42,12 @@ import { gatherExplicitDependencies, getAllTransitivelyReferencedResourceURNs } 
 import { invoke } from "./invoke";
 import {
     failPendingRegistration,
+    getParentStackTraceHandle,
     getPendingResourceRegistrations,
     getStore,
     PendingResourceRegistration,
 } from "./state";
+import { ensureNotInStateMigration } from "./stateMigration";
 
 import { isGrpcError } from "../errors";
 import {
@@ -79,38 +81,12 @@ import * as aliasproto from "../proto/alias_pb";
 import { Callback } from "../proto/callback_pb";
 import * as provproto from "../proto/provider_pb";
 import * as resproto from "../proto/resource_pb";
-import * as sourceproto from "../proto/source_pb";
+import { marshalSourcePosition, marshalStackTrace } from "./stackTrace";
 
 export interface SourcePosition {
     uri: string;
     line: number;
     column: number;
-}
-
-function marshalSourcePosition(sourcePosition?: SourcePosition) {
-    if (sourcePosition === undefined) {
-        return undefined;
-    }
-    const pos = new sourceproto.SourcePosition();
-    pos.setUri(sourcePosition.uri);
-    pos.setLine(sourcePosition.line);
-    pos.setColumn(sourcePosition.column);
-    return pos;
-}
-
-function marshalStackTrace(stackTrace?: (SourcePosition | undefined)[]) {
-    if (stackTrace === undefined) {
-        return undefined;
-    }
-    const trace = new sourceproto.StackTrace();
-    trace.setFramesList(
-        stackTrace.map((pos) => {
-            const frame = new sourceproto.StackFrame();
-            frame.setPc(marshalSourcePosition(pos)!);
-            return frame;
-        }),
-    );
-    return trace;
 }
 
 interface ResourceResolverOperation {
@@ -249,9 +225,7 @@ export function getResource(
                                             rpcError: grpc.ServiceError | null,
                                             innerResponse: resproto.ResourceInvokeResponse | undefined,
                                         ) => {
-                                            log.debug(
-                                                `getResource Invoke RPC finished: err: ${rpcError}, resp: ${innerResponse}`,
-                                            );
+                                            log.debug(`getResource Invoke RPC finished: err: ${rpcError}`);
                                             if (rpcError) {
                                                 if (
                                                     rpcError.code === grpc.status.UNAVAILABLE ||
@@ -263,6 +237,9 @@ export function getResource(
                                                     (<any>preallocError).code = rpcError.code;
                                                 }
 
+                                                Object.defineProperty(preallocError, "metadata", {
+                                                    value: rpcError.metadata,
+                                                });
                                                 preallocError.message = `failed to get resource:urn=${urn}: ${rpcError.message}`;
                                                 reject(new Error(rpcError.details));
                                             } else {
@@ -345,6 +322,7 @@ export function readResource(
     if (!opts.id) {
         throw new Error("Cannot read resource whose options are lacking an ID value");
     }
+    const parentStackTraceHandle = getParentStackTraceHandle();
     const id: Promise<Input<ID>> = output(opts.id).promise(true);
 
     const label = `resource:${name}[${t}]#...`;
@@ -390,6 +368,7 @@ export function readResource(
                 req.setAdditionalsecretoutputsList((<any>opts).additionalSecretOutputs || []);
                 req.setSourceposition(marshalSourcePosition(sourcePosition));
                 req.setStacktrace(marshalStackTrace(stackTrace));
+                req.setParentstacktracehandle(parentStackTraceHandle || "");
                 req.setPackageref(packageRefStr || "");
 
                 // Now run the operation, serializing the invocation if necessary.
@@ -408,9 +387,7 @@ export function readResource(
                                             rpcError: grpc.ServiceError | null,
                                             innerResponse: resproto.ReadResourceResponse | undefined,
                                         ) => {
-                                            log.debug(
-                                                `ReadResource RPC finished: ${label}; err: ${rpcError}, resp: ${innerResponse}`,
-                                            );
+                                            log.debug(`ReadResource RPC finished: ${label}; err: ${rpcError}`);
                                             if (rpcError) {
                                                 if (
                                                     rpcError.code === grpc.status.UNAVAILABLE ||
@@ -422,6 +399,9 @@ export function readResource(
                                                     (<any>preallocError).code = rpcError.code;
                                                 }
 
+                                                Object.defineProperty(preallocError, "metadata", {
+                                                    value: rpcError.metadata,
+                                                });
                                                 preallocError.message = `failed to read resource #${resolvedID} '${name}' [${t}]: ${rpcError.message}`;
                                                 reject(preallocError);
                                             } else {
@@ -438,6 +418,8 @@ export function readResource(
                             resp = {
                                 getUrn: () => mockurn,
                                 getProperties: () => req.getProperties(),
+                                getResult: () => 0,
+                                getUnknown: () => false,
                             };
                         }
                     } catch (e) {
@@ -445,13 +427,42 @@ export function readResource(
                         resp = {
                             getUrn: () => "",
                             getProperties: () => undefined,
+                            getResult: () => 0,
+                            getUnknown: () => false,
                         };
                     }
 
-                    // Now resolve everything: the URN, the ID (supplied as input), and the output properties.
+                    // Now resolve everything: the URN, the ID, and the output properties.
                     resop.resolveURN(resp.getUrn(), err);
-                    resop.resolveID!(resolvedID, resolvedID !== undefined, err);
-                    await resolveOutputs(res, t, name, props, resp.getProperties(), {}, resop.resolvers, err);
+                    // Prefer the id returned by the provider's Read, which may differ from the id
+                    // supplied on the request (e.g. a provider that normalizes it to a canonical
+                    // form). An empty response id during preview means "unknown"; during update it
+                    // indicates an older engine that did not populate the field, in which case we
+                    // fall back to the request id for back-compat.
+                    const respID = resp.getId?.() || "";
+                    if (respID !== "") {
+                        resop.resolveID!(respID as ID, true, err);
+                    } else if (isDryRun()) {
+                        resop.resolveID!(undefined as any, false, err);
+                    } else {
+                        resop.resolveID!(resolvedID, resolvedID !== undefined, err);
+                    }
+                    // A skipped read reports Unknown=true and a failed read reports a non-success result;
+                    // resolve outputs as unknown in both cases so dependents propagate unknowns instead of
+                    // seeing empty values as real.
+                    const resultFailed = resp.getResult() !== resproto.Result.SUCCESS;
+                    const unknown = !isDryRun() && resp.getUnknown();
+                    await resolveOutputs(
+                        res,
+                        t,
+                        name,
+                        resultFailed ? {} : props,
+                        resultFailed ? undefined : resp.getProperties(),
+                        {},
+                        resop.resolvers,
+                        err,
+                        resultFailed || unknown,
+                    );
                     done();
                 });
             })
@@ -461,6 +472,107 @@ export function readResource(
                 throw err;
             }),
         label,
+    );
+}
+
+/**
+ * Checks whether a resource exists in the provider without actually reading or importing it.
+ */
+export function existsResource(
+    type: string,
+    id: Input<string>,
+    props?: Inputs,
+    opts?: CustomResourceOptions,
+    packageRef?: Promise<string | undefined>,
+): Output<boolean> {
+    opts = opts || {};
+
+    const label = `existsResource[${type}]`;
+    log.debug(`Checking resource existence: t=${type}`);
+
+    const idPromise = output(id).promise(true);
+
+    const resultPromise = debuggablePromise(
+        (async (): Promise<{ exists: boolean; known: boolean }> => {
+            const monitor = getMonitor();
+
+            const resolvedID = await serializeProperty(label, await idPromise, new Set(), {
+                keepOutputValues: false,
+            });
+
+            // During previews, if the ID is unknown, we can't check existence, so the result is unknown.
+            if (resolvedID === undefined) {
+                return { exists: false, known: false };
+            }
+
+            // Serialize properties if provided.
+            const serializedProps = props ? await serializeProperties(label, props, { keepOutputValues: false }) : {};
+
+            // Resolve provider reference.
+            let providerRef: string | undefined;
+            if (opts!.provider) {
+                const providerURN = await opts!.provider.urn.promise();
+                const providerID = (await opts!.provider.id.promise()) || "";
+                providerRef = `${providerURN}::${providerID}`;
+            }
+
+            // Resolve parent URN.
+            let parentURN = "";
+            if (opts!.parent) {
+                const parentOutput = getParentURN(opts!.parent);
+                parentURN = (await parentOutput.promise()) || "";
+            }
+
+            // Resolve package ref if available.
+            let packageRefStr: string | undefined;
+            if (packageRef !== undefined) {
+                packageRefStr = await packageRef;
+                if (packageRefStr !== undefined) {
+                    // If we have a package reference we don't need to pass the version or plugin download URL.
+                    opts!.version = "";
+                    opts!.pluginDownloadURL = "";
+                }
+            }
+
+            const req = new resproto.ExistsResourceRequest();
+            req.setType(type);
+            req.setId(resolvedID);
+            req.setParent(parentURN);
+            req.setProperties(gstruct.Struct.fromJavaScript(serializedProps));
+            req.setProvider(providerRef || "");
+            req.setVersion(opts!.version || "");
+            req.setPlugindownloadurl(opts!.pluginDownloadURL || "");
+            req.setPackageref(packageRefStr || "");
+
+            if (!monitor) {
+                // In test mode without a monitor, report a known existing resource.
+                return { exists: true, known: true };
+            }
+
+            const resp = await new Promise<resproto.ExistsResourceResponse>((resolve, reject) => {
+                monitor.existsResource(
+                    req,
+                    (rpcError: grpc.ServiceError | null, innerResponse: resproto.ExistsResourceResponse) => {
+                        if (rpcError) {
+                            reject(new Error(`failed to check existence of resource [${type}]: ${rpcError.message}`));
+                        } else {
+                            resolve(innerResponse);
+                        }
+                    },
+                );
+            });
+
+            return { exists: resp.getExists(), known: !resp.getUnknown() };
+        })(),
+        label,
+    );
+
+    return new Output<boolean>(
+        [],
+        resultPromise.then((r) => r.exists),
+        /*isKnown*/ resultPromise.then((r) => r.known),
+        /*isSecret*/ Promise.resolve(false),
+        /*allResources*/ Promise.resolve(new Set<Resource>()),
     );
 }
 
@@ -543,8 +655,13 @@ export function registerResource(
     stackTrace?: (SourcePosition | undefined)[],
     packageRef?: Promise<string | undefined>,
 ): void {
+    const parentStackTraceHandle = getParentStackTraceHandle();
     const label = `resource:${name}[${t}]`;
     log.debug(`Registering resource: t=${t}, name=${name}, custom=${custom}, remote=${remote}`);
+
+    if (opts.stateMigrations !== undefined && opts.stateMigrations.length > 0 && !getStore().supportsStateMigrations) {
+        throw new Error("The Pulumi CLI does not support state migrations. Please update the Pulumi CLI");
+    }
 
     // Wait for all values to be available, and then perform the RPC.
     const done = rpcKeepAlive();
@@ -580,6 +697,18 @@ export function registerResource(
 
                     for (const transform of opts.transforms) {
                         callbacks.push(await callbackServer.registerTransform(transform));
+                    }
+                }
+
+                const stateMigrations: Callback[] = [];
+                if (opts.stateMigrations !== undefined && opts.stateMigrations.length > 0) {
+                    const callbackServer = getCallbacks();
+                    if (callbackServer === undefined) {
+                        throw new Error("Callback server could not initialize");
+                    }
+
+                    for (const migration of opts.stateMigrations) {
+                        stateMigrations.push(await callbackServer.registerStateMigration(migration));
                     }
                 }
 
@@ -677,7 +806,9 @@ export function registerResource(
                 req.setAliasspecs(true);
                 req.setSourceposition(marshalSourcePosition(sourcePosition));
                 req.setStacktrace(marshalStackTrace(stackTrace));
+                req.setParentstacktracehandle(parentStackTraceHandle || "");
                 req.setTransformsList(callbacks);
+                req.setStateMigrationsList(stateMigrations);
                 req.setSupportsresultreporting(true);
                 req.setHooks(hooks);
 
@@ -746,15 +877,14 @@ export function registerResource(
                                                 }
 
                                                 // Node lets us hack the message as long as we do it before accessing the `stack` property.
-                                                log.debug(
-                                                    `RegisterResource RPC finished: ${label}; err: ${rpcErr}, resp: ${innerResponse}`,
-                                                );
+                                                log.debug(`RegisterResource RPC finished: ${label}; err: ${rpcErr}`);
+                                                Object.defineProperty(preallocError, "metadata", {
+                                                    value: rpcErr.metadata,
+                                                });
                                                 preallocError.message = `failed to register new resource ${name} [${t}]: ${rpcErr.message}`;
                                                 reject(preallocError);
                                             } else {
-                                                log.debug(
-                                                    `RegisterResource RPC finished: ${label}; err: ${rpcErr}, resp: ${innerResponse}`,
-                                                );
+                                                log.debug(`RegisterResource RPC finished: ${label}; err: ${rpcErr}`);
                                                 resolve(innerResponse);
                                             }
                                         },
@@ -786,22 +916,17 @@ export function registerResource(
                         };
                     }
 
-                    // If the engine reported that the resource failed or was skipped, synthesize
-                    // an error so downstream outputs reject. This allows `pulumi.recover` to
-                    // intercept the failure.
+                    // If the engine reported that the resource failed, resolve all of its outputs as
+                    // unknown so the rest of the program can continue.
                     const resultFailed = resp.getResult() !== resproto.Result.SUCCESS;
-                    let effectiveErr = err;
-                    if (!effectiveErr && resultFailed) {
-                        effectiveErr = new Error(`resource ${name} [${t}] failed to register`);
-                    }
 
-                    resop.resolveURN(resp.getUrn(), effectiveErr);
+                    resop.resolveURN(resp.getUrn(), err);
 
                     // Note: 'id || undefined' is intentional.  We intentionally collapse falsy values to
                     // undefined so that later parts of our system don't have to deal with values like 'null'.
                     if (resop.resolveID) {
                         const id = resp.getId() || undefined;
-                        resop.resolveID(id, id !== undefined, effectiveErr);
+                        resop.resolveID(id, id !== undefined, err);
                     }
 
                     const deps: Record<string, Resource[]> = {};
@@ -820,11 +945,11 @@ export function registerResource(
                         res,
                         t,
                         name,
-                        props,
-                        resp.getObject(),
+                        resultFailed ? {} : props,
+                        resultFailed ? undefined : resp.getObject(),
                         deps,
                         resop.resolvers,
-                        effectiveErr,
+                        err,
                         resultFailed || unknown,
                     );
                     done();
@@ -1285,7 +1410,9 @@ async function resolveOutputs(
     // outputs.  If the same property exists in the inputs and outputs states, the output wins.
     const allProps: Record<string, any> = {};
     if (outputs) {
-        Object.assign(allProps, deserializeProperties(outputs, keepUnknowns));
+        // Unknown outputs from the engine are always unknown, even during an update: a resource's outputs may
+        // depend on resources that failed or are awaiting.
+        Object.assign(allProps, deserializeProperties(outputs, true));
     }
 
     const label = `resource:${name}[${t}]#...`;
@@ -1312,6 +1439,8 @@ async function resolveOutputs(
  * outputs.
  */
 export function registerResourceOutputs(res: Resource, outputs: Inputs | Promise<Inputs> | Output<Inputs>) {
+    ensureNotInStateMigration("register resource outputs");
+
     // Now run the operation. Note that we explicitly do not serialize output registration with
     // respect to other resource operations, as outputs may depend on properties of other resources
     // that will not resolve until later turns. This would create a circular promise chain that can
@@ -1345,10 +1474,7 @@ export function registerResourceOutputs(res: Resource, outputs: Inputs | Promise
                             monitor.registerResourceOutputs(
                                 req,
                                 (err: grpc.ServiceError | null, innerResponse: gempty.Empty | undefined) => {
-                                    log.debug(
-                                        `RegisterResourceOutputs RPC finished: urn=${urn}; ` +
-                                            `err: ${err}, resp: ${innerResponse}`,
-                                    );
+                                    log.debug(`RegisterResourceOutputs RPC finished: urn=${urn}; ` + `err: ${err}`);
                                     if (err) {
                                         // If the monitor is unavailable, it is in the process of shutting down or has already
                                         // shut down. Don't emit an error and don't do any more RPCs, just exit.
@@ -1362,10 +1488,7 @@ export function registerResourceOutputs(res: Resource, outputs: Inputs | Promise
 
                                         reject(err);
                                     } else {
-                                        log.debug(
-                                            `RegisterResourceOutputs RPC finished: urn=${urn}; ` +
-                                                `err: ${err}, resp: ${innerResponse}`,
-                                        );
+                                        log.debug(`RegisterResourceOutputs RPC finished: urn=${urn}; ` + `err: ${err}`);
                                         resolve();
                                     }
                                 },
@@ -1431,6 +1554,8 @@ function runAsyncResourceOp(label: string, callback: () => Promise<void>, serial
 }
 
 export async function registerResourceHook(hook: ResourceHook) {
+    ensureNotInStateMigration("register resource hook");
+
     if (!getStore().supportsResourceHooks) {
         throw new Error("The Pulumi CLI does not support resource hooks. Please update the Pulumi CLI");
     }
@@ -1444,6 +1569,8 @@ export async function registerResourceHook(hook: ResourceHook) {
 }
 
 export async function registerErrorHook(hook: ErrorHook) {
+    ensureNotInStateMigration("register error hook");
+
     if (!getStore().supportsErrorHooks) {
         throw new Error("The Pulumi CLI does not support error hooks. Please update the Pulumi CLI");
     }

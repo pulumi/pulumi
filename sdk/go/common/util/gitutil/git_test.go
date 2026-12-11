@@ -15,6 +15,8 @@
 package gitutil
 
 import (
+	"crypto/ed25519"
+	crand "crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
@@ -29,10 +31,15 @@ import (
 
 	"github.com/blang/semver"
 	git "github.com/go-git/go-git/v6"
+	"github.com/go-git/go-git/v6/config"
 	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/plumbing/transport"
 	"github.com/go-git/go-git/v6/plumbing/transport/http"
+	gitssh "github.com/go-git/go-git/v6/plumbing/transport/ssh"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/net/nettest"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
@@ -454,13 +461,135 @@ func TestTryGetVCSInfoFromSSHRemote(t *testing.T) {
 
 // mockSSHConfig allows tests to mock SSH key paths.
 type mockSSHConfig struct {
-	path string
-	err  error
+	path          string
+	identityAgent string
+	err           error
 }
 
 // GetKeyPath returns a canned response for SSH config.
 func (c *mockSSHConfig) GetStrict(host, key string) (string, error) {
+	if key == "IdentityAgent" {
+		return c.identityAgent, c.err
+	}
 	return c.path, c.err
+}
+
+func TestApplyInsteadOf(t *testing.T) {
+	t.Parallel()
+
+	rules := []*config.URL{
+		{Name: "git@github.com:", InsteadOfs: []string{"https://github.com/"}},
+		{Name: "git@work:pulumi/", InsteadOfs: []string{"https://github.com/pulumi/"}},
+	}
+
+	assert.Equal(t, "git@github.com:other/repo.git",
+		applyInsteadOf("https://github.com/other/repo.git", rules))
+	assert.Equal(t, "git@work:pulumi/pulumi.git",
+		applyInsteadOf("https://github.com/pulumi/pulumi.git", rules))
+	assert.Equal(t, "https://gitlab.com/a/b.git", applyInsteadOf("https://gitlab.com/a/b.git", rules))
+	assert.Equal(t, "https://github.com/a/b.git", applyInsteadOf("https://github.com/a/b.git", nil))
+}
+
+// startTestSSHAgent serves an in-process SSH agent holding the given key on a
+// Unix socket and returns the socket path.
+func startTestSSHAgent(t *testing.T, key any) string {
+	t.Helper()
+
+	keyring := agent.NewKeyring()
+	require.NoError(t, keyring.Add(agent.AddedKey{PrivateKey: key}))
+
+	// nettest picks a short path; t.TempDir() can exceed the Unix socket path limit on macOS.
+	l, err := nettest.NewLocalListener("unix")
+	require.NoError(t, err)
+	t.Cleanup(func() { contract.IgnoreClose(l) })
+
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer contract.IgnoreClose(conn)
+				_ = agent.ServeAgent(keyring, conn)
+			}()
+		}
+	}()
+
+	return l.Addr().String()
+}
+
+//nolint:paralleltest // subtests use t.Setenv
+func TestGetSSHAgentAuth(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("IdentityAgent Unix sockets are not used on Windows")
+	}
+
+	_, key, err := ed25519.GenerateKey(crand.Reader)
+	require.NoError(t, err)
+	pub, err := ssh.NewPublicKey(key.Public())
+	require.NoError(t, err)
+
+	// Signing happens after the callback returns, so the connection must stay open.
+	requireAgentKey := func(t *testing.T, auth *gitssh.PublicKeysCallback) {
+		t.Helper()
+		require.NotNil(t, auth)
+		assert.Equal(t, "git", auth.User)
+
+		signers, err := auth.Callback()
+		require.NoError(t, err)
+		require.Len(t, signers, 1)
+		assert.Equal(t, pub.Marshal(), signers[0].PublicKey().Marshal())
+
+		data := []byte("data to sign")
+		sig, err := signers[0].Sign(crand.Reader, data)
+		require.NoError(t, err)
+		require.NoError(t, pub.Verify(data, sig))
+	}
+
+	t.Run("socket path", func(t *testing.T) {
+		socketPath := startTestSSHAgent(t, key)
+		dir, name := filepath.Split(socketPath)
+		t.Setenv("HOME", dir)
+		t.Setenv("TEST_AGENT_DIR", dir)
+
+		identityAgents := []string{socketPath, "~/" + name, "$TEST_AGENT_DIR/" + name, "${TEST_AGENT_DIR}/" + name}
+		for _, identityAgent := range identityAgents {
+			auth, err := getSSHAgentAuth("git", "github.com", &mockSSHConfig{identityAgent: identityAgent})
+			require.NoError(t, err, identityAgent)
+			requireAgentKey(t, auth)
+		}
+	})
+
+	t.Run("falls back to SSH_AUTH_SOCK", func(t *testing.T) {
+		t.Setenv("SSH_AUTH_SOCK", startTestSSHAgent(t, key))
+		missing := filepath.Join(t.TempDir(), "missing.sock")
+
+		// Unset, explicit, disabled, unreachable and invalid IdentityAgent values.
+		for _, identityAgent := range []string{"", "SSH_AUTH_SOCK", "none", missing, "~user/agent.sock"} {
+			auth, err := getSSHAgentAuth("git", "github.com", &mockSSHConfig{identityAgent: identityAgent})
+			require.NoError(t, err, identityAgent)
+			requireAgentKey(t, auth)
+		}
+	})
+
+	t.Run("used by Parse when no key file is usable", func(t *testing.T) {
+		ptesting.Unsetenv(t, "SSH_AUTH_SOCK")
+
+		parser := urlAuthParser{
+			sshConfig: &mockSSHConfig{
+				path:          filepath.Join(t.TempDir(), "missing-key"),
+				identityAgent: startTestSSHAgent(t, key),
+			},
+		}
+
+		_, auth, err := parser.Parse("git@github.com:pulumi/templates.git")
+		require.NoError(t, err)
+		callback, ok := auth.(sshAuth).auth.(*gitssh.PublicKeysCallback)
+		require.True(t, ok)
+		requireAgentKey(t, callback)
+		assert.Contains(t, parser.sshKeys, "github.com")
+	})
 }
 
 func TestParseAuthURL(t *testing.T) {
@@ -652,8 +781,7 @@ func TestParseAuthURL(t *testing.T) {
 
 	t.Run("with passphrase-protected key and wrong environment variable (agent unavailable)", func(t *testing.T) {
 		t.Setenv(env.GitSSHPassphrase.Var().Name(), "incorrect passphrase")
-		t.Setenv("SSH_AUTH_SOCK", "")
-		os.Unsetenv("SSH_AUTH_SOCK") // t.Setenv above will restore it after the test
+		ptesting.Unsetenv(t, "SSH_AUTH_SOCK")
 
 		parser := urlAuthParser{
 			sshConfig: &mockSSHConfig{path: generateSSHKey(t, "correct passphrase")},
@@ -681,8 +809,7 @@ func TestParseAuthURL(t *testing.T) {
 	t.Run("Don't cache on error", func(t *testing.T) {
 		// Regression test for https://github.com/pulumi/pulumi/issues/16637
 		t.Setenv(env.GitSSHPassphrase.Var().Name(), "incorrect passphrase")
-		t.Setenv("SSH_AUTH_SOCK", "")
-		os.Unsetenv("SSH_AUTH_SOCK") // t.Setenv above will restore it after the test
+		ptesting.Unsetenv(t, "SSH_AUTH_SOCK")
 
 		parser := urlAuthParser{
 			sshConfig: &mockSSHConfig{path: generateSSHKey(t, "correct passphrase")},
@@ -757,6 +884,32 @@ func TestGitCloneAndCheckoutRevision(t *testing.T) {
 	}
 }
 
+// TestGitCloneOrPullThroughAbsoluteSymlink is a regression test for
+// https://github.com/pulumi/pulumi/issues/24286: cloning into a path that
+// traverses a symlink with an absolute target (e.g. a home directory
+// symlinked to an NFS mount) must work. go-git v6 accesses local paths
+// through os.Root, which rejects absolute symlink targets.
+func TestGitCloneOrPullThroughAbsoluteSymlink(t *testing.T) {
+	t.Parallel()
+
+	base := t.TempDir()
+	real := filepath.Join(base, "real")
+	require.NoError(t, os.Mkdir(real, 0o755))
+	link := filepath.Join(base, "link")
+	require.NoError(t, os.Symlink(real, link))
+	dest := filepath.Join(link, "templates")
+
+	ref := plumbing.NewBranchReferenceName("main")
+
+	// Clone, then run again to exercise the pull path.
+	require.NoError(t, GitCloneOrPull(t.Context(), "testdata/revision-test.git", ref, dest, false))
+	require.NoError(t, GitCloneOrPull(t.Context(), "testdata/revision-test.git", ref, dest, false))
+
+	content, err := os.ReadFile(filepath.Join(dest, "test"))
+	require.NoError(t, err)
+	assert.Equal(t, "HEAD\n", string(content))
+}
+
 func TestGetLatestTagOrHash(t *testing.T) {
 	t.Parallel()
 
@@ -787,6 +940,141 @@ func TestGetLatestTagOrHash(t *testing.T) {
 			v, err := GetLatestTagOrHash(t.Context(), c.dataDir)
 			require.NoError(t, err)
 			assert.Equal(t, c.expected.String(), v.String())
+		})
+	}
+}
+
+func TestWithCredentialsHint(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		endpoint    string
+		err         error
+		contains    []string
+		notContains []string
+	}{
+		{
+			name:     "github auth required names GITHUB_TOKEN",
+			endpoint: "https://github.com/acme/private.git",
+			err:      transport.ErrAuthenticationRequired,
+			contains: []string{"GITHUB_TOKEN", "insteadOf"},
+		},
+		{
+			name:     "gitlab authorization failed names GITLAB_TOKEN",
+			endpoint: "https://gitlab.com/acme/private.git",
+			err:      transport.ErrAuthorizationFailed,
+			contains: []string{"GITLAB_TOKEN"},
+		},
+		{
+			name:     "azure devops repository not found names AZURE_DEV_OPS_TOKEN",
+			endpoint: "https://dev.azure.com/acme/project/_git/private",
+			err:      transport.ErrRepositoryNotFound,
+			contains: []string{"AZURE_DEV_OPS_TOKEN"},
+		},
+		{
+			name:     "bitbucket auth required names BITBUCKET_TOKEN",
+			endpoint: "https://bitbucket.org/acme/private.git",
+			err:      transport.ErrAuthenticationRequired,
+			contains: []string{"BITBUCKET_TOKEN"},
+		},
+		{
+			name:        "unknown host names the generic options",
+			endpoint:    "https://git.example.com/acme/private.git",
+			err:         transport.ErrAuthenticationRequired,
+			contains:    []string{"GENERIC_VCS_TOKEN", "GIT_USERNAME", "GIT_PASSWORD"},
+			notContains: []string{"GITHUB_TOKEN"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := withCredentialsHint(tt.endpoint, nil, fmt.Errorf("cloning: %w", tt.err))
+			require.ErrorIs(t, err, tt.err, "the original error must stay in the chain")
+			for _, s := range tt.contains {
+				assert.Contains(t, err.Error(), s)
+			}
+			for _, s := range tt.notContains {
+				assert.NotContains(t, err.Error(), s)
+			}
+		})
+	}
+}
+
+func TestWithCredentialsHintLeavesOtherErrorsAlone(t *testing.T) {
+	t.Parallel()
+
+	other := errors.New("connection reset")
+	assert.Same(t, other, withCredentialsHint("https://github.com/acme/repo.git", nil, other),
+		"a non-auth error must be returned unchanged")
+
+	assert.Same(t, transport.ErrAuthenticationRequired,
+		withCredentialsHint("git@github.com:acme/repo.git", nil, transport.ErrAuthenticationRequired),
+		"an SSH remote must not get the token hint")
+
+	supplied := httpAuth{&http.BasicAuth{Username: "x-access-token", Password: "rejected"}}
+	assert.Same(t, transport.ErrAuthorizationFailed,
+		withCredentialsHint("https://github.com/acme/repo.git", supplied, transport.ErrAuthorizationFailed),
+		"a remote that rejected supplied credentials must not get the token hint")
+}
+
+func TestCredentialsHintDependsOnEnvironment(t *testing.T) {
+	realInsteadOfRules := globalInsteadOfRules
+	globalInsteadOfRules = func() []*config.URL { return nil }
+	t.Cleanup(func() { globalInsteadOfRules = realInsteadOfRules })
+
+	tests := []struct {
+		name     string
+		env      map[string]string
+		url      string
+		wantHint string
+	}{
+		{
+			name: "GITHUB_TOKEN set for a GitHub URL omits the hint",
+			env:  map[string]string{"GITHUB_TOKEN": "token-1"},
+			url:  "https://github.com/acme/private.git",
+		},
+		{
+			name:     "GITHUB_TOKEN set for a GitLab URL hints at GITLAB_TOKEN",
+			env:      map[string]string{"GITHUB_TOKEN": "token-1"},
+			url:      "https://gitlab.com/acme/private.git",
+			wantHint: "GITLAB_TOKEN",
+		},
+		{
+			name: "GITLAB_TOKEN set for a GitLab URL omits the hint",
+			env:  map[string]string{"GITLAB_TOKEN": "token-1"},
+			url:  "https://gitlab.com/acme/private.git",
+		},
+		{
+			name:     "no credentials set for a GitHub URL hints at GITHUB_TOKEN",
+			url:      "https://github.com/acme/private.git",
+			wantHint: "GITHUB_TOKEN",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, v := range []string{
+				"GITHUB_TOKEN", "GITLAB_TOKEN", "AZURE_DEV_OPS_TOKEN", "BITBUCKET_TOKEN",
+				"GENERIC_VCS_TOKEN", "GIT_USERNAME", "GIT_PASSWORD",
+			} {
+				t.Setenv(v, "")
+			}
+			for k, v := range tt.env {
+				t.Setenv(k, v)
+			}
+
+			endpoint, auth, err := getAuthForURL(tt.url)
+			require.NoError(t, err)
+
+			cloneErr := fmt.Errorf("cloning: %w", transport.ErrAuthenticationRequired)
+			got := withCredentialsHint(endpoint, auth, cloneErr)
+			if tt.wantHint == "" {
+				assert.Same(t, cloneErr, got, "the error must be unchanged when credentials for the host are set")
+				return
+			}
+			require.ErrorIs(t, got, transport.ErrAuthenticationRequired, "the original error must stay in the chain")
+			assert.Contains(t, got.Error(), tt.wantHint, "the hint must name the host's token variable")
 		})
 	}
 }

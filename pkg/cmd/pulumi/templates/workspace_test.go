@@ -25,7 +25,6 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
-//nolint:paralleltest // mutates env vars and shared temporary agent credentials
 func TestRetrievePrivatePulumiCloudTemplateFallsBackToAgentCredentials(t *testing.T) {
 	oldAgentCreds, err := workspace.GetAgentStoredCredentials()
 	require.NoError(t, err)
@@ -54,6 +53,6 @@ func TestRetrievePrivatePulumiCloudTemplateFallsBackToAgentCredentials(t *testin
 	require.NoError(t, workspace.StoreAgentAccount(cloudURL, workspace.Account{AccessToken: "agent-token"}, true))
 
 	_, err = retrievePrivatePulumiCloudTemplate(server.URL + "/templates/private.zip")
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Equal(t, "token agent-token", gotAuth)
 }

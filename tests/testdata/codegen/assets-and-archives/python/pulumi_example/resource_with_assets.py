@@ -68,7 +68,7 @@ class ResourceWithAssets(pulumi.CustomResource):
                  resource_name: str,
                  opts: Optional[pulumi.ResourceOptions] = None,
                  archive: pulumi.Input[Optional[pulumi.Archive]] = None,
-                 nested: pulumi.Input[Optional[Union['TypeWithAssetsArgs', 'TypeWithAssetsArgsDict']]] = None,
+                 nested: pulumi.Input[Optional[Union['TypeWithAssetsArgs', 'TypeWithAssetsArgsDict', 'outputs.TypeWithAssets']]] = None,
                  source: pulumi.Input[Optional[Union[pulumi.Asset, pulumi.Archive]]] = None,
                  __props__=None):
         """
@@ -102,7 +102,7 @@ class ResourceWithAssets(pulumi.CustomResource):
                  resource_name: str,
                  opts: Optional[pulumi.ResourceOptions] = None,
                  archive: pulumi.Input[Optional[pulumi.Archive]] = None,
-                 nested: pulumi.Input[Optional[Union['TypeWithAssetsArgs', 'TypeWithAssetsArgsDict']]] = None,
+                 nested: pulumi.Input[Optional[Union['TypeWithAssetsArgs', 'TypeWithAssetsArgsDict', 'outputs.TypeWithAssets']]] = None,
                  source: pulumi.Input[Optional[Union[pulumi.Asset, pulumi.Archive]]] = None,
                  __props__=None):
         opts = pulumi.ResourceOptions.merge(_utilities.get_resource_opts_defaults(), opts)
@@ -145,6 +145,12 @@ class ResourceWithAssets(pulumi.CustomResource):
         __props__.__dict__["asset"] = None
         __props__.__dict__["nested"] = None
         return ResourceWithAssets(resource_name, opts=opts, __props__=__props__)
+
+    @staticmethod
+    def exists(id: pulumi.Input[str],
+            opts: Optional[pulumi.ResourceOptions] = None) -> pulumi.Output[bool]:
+        __props__: dict = {}
+        return pulumi.runtime.exists_resource(None, 'example:index:ResourceWithAssets', id, __props__, opts or pulumi.ResourceOptions())
 
     @_builtins.property
     @pulumi.getter

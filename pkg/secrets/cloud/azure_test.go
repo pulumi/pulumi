@@ -23,6 +23,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys"
+	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 
 	"github.com/stretchr/testify/assert"
@@ -36,11 +37,13 @@ func getAzureCaller(ctx context.Context, t *testing.T) *azidentity.DefaultAzureC
 
 	credentials, err := azidentity.NewDefaultAzureCredential(nil)
 	if err != nil {
-		t.Skipf("Skipping, could not load azure config: %s", err)
+		ptesting.SecretUnavailablef(t, "could not load Azure config: %s", err)
 	}
-	_, err = credentials.GetToken(ctx, policy.TokenRequestOptions{})
+	_, err = credentials.GetToken(ctx, policy.TokenRequestOptions{
+		Scopes: []string{"https://vault.azure.net/.default"},
+	})
 	if err != nil && strings.Contains(err.Error(), "failed to acquire a token") {
-		t.Skipf("Skipping, could not acquire Azure token: %s", err)
+		ptesting.SecretUnavailablef(t, "could not acquire Azure token: %s", err)
 	}
 	return credentials
 }
@@ -248,5 +251,5 @@ func TestAzureKeyVaultKeyError(t *testing.T) {
 `
 
 	_, err := NewCloudSecretsManagerFromState([]byte(cloudState))
-	require.ErrorContains(t, err, "unmarshalling state: illegal base64 data at input byte 3")
+	require.ErrorContains(t, err, "illegal base64 data at input byte 3")
 }

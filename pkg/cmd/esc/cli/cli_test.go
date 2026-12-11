@@ -42,6 +42,7 @@ import (
 	"github.com/hashicorp/hcl/v2"
 	"github.com/pgavlin/fx/v2"
 	"github.com/pgavlin/fx/v2/maps"
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/esc/cli/client"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
@@ -125,7 +126,7 @@ func (tfs testFS) Remove(name string) error {
 type testEnviron map[string]string
 
 func TestMain(m *testing.M) {
-	os.Unsetenv("PULUMI_API")
+	os.Unsetenv("PULUMI_API") //nolint:forbidigo // TestMain has no t
 	os.Exit(m.Run())
 }
 
@@ -201,7 +202,7 @@ type testEnvironments struct {
 	environments map[string]*testEnvironment
 }
 
-func (e *testEnvironments) LoadEnvironment(ctx context.Context, ref string) ([]byte, eval.Decrypter, error) {
+func (e *testEnvironments) LoadEnvironment(ctx context.Context, ref string) ([]byte, string, eval.Decrypter, error) {
 	var name string
 
 	// This "emulates" the backend behavior of resolving refs
@@ -214,9 +215,9 @@ func (e *testEnvironments) LoadEnvironment(ctx context.Context, ref string) ([]b
 
 	env, ok := e.environments[name]
 	if !ok {
-		return nil, nil, errors.New("not found")
+		return nil, "", nil, errors.New("not found")
 	}
-	return env.latest().yaml, rot128{}, nil
+	return env.latest().yaml, ref, rot128{}, nil
 }
 
 func (e *testEnvironments) AuthorizeImport(_ context.Context, _ string, _ string, _ bool) error {
@@ -241,6 +242,7 @@ type testEnvironment struct {
 	revisionTags      map[string]int
 	tags              map[string]string
 	deletionProtected bool
+	gatedActions      []string
 	webhooks          []client.EnvironmentWebhook
 	webhookDeliveries map[string][]client.EnvironmentWebhookDelivery
 	schedules         []client.ScheduledAction
@@ -260,6 +262,35 @@ type testPulumiClient struct {
 	// submittedChangeRequests records submitted change requests in call order, so tests can assert
 	// that a command actually submits the change requests it creates.
 	submittedChangeRequests []submittedChangeRequest
+
+	changeRequests map[string]*testChangeRequest
+}
+
+type testChangeRequest struct {
+	client.ChangeRequest
+	orgName      string
+	baseRevision int
+	openRequest  *client.EnvironmentOpenRequest
+	approvers    []client.ChangeRequestUser
+	events       []client.ChangeRequestEvent
+}
+
+func (c *testPulumiClient) addChangeRequestEvent(cr *testChangeRequest, e client.ChangeRequestEvent) {
+	e.ID = strconv.Itoa(len(cr.events) + 1)
+	e.RevisionNumber = cr.LatestRevisionNumber
+	e.CreatedBy = client.ChangeRequestUser{Name: "Test User", GithubLogin: c.user}
+	cr.events = append(cr.events, e)
+}
+
+func (c *testPulumiClient) setChangeRequestStatus(cr *testChangeRequest, status, reason, comment string) {
+	c.addChangeRequestEvent(cr, client.ChangeRequestEvent{
+		EventType:      "status_changed",
+		PreviousStatus: cr.Status,
+		NewStatus:      status,
+		Reason:         reason,
+		Comment:        comment,
+	})
+	cr.Status = status
 }
 
 type submittedChangeRequest struct {
@@ -347,16 +378,16 @@ func mapDiags(diags syntax.Diagnostics) []client.EnvironmentDiagnostic {
 	}
 	out := make([]client.EnvironmentDiagnostic, len(diags))
 	for i, d := range diags {
-		var rng *esc.Range
+		var rng *cloudapitype.EscRange
 		if d.Subject != nil {
-			rng = &esc.Range{
+			rng = &cloudapitype.EscRange{
 				Environment: d.Subject.Filename,
-				Begin: esc.Pos{
+				Begin: cloudapitype.EscPos{
 					Line:   d.Subject.Start.Line,
 					Column: d.Subject.Start.Column,
 					Byte:   d.Subject.Start.Byte,
 				},
-				End: esc.Pos{
+				End: cloudapitype.EscPos{
 					Line:   d.Subject.End.Line,
 					Column: d.Subject.End.Column,
 					Byte:   d.Subject.End.Byte,
@@ -372,7 +403,6 @@ func mapDiags(diags syntax.Diagnostics) []client.EnvironmentDiagnostic {
 		out[i] = client.EnvironmentDiagnostic{
 			Range:    rng,
 			Summary:  d.Summary,
-			Detail:   d.Detail,
 			Severity: severity,
 		}
 	}
@@ -529,6 +559,10 @@ func (c *testPulumiClient) GetDefaultOrg(ctx context.Context) (string, error) {
 	return c.defaultOrg, nil
 }
 
+func (c *testPulumiClient) GetOrganizationID(ctx context.Context, orgName string) (string, error) {
+	return "test-org-id", nil
+}
+
 func (c *testPulumiClient) ListEnvironments(
 	ctx context.Context,
 	continuationToken string,
@@ -658,7 +692,17 @@ func (c *testPulumiClient) UpdateEnvironment(
 	}
 
 	if etag != "" && etag != latest.etag {
-		return nil, 0, errors.New("etag mismatch")
+		return nil, 0, &client.EnvironmentErrorResponse{
+			Code:    http.StatusConflict,
+			Message: "Conflict: the environment has changed since it was read",
+		}
+	}
+
+	if slices.Contains(env.gatedActions, "update") {
+		return nil, 0, &client.EnvironmentErrorResponse{
+			Code:    http.StatusConflict,
+			Message: "This environment requires updates to be approved via change request.",
+		}
 	}
 
 	envId := projectName + "/" + envName
@@ -719,7 +763,33 @@ func (c *testPulumiClient) CreateEnvironmentDraft(
 	}
 	diags, _, err = c.UpdateEnvironment(ctx, orgName, projectName, envName, yaml, "")
 	if err == nil && len(diags) == 0 {
-		return "00000000-0000-0000-0000-000000000000", []client.EnvironmentDiagnostic{}, nil
+		id := "00000000-0000-0000-0000-000000000000"
+		if c.changeRequests == nil {
+			c.changeRequests = map[string]*testChangeRequest{}
+		}
+		c.changeRequests[id] = &testChangeRequest{
+			ChangeRequest: client.ChangeRequest{
+				ID:                   id,
+				Status:               "draft",
+				Action:               "update",
+				CreatedBy:            client.ChangeRequestUser{Name: "Test User", GithubLogin: c.user},
+				LatestRevisionNumber: 1,
+				Entity: client.ChangeRequestEntity{
+					EntityType: "environment",
+					Project:    projectName,
+					Name:       strings.TrimSuffix(envName, "_DRAFT"),
+				},
+			},
+			orgName:      orgName,
+			baseRevision: latest.number,
+		}
+		c.addChangeRequestEvent(c.changeRequests[id], client.ChangeRequestEvent{
+			EventType: "status_changed",
+			NewStatus: "draft",
+			Reason:    "change_request_created",
+		})
+		c.addChangeRequestEvent(c.changeRequests[id], client.ChangeRequestEvent{EventType: "revision_added"})
+		return id, []client.EnvironmentDiagnostic{}, nil
 	}
 	return "", diags, err
 }
@@ -765,7 +835,233 @@ func (c *testPulumiClient) SubmitChangeRequest(
 		changeRequestID: changeRequestID,
 		description:     description,
 	})
+	if cr, ok := c.changeRequests[changeRequestID]; ok {
+		c.setChangeRequestStatus(cr, "pending", "submitted_for_approval", "")
+		if description != nil {
+			cr.Description = *description
+		}
+	}
 	return nil
+}
+
+func (c *testPulumiClient) getChangeRequest(orgName, changeRequestID string) (*testChangeRequest, error) {
+	cr, ok := c.changeRequests[changeRequestID]
+	if !ok || cr.orgName != orgName {
+		return nil, errors.New("not found")
+	}
+	return cr, nil
+}
+
+func (c *testPulumiClient) ListChangeRequests(
+	ctx context.Context,
+	orgName string,
+	continuationToken string,
+) ([]client.ChangeRequest, string, error) {
+	var crs []client.ChangeRequest
+	for _, cr := range c.changeRequests {
+		if cr.orgName == orgName {
+			crs = append(crs, cr.ChangeRequest)
+		}
+	}
+	slices.SortFunc(crs, func(a, b client.ChangeRequest) int { return strings.Compare(a.ID, b.ID) })
+	return crs, "", nil
+}
+
+func (c *testPulumiClient) ListChangeRequestsForEntity(
+	ctx context.Context,
+	orgName string,
+	entityType string,
+	continuationToken string,
+) ([]client.ChangeRequest, string, error) {
+	return nil, "", errors.New("not implemented")
+}
+
+func (c *testPulumiClient) GetChangeRequest(
+	ctx context.Context,
+	orgName string,
+	changeRequestID string,
+) (*client.GetChangeRequestResponse, error) {
+	cr, err := c.getChangeRequest(orgName, changeRequestID)
+	if err != nil {
+		return nil, err
+	}
+	satisfied := len(cr.approvers) >= 1
+	return &client.GetChangeRequestResponse{
+		ChangeRequest: cr.ChangeRequest,
+		GateEvaluation: client.ChangeRequestGateEvaluation{
+			Satisfied: satisfied,
+			ApplicableGates: []client.ChangeGateEvaluation{{
+				ID:        "gate-1",
+				Name:      "Require approval",
+				Satisfied: satisfied,
+				RuleDetails: client.ChangeGateRuleEvaluation{
+					RuleType:          "approval_required",
+					RequiredApprovals: 1,
+					Approvers:         slices.Clone(cr.approvers),
+				},
+			}},
+		},
+	}, nil
+}
+
+func (c *testPulumiClient) ApproveChangeRequest(
+	ctx context.Context,
+	orgName string,
+	changeRequestID string,
+	revisionNumber int,
+	comment string,
+) error {
+	cr, err := c.getChangeRequest(orgName, changeRequestID)
+	if err != nil {
+		return err
+	}
+	if cr.Status == "applied" || cr.Status == "closed" {
+		return errors.New("change request is not active")
+	}
+	if revisionNumber != cr.LatestRevisionNumber {
+		return errors.New("revision mismatch")
+	}
+	for _, a := range cr.approvers {
+		if a.GithubLogin == c.user {
+			return errors.New("already approved")
+		}
+	}
+	cr.approvers = append(cr.approvers, client.ChangeRequestUser{Name: "Test User", GithubLogin: c.user})
+	c.addChangeRequestEvent(cr, client.ChangeRequestEvent{EventType: "approved_by_user", Comment: comment})
+	c.setChangeRequestStatus(cr, "ready", "gate_evaluation", "")
+	return nil
+}
+
+func (c *testPulumiClient) UnapproveChangeRequest(ctx context.Context, orgName, changeRequestID string) error {
+	cr, err := c.getChangeRequest(orgName, changeRequestID)
+	if err != nil {
+		return err
+	}
+	if len(cr.approvers) == 0 {
+		return errors.New("not approved")
+	}
+	cr.approvers = nil
+	c.addChangeRequestEvent(cr, client.ChangeRequestEvent{EventType: "unapproved_by_user"})
+	c.setChangeRequestStatus(cr, "pending", "gate_evaluation", "")
+	return nil
+}
+
+func (c *testPulumiClient) ApplyChangeRequest(
+	ctx context.Context,
+	orgName string,
+	changeRequestID string,
+) (*client.ChangeRequestApplyResult, error) {
+	cr, err := c.getChangeRequest(orgName, changeRequestID)
+	if err != nil {
+		return nil, err
+	}
+	if cr.Status != "ready" {
+		return nil, errors.New("change request is not approved")
+	}
+	if cr.Action == "open" {
+		c.setChangeRequestStatus(cr, "applied", "applied successfully", "")
+		return &client.ChangeRequestApplyResult{EntityURL: "https://app.fake.pulumi.com/" + orgName}, nil
+	}
+	yaml, _, err := c.GetEnvironmentDraft(ctx, orgName, cr.Entity.Project, cr.Entity.Name, changeRequestID)
+	if err != nil {
+		return nil, err
+	}
+	if _, _, err := c.UpdateEnvironment(ctx, orgName, cr.Entity.Project, cr.Entity.Name, yaml, ""); err != nil {
+		return nil, err
+	}
+	c.setChangeRequestStatus(cr, "applied", "applied successfully", "")
+	return &client.ChangeRequestApplyResult{EntityURL: "https://app.fake.pulumi.com/" + orgName}, nil
+}
+
+func (c *testPulumiClient) CloseChangeRequest(ctx context.Context, orgName, changeRequestID, comment string) error {
+	cr, err := c.getChangeRequest(orgName, changeRequestID)
+	if err != nil {
+		return err
+	}
+	if cr.Status == "applied" || cr.Status == "closed" {
+		return errors.New("change request is not active")
+	}
+	c.setChangeRequestStatus(cr, "closed", "manually_closed", comment)
+	return nil
+}
+
+func (c *testPulumiClient) AddChangeRequestComment(
+	ctx context.Context,
+	orgName string,
+	changeRequestID string,
+	comment string,
+) error {
+	cr, err := c.getChangeRequest(orgName, changeRequestID)
+	if err != nil {
+		return err
+	}
+	c.addChangeRequestEvent(cr, client.ChangeRequestEvent{EventType: "commented", Comment: comment})
+	return nil
+}
+
+func (c *testPulumiClient) ListChangeRequestEvents(
+	ctx context.Context,
+	orgName string,
+	changeRequestID string,
+	continuationToken string,
+) ([]client.ChangeRequestEvent, string, error) {
+	cr, err := c.getChangeRequest(orgName, changeRequestID)
+	if err != nil {
+		return nil, "", err
+	}
+	return slices.Clone(cr.events), "", nil
+}
+
+func (c *testPulumiClient) GetEnvironmentDraftStatus(
+	ctx context.Context,
+	orgName string,
+	projectName string,
+	envName string,
+	changeRequestID string,
+) (*client.EnvironmentDraftStatus, error) {
+	cr, err := c.getChangeRequest(orgName, changeRequestID)
+	if err != nil {
+		return nil, err
+	}
+	_, latest, err := c.getEnvironment(orgName, projectName, envName, "")
+	if err != nil {
+		return nil, err
+	}
+	return &client.EnvironmentDraftStatus{
+		BaseRevision:        cr.baseRevision,
+		EnvironmentRevision: latest.number,
+		DraftRevisionNumber: cr.LatestRevisionNumber,
+	}, nil
+}
+
+// RebaseEnvironmentDraft reports a conflict over the whole definition whenever the environment has
+// moved past the draft's base revision.
+func (c *testPulumiClient) RebaseEnvironmentDraft(
+	ctx context.Context,
+	orgName string,
+	projectName string,
+	envName string,
+	changeRequestID string,
+) (*client.EnvironmentDraftRebaseResponse, error) {
+	cr, err := c.getChangeRequest(orgName, changeRequestID)
+	if err != nil {
+		return nil, err
+	}
+	_, latest, err := c.getEnvironment(orgName, projectName, envName, "")
+	if err != nil {
+		return nil, err
+	}
+	resp := &client.EnvironmentDraftRebaseResponse{
+		ChangeRequestID:     changeRequestID,
+		DraftRevisionNumber: cr.LatestRevisionNumber,
+		Conflicts:           []client.EnvironmentDraftConflict{},
+	}
+	if latest.number != cr.baseRevision {
+		resp.Conflicts = append(resp.Conflicts, client.EnvironmentDraftConflict{
+			StartLine: 1, EndLine: 3, HeadStartLine: 1, HeadEndLine: 4, DraftStartLine: 1, DraftEndLine: 3,
+		})
+	}
+	return resp, nil
 }
 
 func (c *testPulumiClient) DeleteEnvironment(ctx context.Context, orgName, projectName, envName string) error {
@@ -803,6 +1099,7 @@ func (c *testPulumiClient) OpenEnvironmentDraft(
 	projectName string,
 	envName string,
 	changeRequestID string,
+	revision *int,
 	duration time.Duration,
 ) (string, []client.EnvironmentDiagnostic, error) {
 	envName = envName + "_DRAFT"
@@ -826,6 +1123,24 @@ func (c *testPulumiClient) CheckYAMLEnvironment(
 	opts ...client.CheckYAMLOption,
 ) (*esc.Environment, []client.EnvironmentDiagnostic, error) {
 	return c.checkEnvironment(ctx, orgName, "<yaml>", yaml, opts)
+}
+
+func (c *testPulumiClient) EncryptSecrets(
+	ctx context.Context,
+	orgName string,
+	projectName string,
+	envName string,
+	plaintexts [][]byte,
+) ([]string, error) {
+	ciphertexts := make([]string, len(plaintexts))
+	for i, plaintext := range plaintexts {
+		ciphertext, err := eval.EncryptSecret(ctx, rot128{}, plaintext)
+		if err != nil {
+			return nil, err
+		}
+		ciphertexts[i] = base64.StdEncoding.EncodeToString(ciphertext)
+	}
+	return ciphertexts, nil
 }
 
 func (c *testPulumiClient) OpenYAMLEnvironment(
@@ -1541,18 +1856,77 @@ func (c *testPulumiClient) CreateEnvironmentOpenRequest(
 		return nil, errors.New("environment not found")
 	}
 
-	// Mock implementation for testing
+	id := "test-request-id-12345"
+	if c.changeRequests == nil {
+		c.changeRequests = map[string]*testChangeRequest{}
+	}
+	c.changeRequests[id] = &testChangeRequest{
+		ChangeRequest: client.ChangeRequest{
+			ID:                   id,
+			Status:               "draft",
+			Action:               "open",
+			CreatedBy:            client.ChangeRequestUser{Name: "Test User", GithubLogin: c.user},
+			LatestRevisionNumber: 1,
+			Entity:               client.ChangeRequestEntity{EntityType: "environment", Project: projectName, Name: envName},
+		},
+		orgName: orgName,
+		openRequest: &client.EnvironmentOpenRequest{
+			GrantExpirationSeconds: grantExpirationSeconds,
+			AccessDurationSeconds:  accessDurationSeconds,
+		},
+	}
+	c.addChangeRequestEvent(c.changeRequests[id], client.ChangeRequestEvent{
+		EventType: "status_changed",
+		NewStatus: "draft",
+		Reason:    "change_request_created",
+	})
+
 	return &client.CreateEnvironmentOpenRequestResponse{
 		ChangeRequests: []client.EnvironmentOpenRequestChangeRequest{
 			{
 				ProjectName:          projectName,
 				EnvironmentName:      envName,
-				ChangeRequestID:      "test-request-id-12345",
+				ChangeRequestID:      id,
 				LatestRevisionNumber: 0,
 				ETag:                 "test-etag/0",
 			},
 		},
 	}, nil
+}
+
+func (c *testPulumiClient) GetEnvironmentOpenRequest(
+	ctx context.Context,
+	orgName string,
+	projectName string,
+	envName string,
+	changeRequestID string,
+) (*client.EnvironmentOpenRequest, error) {
+	cr, err := c.getChangeRequest(orgName, changeRequestID)
+	if err != nil || cr.openRequest == nil || cr.Entity.Project != projectName || cr.Entity.Name != envName {
+		return nil, errors.New("not found")
+	}
+	return cr.openRequest, nil
+}
+
+func (c *testPulumiClient) GetEnvironmentMetadata(
+	ctx context.Context,
+	orgName string,
+	projectName string,
+	envName string,
+) (*client.EnvironmentMetadata, error) {
+	env, ok := c.environments[path.Join(orgName, projectName, envName)]
+	if !ok {
+		return nil, errors.New("not found")
+	}
+	return &client.EnvironmentMetadata{GatedActions: env.gatedActions}, nil
+}
+
+func (c *testPulumiClient) ListEnvironmentChangeRequests(
+	ctx context.Context,
+	orgName string,
+	envID string,
+) ([]client.ChangeRequest, error) {
+	return nil, nil
 }
 
 func (c *testPulumiClient) GetEnvironmentSettings(
@@ -1703,6 +2077,11 @@ func (c *testExec) runScript(script string, cmd *exec.Cmd) error {
 				if flag&os.O_TRUNC != 0 {
 					f.Data = f.Data[:0]
 				}
+				if flag&(os.O_WRONLY|os.O_RDWR) == 0 {
+					// The interpreter copies non-*os.File input redirects through a pipe on another
+					// goroutine, so reads must not share Data with later writes.
+					return &testFile{f: &fstest.MapFile{Data: bytes.Clone(f.Data)}}, nil
+				}
 				return &testFile{f: f}, nil
 			},
 		),
@@ -1749,6 +2128,10 @@ type cliTestcaseRevision struct {
 
 type cliTestcaseRevisions struct {
 	Revisions []cliTestcaseRevision `yaml:"revisions,omitempty"`
+}
+
+type cliTestcaseEnvironmentGatedActions struct {
+	GatedActions []string `yaml:"gatedActions,omitempty"`
 }
 
 type cliTestcaseEnvironmentTags struct {
@@ -1942,6 +2325,9 @@ func loadTestcase(path string) (*cliTestcaseYAML, *cliTestcase, error) {
 			envTags = tags.Tags
 		}
 
+		var gated cliTestcaseEnvironmentGatedActions
+		_ = env.Decode(&gated)
+
 		var webhooks cliTestcaseEnvironmentWebhooks
 		var envWebhooks []client.EnvironmentWebhook
 		if err := env.Decode(&webhooks); webhooks.Webhooks != nil && err == nil {
@@ -2020,6 +2406,7 @@ func loadTestcase(path string) (*cliTestcaseYAML, *cliTestcase, error) {
 			revisions:    envRevisions,
 			revisionTags: revisionTags,
 			tags:         envTags,
+			gatedActions: gated.GatedActions,
 			webhooks:     envWebhooks,
 			schedules:    envSchedules,
 			referrers:    envReferrers,
@@ -2065,7 +2452,7 @@ func TestCLI(t *testing.T) {
 	path := filepath.Join("testdata")
 	entries, err := os.ReadDir(path)
 	require.NoError(t, err)
-	for _, e := range entries { //nolint:paralleltest,lll // non-thread-safe shared state
+	for _, e := range entries { //nolint:paralleltest // non-thread-safe shared state
 		t.Run(e.Name(), func(t *testing.T) {
 			if runtime.GOOS == "windows" && e.Name() == "run.yaml" {
 				// run.yaml exercises Unix shell semantics (source, echo -n, and file
@@ -2115,7 +2502,7 @@ func TestCLI(t *testing.T) {
 			if def.Error == "" {
 				require.NoError(t, err)
 			} else {
-				assert.Error(t, err)
+				assert.Error(t, err) //nolint:forbidigo // pre-existing
 			}
 
 			assert.Equal(t, testcase.expectedStdout, stdout.String())
@@ -2158,4 +2545,116 @@ func TestEnvOpenRequestSubmits(t *testing.T) {
 	assert.Nil(t, client.submittedChangeRequests[1].description)
 	require.NotNil(t, client.submittedChangeRequests[2].description)
 	assert.Equal(t, "Need prod access for incident 1234", *client.submittedChangeRequests[2].description)
+}
+
+func TestEnvDraftReasonSubmits(t *testing.T) {
+	t.Setenv("PULUMI_API", "")
+	t.Setenv("PULUMI_HOME", t.TempDir())
+
+	_, testcase, err := loadTestcase(filepath.Join("testdata", "env-draft-reason.yaml"))
+	require.NoError(t, err)
+
+	var stdout, stderr bytes.Buffer
+	err = testcase.exec.runScript(testcase.script, &exec.Cmd{
+		Path:   "<script>",
+		Args:   []string{"<script>"},
+		Stdin:  bytes.NewReader(nil),
+		Stdout: &stdout,
+		Stderr: &stderr,
+	})
+	require.NoError(t, err)
+
+	subs := testcase.exec.client.submittedChangeRequests
+	require.Len(t, subs, 2)
+	require.NotNil(t, subs[0].description)
+	assert.Equal(t, "Rotate foo", *subs[0].description)
+	assert.Nil(t, subs[1].description)
+}
+
+func TestEnvChangeRequestRejectsUnknownAction(t *testing.T) {
+	t.Setenv("PULUMI_API", "")
+	t.Setenv("PULUMI_HOME", t.TempDir())
+
+	_, testcase, err := loadTestcase(filepath.Join("testdata", "env-change-request.yaml"))
+	require.NoError(t, err)
+
+	run := func(script string) (string, error) {
+		var stdout, stderr bytes.Buffer
+		err := testcase.exec.runScript(script, &exec.Cmd{
+			Path:   "<script>",
+			Args:   []string{"<script>"},
+			Stdin:  bytes.NewReader(nil),
+			Stdout: &stdout,
+			Stderr: &stderr,
+		})
+		return stderr.String(), err
+	}
+
+	_, err = run("esc env init default/test\nesc env set default/test foo bar --draft\n")
+	require.NoError(t, err)
+
+	id := "00000000-0000-0000-0000-000000000000"
+	testcase.exec.client.changeRequests[id].Action = "delete"
+
+	for _, cmd := range []string{"get", "approve --yes", "apply --yes"} {
+		stderr, err := run("esc env approval " + cmd + " " + id + "\n")
+		assert.ErrorContains(t, err, "exit status 1", cmd)
+		assert.Contains(t, stderr, `unsupported action "delete"`, cmd)
+	}
+}
+
+func TestEnvChangeRequestRejectsNonEnvironment(t *testing.T) {
+	t.Setenv("PULUMI_API", "")
+	t.Setenv("PULUMI_HOME", t.TempDir())
+
+	_, testcase, err := loadTestcase(filepath.Join("testdata", "env-change-request.yaml"))
+	require.NoError(t, err)
+
+	run := func(script string) (string, error) {
+		var stdout, stderr bytes.Buffer
+		err := testcase.exec.runScript(script, &exec.Cmd{
+			Path:   "<script>",
+			Args:   []string{"<script>"},
+			Stdin:  bytes.NewReader(nil),
+			Stdout: &stdout,
+			Stderr: &stderr,
+		})
+		return stderr.String(), err
+	}
+
+	_, err = run("esc env init default/test\nesc env set default/test foo bar --draft\n")
+	require.NoError(t, err)
+
+	id := "00000000-0000-0000-0000-000000000000"
+	testcase.exec.client.changeRequests[id].Entity.EntityType = "policy_exceptions"
+
+	for cmd, msg := range map[string]string{
+		"get":    "is not an environment change request",
+		"diff":   "diff is only supported for environment drafts",
+		"rebase": "rebase is only supported for environment drafts",
+	} {
+		stderr, err := run("esc env approval " + cmd + " " + id + "\n")
+		assert.Error(t, err, cmd) //nolint:forbidigo // pre-existing
+		assert.Contains(t, stderr, msg, cmd)
+	}
+}
+
+func TestEnvChangeRequestAliasIsDeprecated(t *testing.T) {
+	t.Parallel()
+
+	root := New(nil)
+	approvals, _, err := root.Find([]string{"env", "approval"})
+	require.NoError(t, err)
+	alias, _, err := root.Find([]string{"env", "change-request"})
+	require.NoError(t, err)
+
+	assert.True(t, alias.Hidden)
+	assert.NotEmpty(t, alias.Deprecated)
+	require.Equal(t, len(approvals.Commands()), len(alias.Commands()))
+	for _, c := range approvals.Commands() {
+		sub, _, err := alias.Find([]string{c.Name()})
+		require.NoError(t, err, c.Name())
+		assert.Equal(t, c.Name(), sub.Name())
+		assert.Equal(t, "use `env approval "+c.Name()+"` instead", sub.Deprecated)
+	}
 }

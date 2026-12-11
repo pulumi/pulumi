@@ -124,7 +124,7 @@ func TestStartTemplatePublish(t *testing.T) {
 			resp, err := client.StartTemplatePublish(t.Context(), tt.source, tt.publisher, tt.templateName, tt.version)
 
 			if tt.expectedError != "" {
-				require.Error(t, err)
+				require.Error(t, err) //nolint:forbidigo // pre-existing
 				assert.Contains(t, err.Error(), tt.expectedError)
 				assert.Nil(t, resp)
 			} else {
@@ -215,7 +215,7 @@ func TestCompleteTemplatePublish(t *testing.T) {
 			)
 
 			if tt.expectedError != "" {
-				require.Error(t, err)
+				require.Error(t, err) //nolint:forbidigo // pre-existing
 				assert.Contains(t, err.Error(), tt.expectedError)
 			} else {
 				require.NoError(t, err)
@@ -425,7 +425,7 @@ func TestPublishTemplate_Integration(t *testing.T) {
 			err := registry.PublishTemplate(t.Context(), op)
 
 			if tt.errorMessage != "" {
-				require.Error(t, err)
+				require.Error(t, err) //nolint:forbidigo // pre-existing
 				assert.Contains(t, err.Error(), tt.errorMessage)
 			} else {
 				require.NoError(t, err)
@@ -531,7 +531,8 @@ func TestDownloadTemplate(t *testing.T) {
 		defer presignedServer.Close()
 
 		client := newMockClient(httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			t.Fatal("Should not call client server for presigned URLs")
+			assert.Fail(t, "Should not call client server for presigned URLs")
+			w.WriteHeader(http.StatusInternalServerError)
 		})))
 
 		presignedURL := presignedServer.URL + "/file.tar.gz?X-Amz-Expires=3600&X-Amz-Signature=abc123"
@@ -561,7 +562,8 @@ func TestDownloadTemplate(t *testing.T) {
 		defer foreignServer.Close()
 
 		clientServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			t.Fatal("Should not call client server for foreign URLs")
+			assert.Fail(t, "Should not call client server for foreign URLs")
+			w.WriteHeader(http.StatusInternalServerError)
 		}))
 		defer clientServer.Close()
 
@@ -591,7 +593,7 @@ func TestDownloadTemplate(t *testing.T) {
 		downloadURL := server.URL + "/api/template/download"
 
 		_, err := client.DownloadTemplate(t.Context(), downloadURL)
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 	})
 
 	t.Run("ErrorResponseFromPresignedURL", func(t *testing.T) {
@@ -605,13 +607,14 @@ func TestDownloadTemplate(t *testing.T) {
 		defer presignedServer.Close()
 
 		client := newMockClient(httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			t.Fatal("Should not call client server for presigned URLs")
+			assert.Fail(t, "Should not call client server for presigned URLs")
+			w.WriteHeader(http.StatusInternalServerError)
 		})))
 
 		presignedURL := presignedServer.URL + "/file.tar.gz?X-Amz-Expires=3600&X-Amz-Signature=abc123"
 
 		_, err := client.DownloadTemplate(t.Context(), presignedURL)
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Contains(t, err.Error(), "HTTP 403")
 		assert.Contains(t, err.Error(), "Access denied")
 	})
@@ -620,26 +623,28 @@ func TestDownloadTemplate(t *testing.T) {
 		t.Parallel()
 
 		client := newMockClient(httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			t.Fatal("Should not call client server for presigned URLs")
+			assert.Fail(t, "Should not call client server for presigned URLs")
+			w.WriteHeader(http.StatusInternalServerError)
 		})))
 
 		presignedURL := "http://127.0.0.1:1/invalid?X-Amz-Expires=3600&X-Amz-Signature=abc123"
 
 		_, err := client.DownloadTemplate(t.Context(), presignedURL)
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 	})
 
 	t.Run("InvalidPresignedURL", func(t *testing.T) {
 		t.Parallel()
 
 		client := newMockClient(httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			t.Fatal("Should not call client server for presigned URLs")
+			assert.Fail(t, "Should not call client server for presigned URLs")
+			w.WriteHeader(http.StatusInternalServerError)
 		})))
 
 		presignedURL := "://invalid-url?X-Amz-Expires=3600&X-Amz-Signature=abc123"
 
 		_, err := client.DownloadTemplate(t.Context(), presignedURL)
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 	})
 }
 
@@ -689,7 +694,6 @@ func TestListTemplates(t *testing.T) {
 		mockClient := newMockClient(mockServer)
 
 		// Call ListTemplates and collect results
-		//nolint:prealloc // capacity unknown ahead of time
 		searchResults := []apitype.TemplateMetadata{}
 		for tmpl, err := range registry.Templates(mockClient.ListTemplates(
 			t.Context(), registry.ListTemplatesOptions{Name: "my-template"},
@@ -757,7 +761,7 @@ func TestListTemplates(t *testing.T) {
 
 				responseData, err = json.Marshal(apitype.ListTemplatesResponse{
 					Templates:         firstPageTemplates,
-					ContinuationToken: ptr("next-page-token-1"),
+					ContinuationToken: new("next-page-token-1"),
 				})
 				require.NoError(t, err)
 			case 1:
@@ -767,7 +771,7 @@ func TestListTemplates(t *testing.T) {
 
 				responseData, err = json.Marshal(apitype.ListTemplatesResponse{
 					Templates:         secondPageTemplates,
-					ContinuationToken: ptr("next-page-token-2"),
+					ContinuationToken: new("next-page-token-2"),
 				})
 				require.NoError(t, err)
 			case 2:
@@ -788,7 +792,6 @@ func TestListTemplates(t *testing.T) {
 
 		mockClient := newMockClient(mockServer)
 
-		//nolint:prealloc // capacity unknown ahead of time
 		searchResults := []apitype.TemplateMetadata{}
 		for tmpl, err := range registry.Templates(mockClient.ListTemplates(
 			t.Context(), registry.ListTemplatesOptions{Name: "my-template"},

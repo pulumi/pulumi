@@ -26,8 +26,11 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/pulumi/pulumi/pkg/v3/display"
+	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
+	resourceanalyzer "github.com/pulumi/pulumi/pkg/v3/resource/analyzer"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
+	"github.com/pulumi/pulumi/pkg/v3/resource/stack"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/providers"
@@ -49,6 +52,7 @@ const clientRuntimeName = "client"
 func ProjectInfoContext(ctx context.Context, projinfo *Projinfo, host plugin.Host,
 	diag, statusDiag diag.Sink, disableProviderPreview bool,
 	tracingSpan opentracing.Span, config map[config.Key]string,
+	cloudCredentialEnv map[string]string,
 ) (string, string, *plugin.Context, error) {
 	contract.Requiref(projinfo != nil, "projinfo", "must not be nil")
 	contract.Requiref(host != nil, "host", "must not be nil")
@@ -67,7 +71,7 @@ func ProjectInfoContext(ctx context.Context, projinfo *Projinfo, host plugin.Hos
 
 	pctx, err := plugin.NewContextWithRoot(pluginCtx, diag, statusDiag, host, pwd, projinfo.Root,
 		projinfo.Proj.Runtime.Options(), disableProviderPreview, tracingSpan, projinfo.Proj.Plugins,
-		projinfo.Proj.GetPackageSpecs(), config)
+		projinfo.Proj.GetPackageSpecs(), config, cloudCredentialEnv)
 	if err != nil {
 		return "", "", nil, err
 	}
@@ -166,6 +170,11 @@ type deploymentOptions struct {
 	// Resources to import, if this is an import.
 	imports []deploy.Import
 
+	// the snippet list persisted before the deployment runs, and the tracker deciding which
+	// held-back snippet deletions may be persisted afterwards (see Update)
+	snippetsPrePersist []resource.Snippet
+	snippetDeletions   *snippetDeletionTracker
+
 	// true if this deployment is (only) a refresh operation. This should not be
 	// confused with UpdateOptions.Refresh, which will be true whenever a refresh
 	// is happening as part of an operation (e.g. `up --refresh`).
@@ -175,9 +184,15 @@ type deploymentOptions struct {
 	// operation preceding e.g. a refresh or destroy.
 	DryRun bool
 
+	// true if the resource monitor may accept state migration callbacks for this deployment.
+	supportsStateMigrations bool
+
 	// LoadedAnalyzers is populated by loadPolicyPlugins after policy packs are loaded
 	// and configured. This is the list that the step generator will run for policy checks.
 	LoadedAnalyzers []plugin.Analyzer
+
+	// PolicyExceptions is populated by loadPolicyPlugins with each loaded analyzer's policy exceptions.
+	PolicyExceptions map[plugin.Analyzer]resourceanalyzer.PolicyExceptions
 }
 
 // deploymentSourceFunc is a callback that will be used to prepare for, and evaluate, the "new" state for a stack.
@@ -205,6 +220,19 @@ func ensureHost(ctx context.Context, opts *deploymentOptions, span opentracing.S
 	return nil
 }
 
+type stateMigrationResourceSerializer struct{}
+
+func (stateMigrationResourceSerializer) Serialize(
+	ctx context.Context, state *pkgresource.State,
+) (apitype.ResourceV3, error) {
+	serialized, _, err := stack.SerializeResource(ctx, state, config.NopEncrypter, true /* showSecrets */)
+	return serialized, err
+}
+
+func (stateMigrationResourceSerializer) Deserialize(state apitype.ResourceV3) (*pkgresource.State, error) {
+	return stack.DeserializeResource(state, config.NopDecrypter)
+}
+
 // newDeployment creates a new deployment with the given context and options.
 func newDeployment(
 	ctx *Context,
@@ -223,7 +251,7 @@ func newDeployment(
 	projinfo := &Projinfo{Proj: proj, Root: info.Update.Root}
 
 	// Decrypt the configuration.
-	config, err := target.Config.Decrypt(target.Decrypter)
+	decryptedConfig, err := target.Config.Decrypt(target.Decrypter)
 	if err != nil {
 		return nil, fmt.Errorf("failed to decrypt config: %w", err)
 	}
@@ -233,10 +261,11 @@ func newDeployment(
 	// Create a context for plugins.
 	baseCtx := trace.ContextWithSpan(ctx.Cancel.Base(), info.otelSpan)
 	pwd, main, plugctx, err := ProjectInfoContext(baseCtx, projinfo, opts.host,
-		opts.Diag, opts.StatusDiag, opts.DisableProviderPreview, info.TracingSpan, config)
+		opts.Diag, opts.StatusDiag, opts.DisableProviderPreview, info.TracingSpan, decryptedConfig, opts.CloudCredentialEnv)
 	if err != nil {
 		return nil, err
 	}
+	plugctx.HintRecorder = opts.HintRecorder
 
 	// Keep the plugin context open until the context is terminated, to allow for graceful provider cancellation.
 	go func() {
@@ -256,6 +285,8 @@ func newDeployment(
 
 	resourceHooks := deploy.NewResourceHooks(plugctx.DialOptions)
 
+	opts.supportsStateMigrations = ctx.SnapshotManagerCapabilities.StateMigrations
+
 	// Now create the state source.  This may issue an error if it can't create the source.  This entails,
 	// for example, loading any plugins which will be required to execute a program, among other things.
 	source, err := opts.SourceFunc(
@@ -265,7 +296,9 @@ func newDeployment(
 		return nil, err
 	}
 	if len(opts.Snippets) > 0 && !opts.DryRun {
-		if err := persistValidatedSnippets(baseCtx, ctx.SnapshotManager, target.Snapshot.Snippets, plugctx); err != nil {
+		if err := persistValidatedSnippets(
+			baseCtx, ctx.SnapshotManager, target.Snapshot.Snippets, opts.snippetsPrePersist, plugctx,
+		); err != nil {
 			contract.IgnoreClose(plugctx)
 			return nil, err
 		}
@@ -295,6 +328,8 @@ func newDeployment(
 		Autonamer:                 opts.Autonamer,
 		ShowSecrets:               opts.ShowSecrets,
 		Analyzers:                 opts.LoadedAnalyzers,
+		PolicyExceptions:          opts.PolicyExceptions,
+		StateMigrationSerializer:  stateMigrationResourceSerializer{},
 	}
 
 	var depl *deploy.Deployment

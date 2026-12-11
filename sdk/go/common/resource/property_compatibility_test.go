@@ -55,6 +55,7 @@ func testRoundTripThroughGRPC(t require.TestingT, v property.Value) {
 		KeepUnknowns:     true,
 		KeepSecrets:      true,
 		KeepOutputValues: true,
+		KeepByteString:   true,
 	}
 
 	mm, err := plugin.MarshalPropertyValue("", rm, marshalOpts)
@@ -120,6 +121,20 @@ func TestDiffCompatibility(t *testing.T) {
 		assert.Equal(t,
 			resource.ToResourceObjectDiff(a.Diff(b)),
 			resource.ToResourcePropertyMap(a).Diff(resource.ToResourcePropertyMap(b)))
+	})
+}
+
+func TestDiffRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(t *rapid.T) {
+		a := pTest.Map(10).Draw(t, "round-trip value a")
+		b := pTest.Map(10).Draw(t, "round-trip value b")
+
+		source := a.Diff(b)
+		roundTripped := resource.FromResourceObjectDiff(resource.ToResourceObjectDiff(source))
+
+		assert.Equal(t, source, roundTripped)
 	})
 }
 

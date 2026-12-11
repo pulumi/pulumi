@@ -26,6 +26,7 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/channel"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
@@ -87,6 +88,7 @@ func (b *cloudBackend) recordAndDisplayEvents(
 	// they see a CancelEvent, and when finished, close the "done" channel.
 	displayEvents := make(chan engine.Event) // Note: unbuffered, but we assume it won't matter in practice.
 	displayEventsDone := make(chan bool)
+	stopHelperDiagnostics := b.routeHelperDiagnostics(displayEvents, displayEventsDone, opts)
 
 	persistEvents := make(chan engine.Event, 100)
 	persistEventsDone := make(chan bool)
@@ -94,6 +96,7 @@ func (b *cloudBackend) recordAndDisplayEvents(
 	// We close our own done channel when both of the dependent components have finished.
 	defer func() {
 		<-displayEventsDone
+		stopHelperDiagnostics()
 		<-persistEventsDone
 		close(done)
 	}()
@@ -130,8 +133,7 @@ func RenewLeaseFunc(
 			ctx, update, currentToken, duration)
 		if err != nil {
 			// Translate 403 status codes to expired token errors to stop the token refresh loop.
-			var apierr *apitype.ErrorResponse
-			if errors.As(err, &apierr) && apierr.Code == 403 {
+			if apierr, ok := errors.AsType[*apitype.ErrorResponse](err); ok && apierr.Code == 403 {
 				return "", time.Time{}, expiredTokenError{err}
 			}
 			return "", time.Time{}, err
@@ -184,10 +186,11 @@ func (b *cloudBackend) completeUpdate(
 	tokenSource *tokenSource,
 	update client.UpdateIdentifier,
 	status apitype.UpdateStatus,
+	outputs *apitype.StackOutputsResponse,
 ) error {
 	defer tokenSource.Close()
 
-	return b.client.CompleteUpdate(ctx, update, status, tokenSource)
+	return b.client.CompleteUpdate(ctx, update, status, tokenSource, outputs)
 }
 
 func (b *cloudBackend) getSnapshot(ctx context.Context,
@@ -236,6 +239,31 @@ func (b *cloudBackend) getSnapshotStackOutputs(ctx context.Context,
 	ctx, span := cmdutil.StartSpan(ctx, tracer, "cloudBackend.getSnapshotStackOutputs")
 	defer span.End()
 
+	if b.Capabilities(ctx).StackOutputs {
+		stackID, err := b.getCloudStackIdentifier(stackRef)
+		if err != nil {
+			return property.Map{}, err
+		}
+		resp, err := b.awaitStackOutputs(ctx, stackID)
+		if err != nil {
+			return property.Map{}, err
+		}
+		outputs, err := stack.DecryptStackOutputs(ctx, resp.Outputs, resp.SecretsProviders, secretsProvider)
+		if err != nil {
+			return property.Map{}, err
+		}
+		if resp.Unknown {
+			for name, value := range outputs {
+				unknown := resource.MakeComputed(resource.NewProperty(""))
+				if value.IsSecret() {
+					unknown = resource.MakeSecret(unknown)
+				}
+				outputs[name] = unknown
+			}
+		}
+		return resource.FromResourcePropertyMap(outputs), nil
+	}
+
 	untypedDeployment, err := b.exportDeployment(ctx, stackRef, nil /* get latest */)
 	if err != nil {
 		return property.Map{}, err
@@ -267,9 +295,16 @@ func (b *cloudBackend) getTarget(ctx context.Context, secretsProvider secrets.Pr
 		return nil, stack.FormatDeploymentDeserializationError(err, stackRef.Name().String())
 	}
 
-	stk, err := b.client.GetStack(ctx, stackID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get stack tags for %s: %w", stackRef.Name().String(), err)
+	var tags map[apitype.StackTagName]string
+	if b.cachedUpdateData != nil && b.cachedUpdateData.stackRef.String() == stackRef.String() {
+		logging.V(7).Infof("Using cached stack tags from begin-update for %s", stackRef)
+		tags = b.cachedUpdateData.stackTags
+	} else {
+		stk, err := b.client.GetStack(ctx, stackID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get stack tags for %s: %w", stackRef.Name().String(), err)
+		}
+		tags = stk.Tags
 	}
 
 	return &deploy.Target{
@@ -278,12 +313,12 @@ func (b *cloudBackend) getTarget(ctx context.Context, secretsProvider secrets.Pr
 		Config:       cfg,
 		Decrypter:    dec,
 		Snapshot:     snapshot,
-		Tags:         stk.Tags,
+		Tags:         tags,
 	}, nil
 }
 
 func isDebugDiagEvent(e engine.Event) bool {
-	return e.Type == engine.DiagEvent && (e.Payload().(engine.DiagEventPayload)).Severity == diag.Debug
+	return e.Type == engine.DiagEvent && e.Payload().(engine.DiagEventPayload).Severity == diag.Debug
 }
 
 // isUntargetedEvent reports if a resource that was not included in a target-constrained operation.
@@ -437,4 +472,32 @@ func (b *cloudBackend) persistEngineEvents(
 	// finally close the `done` channel so the caller knows we are finished processing the
 	// engine event stream.
 	close(batchesToTransmit)
+}
+
+func (b *cloudBackend) routeHelperDiagnostics(
+	events chan<- engine.Event, done <-chan bool, opts display.Options,
+) func() {
+	if b.helper == nil || b.helper.Helper == nil || !opts.IsInteractive || opts.JSONDisplay ||
+		opts.SummaryJSON || opts.Type != display.DisplayProgress {
+		return func() {}
+	}
+	messages := make(chan string)
+	finished := make(chan struct{})
+	go func() {
+		defer close(finished)
+		// Keep receiving after display shutdown so in-flight sends can finish before detachment.
+		for message := range messages {
+			event := engine.NewEvent(engine.StdoutEventPayload{Message: message + "\n", Color: colors.Never})
+			select {
+			case events <- event:
+			case <-done:
+			}
+		}
+	}()
+	detach := b.helper.DisplayDiagnostics(messages)
+	return sync.OnceFunc(func() {
+		detach()
+		close(messages)
+		<-finished
+	})
 }

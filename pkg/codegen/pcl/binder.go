@@ -41,6 +41,11 @@ import (
 const (
 	pulumiPackage          = "pulumi"
 	LogicalNamePropertyKey = "__logicalName"
+	// QuotedPropertiesKey names the attribute of a resource or component body that holds properties by quoted name,
+	// as in `_ = { "foo!" = 1 }`. HCL body attributes must be identifiers, so a property whose name is not an
+	// identifier can only be set this way. In a property path such as `ignoreChanges`, `_["foo!"]` refers to that
+	// property.
+	QuotedPropertiesKey = "_"
 )
 
 type ComponentProgramBinderArgs struct {
@@ -796,12 +801,17 @@ func (b *binder) declareNodes(ctx context.Context, file *syntax.File) (hcl.Diagn
 					return nil, err
 				}
 			case "component":
-				if len(item.Labels) != 2 {
-					diagnostics = append(diagnostics, labelsErrorf(item, "components must have exactly two labels"))
+				// The source is optional: a component declared without one has no body to bind, and names an
+				// existing component resource by its type token instead. See Component.Token.
+				if len(item.Labels) != 1 && len(item.Labels) != 2 {
+					diagnostics = append(diagnostics, labelsErrorf(item, "components must have one or two labels"))
 					continue
 				}
 				name := item.Labels[0]
-				source := item.Labels[1]
+				source := ""
+				if len(item.Labels) == 2 {
+					source = item.Labels[1]
+				}
 
 				v := &Component{
 					name:         name,

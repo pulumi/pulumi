@@ -43,6 +43,8 @@ const (
 	TypeCheckerMypy
 	// TypeCheckerPyright is the pyright typeChecker
 	TypeCheckerPyright
+	// TypeCheckerPyrefly is the Pyrefly type checker.
+	TypeCheckerPyrefly
 )
 
 type toolchain int
@@ -81,6 +83,10 @@ type Info struct {
 type Toolchain interface {
 	// InstallDependencies installs the dependencies of the project found in `cwd`.
 	InstallDependencies(ctx context.Context, cwd string, useLanguageVersionTools,
+		showOutput bool, infoWriter, errorWriter io.Writer) error
+	// InstallPackage installs the Python package found in `cwd` into the virtual environment of the toolchain. It
+	// does nothing for a toolchain where InstallDependencies installs the package.
+	InstallPackage(ctx context.Context, cwd string, useLanguageVersionTools,
 		showOutput bool, infoWriter, errorWriter io.Writer) error
 	// PrepareProject prepares the python project for use with its toolchain. For example it will convert a
 	// requirements.txt into an pyproject.toml for uv or poetry.
@@ -130,6 +136,8 @@ func TypeCheckerName(tc typeChecker) string {
 		return "Mypy"
 	case TypeCheckerPyright:
 		return "Pyright"
+	case TypeCheckerPyrefly:
+		return "Pyrefly"
 	case TypeCheckerNone:
 		fallthrough
 	default:

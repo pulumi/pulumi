@@ -23,7 +23,7 @@ func Fun(ctx *pulumi.Context, args *FunArgs, opts ...pulumi.InvokeOption) (*FunR
 }
 
 type FunArgs struct {
-	// Will be used to set Fun.Out.
+	// Will be used to set FunResult.Out.
 	In bool `pulumi:"in"`
 }
 
@@ -38,7 +38,7 @@ func FunOutput(ctx *pulumi.Context, args FunOutputArgs, opts ...pulumi.InvokeOpt
 }
 
 type FunOutputArgs struct {
-	// Will be used to set Fun.Out.
+	// Will be used to set FunResult.Out.
 	In pulumi.BoolInput `pulumi:"in"`
 }
 

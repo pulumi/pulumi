@@ -42,8 +42,9 @@ import (
 func ShowDiffEvents(op string, events <-chan engine.Event, done chan<- bool, opts Options) {
 	prefix := fmt.Sprintf("%s%s...", cmdutil.EmojiOr("✨ ", "@ "), op)
 
-	// track resources errored
+	// track resources errored and awaiting
 	resourcesErrored := 0
+	resourcesAwaited := 0
 
 	stdout := opts.Stdout
 	if stdout == nil {
@@ -83,17 +84,21 @@ func ShowDiffEvents(op string, events <-chan engine.Event, done chan<- bool, opt
 				out = stderr
 			}
 			if event.Type == engine.ResourceOperationFailed {
-				resourcesErrored++
+				if event.Awaited() {
+					resourcesAwaited++
+				} else {
+					resourcesErrored++
+				}
 			}
 
 			var msg string
 
-			// When the event received is SummaryEvent we can safely use `resourcesErrored`
-			// as all resource events have finished at this point.
+			// When the event received is SummaryEvent we can safely use the counts as all resource
+			// events have finished at this point.
 			if event.Type != engine.SummaryEvent {
-				msg = RenderDiffEvent(event, 0, seen, opts)
+				msg = RenderDiffEvent(event, 0, 0, seen, opts)
 			} else {
-				msg = RenderDiffEvent(event, resourcesErrored, seen, opts)
+				msg = RenderDiffEvent(event, resourcesErrored, resourcesAwaited, seen, opts)
 			}
 
 			if msg != "" && out != nil {
@@ -107,7 +112,7 @@ func ShowDiffEvents(op string, events <-chan engine.Event, done chan<- bool, opt
 	}
 }
 
-func RenderDiffEvent(event engine.Event, resourcesErrored int,
+func RenderDiffEvent(event engine.Event, resourcesErrored, resourcesAwaited int,
 	seen map[resource.URN]engine.StepEventMetadata, opts Options,
 ) string {
 	switch event.Type {
@@ -116,6 +121,8 @@ func RenderDiffEvent(event engine.Event, resourcesErrored int,
 	case engine.PolicyLoadEvent:
 		return ""
 	case engine.StartDebuggingEvent:
+		return ""
+	case engine.UpdateStartedEvent:
 		return ""
 	case engine.ProgressEvent:
 		return ""
@@ -133,7 +140,8 @@ func RenderDiffEvent(event engine.Event, resourcesErrored int,
 	case engine.PreludeEvent:
 		return renderPreludeEvent(event.Payload().(engine.PreludeEventPayload), opts)
 	case engine.SummaryEvent:
-		return renderSummaryEvent(event.Payload().(engine.SummaryEventPayload), resourcesErrored, true, opts)
+		return renderSummaryEvent(event.Payload().(engine.SummaryEventPayload),
+			resourcesErrored, resourcesAwaited, true, opts)
 	case engine.StdoutColorEvent:
 		return renderStdoutColorEvent(event.Payload().(engine.StdoutEventPayload), opts)
 
@@ -164,7 +172,11 @@ func renderDiffDiagEvent(payload engine.DiagEventPayload, opts Options) string {
 		payload.Severity == diag.Debug && !opts.Debug {
 		return ""
 	}
-	return opts.Color.Colorize(payload.Prefix + payload.Message)
+	message := payload.Prefix + payload.Message
+	if payload.Severity == diag.Error {
+		message = appendDiagnosticSourceContext(message, payload.SourceContext)
+	}
+	return opts.Color.Colorize(message)
 }
 
 // resourceText returns the full URN string when ShowURNs is set, or the short
@@ -212,12 +224,12 @@ func renderDiffPolicyRemediationEvent(payload engine.PolicyRemediationEventPaylo
 	// a short diff summary similar to what is show for an update row is emitted.
 	if detailed {
 		var b bytes.Buffer
-		PrintObjectDiff(&b, *resource.ToResourceObjectDiff(diff), nil,
+		PrintObjectDiff(&b, *diff, nil,
 			false /*planning*/, 2, true /*summary*/, true /*truncateOutput*/, false /*debug*/, opts.ShowSecrets, nil)
 		remediationLine = fmt.Sprintf("%s\n%s", remediationLine, b.String())
 	} else {
 		var b bytes.Buffer
-		writeShortDiff(&b, resource.ToResourceObjectDiff(diff), nil)
+		writeShortDiff(&b, diff, nil)
 		remediationLine = fmt.Sprintf("%s [%s]", remediationLine, b.String())
 	}
 
@@ -227,9 +239,28 @@ func renderDiffPolicyRemediationEvent(payload engine.PolicyRemediationEventPaylo
 func renderDiffPolicyViolationEvent(payload engine.PolicyViolationEventPayload,
 	prefix string, linePrefix string, opts Options,
 ) string {
-	// Colorize mandatory and warning violations differently.
+	// Colorize mandatory and warning violations differently, and dim exempted ones, tagged before their level. On a
+	// single line, the exempted tag lists the exceptions; otherwise each exception and its reason follows the message.
 	c := colors.SpecWarning
-	if payload.EnforcementLevel == apitype.Mandatory {
+	tag := fmt.Sprintf("[%s]", payload.EnforcementLevel)
+	message := strings.TrimSuffix(payload.Message, "\n")
+	if len(payload.Exceptions) > 0 {
+		c = colors.BrightBlack
+		exempted := "exempted"
+		ids := make([]string, 0, len(payload.Exceptions))
+		lines := make([]string, 0, 1+len(payload.Exceptions))
+		lines = append(lines, message)
+		for _, e := range payload.Exceptions {
+			ids = append(ids, e.ID)
+			lines = append(lines, e.ID+": "+e.Reason)
+		}
+		if linePrefix == "" {
+			exempted += ": " + strings.Join(ids, ", ")
+		} else {
+			message = strings.Join(lines, "\n")
+		}
+		tag = fmt.Sprintf("[%s] %s", exempted, tag)
+	} else if payload.EnforcementLevel == apitype.Mandatory {
 		c = colors.SpecError
 	}
 
@@ -240,8 +271,8 @@ func renderDiffPolicyViolationEvent(payload engine.PolicyViolationEventPayload,
 
 	// Print the individual policy's name and, for resource-scoped violations, the
 	// target resource type and name. Stack-level violations carry no resource URN.
-	policyLine := fmt.Sprintf("%s[%s]%s  %s%s%s",
-		c, payload.EnforcementLevel, severity, payload.PolicyName, colors.Reset,
+	policyLine := fmt.Sprintf("%s%s%s  %s%s%s",
+		c, tag, severity, payload.PolicyName, colors.Reset,
 		policyResourceClause(payload.ResourceURN, opts))
 
 	// If there is already a prefix string requested, use it, otherwise fall back to a default.
@@ -258,7 +289,6 @@ func renderDiffPolicyViolationEvent(payload engine.PolicyViolationEventPayload,
 	}
 
 	// The message may span multiple lines, so we massage it so it will be indented properly.
-	message := strings.TrimSuffix(payload.Message, "\n")
 	message = strings.ReplaceAll(message, "\n", "\n"+linePrefix)
 	policyLine = fmt.Sprintf("%s%s%s", policyLine, linePrefix, message)
 	return opts.Color.Colorize(policyLine + "\n")
@@ -268,7 +298,7 @@ func renderStdoutColorEvent(payload engine.StdoutEventPayload, opts Options) str
 	return opts.Color.Colorize(payload.Message)
 }
 
-func renderSummaryEvent(event engine.SummaryEventPayload, resourcesErrored int,
+func renderSummaryEvent(event engine.SummaryEventPayload, resourcesErrored, resourcesAwaited int,
 	diffStyleSummary bool, opts Options,
 ) string {
 	changes := event.ResourceChanges
@@ -339,9 +369,13 @@ func renderSummaryEvent(event engine.SummaryEventPayload, resourcesErrored int,
 
 	// add error summary
 	if resourcesErrored > 0 {
-		errSummary := "    " + colors.Red + fmt.Sprintf("%d errored", resourcesErrored) + colors.Reset
-		out.WriteString(errSummary)
-		out.WriteString("\n")
+		fprintIgnoreError(out, opts.Color.Colorize(
+			fmt.Sprintf("    %s%d errored%s\n", colors.SpecError, resourcesErrored, colors.Reset)))
+	}
+	// add awaiting summary
+	if resourcesAwaited > 0 {
+		fprintIgnoreError(out, opts.Color.Colorize(
+			fmt.Sprintf("    %s%d awaiting%s\n", colors.SpecWarning, resourcesAwaited, colors.Reset)))
 	}
 
 	if diffStyleSummary {
@@ -443,20 +477,14 @@ func renderDiff(
 	// An OpSame might have a diff due to metadata changes (e.g. protect) but we should never print a property diff,
 	// even if the properties appear to have changed. See https://github.com/pulumi/pulumi/issues/15944 for context.
 	if metadata.Op != deploy.OpSame {
-		if metadata.Old != nil && metadata.New != nil {
+		if metadata.DetailedDiff != nil {
 			var buf bytes.Buffer
-			diff, include, hidden := stepDiff(&metadata, refresh)
-			if diff == nil && len(hidden) > 0 {
-				// All diffs are hidden, but there was a diff.
-				diff = &resource.ObjectDiff{}
-			}
-			if diff != nil {
-				PrintObjectDiff(&buf, *diff, include, planning, indent+1,
+			if diff, hidden := engine.TranslateDetailedDiff(&metadata, refresh); diff != nil {
+				PrintObjectDiff(&buf, *diff, nil /*include*/, planning, indent+1,
 					opts.SummaryDiff, opts.TruncateOutput, debug, opts.ShowSecrets, hidden)
 			} else {
-				// If there's no diff, render the resource as if nothing changed.
 				PrintObject(
-					&buf, metadata.New.Inputs, planning, indent+1, deploy.OpSame, true, /*prefix*/
+					&buf, metadata.Old.Inputs, planning, indent+1, deploy.OpSame, true, /*prefix*/
 					opts.TruncateOutput, debug, opts.ShowSecrets)
 			}
 			details = buf.String()
@@ -470,42 +498,13 @@ func renderDiff(
 	fprintIgnoreError(out, opts.Color.Colorize(colors.Reset))
 }
 
-// diffAtPreEvent records a step and reports whether its diff is rendered at
-// the pre-event. Imports and refreshes only know their diff once outputs arrive.
-func diffAtPreEvent(m engine.StepEventMetadata, seen map[resource.URN]engine.StepEventMetadata) bool {
-	seen[m.URN] = m
-	return m.Op != deploy.OpRefresh && m.Op != deploy.OpImport
-}
-
-// diffAtOutputsEvent reports whether a step's diff is rendered at the outputs
-// event, and whether those outputs come from a refresh. There are two cases:
-//
-//   - Imports, where we now have information from the provider about the
-//     resource being imported.
-//   - Refreshes, where similarly we might have updated information about the
-//     resource from the provider.
-//
-// Note that refresh step result operations will be OpUpdates (something
-// changed in the provider), OpSames (nothing changed in the provider), or
-// OpDeletes (the resource was deleted in the provider). We only want to
-// display a diff in the OpUpdate case. In the OpSame case, there is no diff
-// (otherwise the operation would have been OpUpdate), and in the OpDelete
-// case, we will already be indicating a deletion and it doesn't make sense
-// to display a diff that shows that we are deleting everything.
-func diffAtOutputsEvent(
-	m engine.StepEventMetadata, seen map[resource.URN]engine.StepEventMetadata,
-) (refresh, ok bool) {
-	pre, has := seen[m.URN]
-	refresh = has && pre.Op == deploy.OpRefresh
-	return refresh, m.Op == deploy.OpImport || (refresh && m.Op == deploy.OpUpdate)
-}
-
 func renderDiffResourcePreEvent(
 	payload engine.ResourcePreEventPayload,
 	seen map[resource.URN]engine.StepEventMetadata,
 	opts Options,
 ) string {
-	if !diffAtPreEvent(payload.Metadata, seen) {
+	seen[payload.Metadata.URN] = payload.Metadata
+	if payload.Metadata.Op == deploy.OpRefresh || payload.Metadata.Op == deploy.OpImport {
 		return ""
 	}
 
@@ -523,8 +522,27 @@ func renderDiffResourceOutputsEvent(
 ) string {
 	out := &bytes.Buffer{}
 	if shouldShow(payload.Metadata, opts) || isRootStack(payload.Metadata) {
-		refresh, ok := diffAtOutputsEvent(payload.Metadata, seen)
-		if ok {
+		refresh := false // are these outputs from a refresh?
+		if m, has := seen[payload.Metadata.URN]; has && m.Op == deploy.OpRefresh {
+			refresh = true
+		}
+
+		// There are two cases where we want to display a diff at the point of a
+		// resource output event:
+		//
+		// * Imports, where we now have information from the provider about the
+		//   resource being imported.
+		// * Refreshes, where similarly we might have updated information about the
+		//   resource from the provider.
+		//
+		// Note that refresh step result operations will be OpUpdates (something
+		// changed in the provider), OpSames (nothing changed in the provider), or
+		// OpDeletes (the resource was deleted in the provider). We only want to
+		// display a diff in the OpUpdate case. In the OpSame case, there is no diff
+		// (otherwise the operation would have been OpUpdate), and in the OpDelete
+		// case, we will already be indicating a deletion and it doesn't make sense
+		// to display a diff that shows that we are deleting everything.
+		if payload.Metadata.Op == deploy.OpImport || (refresh && payload.Metadata.Op == deploy.OpUpdate) {
 			renderDiff(out, payload.Metadata, payload.Planning, payload.Debug, refresh, seen, opts)
 			return out.String()
 		}
@@ -591,7 +609,7 @@ func CreateDiff(events []engine.Event, displayOpts Options) (string, error) {
 			continue
 		}
 
-		msg := RenderDiffEvent(e, 0, seen, displayOpts)
+		msg := RenderDiffEvent(e, 0, 0, seen, displayOpts)
 		if msg == "" {
 			continue
 		}

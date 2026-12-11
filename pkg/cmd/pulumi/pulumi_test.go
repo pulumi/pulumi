@@ -19,12 +19,14 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/blang/semver"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
 	cmdDo "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/do"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/hints"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/version"
@@ -79,7 +81,6 @@ func TestHaveNewerDevVersion(t *testing.T) {
 	assert.False(t, haveNewerDevVersion(devVer, newerPatchCurVer))
 }
 
-//nolint:paralleltest // changes environment variables and globals
 func TestGetCLIVersionInfo_Simple(t *testing.T) {
 	// Arrange.
 	pulumiHome := t.TempDir()
@@ -118,7 +119,6 @@ func TestGetCLIVersionInfo_Simple(t *testing.T) {
 	require.Equal(t, "0.0.0", devVer.String())
 }
 
-//nolint:paralleltest // changes environment variables and globals
 func TestGetCLIVersionInfo_TimesOut(t *testing.T) {
 	// Arrange.
 	pulumiHome := t.TempDir()
@@ -154,7 +154,6 @@ func TestGetCLIVersionInfo_TimesOut(t *testing.T) {
 	require.ErrorContains(t, err, "context deadline exceeded")
 }
 
-//nolint:paralleltest // changes environment variables and globals
 func TestGetCLIVersionInfo_SendsMetadataToPulumiCloud(t *testing.T) {
 	// Arrange.
 	pulumiHome := t.TempDir()
@@ -202,9 +201,6 @@ func TestGetCLIVersionInfo_SendsMetadataToPulumiCloud(t *testing.T) {
 				AccessToken: token,
 			},
 		},
-		AccessTokens: map[string]string{
-			srv.URL: token,
-		},
 	})
 	require.NoError(t, err)
 
@@ -222,7 +218,6 @@ func TestGetCLIVersionInfo_SendsMetadataToPulumiCloud(t *testing.T) {
 	require.Equal(t, metadata["Flags"], flagsHeader)
 }
 
-//nolint:paralleltest // changes environment variables and globals
 func TestGetCLIVersionInfo_DoesNotSendMetadataToOtherBackends(t *testing.T) {
 	// Arrange.
 	pulumiHome := t.TempDir()
@@ -271,9 +266,6 @@ func TestGetCLIVersionInfo_DoesNotSendMetadataToOtherBackends(t *testing.T) {
 				AccessToken: token,
 			},
 		},
-		AccessTokens: map[string]string{
-			srv.URL: token,
-		},
 	})
 	require.NoError(t, err)
 
@@ -310,12 +302,12 @@ func TestGetCLIMetadata(t *testing.T) {
 		},
 		{
 			name: "no set flags",
-			cmd: (func() *cobra.Command {
+			cmd: func() *cobra.Command {
 				cmd := &cobra.Command{Use: "no-set"}
 				cmd.Flags().Bool("bool", false, "bool flag")
 				cmd.Flags().String("string", "", "string flag")
 				return cmd
-			})(),
+			}(),
 			environ: []string{},
 			metadata: map[string]string{
 				"Command":     "no-set",
@@ -325,7 +317,7 @@ func TestGetCLIMetadata(t *testing.T) {
 		},
 		{
 			name: "one set bool flag",
-			cmd: (func() *cobra.Command {
+			cmd: func() *cobra.Command {
 				cmd := &cobra.Command{Use: "one-set"}
 				cmd.Flags().Bool("bool", false, "bool flag")
 				cmd.Flags().String("string", "", "string flag")
@@ -336,7 +328,7 @@ func TestGetCLIMetadata(t *testing.T) {
 				require.NoError(t, err)
 
 				return cmd
-			})(),
+			}(),
 			metadata: map[string]string{
 				"Command":     "one-set",
 				"Flags":       "--bool",
@@ -345,7 +337,7 @@ func TestGetCLIMetadata(t *testing.T) {
 		},
 		{
 			name: "one set string flag",
-			cmd: (func() *cobra.Command {
+			cmd: func() *cobra.Command {
 				cmd := &cobra.Command{Use: "one-set"}
 				cmd.Flags().Bool("bool", false, "bool flag")
 				cmd.Flags().String("string", "", "string flag")
@@ -356,7 +348,7 @@ func TestGetCLIMetadata(t *testing.T) {
 				require.NoError(t, err)
 
 				return cmd
-			})(),
+			}(),
 			metadata: map[string]string{
 				"Command":     "one-set",
 				"Flags":       "--string",
@@ -365,7 +357,7 @@ func TestGetCLIMetadata(t *testing.T) {
 		},
 		{
 			name: "multiple set flags",
-			cmd: (func() *cobra.Command {
+			cmd: func() *cobra.Command {
 				cmd := &cobra.Command{Use: "multiple-set"}
 				cmd.Flags().Bool("bool", false, "bool flag")
 				cmd.Flags().String("string", "", "string flag")
@@ -376,7 +368,7 @@ func TestGetCLIMetadata(t *testing.T) {
 				require.NoError(t, err)
 
 				return cmd
-			})(),
+			}(),
 			metadata: map[string]string{
 				"Command":     "multiple-set",
 				"Flags":       "--bool --string",
@@ -385,7 +377,7 @@ func TestGetCLIMetadata(t *testing.T) {
 		},
 		{
 			name: "longer command path",
-			cmd: (func() *cobra.Command {
+			cmd: func() *cobra.Command {
 				parent := &cobra.Command{Use: "parent"}
 				err := parent.Execute()
 				require.NoError(t, err)
@@ -394,7 +386,7 @@ func TestGetCLIMetadata(t *testing.T) {
 				parent.AddCommand(cmd)
 
 				return cmd
-			})(),
+			}(),
 			metadata: map[string]string{
 				"Command":     "parent multiple-set",
 				"Flags":       "",
@@ -403,12 +395,12 @@ func TestGetCLIMetadata(t *testing.T) {
 		},
 		{
 			name: "no valid PULUMI_ env variables",
-			cmd: (func() *cobra.Command {
+			cmd: func() *cobra.Command {
 				cmd := &cobra.Command{Use: "version"}
 				err := cmd.Execute()
 				require.NoError(t, err)
 				return cmd
-			})(),
+			}(),
 			environ: []string{"PULUMICOPILOT=true", "OTHER_FLAG=true", "PULUMI_NO_EQUALS_SIGN"},
 			metadata: map[string]string{
 				"Command":     "version",
@@ -418,12 +410,12 @@ func TestGetCLIMetadata(t *testing.T) {
 		},
 		{
 			name: "has valid PULUMI_ env variables",
-			cmd: (func() *cobra.Command {
+			cmd: func() *cobra.Command {
 				cmd := &cobra.Command{Use: "version"}
 				err := cmd.Execute()
 				require.NoError(t, err)
 				return cmd
-			})(),
+			}(),
 			environ: []string{"PULUMI_EXPERIMENTAL=true", "PULUMI_COPILOT=true"},
 			metadata: map[string]string{
 				"Command":     "version",
@@ -493,7 +485,7 @@ func TestGetCLIMetadata(t *testing.T) {
 		},
 		{
 			name: "plugin run with argument",
-			cmd: (func() *cobra.Command {
+			cmd: func() *cobra.Command {
 				cmd := &cobra.Command{Use: "pulumi"}
 				pluginCmd := &cobra.Command{Use: "plugin"}
 				cmd.AddCommand(pluginCmd)
@@ -502,7 +494,7 @@ func TestGetCLIMetadata(t *testing.T) {
 				err := pluginRunCmd.Execute()
 				require.NoError(t, err)
 				return pluginRunCmd
-			})(),
+			}(),
 			environ: []string{"PULUMI_EXPERIMENTAL=true", "PULUMI_COPILOT=true"},
 			args:    []string{"my-plugin"},
 			metadata: map[string]string{
@@ -533,7 +525,6 @@ func newDoTestCmd() *cobra.Command {
 	return doCmd
 }
 
-//nolint:paralleltest // changes environment variables and globals
 func TestCheckForUpdate_AlwaysChecksVersion(t *testing.T) {
 	// Arrange.
 	pulumiHome := t.TempDir()
@@ -570,7 +561,6 @@ func TestCheckForUpdate_AlwaysChecksVersion(t *testing.T) {
 	require.Equal(t, 3, callCount, "should call API every time")
 }
 
-//nolint:paralleltest // changes environment variables and globals
 func TestCheckForUpdate_CachesPrompts(t *testing.T) {
 	realVersion := version.Version
 	t.Cleanup(func() {
@@ -662,7 +652,6 @@ func TestCheckForUpdate_HandlesAPIFailures(t *testing.T) {
 	require.Nil(t, second)
 }
 
-//nolint:paralleltest // changes environment variables and globals
 func TestCheckForUpdate_WorksCorrectlyWithDevVersions(t *testing.T) {
 	realVersion := version.Version
 	t.Cleanup(func() {
@@ -725,7 +714,6 @@ func TestCheckForUpdate_WorksCorrectlyWithDevVersions(t *testing.T) {
 	require.Contains(t, expired.diag.Message, "upgrade from version '1.0.0-11-g4ff08363' to '1.0.0-12-gdeadbeef'")
 }
 
-//nolint:paralleltest // changes environment variables and globals
 func TestCheckForUpdate_WorksCorrectlyWithLocalVersions(t *testing.T) {
 	// Arrange.
 	realVersion := version.Version
@@ -772,7 +760,6 @@ func TestCheckForUpdate_WorksCorrectlyWithLocalVersions(t *testing.T) {
 	require.Nil(t, alwaysNilDiag)
 }
 
-//nolint:paralleltest // changes environment variables and globals
 func TestCheckForUpdate_WorksCorrectlyWithDifferentMajorVersions(t *testing.T) {
 	realVersion := version.Version
 	t.Cleanup(func() {
@@ -835,7 +822,6 @@ func TestCheckForUpdate_WorksCorrectlyWithDifferentMajorVersions(t *testing.T) {
 	require.Contains(t, expired.diag.Message, "upgrade from version '1.0.0' to '2.0.3'")
 }
 
-//nolint:paralleltest // changes environment variables and globals
 func TestCheckForUpdate_WorksCorrectlyWithVeryOldMinorVersions(t *testing.T) {
 	realVersion := version.Version
 	t.Cleanup(func() {
@@ -1040,7 +1026,7 @@ func TestGroupCommandsBareInvocationExitsNonZero(t *testing.T) {
 	// update check. t.Setenv also rules out t.Parallel here.
 	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
 
-	pulumiCmd, cleanup := NewPulumiCmd()
+	pulumiCmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
 
 	var stdout, stderr bytes.Buffer
@@ -1049,7 +1035,7 @@ func TestGroupCommandsBareInvocationExitsNonZero(t *testing.T) {
 	pulumiCmd.SetArgs([]string{"env"})
 
 	err := pulumiCmd.Execute()
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.True(t, result.IsBail(err), "expected a bail error so no message is printed after the help text")
 	assert.Equal(t, cmd.ExitCodeError, cmd.ExitCodeFor(err))
 	assert.Contains(t, stdout.String(), "Usage:", "help text should still be printed")
@@ -1059,7 +1045,7 @@ func TestGroupCommandsBareInvocationExitsNonZero(t *testing.T) {
 //
 //nolint:paralleltest // NewPulumiCmd registers env vars in a process-wide registry
 func TestGroupCommandsHelpFlagSucceeds(t *testing.T) {
-	pulumiCmd, cleanup := NewPulumiCmd()
+	pulumiCmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
 
 	var stdout, stderr bytes.Buffer
@@ -1070,4 +1056,59 @@ func TestGroupCommandsHelpFlagSucceeds(t *testing.T) {
 	err := pulumiCmd.Execute()
 	require.NoError(t, err)
 	assert.Contains(t, stdout.String(), "Usage:")
+}
+
+func TestIsJSONOutput(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{"no flags", []string{"stack"}, false},
+		{"json", []string{"--json"}, true},
+		{"output json", []string{"--output", "json"}, true},
+		{"output=json", []string{"--output=json"}, true},
+		{"short output json", []string{"-o", "json"}, true},
+		{"output text", []string{"--output", "text"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			c := &cobra.Command{Use: "test"}
+			c.Flags().Bool("json", false, "")
+			c.Flags().StringP("output", "o", "", "")
+			require.NoError(t, c.ParseFlags(tt.args))
+			assert.Equal(t, tt.want, isJSONOutput(c))
+		})
+	}
+}
+
+func TestAgentSkillsHintForAgents(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PULUMI_HOME", filepath.Join(home, ".pulumi"))
+	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
+	t.Setenv("PULUMI_DISABLE_HINTS", "")
+	t.Setenv("PULUMI_SKIP_HINTS", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("AI_AGENT", "codex")
+	t.Chdir(t.TempDir())
+
+	hm := hints.New()
+	pulumiCmd, cleanup := NewPulumiCmd(hm)
+	defer cleanup()
+
+	var stdout, stderr bytes.Buffer
+	pulumiCmd.SetOut(&stdout)
+	pulumiCmd.SetErr(&stderr)
+	pulumiCmd.SetArgs([]string{"version"})
+	require.NoError(t, pulumiCmd.Execute())
+
+	hm.Flush(&stderr)
+	require.Contains(t, stderr.String(), "run: `pulumi skill list`")
 }

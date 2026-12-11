@@ -119,7 +119,6 @@ type mockSnapshotMutation struct{}
 
 func (msm *mockSnapshotMutation) End(step deploy.Step, successful bool) error { return nil }
 
-//nolint:paralleltest // subtests use t.Setenv
 func TestLoadPolicyAnalyzer(t *testing.T) {
 	t.Run("successful load", func(t *testing.T) {
 		t.Parallel()
@@ -132,7 +131,7 @@ func TestLoadPolicyAnalyzer(t *testing.T) {
 			},
 		}
 		plugctx, err := plugin.NewContextWithRoot(
-			t.Context(), nil, nil, host, "", "", nil, false, nil, nil, nil, nil)
+			t.Context(), nil, nil, host, "", "", nil, false, nil, nil, nil, nil, nil)
 		require.NoError(t, err)
 		defer plugctx.Close()
 
@@ -153,7 +152,7 @@ func TestLoadPolicyAnalyzer(t *testing.T) {
 			},
 		}
 		plugctx, err := plugin.NewContextWithRoot(
-			t.Context(), nil, nil, host, "", "", nil, false, nil, nil, nil, nil)
+			t.Context(), nil, nil, host, "", "", nil, false, nil, nil, nil, nil, nil)
 		require.NoError(t, err)
 		defer plugctx.Close()
 
@@ -175,7 +174,7 @@ func TestLoadPolicyAnalyzer(t *testing.T) {
 			},
 		}
 		plugctx, err := plugin.NewContextWithRoot(
-			t.Context(), nil, nil, host, "", "", nil, false, nil, nil, nil, nil)
+			t.Context(), nil, nil, host, "", "", nil, false, nil, nil, nil, nil, nil)
 		require.NoError(t, err)
 		defer plugctx.Close()
 
@@ -186,19 +185,23 @@ func TestLoadPolicyAnalyzer(t *testing.T) {
 		assert.ErrorContains(t, err, "required analyzer plugin has not been installed")
 
 		// The original MissingError should be wrapped, not replaced.
-		var me *workspace.MissingError
-		assert.True(t, errors.As(err, &me))
+		_, ok := errors.AsType[*workspace.MissingError](err)
+		assert.True(t, ok)
 	})
 
 	t.Run("MissingError with auto-install retries and succeeds", func(t *testing.T) {
 		t.Setenv("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION", "false")
 		// auto-install is enabled by default. The first call to PolicyAnalyzer
 		// returns MissingError; after the install attempt the second call succeeds.
+		expectedCredentials := map[string]string{
+			"PULUMI_API": "https://helper.example.com", "PULUMI_ACCESS_TOKEN": "helper-token",
+		}
 		origInstall := installPluginFunc
 		installPluginFunc = func(
 			_ context.Context, _ workspace.PluginDescriptor,
-			_ func(diag.Severity, string), _ plugin.NewLoaderFunc,
+			_ func(diag.Severity, string), _ plugin.NewLoaderFunc, credentials map[string]string,
 		) (*semver.Version, error) {
+			assert.Equal(t, expectedCredentials, credentials)
 			return nil, nil
 		}
 		t.Cleanup(func() { installPluginFunc = origInstall })
@@ -219,7 +222,7 @@ func TestLoadPolicyAnalyzer(t *testing.T) {
 			},
 		}
 		plugctx, err := plugin.NewContextWithRoot(
-			t.Context(), nil, nil, host, "", "", nil, false, nil, nil, nil, nil)
+			t.Context(), nil, nil, host, "", "", nil, false, nil, nil, nil, nil, expectedCredentials)
 		require.NoError(t, err)
 		defer plugctx.Close()
 
@@ -235,7 +238,7 @@ func TestLoadPolicyAnalyzer(t *testing.T) {
 		installErr := errors.New("network timeout")
 		installPluginFunc = func(
 			_ context.Context, _ workspace.PluginDescriptor,
-			_ func(diag.Severity, string), _ plugin.NewLoaderFunc,
+			_ func(diag.Severity, string), _ plugin.NewLoaderFunc, _ map[string]string,
 		) (*semver.Version, error) {
 			return nil, installErr
 		}
@@ -252,7 +255,7 @@ func TestLoadPolicyAnalyzer(t *testing.T) {
 			},
 		}
 		plugctx, err := plugin.NewContextWithRoot(
-			t.Context(), nil, nil, host, "", "", nil, false, nil, nil, nil, nil)
+			t.Context(), nil, nil, host, "", "", nil, false, nil, nil, nil, nil, nil)
 		require.NoError(t, err)
 		defer plugctx.Close()
 
@@ -261,8 +264,8 @@ func TestLoadPolicyAnalyzer(t *testing.T) {
 		assert.ErrorContains(t, err, "failed to automatically install analyzer plugin")
 
 		// The original MissingError should be wrapped.
-		var me *workspace.MissingError
-		assert.True(t, errors.As(err, &me))
+		_, ok := errors.AsType[*workspace.MissingError](err)
+		assert.True(t, ok)
 	})
 
 	t.Run("MissingError after successful install wraps retry error", func(t *testing.T) {
@@ -270,7 +273,7 @@ func TestLoadPolicyAnalyzer(t *testing.T) {
 		origInstall := installPluginFunc
 		installPluginFunc = func(
 			_ context.Context, _ workspace.PluginDescriptor,
-			_ func(diag.Severity, string), _ plugin.NewLoaderFunc,
+			_ func(diag.Severity, string), _ plugin.NewLoaderFunc, _ map[string]string,
 		) (*semver.Version, error) {
 			return nil, nil
 		}
@@ -288,7 +291,7 @@ func TestLoadPolicyAnalyzer(t *testing.T) {
 			},
 		}
 		plugctx, err := plugin.NewContextWithRoot(
-			t.Context(), nil, nil, host, "", "", nil, false, nil, nil, nil, nil)
+			t.Context(), nil, nil, host, "", "", nil, false, nil, nil, nil, nil, nil)
 		require.NoError(t, err)
 		defer plugctx.Close()
 
@@ -297,8 +300,8 @@ func TestLoadPolicyAnalyzer(t *testing.T) {
 			`could not start policy pack "my-policy" because the built-in analyzer `+
 				`plugin that runs policy plugins is missing`)
 
-		var me *workspace.MissingError
-		assert.True(t, errors.As(err, &me))
+		_, ok := errors.AsType[*workspace.MissingError](err)
+		assert.True(t, ok)
 	})
 }
 
@@ -361,8 +364,7 @@ func TestMergePolicyConfig(t *testing.T) {
 	t.Parallel()
 
 	raw := func(s string) *json.RawMessage {
-		r := json.RawMessage(s)
-		return &r
+		return new(json.RawMessage(s))
 	}
 
 	t.Run("nil base and nil esc returns nil", func(t *testing.T) {

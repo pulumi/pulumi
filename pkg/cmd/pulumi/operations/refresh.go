@@ -27,18 +27,20 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
-	"github.com/pulumi/pulumi/pkg/v3/backend/secrets"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/config"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/deployment"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/hints"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/metadata"
 	cmdStack "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/stack"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/state"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
+	"github.com/pulumi/pulumi/pkg/v3/secrets"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
@@ -50,12 +52,13 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
-func NewRefreshCmd() *cobra.Command {
+func NewRefreshCmd(hm *hints.Manager) *cobra.Command {
 	var runProgram bool
 	var skipConfigValidation bool
 	var debug bool
 	var expectNop bool
 	var message string
+	var coherenceWindow string
 	var execKind string
 	var execAgent string
 	var stackName string
@@ -111,6 +114,7 @@ func NewRefreshCmd() *cobra.Command {
 			"The program to run is loaded from the project in the current directory. Use the `-C` or\n" +
 			"`--cwd` flag to use a different directory.",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			lm := cmdBackend.DefaultLoginManager
 			ctx := cmd.Context()
 			ssml := cmdStack.NewStackSecretsManagerLoaderFromEnv()
 			ws := pkgWorkspace.Instance
@@ -187,9 +191,9 @@ func NewRefreshCmd() *cobra.Command {
 
 			if remoteArgs.Remote {
 				err = deployment.ValidateUnsupportedRemoteFlags(expectNop, nil, false, client, jsonDisplay, nil,
-					nil, "", showConfig, false, showReplacementSteps, showSames, false,
+					nil, "", showConfig, false, false, showReplacementSteps, showSames, false,
 					suppressOutputs, "default", targets, nil, nil, nil,
-					false, "", configFile, runProgram)
+					false, "", configFile, runProgram, coherenceWindow)
 				if err != nil {
 					return err
 				}
@@ -206,7 +210,7 @@ func NewRefreshCmd() *cobra.Command {
 				return deployment.RunDeployment(ctx, ws, cmd, opts.Display, apitype.Refresh, stackName, url, remoteArgs)
 			}
 
-			isDIYBackend, err := cmdBackend.IsDIYBackend(ws, opts.Display)
+			isDIYBackend, err := cmdBackend.IsDIYBackend(ctx, lm, ws, opts.Display)
 			if err != nil {
 				return err
 			}
@@ -223,13 +227,16 @@ func NewRefreshCmd() *cobra.Command {
 				ctx,
 				cmdutil.Diag(),
 				ws,
-				cmdBackend.DefaultLoginManager,
+				lm,
 				stackName,
 				cmdStack.OfferNew,
 				opts.Display,
 				configFile,
 			)
 			if err != nil {
+				return err
+			}
+			if err := cmdStack.RejectConfigFlagsOnManagedStack(s, configArray, configFile); err != nil {
 				return err
 			}
 
@@ -282,13 +289,17 @@ func NewRefreshCmd() *cobra.Command {
 				return errors.New("cannot set both --skip-pending-creates and --clear-pending-creates")
 			}
 
+			secretsProvider := cmdBackend.SecretsProvider(lm)
+
 			// First we handle explicit create->imports we were given
 			if importPendingCreates != nil && len(*importPendingCreates) > 0 {
 				stderr := opts.Display.Stderr
 				if stderr == nil {
 					stderr = cmd.ErrOrStderr()
 				}
-				if unused, err := pendingCreatesToImports(ctx, s, yes, opts.Display, *importPendingCreates); err != nil {
+				if unused, err := pendingCreatesToImports(
+					ctx, s, secretsProvider, yes, opts.Display, *importPendingCreates,
+				); err != nil {
 					return err
 				} else if len(unused) > 1 {
 					fmt.Fprintf(stderr, "%s\n- \"%s\"\n", opts.Display.Color.Colorize(colors.Highlight(
@@ -302,14 +313,14 @@ func NewRefreshCmd() *cobra.Command {
 				}
 			}
 
-			snap, err := s.Snapshot(ctx, secrets.DefaultProvider)
+			snap, err := s.Snapshot(ctx, secretsProvider)
 			if err != nil {
 				return fmt.Errorf("getting snapshot: %w", err)
 			}
 
 			// We then allow the user to interactively handle remaining pending creates.
 			if interactive && hasPendingCreates(snap) && !skipPendingCreates {
-				if err := filterMapPendingCreates(ctx, s, opts.Display,
+				if err := filterMapPendingCreates(ctx, s, secretsProvider, opts.Display,
 					yes, interactiveFixPendingCreate); err != nil {
 					return err
 				}
@@ -321,7 +332,7 @@ func NewRefreshCmd() *cobra.Command {
 				removePendingCreates := func(op pkgresource.Operation) (*pkgresource.Operation, error) {
 					return nil, nil
 				}
-				err := filterMapPendingCreates(ctx, s, opts.Display, yes, removePendingCreates)
+				err := filterMapPendingCreates(ctx, s, secretsProvider, opts.Display, yes, removePendingCreates)
 				if err != nil {
 					return err
 				}
@@ -333,7 +344,13 @@ func NewRefreshCmd() *cobra.Command {
 			excludeUrns := slice.Prealloc[string](len(*excludes))
 			excludeUrns = append(excludeUrns, *excludes...)
 
+			cloudCredentialEnv, err := cmdBackend.PluginCloudCredentialEnv(ctx, ws, lm, proj)
+			if err != nil {
+				return err
+			}
 			opts.Engine = engine.UpdateOptions{
+				CloudCredentialEnv:        cloudCredentialEnv,
+				HintRecorder:              hm.RecordProviderHint,
 				ParallelDiff:              env.ParallelDiff.Value(),
 				Parallel:                  parallel,
 				Debug:                     debug,
@@ -359,9 +376,13 @@ func NewRefreshCmd() *cobra.Command {
 				Opts:               opts,
 				StackConfiguration: cfg,
 				SecretsManager:     sm,
-				SecretsProvider:    secrets.DefaultProvider,
+				SecretsProvider:    secretsProvider,
 				Scopes:             backend.CancellationScopes,
+				CoherenceWindow:    coherenceWindow,
 			})
+			if err == nil && changes != nil && engine.HasChanges(changes) {
+				hm.Offer(hints.DriftDetection)
+			}
 
 			switch {
 			case err == context.Canceled:
@@ -517,6 +538,8 @@ func NewRefreshCmd() *cobra.Command {
 	}
 
 	// internal flags
+	cmd.PersistentFlags().StringVar(&coherenceWindow, "coherence-window", "", "")
+	_ = cmd.PersistentFlags().MarkHidden("coherence-window")
 	cmd.PersistentFlags().StringVar(&execKind, "exec-kind", "", "")
 	// ignore err, only happens if flag does not exist
 	_ = cmd.PersistentFlags().MarkHidden("exec-kind")
@@ -536,9 +559,9 @@ type editPendingOp = func(op pkgresource.Operation) (*pkgresource.Operation, err
 // filterMapPendingCreates applies f to each pending create. If f returns nil, then the op
 // is deleted. Otherwise is replaced by the returned op.
 func filterMapPendingCreates(
-	ctx context.Context, s backend.Stack, opts display.Options, yes bool, f editPendingOp,
+	ctx context.Context, s backend.Stack, provider secrets.Provider, opts display.Options, yes bool, f editPendingOp,
 ) error {
-	return state.TotalStateEdit(ctx, s, yes, opts, func(opts display.Options, snap *deploy.Snapshot) error {
+	return state.TotalStateEdit(ctx, s, provider, yes, opts, func(opts display.Options, snap *deploy.Snapshot) error {
 		var pending []pkgresource.Operation
 		for _, op := range snap.PendingOperations {
 			if op.Resource == nil {
@@ -564,8 +587,9 @@ func filterMapPendingCreates(
 // Apply the CLI args from --import-pending-creates [[URN ID]...]. If an error was found,
 // it is returned. The list of URNs that were not mapped to a pending create is also
 // returned.
-func pendingCreatesToImports(ctx context.Context, s backend.Stack, yes bool, opts display.Options,
-	importToCreates []string,
+func pendingCreatesToImports(
+	ctx context.Context, s backend.Stack, provider secrets.Provider,
+	yes bool, opts display.Options, importToCreates []string,
 ) ([]string, error) {
 	// A map from URN to ID
 	if len(importToCreates)%2 != 0 {
@@ -575,7 +599,9 @@ func pendingCreatesToImports(ctx context.Context, s backend.Stack, yes bool, opt
 	for i := 0; i < len(importToCreates); i += 2 {
 		alteredOps[importToCreates[i]] = importToCreates[i+1]
 	}
-	err := filterMapPendingCreates(ctx, s, opts, yes, func(op pkgresource.Operation) (*pkgresource.Operation, error) {
+	err := filterMapPendingCreates(ctx, s, provider, opts, yes, func(
+		op pkgresource.Operation,
+	) (*pkgresource.Operation, error) {
 		if id, ok := alteredOps[string(op.Resource.URN)]; ok {
 			op.Resource.ID = resource.ID(id)
 			op.Type = pkgresource.OperationTypeImporting
@@ -611,7 +637,7 @@ func interactiveFixPendingCreate(op pkgresource.Operation) (*pkgresource.Operati
 			"skip (do nothing)",
 			"import (the CREATE succeeded; provide a resource ID and complete the CREATE operation)",
 		}
-		if err := survey.AskOne(&survey.Select{
+		if err := ui.AskOne(&survey.Select{
 			Message: fmt.Sprintf("Options for pending CREATE of %s", op.Resource.URN),
 			Options: options,
 		}, &option, nil); err != nil {
@@ -626,7 +652,7 @@ func interactiveFixPendingCreate(op pkgresource.Operation) (*pkgresource.Operati
 			return &op, nil
 		case options[2]:
 			var id string
-			err = survey.AskOne(&survey.Input{
+			err = ui.AskOne(&survey.Input{
 				Message: "ID: ",
 			}, &id, nil)
 			if err == nil {

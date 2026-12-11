@@ -15,12 +15,37 @@
 package backend
 
 import (
+	"context"
 	"testing"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestGetBackendConfigDefaultOrg(t *testing.T) {
+	t.Run("prefers PULUMI_DEFAULT_ORGANIZATION over configured default org", func(t *testing.T) {
+		t.Setenv("PULUMI_HOME", t.TempDir())
+		t.Setenv("PULUMI_BACKEND_URL", "https://api.example.com")
+		t.Setenv("PULUMI_DEFAULT_ORGANIZATION", "env-org")
+		require.NoError(t, workspace.SetBackendConfigDefaultOrg("https://api.example.com", "configured-org"))
+
+		org, err := getBackendConfigDefaultOrg(nil)
+		require.NoError(t, err)
+		assert.Equal(t, "env-org", org)
+	})
+
+	t.Run("falls back to configured default org", func(t *testing.T) {
+		t.Setenv("PULUMI_HOME", t.TempDir())
+		t.Setenv("PULUMI_BACKEND_URL", "https://api.example.com")
+		t.Setenv("PULUMI_DEFAULT_ORGANIZATION", "")
+		require.NoError(t, workspace.SetBackendConfigDefaultOrg("https://api.example.com", "configured-org"))
+
+		org, err := getBackendConfigDefaultOrg(nil)
+		require.NoError(t, err)
+		assert.Equal(t, "configured-org", org)
+	})
+}
 
 func TestGetLegacyDefaultOrgFallback(t *testing.T) {
 	t.Parallel()
@@ -37,7 +62,7 @@ func TestGetLegacyDefaultOrgFallback(t *testing.T) {
 			return "", nil
 		}
 
-		org, err := getLegacyDefaultOrgFallback(testBackend, nil, defaultOrgConfigLookupFunc)
+		org, err := getLegacyDefaultOrgFallback(t.Context(), testBackend, nil, defaultOrgConfigLookupFunc)
 		require.NoError(t, err)
 		assert.Empty(t, org)
 	})
@@ -54,7 +79,7 @@ func TestGetLegacyDefaultOrgFallback(t *testing.T) {
 			return "some-configured-org", nil
 		}
 
-		org, err := getLegacyDefaultOrgFallback(testBackend, nil, defaultOrgConfigLookupFunc)
+		org, err := getLegacyDefaultOrgFallback(t.Context(), testBackend, nil, defaultOrgConfigLookupFunc)
 		require.NoError(t, err)
 		assert.Empty(t, org)
 	})
@@ -74,8 +99,34 @@ func TestGetLegacyDefaultOrgFallback(t *testing.T) {
 			return "", nil
 		}
 
-		org, err := getLegacyDefaultOrgFallback(testBackend, nil, defaultOrgConfigLookupFunc)
+		org, err := getLegacyDefaultOrgFallback(t.Context(), testBackend, nil, defaultOrgConfigLookupFunc)
 		require.NoError(t, err)
 		assert.Equal(t, user, org)
+	})
+
+	t.Run("returns the backend's current user org", func(t *testing.T) {
+		t.Parallel()
+		testBackend := &MockBackend{
+			SupportsOrganizationsF: func() bool {
+				return true
+			},
+			CurrentUserF: func() (string, []string, *workspace.TokenInformation, error) {
+				return "service-principal:abc123", nil, &workspace.TokenInformation{
+					Name:             "token",
+					Organization:     "SP Org Display Name",
+					ServicePrincipal: "ci-bot",
+				}, nil
+			},
+			GetCurrentUserOrgF: func(context.Context) (string, error) {
+				return "sp-org", nil
+			},
+		}
+		defaultOrgConfigLookupFunc := func(*workspace.Project) (string, error) {
+			return "", nil
+		}
+
+		org, err := getLegacyDefaultOrgFallback(t.Context(), testBackend, nil, defaultOrgConfigLookupFunc)
+		require.NoError(t, err)
+		assert.Equal(t, "sp-org", org)
 	})
 }

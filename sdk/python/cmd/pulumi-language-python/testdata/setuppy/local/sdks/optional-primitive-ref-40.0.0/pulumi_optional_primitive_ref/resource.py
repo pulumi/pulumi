@@ -22,11 +22,14 @@ __all__ = ['ResourceArgs', 'Resource']
 class ResourceArgs:
     def __init__(__self__, *,
                  data: pulumi.Input['DataArgs'],
+                 data_list: pulumi.Input[Optional[Sequence[pulumi.Input['DataArgs']]]] = None,
                  optional_data: pulumi.Input[Optional['DataArgs']] = None):
         """
         The set of arguments for constructing a Resource resource.
         """
         pulumi.set(__self__, "data", data)
+        if data_list is not None:
+            pulumi.set(__self__, "data_list", data_list)
         if optional_data is not None:
             pulumi.set(__self__, "optional_data", optional_data)
 
@@ -38,6 +41,15 @@ class ResourceArgs:
     @data.setter
     def data(self, value: pulumi.Input['DataArgs']):
         pulumi.set(self, "data", value)
+
+    @_builtins.property
+    @pulumi.getter(name="dataList")
+    def data_list(self) -> pulumi.Input[Optional[Sequence[pulumi.Input['DataArgs']]]]:
+        return pulumi.get(self, "data_list")
+
+    @data_list.setter
+    def data_list(self, value: pulumi.Input[Optional[Sequence[pulumi.Input['DataArgs']]]]):
+        pulumi.set(self, "data_list", value)
 
     @_builtins.property
     @pulumi.getter(name="optionalData")
@@ -55,8 +67,9 @@ class Resource(pulumi.CustomResource):
     def __init__(__self__,
                  resource_name: str,
                  opts: Optional[pulumi.ResourceOptions] = None,
-                 data: pulumi.Input[Optional[Union['DataArgs', 'DataArgsDict']]] = None,
-                 optional_data: pulumi.Input[Optional[Union['DataArgs', 'DataArgsDict']]] = None,
+                 data: pulumi.Input[Optional[Union['DataArgs', 'DataArgsDict', 'outputs.Data']]] = None,
+                 data_list: pulumi.Input[Optional[Sequence[pulumi.Input[Union['DataArgs', 'DataArgsDict', 'outputs.Data']]]]] = None,
+                 optional_data: pulumi.Input[Optional[Union['DataArgs', 'DataArgsDict', 'outputs.Data']]] = None,
                  __props__=None):
         """
         Create a Resource resource with the given unique name, props, and options.
@@ -88,8 +101,9 @@ class Resource(pulumi.CustomResource):
     def _internal_init(__self__,
                  resource_name: str,
                  opts: Optional[pulumi.ResourceOptions] = None,
-                 data: pulumi.Input[Optional[Union['DataArgs', 'DataArgsDict']]] = None,
-                 optional_data: pulumi.Input[Optional[Union['DataArgs', 'DataArgsDict']]] = None,
+                 data: pulumi.Input[Optional[Union['DataArgs', 'DataArgsDict', 'outputs.Data']]] = None,
+                 data_list: pulumi.Input[Optional[Sequence[pulumi.Input[Union['DataArgs', 'DataArgsDict', 'outputs.Data']]]]] = None,
+                 optional_data: pulumi.Input[Optional[Union['DataArgs', 'DataArgsDict', 'outputs.Data']]] = None,
                  __props__=None):
         opts = pulumi.ResourceOptions.merge(_utilities.get_resource_opts_defaults(), opts)
         if not isinstance(opts, pulumi.ResourceOptions):
@@ -102,6 +116,7 @@ class Resource(pulumi.CustomResource):
             if data is None and not opts.urn:
                 raise TypeError("Missing required property 'data'")
             __props__.__dict__["data"] = data
+            __props__.__dict__["data_list"] = data_list
             __props__.__dict__["optional_data"] = optional_data
         super(Resource, __self__).__init__(
             'optional-primitive-ref:index:Resource',
@@ -126,13 +141,25 @@ class Resource(pulumi.CustomResource):
         __props__ = ResourceArgs.__new__(ResourceArgs)
 
         __props__.__dict__["data"] = None
+        __props__.__dict__["data_list"] = None
         __props__.__dict__["optional_data"] = None
         return Resource(resource_name, opts=opts, __props__=__props__)
+
+    @staticmethod
+    def exists(id: pulumi.Input[str],
+            opts: Optional[pulumi.ResourceOptions] = None) -> pulumi.Output[bool]:
+        __props__: dict = {}
+        return pulumi.runtime.exists_resource(None, 'optional-primitive-ref:index:Resource', id, __props__, opts or pulumi.ResourceOptions())
 
     @_builtins.property
     @pulumi.getter
     def data(self) -> pulumi.Output['outputs.Data']:
         return pulumi.get(self, "data")
+
+    @_builtins.property
+    @pulumi.getter(name="dataList")
+    def data_list(self) -> pulumi.Output[Optional[Sequence['outputs.Data']]]:
+        return pulumi.get(self, "data_list")
 
     @_builtins.property
     @pulumi.getter(name="optionalData")

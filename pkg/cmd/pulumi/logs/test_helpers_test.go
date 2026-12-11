@@ -55,7 +55,7 @@ func findLogInDir(t *testing.T, homeDir string) string {
 			return filepath.Join(logsDir, entries[i].Name())
 		}
 	}
-	t.Fatalf("no log files found in %s", logsDir)
+	require.FailNowf(t, "no log files found", "no log files found in %s", logsDir)
 	return ""
 }
 

@@ -99,7 +99,7 @@ func TestExtractPage_ObjectWithCursorButNoArray(t *testing.T) {
 	// A cursor field with no accompanying array is a server envelope bug —
 	// we'd loop forever if we kept sending the cursor back. Error out.
 	_, _, _, _, err := ExtractPage([]byte(`{"continuationToken":"x","status":"ok"}`), nil)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 }
 
 // TestExtractPage_EmptyObject covers the case where the server returns
@@ -130,7 +130,7 @@ func TestExtractPage_NullArrayField(t *testing.T) {
 func TestExtractPage_ObjectMultipleArrays(t *testing.T) {
 	t.Parallel()
 	_, _, _, _, err := ExtractPage([]byte(`{"items":[1],"other":[2]}`), nil)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 }
 
 // TestExtractPage_NextTokenMapsToContinuationToken covers the Insights-style
@@ -172,7 +172,7 @@ func TestExtractPage_NextTokenWithNoKnownQueryParam(t *testing.T) {
 	}
 	body := []byte(`{"items":[{"a":1}],"nextToken":"abc"}`)
 	_, _, _, _, err := ExtractPage(body, op)
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 }
 
 // TestExtractPage_NextTokenEmptyIsLastPage: an empty nextToken means no
@@ -249,7 +249,7 @@ func TestExtractPage_EmptyBody(t *testing.T) {
 func TestExtractPage_InvalidJSON(t *testing.T) {
 	t.Parallel()
 	_, _, _, _, err := ExtractPage([]byte(`not json at all`), nil)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 }
 
 func TestMarshalAccumulated_BareArray(t *testing.T) {
@@ -312,9 +312,8 @@ func TestFlushAccumulated_DefaultWritesEnvelope(t *testing.T) {
 // TestRunPaginate_TruncationEmitsPartialPaginationError pins the contract
 // that hitting PaginationLimit with a still-active cursor produces an
 // ErrPartialPagination envelope and a non-zero exit, not a silent "complete".
-//
-//nolint:paralleltest // mutates PaginationLimit
 func TestRunPaginate_TruncationEmitsPartialPaginationError(t *testing.T) {
+	t.Parallel()
 	// Always hand back a new cursor so the loop can never exit naturally.
 	var pagesServed int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -323,22 +322,21 @@ func TestRunPaginate_TruncationEmitsPartialPaginationError(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	origLimit := PaginationLimit
-	PaginationLimit = 3
-	t.Cleanup(func() { PaginationLimit = origLimit })
-
 	apiClient := client.NewClient(srv.URL, "", false, nil)
 	req := paginateRequest{Method: "GET", Path: "/list", BaseQuery: url.Values{}, Accept: "application/json"}
 	var buf bytes.Buffer
 	err := runPaginate(t.Context(), &buf, apiClient, req, &apiCommand{})
-	require.Error(t, err)
-	var apiErr *APIError
-	require.True(t, errors.As(err, &apiErr))
+	require.Error(t, err) //nolint:forbidigo // pre-existing
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
 	assert.Equal(t, cmdutil.ExitCodeError, apiErr.ExitCode)
 	assert.Equal(t, ErrPartialPagination, apiErr.Envelope.Error.Code)
 	assert.True(t, apiErr.Silent, "truncation error must be Silent so stderr is not double-written")
-	assert.Contains(t, apiErr.Envelope.Error.Message, "truncated at 3 pages")
-	assert.Equal(t, 3, pagesServed)
+	assert.Equal(t,
+		fmt.Sprintf("pagination truncated at %d pages; %d items collected; more data available",
+			PaginationLimit, PaginationLimit),
+		apiErr.Envelope.Error.Message)
+	assert.Equal(t, PaginationLimit, pagesServed)
 }
 
 func TestRunPaginate_FirstPageShapeErrorEmitsEnvelope(t *testing.T) {
@@ -352,9 +350,9 @@ func TestRunPaginate_FirstPageShapeErrorEmitsEnvelope(t *testing.T) {
 	req := paginateRequest{Method: "GET", Path: "/api/user", BaseQuery: url.Values{}, Accept: "application/json"}
 	var buf bytes.Buffer
 	err := runPaginate(t.Context(), &buf, apiClient, req, &apiCommand{})
-	require.Error(t, err)
-	var apiErr *APIError
-	require.True(t, errors.As(err, &apiErr))
+	require.Error(t, err) //nolint:forbidigo // pre-existing
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
 	assert.Equal(t, cmdutil.ExitCodeError, apiErr.ExitCode)
 	assert.Equal(t, ErrInvalidFlags, apiErr.Envelope.Error.Code)
 	assert.False(t, apiErr.Silent, "first-page failure must not be Silent; user needs the diagnostic on stderr")
@@ -373,9 +371,9 @@ func TestRunPaginate_FirstPageHTTPErrorEmitsEnvelope(t *testing.T) {
 	req := paginateRequest{Method: "GET", Path: "/list", BaseQuery: url.Values{}, Accept: "application/json"}
 	var buf bytes.Buffer
 	err := runPaginate(t.Context(), &buf, apiClient, req, &apiCommand{})
-	require.Error(t, err)
-	var apiErr *APIError
-	require.True(t, errors.As(err, &apiErr))
+	require.Error(t, err) //nolint:forbidigo // pre-existing
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
 	assert.False(t, apiErr.Silent, "first-page HTTP failure must not be Silent")
 	assert.Empty(t, strings.TrimSpace(buf.String()), "first-page HTTP failure must not write to stdout")
 }
@@ -397,9 +395,9 @@ func TestRunPaginate_LaterPageErrorStaysSilent(t *testing.T) {
 	req := paginateRequest{Method: "GET", Path: "/list", BaseQuery: url.Values{}, Accept: "application/json"}
 	var buf bytes.Buffer
 	err := runPaginate(t.Context(), &buf, apiClient, req, &apiCommand{})
-	require.Error(t, err)
-	var apiErr *APIError
-	require.True(t, errors.As(err, &apiErr))
+	require.Error(t, err) //nolint:forbidigo // pre-existing
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
 	assert.True(t, apiErr.Silent, "partial failure with accumulated pages must stay Silent")
 	assert.Contains(t, buf.String(), `"items"`, "partial failure must flush accumulated pages to stdout")
 	assert.Contains(t, buf.String(), `"id":"a"`)
@@ -485,22 +483,23 @@ func TestRunPaginate_SafetyValveBreaksAreNotTruncation(t *testing.T) {
 
 // TestRunPaginate_TruncationRespectsSilent pins that the accumulated-body
 // flush on truncation still respects --silent (no stdout payload).
-//
-//nolint:paralleltest // mutates os.Stdout and PaginationLimit
 func TestRunPaginate_TruncationRespectsSilent(t *testing.T) {
+	t.Parallel()
+	// Always hand back a new cursor so the loop can never exit naturally.
+	var pagesServed int
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintln(w, `{"items":[{"a":1}],"continuationToken":"keep-going"}`)
+		pagesServed++
+		fmt.Fprintf(w, `{"items":[{"a":1}],"continuationToken":"c%d"}`, pagesServed)
 	}))
 	t.Cleanup(srv.Close)
-
-	origLimit := PaginationLimit
-	PaginationLimit = 2
-	t.Cleanup(func() { PaginationLimit = origLimit })
 
 	apiClient := client.NewClient(srv.URL, "", false, nil)
 	req := paginateRequest{Method: "GET", Path: "/list", BaseQuery: url.Values{}, Accept: "application/json"}
 	var buf bytes.Buffer
-	_ = runPaginate(t.Context(), &buf, apiClient, req, &apiCommand{silent: true})
+	err := runPaginate(t.Context(), &buf, apiClient, req, &apiCommand{silent: true})
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
+	assert.Equal(t, ErrPartialPagination, apiErr.Envelope.Error.Code)
 	assert.Empty(t, strings.TrimSpace(buf.String()), "--silent must suppress truncation flush")
 }
 

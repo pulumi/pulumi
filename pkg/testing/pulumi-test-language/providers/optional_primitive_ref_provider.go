@@ -91,6 +91,12 @@ func (p *OptionalPrimitiveRefProvider) GetSchema(
 	resourceProperties := map[string]schema.PropertySpec{
 		"data":         dataProperty,
 		"optionalData": dataProperty,
+		"dataList": {
+			TypeSpec: schema.TypeSpec{
+				Type:  "array",
+				Items: &dataProperty.TypeSpec,
+			},
+		},
 	}
 	resourceRequired := []string{"data"}
 
@@ -125,26 +131,26 @@ func (p *OptionalPrimitiveRefProvider) GetSchema(
 func (p *OptionalPrimitiveRefProvider) CheckConfig(
 	_ context.Context, req plugin.CheckConfigRequest,
 ) (plugin.CheckConfigResponse, error) {
-	version, ok := req.News["version"]
+	version, ok := req.News.GetOk("version")
 	if !ok {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "missing version"),
+			Failures: makeCheckConfigFailure("version", "missing version"),
 		}, nil
 	}
 	if !version.IsString() {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "version is not a string"),
+			Failures: makeCheckConfigFailure("version", "version is not a string"),
 		}, nil
 	}
-	if version.StringValue() != "40.0.0" {
+	if version.AsString() != "40.0.0" {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "version is not 40.0.0"),
+			Failures: makeCheckConfigFailure("version", "version is not 40.0.0"),
 		}, nil
 	}
 
-	if len(req.News) != 1 {
+	if req.News.Len() != 1 {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("", fmt.Sprintf("too many properties: %v", req.News)),
+			Failures: makeCheckConfigFailure("", fmt.Sprintf("too many properties: %v", req.News)),
 		}, nil
 	}
 
@@ -154,27 +160,27 @@ func (p *OptionalPrimitiveRefProvider) CheckConfig(
 func (p *OptionalPrimitiveRefProvider) Check(
 	_ context.Context, req plugin.CheckRequest,
 ) (plugin.CheckResponse, error) {
+	news := resource.ToResourcePropertyMap(req.NewInputs)
 	if req.URN.Type() != "optional-primitive-ref:index:Resource" {
 		return plugin.CheckResponse{
 			Failures: makeCheckFailure("", fmt.Sprintf("invalid URN type: %s", req.URN.Type())),
 		}, nil
 	}
 
-	data, ok := req.News["data"]
+	data, ok := news["data"]
 	if !ok {
 		return plugin.CheckResponse{
 			Failures: makeCheckFailure("data", "missing value"),
 		}, nil
 	}
-	if len(req.News) > 2 {
-		return plugin.CheckResponse{
-			Failures: makeCheckFailure("", fmt.Sprintf("too many properties: %v", req.News)),
-		}, nil
-	}
-	if _, ok := req.News["optionalData"]; len(req.News) == 2 && !ok {
-		return plugin.CheckResponse{
-			Failures: makeCheckFailure("", fmt.Sprintf("unexpected properties: %v", req.News)),
-		}, nil
+	for key := range news {
+		switch key {
+		case "data", "optionalData", "dataList":
+		default:
+			return plugin.CheckResponse{
+				Failures: makeCheckFailure("", fmt.Sprintf("unexpected properties: %v", news)),
+			}, nil
+		}
 	}
 
 	checkData := func(name resource.PropertyKey, value resource.PropertyValue) []plugin.CheckFailure {
@@ -229,18 +235,29 @@ func (p *OptionalPrimitiveRefProvider) Check(
 	if failures := checkData("data", data); len(failures) != 0 {
 		return plugin.CheckResponse{Failures: failures}, nil
 	}
-	if optionalData, ok := req.News["optionalData"]; ok {
+	if optionalData, ok := news["optionalData"]; ok {
 		if failures := checkData("optionalData", optionalData); len(failures) != 0 {
 			return plugin.CheckResponse{Failures: failures}, nil
 		}
 	}
+	if dataList, ok := news["dataList"]; ok {
+		if !dataList.IsArray() {
+			return plugin.CheckResponse{Failures: makeCheckFailure("dataList", "value is not an array")}, nil
+		}
+		for i, e := range dataList.ArrayValue() {
+			if failures := checkData(resource.PropertyKey(fmt.Sprintf("dataList[%d]", i)), e); len(failures) != 0 {
+				return plugin.CheckResponse{Failures: failures}, nil
+			}
+		}
+	}
 
-	return plugin.CheckResponse{Properties: req.News}, nil
+	return plugin.CheckResponse{Properties: resource.FromResourcePropertyMap(news)}, nil
 }
 
 func (p *OptionalPrimitiveRefProvider) Create(
 	_ context.Context, req plugin.CreateRequest,
 ) (plugin.CreateResponse, error) {
+	properties := resource.ToResourcePropertyMap(req.Properties)
 	if req.URN.Type() != "optional-primitive-ref:index:Resource" {
 		return plugin.CreateResponse{
 			Status: resource.StatusUnknown,
@@ -254,7 +271,7 @@ func (p *OptionalPrimitiveRefProvider) Create(
 
 	return plugin.CreateResponse{
 		ID:         resource.ID(id),
-		Properties: req.Properties,
+		Properties: resource.FromResourcePropertyMap(properties),
 		Status:     resource.StatusOK,
 	}, nil
 }

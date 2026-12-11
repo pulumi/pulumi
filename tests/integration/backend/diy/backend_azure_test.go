@@ -15,14 +15,14 @@
 package diy
 
 import (
-	"os"
 	"os/exec"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+
+	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 )
 
-//nolint:paralleltest // this test sets the global login state
 func TestAzureLoginSasToken(t *testing.T) {
 	t.Chdir("project")
 	cloudURL := "azblob://pulumitesting?storage_account=pulumitesting"
@@ -32,10 +32,7 @@ func TestAzureLoginSasToken(t *testing.T) {
 	t.Setenv("AZURE_CLIENT_SECRET", "")
 	t.Setenv("AZURE_TENANT_ID", "")
 
-	token := os.Getenv("AZURE_STORAGE_SAS_TOKEN")
-	if token == "" {
-		t.Skip("AZURE_STORAGE_SAS_TOKEN not set, skipping test")
-	}
+	ptesting.RequireSecret(t, "AZURE_STORAGE_SAS_TOKEN")
 
 	t.Cleanup(func() {
 		err := exec.Command("pulumi", "logout").Run()
@@ -44,7 +41,6 @@ func TestAzureLoginSasToken(t *testing.T) {
 	loginAndCreateStack(t, cloudURL)
 }
 
-//nolint:paralleltest // this test uses the global azure login state
 func TestAzureLoginAzLogin(t *testing.T) {
 	// NOTE: This test requires a valid AZURE_CLIENT_SECRET. Unfortunately the longest time these
 	// can be valid is 2 years. When this test fails (after 2027-12-22), the secret will need to
@@ -54,21 +50,17 @@ func TestAzureLoginAzLogin(t *testing.T) {
 
 	t.Chdir("project")
 	cloudURL := "azblob://pulumitesting?storage_account=pulumitesting"
-	clientID := os.Getenv("AZURE_CLIENT_ID")
-	clientSecret := os.Getenv("AZURE_CLIENT_SECRET")
-	tenantID := os.Getenv("AZURE_TENANT_ID")
-	if clientID == "" || clientSecret == "" || tenantID == "" {
-		t.Skip("AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, and AZURE_TENANT_ID not set, skipping test")
-	}
+	clientID := ptesting.RequireSecret(t, "AZURE_CLIENT_ID")
+	clientSecret := ptesting.RequireSecret(t, "AZURE_CLIENT_SECRET")
+	tenantID := ptesting.RequireSecret(t, "AZURE_TENANT_ID")
 
 	// Make sure we don't use the SAS token for login here
 	t.Setenv("AZURE_STORAGE_SAS_TOKEN", "")
 
-	//nolint:gosec // this is a test
 	out, err := exec.Command("az", "login", "--service-principal",
-		"--username", os.Getenv("AZURE_CLIENT_ID"),
-		"--password", os.Getenv("AZURE_CLIENT_SECRET"),
-		"--tenant", os.Getenv("AZURE_TENANT_ID")).CombinedOutput()
+		"--username", clientID,
+		"--password", clientSecret,
+		"--tenant", tenantID).CombinedOutput()
 	require.NoError(t, err, "%s: %q", err, out)
 
 	t.Cleanup(func() {

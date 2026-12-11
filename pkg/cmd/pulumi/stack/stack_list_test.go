@@ -26,7 +26,6 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
-	"github.com/pulumi/pulumi/pkg/v3/util/testutil"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
@@ -36,10 +35,6 @@ import (
 
 func TestParseTagFilter(t *testing.T) {
 	t.Parallel()
-
-	p := func(s string) *string {
-		return &s
-	}
 
 	tests := []struct {
 		Filter    string
@@ -53,14 +48,14 @@ func TestParseTagFilter(t *testing.T) {
 		{Filter: "tag-name123", WantName: "tag-name123"},
 
 		// Tag name and value
-		{Filter: "tag-name123=tag value", WantName: "tag-name123", WantValue: p("tag value")},
-		{Filter: "tag-name123=tag value:with-colon", WantName: "tag-name123", WantValue: p("tag value:with-colon")},
-		{Filter: "tag-name123=tag value=with-equal", WantName: "tag-name123", WantValue: p("tag value=with-equal")},
+		{Filter: "tag-name123=tag value", WantName: "tag-name123", WantValue: new("tag value")},
+		{Filter: "tag-name123=tag value:with-colon", WantName: "tag-name123", WantValue: new("tag value:with-colon")},
+		{Filter: "tag-name123=tag value=with-equal", WantName: "tag-name123", WantValue: new("tag value=with-equal")},
 
 		// Degenerate cases
-		{Filter: "=", WantName: "", WantValue: p("")},
-		{Filter: "no tag value=", WantName: "no tag value", WantValue: p("")},
-		{Filter: "=no tag name", WantName: "", WantValue: p("no tag name")},
+		{Filter: "=", WantName: "", WantValue: new("")},
+		{Filter: "no tag value=", WantName: "no tag value", WantValue: new("")},
+		{Filter: "=no tag name", WantName: "", WantValue: new("no tag name")},
 	}
 
 	for _, test := range tests {
@@ -76,10 +71,6 @@ func TestParseTagFilter(t *testing.T) {
 			}
 		}
 	}
-}
-
-func newContToken(s string) backend.ContinuationToken {
-	return &s
 }
 
 // mockStackSummary implements the backend.StackSummary interface.
@@ -108,6 +99,17 @@ func (mss *mockStackSummary) ResourceCount() *int {
 	return nil
 }
 
+func mockLoginManager(b backend.Backend) cmdBackend.LoginManager {
+	return &cmdBackend.MockLoginManager{
+		LoginF: func(ctx context.Context, ws pkgWorkspace.Context, sink diag.Sink,
+			url string, project *workspace.Project, setCurrent bool, insecure bool, color colors.Colorization,
+			_ ...cmdBackend.LoginOption,
+		) (backend.Backend, error) {
+			return b, nil
+		},
+	}
+}
+
 type stackLSInputs struct {
 	filter      backend.ListStacksFilter
 	inContToken backend.ContinuationToken
@@ -118,8 +120,9 @@ type stackLSOutputs struct {
 	outContToken backend.ContinuationToken
 }
 
-//nolint:paralleltest // This test uses the global backendInstance variable
 func TestListStacksPagination(t *testing.T) {
+	t.Parallel()
+
 	// We mock out the ListStacks call so that it will return 4x well-known responses, and
 	// keep track of the parameters used for validation.
 	var requestsMade []stackLSInputs
@@ -129,13 +132,13 @@ func TestListStacksPagination(t *testing.T) {
 			summaries: []backend.StackSummary{
 				&mockStackSummary{name: "stack-in-page-1"},
 			},
-			outContToken: newContToken("first-cont-token-response"),
+			outContToken: new("first-cont-token-response"),
 		},
 
 		// Pages 2 and 3. We don't expect a backend to return a nil result of StackSummary objects,
 		// but we do expect the situation to be handled gracefully by the CLI.
-		{nil, newContToken("second-cont-token-response")},
-		{[]backend.StackSummary{}, newContToken("third-cont-token-response")},
+		{nil, new("second-cont-token-response")},
+		{[]backend.StackSummary{}, new("third-cont-token-response")},
 
 		// Page 4.
 		{
@@ -158,19 +161,6 @@ func TestListStacksPagination(t *testing.T) {
 		},
 	}
 
-	testutil.MockLoginManager(t, &cmdBackend.MockLoginManager{
-		CurrentF: func(ctx context.Context, ws pkgWorkspace.Context, sink diag.Sink,
-			url string, project *workspace.Project, setCurrent bool,
-		) (backend.Backend, error) {
-			return mockBackend, nil
-		},
-		LoginF: func(ctx context.Context, ws pkgWorkspace.Context, sink diag.Sink,
-			url string, project *workspace.Project, setCurrent bool, insecure bool, color colors.Colorization,
-		) (backend.Backend, error) {
-			return mockBackend, nil
-		},
-	})
-
 	const testOrgName, testProjName = "comprehendingdevice", "website"
 
 	// Execute the command, which will use our mocked backend. Confirm the expected number of
@@ -180,12 +170,9 @@ func TestListStacksPagination(t *testing.T) {
 		orgFilter:  testOrgName,
 		projFilter: testProjName,
 	}
-	if err := runStackLS(ctx, args); err != nil {
-		t.Fatalf("runStackLS returned an error: %v", err)
-	}
-	if len(requestsMade) != 4 {
-		t.Fatalf("runStackLS didn't call backend::ListStacks the expected number of times (%d vs 4.)", len(requestsMade))
-	}
+	err := runStackLS(ctx, &pkgWorkspace.MockContext{}, mockLoginManager(mockBackend), args)
+	require.NoError(t, err)
+	require.Len(t, requestsMade, 4, "runStackLS didn't call backend::ListStacks the expected number of times")
 
 	assertFilterIsAsExpected := func(filter backend.ListStacksFilter) {
 		assert.Equal(t, testOrgName, *filter.Organization)
@@ -210,8 +197,9 @@ func TestListStacksPagination(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // This test uses the global backendInstance variable
 func TestListStacksJsonProgress(t *testing.T) {
+	t.Parallel()
+
 	mockTime := time.Unix(1, 0)
 
 	mockBackend := &backend.MockBackend{
@@ -222,15 +210,13 @@ func TestListStacksJsonProgress(t *testing.T) {
 				&mockStackSummary{
 					name: "stack-in-page-1",
 					LastUpdateF: func() *time.Time {
-						t := mockTime
-						return &t
+						return &mockTime
 					},
 				},
 				&mockStackSummary{
 					name: "stack-in-page-2",
 					LastUpdateF: func() *time.Time {
-						t := time.Unix(0, 0)
-						return &t
+						return new(time.Unix(0, 0))
 					},
 				},
 				&mockStackSummary{
@@ -246,19 +232,6 @@ func TestListStacksJsonProgress(t *testing.T) {
 		},
 	}
 
-	testutil.MockLoginManager(t, &cmdBackend.MockLoginManager{
-		CurrentF: func(ctx context.Context, ws pkgWorkspace.Context, sink diag.Sink,
-			url string, project *workspace.Project, setCurrent bool,
-		) (backend.Backend, error) {
-			return mockBackend, nil
-		},
-		LoginF: func(ctx context.Context, ws pkgWorkspace.Context, sink diag.Sink,
-			url string, project *workspace.Project, setCurrent bool, insecure bool, color colors.Colorization,
-		) (backend.Backend, error) {
-			return mockBackend, nil
-		},
-	})
-
 	var buff bytes.Buffer
 	ctx := t.Context()
 	args := stackLSArgs{
@@ -270,7 +243,7 @@ func TestListStacksJsonProgress(t *testing.T) {
 		allStacks: true,
 		stdout:    &buff,
 	}
-	err := runStackLS(ctx, args)
+	err := runStackLS(ctx, &pkgWorkspace.MockContext{}, mockLoginManager(mockBackend), args)
 	require.NoError(t, err)
 
 	assert.JSONEq(t, `[
@@ -292,8 +265,9 @@ func TestListStacksJsonProgress(t *testing.T) {
 		]`, buff.String())
 }
 
-//nolint:paralleltest // This test uses the global backendInstance variable
 func TestListStacksJsonNoProgress(t *testing.T) {
+	t.Parallel()
+
 	mockTime := time.Unix(1, 0)
 
 	mockBackend := &backend.MockBackend{
@@ -304,8 +278,7 @@ func TestListStacksJsonNoProgress(t *testing.T) {
 				&mockStackSummary{
 					name: "stack-in-page-1",
 					LastUpdateF: func() *time.Time {
-						t := mockTime
-						return &t
+						return &mockTime
 					},
 				},
 				&mockStackSummary{
@@ -321,19 +294,6 @@ func TestListStacksJsonNoProgress(t *testing.T) {
 		},
 	}
 
-	testutil.MockLoginManager(t, &cmdBackend.MockLoginManager{
-		CurrentF: func(ctx context.Context, ws pkgWorkspace.Context, sink diag.Sink,
-			url string, project *workspace.Project, setCurrent bool,
-		) (backend.Backend, error) {
-			return mockBackend, nil
-		},
-		LoginF: func(ctx context.Context, ws pkgWorkspace.Context, sink diag.Sink,
-			url string, project *workspace.Project, setCurrent bool, insecure bool, color colors.Colorization,
-		) (backend.Backend, error) {
-			return mockBackend, nil
-		},
-	})
-
 	var buff bytes.Buffer
 	ctx := t.Context()
 	args := stackLSArgs{
@@ -345,7 +305,7 @@ func TestListStacksJsonNoProgress(t *testing.T) {
 		allStacks: true,
 		stdout:    &buff,
 	}
-	err := runStackLS(ctx, args)
+	err := runStackLS(ctx, &pkgWorkspace.MockContext{}, mockLoginManager(mockBackend), args)
 	require.NoError(t, err)
 
 	assert.JSONEq(t, `[

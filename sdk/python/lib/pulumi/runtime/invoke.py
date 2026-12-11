@@ -13,6 +13,7 @@
 # limitations under the License.
 import asyncio
 import os
+from pathlib import Path
 import traceback
 from typing import (
     TYPE_CHECKING,
@@ -24,29 +25,58 @@ from collections.abc import Awaitable
 
 import grpc
 
-from ._instrumentation import wrap_with_context
+from ._context import wrap_with_context
+from ._registration_context import _get_parent_stack_trace_handle
+from ._state_migration_context import _ensure_not_in_state_migration
 from google.protobuf import struct_pb2
 
 from semver import VersionInfo
 
 from .. import _types, log
+from ..errors import RunError
 from ..invoke import InvokeOptions, InvokeOutputOptions
 from ..output import _OutputData
-from ..runtime.proto import resource_pb2
+from ..runtime.proto import resource_pb2, source_pb2
 from ..resource import CustomResource
 from . import rpc
 from ._depends_on import _resolve_depends_on_urns, _resolve_depends_on
 from .settings import (
     _get_rpc_manager,
+    get_base_provider_for_ref,
     get_monitor,
     grpc_error_to_exception,
     handle_grpc_error,
-    monitor_supports_invoke_depends_on,
+    monitor_supports_feature,
 )
 from .sync_await import _sync_await
 
 if TYPE_CHECKING:
     from .. import Inputs, Output, Resource
+
+
+def _get_invoke_stack_trace() -> source_pb2.StackTrace:
+    from .resource import _get_stack_trace_and_source_position
+
+    stack, _ = _get_stack_trace_and_source_position()
+    return stack
+
+
+def _get_invoke_source_position(
+    stack: source_pb2.StackTrace,
+) -> Optional[source_pb2.SourcePosition]:
+    # Generated SDK functions call the runtime's Invoke helpers. Walk past our internal frames (the ones in this file),
+    # then skip the SDK wrapper to select its caller in the user's program.
+    invoke_uri = Path(__file__).as_uri()
+    for index, frame in enumerate(stack.frames):
+        if frame.pc.uri == invoke_uri:
+            continue
+        caller_index = index + 1  # skip the wrapper in the SDK
+        if caller_index < len(stack.frames) and stack.frames[caller_index].HasField(
+            "pc"
+        ):
+            return stack.frames[caller_index].pc
+        return frame.pc if frame.HasField("pc") else None
+    return None
 
 
 def _requires_legacy_none_return_for_empty_struct(
@@ -159,17 +189,28 @@ def invoke_output(
     resolves when the invoke finishes.
     """
 
+    _ensure_not_in_state_migration("invoke")
+
     # Setup the future for the output data.
     resolve_data: asyncio.Future[_OutputData[Any]] = asyncio.Future()
 
     from .. import Output
 
     out = Output._from_data(resolve_data)
+    stack_trace = _get_invoke_stack_trace()
+    parent_stack_trace_handle = _get_parent_stack_trace_handle()
 
     async def do_invoke_output() -> None:
         try:
             invoke_result = await _invoke(
-                tok, props, opts, typ, package_ref=package_ref, check_dependencies=True
+                tok,
+                props,
+                opts,
+                typ,
+                package_ref=package_ref,
+                check_dependencies=True,
+                stack_trace=stack_trace,
+                parent_stack_trace_handle=parent_stack_trace_handle,
             )
 
             resolve_data.set_result(
@@ -226,7 +267,15 @@ def _invoke(
     typ: Optional[type],
     package_ref: Optional[Awaitable[Optional[str]]],
     check_dependencies: Optional[bool] = False,
+    stack_trace: Optional[source_pb2.StackTrace] = None,
+    parent_stack_trace_handle: Optional[str] = None,
 ) -> Awaitable[InvokeResult]:
+    _ensure_not_in_state_migration("invoke")
+    if stack_trace is None:
+        stack_trace = _get_invoke_stack_trace()
+    if parent_stack_trace_handle is None:
+        parent_stack_trace_handle = _get_parent_stack_trace_handle()
+    source_position = _get_invoke_source_position(stack_trace)
     log.debug(f"Invoking function: tok={tok}")
     if opts is None:
         opts = InvokeOptions()
@@ -235,18 +284,6 @@ def _invoke(
         raise TypeError("Expected typ to be decorated with @output_type")
 
     async def do_invoke() -> tuple[InvokeResult, Optional[Exception]]:
-        # If a parent was provided, but no provider was provided, use the parent's provider if one was specified.
-        if opts is not None and opts.parent is not None and opts.provider is None:
-            opts.provider = opts.parent.get_provider(tok)
-
-        # Construct a provider reference from the given provider, if one was provided to us.
-        provider_ref = None
-        if opts is not None and opts.provider is not None:
-            provider_urn = await opts.provider.urn.future()
-            provider_id = (await opts.provider.id.future()) or rpc.UNKNOWN
-            provider_ref = f"{provider_urn}::{provider_id}"
-            log.debug(f"Invoke using provider {provider_ref}")
-
         # If we have a package reference, we need to wait for it to resolve.
         package_ref_str = None
         if package_ref is not None:
@@ -258,7 +295,26 @@ def _invoke(
                 opts.version = None
                 log.debug(f"Invoke using package reference {package_ref_str}")
 
+        # If a parent was provided, but no provider was provided, use the parent's provider if one was specified.
+        if opts is not None and opts.parent is not None and opts.provider is None:
+            base = get_base_provider_for_ref(package_ref_str)
+            if base is not None:
+                opts.provider = opts.parent._providers.get(base)
+            else:
+                opts.provider = opts.parent.get_provider(tok)
+
+        # Construct a provider reference from the given provider, if one was provided to us.
+        provider_ref = None
+        if opts is not None and opts.provider is not None:
+            provider_urn = await opts.provider.urn.future()
+            provider_id = (await opts.provider.id.future()) or rpc.UNKNOWN
+            provider_ref = f"{provider_urn}::{provider_id}"
+            log.debug(f"Invoke using provider {provider_ref}")
+
         monitor = get_monitor()
+        if monitor is None:
+            raise RunError(f"Cannot invoke {tok}: no resource monitor is available")
+
         # keep track of the dependencies of the inputs
         property_dependencies: dict[str, list[Resource]] = {}
         inputs = await rpc.serialize_properties(props, property_dependencies)
@@ -291,7 +347,9 @@ def _invoke(
                 resources_to_wait_for = resources_to_wait_for.union(deps)
             # The expanded set of dependencies, including children of components.
             expanded_deps = await rpc._expand_dependencies(resources_to_wait_for, None)
-            if await monitor_supports_invoke_depends_on():
+            if monitor_supports_feature(
+                resource_pb2.RESOURCE_MONITOR_FEATURE_INVOKE_DEPENDS_ON
+            ):
                 invoke_depends_on = list(expanded_deps.keys())
             else:
                 # Older engines cannot gate invokes: if we depend on any
@@ -322,6 +380,9 @@ def _invoke(
             acceptResources=accept_resources,
             pluginDownloadURL=plugin_download_url,
             packageRef=package_ref_str or "",
+            sourcePosition=source_position,
+            stackTrace=stack_trace,
+            parentStackTraceHandle=parent_stack_trace_handle,
         )
         if invoke_depends_on is not None:
             req.dependsOn.extend(invoke_depends_on)
@@ -395,12 +456,13 @@ def _invoke(
             opts._depends_on_list() if isinstance(opts, InvokeOutputOptions) else []
         )
 
-        resp, exn = await _get_rpc_manager().do_rpc("invoke", do_invoke)()
+        rpc_result = await _get_rpc_manager().do_rpc("invoke", do_invoke)()
         # If there was an RPC level exception, we will raise it. Note that this will also crash the
         # process because it will have been considered "unhandled". For semantic level errors, such
         # as errors from the data source itself, we return that as part of the returned tuple instead.
-        if exn is not None:
-            raise exn
+        if rpc_result[1] is not None:
+            raise rpc_result[1]
+        resp, _ = rpc_result
         invokeResult, error = resp
         if error is not None:
             raise error
@@ -423,6 +485,7 @@ def call(
     call dynamically invokes the function, tok, which is offered by a provider plugin.  The inputs
     can be a bag of computed values (Ts or Awaitable[T]s).
     """
+    _ensure_not_in_state_migration("call")
     log.debug(f"Calling function: tok={tok}")
 
     if typ and not _types.is_output_type(typ):
@@ -440,6 +503,9 @@ def call(
             # Construct a provider reference from the given provider, if one is available on the resource.
             provider_ref, version, plugin_download_url = None, "", ""
             if res is not None:
+                # The provider of a resource from an extension package is
+                # selected during registration, so wait for it to finish.
+                await res.urn.future()
                 if res._provider is not None:
                     provider_urn = await res._provider.urn.future()
                     provider_id = (await res._provider.id.future()) or rpc.UNKNOWN
@@ -449,6 +515,8 @@ def call(
                 plugin_download_url = res._plugin_download_url or ""
 
             monitor = get_monitor()
+            if monitor is None:
+                raise RunError(f"Cannot call {tok}: no resource monitor is available")
 
             # Serialize out all props to their final values. In doing so, we'll also collect all the Resources pointed to
             # by any Dependency objects we encounter, adding them to 'implicit_dependencies'.

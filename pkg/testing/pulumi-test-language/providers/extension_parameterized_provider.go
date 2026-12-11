@@ -26,6 +26,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 )
 
 // ExtensionParameterizedProvider models a base plugin that accepts extension
@@ -174,6 +175,7 @@ func (p *ExtensionParameterizedProvider) CheckConfig(
 func (p *ExtensionParameterizedProvider) Check(
 	_ context.Context, req plugin.CheckRequest,
 ) (plugin.CheckResponse, error) {
+	news := resource.ToResourcePropertyMap(req.NewInputs)
 	extName, _, _ := p.snapshot()
 	greeting := extName + ":index:Greeting"
 	base := extensionBaseName + ":index:Base"
@@ -183,7 +185,7 @@ func (p *ExtensionParameterizedProvider) Check(
 				fmt.Sprintf("invalid URN type %s, expected %s or %s", t, greeting, base)),
 		}, nil
 	}
-	return plugin.CheckResponse{Properties: req.News}, nil
+	return plugin.CheckResponse{Properties: resource.FromResourcePropertyMap(news)}, nil
 }
 
 func (p *ExtensionParameterizedProvider) Create(
@@ -210,7 +212,7 @@ func (p *ExtensionParameterizedProvider) Create(
 	}
 	return plugin.CreateResponse{
 		ID:         resource.ID(id),
-		Properties: properties,
+		Properties: resource.FromResourcePropertyMap(properties),
 		Status:     resource.StatusOK,
 	}, nil
 }
@@ -222,9 +224,9 @@ func (p *ExtensionParameterizedProvider) Construct(
 	token := extName + ":index:GreetingComponent"
 	return plugin.ConstructResponse{
 		URN: resource.CreateURN(req.Name, token, req.Parent, req.Info.Project, req.Info.Stack),
-		Outputs: resource.PropertyMap{
-			"parameterValue": resource.NewProperty(string(value) + "Component"),
-		},
+		Outputs: property.NewMap(map[string]property.Value{
+			"parameterValue": property.New(string(value) + "Component"),
+		}),
 	}, nil
 }
 
@@ -237,8 +239,8 @@ func (p *ExtensionParameterizedProvider) Invoke(
 		return plugin.InvokeResponse{}, fmt.Errorf("invalid invoke token %s, expected %s", req.Tok, expected)
 	}
 	return plugin.InvokeResponse{
-		Properties: resource.NewPropertyMapFromMap(map[string]any{
-			"greeting": string(value) + ", " + req.Args["name"].StringValue(),
+		Properties: property.NewMap(map[string]property.Value{
+			"greeting": property.New(string(value) + ", " + req.Args.Get("name").AsString()),
 		}),
 	}, nil
 }

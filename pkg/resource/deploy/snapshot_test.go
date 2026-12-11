@@ -26,6 +26,42 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSnapshotVerifyIntegrityDuplicateProviderReferences(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name       string
+		typ        string
+		secondName string
+		secondID   resource.ID
+		bothDelete bool
+		wantError  bool
+	}{
+		{"duplicate provider", "pulumi:providers:p", "a", "id", false, true},
+		{"duplicate deleted providers", "pulumi:providers:p", "a", "id", true, true},
+		{"distinct provider IDs", "pulumi:providers:p", "a", "other", false, false},
+		{"distinct provider URNs", "pulumi:providers:p", "b", "id", false, false},
+		{"duplicate ordinary resource", "p:index:Resource", "a", "id", false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			firstURN := resource.URN("urn:pulumi:stack::project::" + tt.typ + "::a")
+			snap := Snapshot{Resources: []*pkgresource.State{
+				{URN: firstURN, Type: firstURN.Type(), Custom: true, ID: "id", Delete: tt.bothDelete},
+				{
+					URN:  resource.URN("urn:pulumi:stack::project::" + tt.typ + "::" + tt.secondName),
+					Type: firstURN.Type(), Custom: true, ID: tt.secondID, Delete: true,
+				},
+			}}
+			if tt.wantError {
+				require.ErrorContains(t, snap.VerifyIntegrity(), "duplicate provider reference "+string(firstURN)+"::id")
+			} else {
+				require.NoError(t, snap.VerifyIntegrity())
+			}
+		})
+	}
+}
+
 func createSnapshot() Snapshot {
 	resourceUrns := []resource.URN{
 		resource.NewURN("stack", "test", "typ", "aws:resource", "bar"),
@@ -39,19 +75,14 @@ func createSnapshot() Snapshot {
 	return Snapshot{Resources: resources}
 }
 
-func createSnapshotPtr() *Snapshot {
-	s := createSnapshot()
-	return &s
-}
-
 func TestSnapshotNormalizeURNReferences(t *testing.T) {
 	t.Parallel()
-	s1 := createSnapshotPtr()
+	s1 := new(createSnapshot())
 	s1n, err := s1.NormalizeURNReferences()
 	require.NoError(t, err)
 	assert.Same(t, s1, s1n)
 
-	s2 := createSnapshotPtr()
+	s2 := new(createSnapshot())
 	r0 := s2.Resources[0]
 	r0.Aliases = []resource.URN{r0.URN}
 	s2.Resources[2].Parent = r0.URN
@@ -67,7 +98,7 @@ func TestSnapshotNormalizeURNReferences(t *testing.T) {
 
 func TestSnapshotWithUpdatedResources(t *testing.T) {
 	t.Parallel()
-	s1 := createSnapshotPtr()
+	s1 := new(createSnapshot())
 
 	s := s1.withUpdatedResources(func(r *pkgresource.State) *pkgresource.State {
 		return r
@@ -713,7 +744,7 @@ func TestSnapshotPrune_FixesDanglingReferences(t *testing.T) {
 			t.Parallel()
 
 			snap := &Snapshot{Resources: c.given}
-			assert.Error(t, snap.VerifyIntegrity())
+			assert.Error(t, snap.VerifyIntegrity()) //nolint:forbidigo // pre-existing
 
 			// Act.
 			actual := snap.Prune()
@@ -1140,7 +1171,7 @@ func TestSnapshotToposort_FixesOrderInvalidSnapshots(t *testing.T) {
 			t.Parallel()
 
 			snap := &Snapshot{Resources: c.given}
-			assert.Error(t, snap.VerifyIntegrity())
+			assert.Error(t, snap.VerifyIntegrity()) //nolint:forbidigo // pre-existing
 
 			// Act.
 			err := snap.Toposort()
@@ -1318,4 +1349,38 @@ func TestSnapshotVerifyIntegrity_SnippetUUID(t *testing.T) {
 		require.ErrorContains(t, snap.VerifyIntegrity(),
 			`duplicate snippet uuid "e970a91d-4f4c-5793-8d27-dd27a0d96cf7" at indexes 0 and 1`)
 	})
+}
+
+func TestSnapshotToposort_IsDeterministic(t *testing.T) {
+	t.Parallel()
+
+	for range 20 {
+		snap := &Snapshot{Resources: []*pkgresource.State{
+			{
+				URN:  "urn:pulumi:stack::project::t::dependent",
+				Type: "pulumi:pulumi:Stack",
+				Dependencies: []resource.URN{
+					"urn:pulumi:stack::project::t::c",
+					"urn:pulumi:stack::project::t::b",
+					"urn:pulumi:stack::project::t::a",
+				},
+			},
+			{URN: "urn:pulumi:stack::project::t::a", Type: "pulumi:pulumi:Stack"},
+			{URN: "urn:pulumi:stack::project::t::b", Type: "pulumi:pulumi:Stack"},
+			{URN: "urn:pulumi:stack::project::t::c", Type: "pulumi:pulumi:Stack"},
+		}}
+
+		require.NoError(t, snap.Toposort())
+
+		urns := make([]resource.URN, len(snap.Resources))
+		for i, res := range snap.Resources {
+			urns[i] = res.URN
+		}
+		require.Equal(t, []resource.URN{
+			"urn:pulumi:stack::project::t::a",
+			"urn:pulumi:stack::project::t::b",
+			"urn:pulumi:stack::project::t::c",
+			"urn:pulumi:stack::project::t::dependent",
+		}, urns)
+	}
 }

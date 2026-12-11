@@ -43,13 +43,13 @@ func (m *mockWebhookGetClient) GetStackWebhook(
 func sampleWebhook() apitype.Webhook {
 	return apitype.Webhook{
 		OrganizationName: "my-org",
-		ProjectName:      ptr("my-project"),
-		StackName:        ptr("dev"),
+		ProjectName:      new("my-project"),
+		StackName:        new("dev"),
 		Name:             "deploy-hook",
 		DisplayName:      "Deploy Hook",
 		PayloadURL:       "https://example.com/webhook",
 		Active:           true,
-		Format:           ptr("raw"),
+		Format:           new("raw"),
 		Groups:           []string{"stacks"},
 		Filters:          []string{"stack_update"},
 		HasSecret:        true,
@@ -175,7 +175,7 @@ func TestStackWebhookGet_ClientError(t *testing.T) {
 	var buf bytes.Buffer
 	c := &mockWebhookGetClient{err: errors.New("not found")}
 	err := newTestGetCmd(c, renderWebhookGetText).run(t.Context(), &buf, "no-such")
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "reading stack webhook")
 	assert.Contains(t, err.Error(), "not found")
 }

@@ -21,7 +21,6 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"iter"
 	"net/http"
@@ -37,7 +36,6 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
-	cmdTemplates "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/templates"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	"github.com/pulumi/pulumi/pkg/v3/registry"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
@@ -73,7 +71,7 @@ func TestFailInInteractiveWithoutYes(t *testing.T) {
 	}
 
 	err := runNew(t.Context(), args)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 }
 
 //nolint:paralleltest // changes directory for process, mocks login manager
@@ -111,13 +109,16 @@ func TestFailIfProjectNameDoesNotMatch(t *testing.T) {
 //nolint:paralleltest // changes directory for process
 func TestCreatingStackWithArgsSpecifiedOrgName(t *testing.T) {
 	t.Skip("https://github.com/pulumi/pulumi/issues/20410")
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
 
-	orgStackName := fmt.Sprintf("%s/%s", currentUser(t), stackName)
-	fullStackName := fmt.Sprintf("%s/%s/%s", currentUser(t), filepath.Base(tempdir), stackName)
+	orgStackName := "organization/" + stackName
+	fullStackName := fmt.Sprintf("organization/%s/%s", filepath.Base(tempdir), stackName)
 
 	args := newArgs{
 		interactive:       false,
@@ -138,14 +139,17 @@ func TestCreatingStackWithArgsSpecifiedOrgName(t *testing.T) {
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingStackWithPromptedOrgName(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
 
 	uniqueProjectName := filepath.Base(tempdir)
-	orgStackName := fmt.Sprintf("%s/%s", currentUser(t), stackName)
-	fullStackName := fmt.Sprintf("%s/%s/%s", currentUser(t), filepath.Base(tempdir), stackName)
+	orgStackName := "organization/" + stackName
+	fullStackName := fmt.Sprintf("organization/%s/%s", filepath.Base(tempdir), stackName)
 
 	args := newArgs{
 		interactive:       true,
@@ -164,14 +168,17 @@ func TestCreatingStackWithPromptedOrgName(t *testing.T) {
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingStackWithArgsSpecifiedFullNameSucceeds(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
 
 	// the project name and the project name in the stack name must match
 	uniqueProjectName := filepath.Base(tempdir)
-	fullStackName := fmt.Sprintf("%s/%s/%s", currentUser(t), uniqueProjectName, stackName)
+	fullStackName := fmt.Sprintf("organization/%s/%s", uniqueProjectName, stackName)
 
 	args := newArgs{
 		interactive:       false,
@@ -192,7 +199,10 @@ func TestCreatingStackWithArgsSpecifiedFullNameSucceeds(t *testing.T) {
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingProjectWithArgsSpecifiedName(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
@@ -220,7 +230,10 @@ func TestCreatingProjectWithArgsSpecifiedName(t *testing.T) {
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingProjectWithPromptedName(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
@@ -354,7 +367,10 @@ func TestGeneratingProjectWithExistingPromptedNameSucceeds(t *testing.T) {
 //nolint:paralleltest // changes directory for process
 func TestCreatingProjectWithEmptyConfig(t *testing.T) {
 	// Regression test for https://github.com/pulumi/pulumi/issues/4081
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
@@ -518,6 +534,9 @@ func TestInvalidTemplateName(t *testing.T) {
 func tempProjectDir(t *testing.T) string {
 	t.Helper()
 
+	// Templates can use language runtimes that are downloaded on demand.
+	t.Setenv(env.DisableAutomaticPluginAcquisition.Var().Name(), "false")
+
 	dir := filepath.Join(t.TempDir(), genUniqueName(t))
 	require.NoError(t, os.MkdirAll(dir, 0o700))
 	return dir
@@ -573,6 +592,7 @@ func mockCurrentBackend(t *testing.T, mockBackend backend.Backend) {
 		},
 		LoginF: func(ctx context.Context, ws pkgWorkspace.Context, sink diag.Sink,
 			url string, project *workspace.Project, setCurrent bool, insecure bool, color colors.Colorization,
+			_ ...cmdBackend.LoginOption,
 		) (backend.Backend, error) {
 			return mockBackend, nil
 		},
@@ -667,7 +687,7 @@ func TestValidateStackRefAndProjectName(t *testing.T) {
 			if tt.valid {
 				require.NoError(t, err)
 			} else {
-				assert.Error(t, err)
+				assert.Error(t, err) //nolint:forbidigo // pre-existing
 			}
 		})
 	}
@@ -738,7 +758,7 @@ func TestProjectExists(t *testing.T) {
 			t.Parallel()
 			err := validateProjectName(ctx, b, tt.give.orgName, tt.give.projectName, false /* generateOnly */, display.Options{})
 			if tt.hasErr {
-				assert.Error(t, err)
+				assert.Error(t, err) //nolint:forbidigo // pre-existing
 			} else {
 				require.NoError(t, err)
 			}
@@ -883,7 +903,9 @@ func TestPulumiNewConflictingProject(t *testing.T) {
 func TestPulumiNewSetsTemplateTag(t *testing.T) {
 	tests := []struct {
 		argument string
-		prompted string
+		// answers drives the guided prompts when no template is named. Empty means the
+		// invocation names one and never prompts.
+		answers  []any
 		expected string
 		remote   bool
 	}{
@@ -897,14 +919,14 @@ func TestPulumiNewSetsTemplateTag(t *testing.T) {
 			remote:   true,
 		},
 		{
-			prompted: "python",
+			answers:  []any{"Basic Pulumi Program", "Python", confirmYes},
 			expected: "python",
 		},
 	}
 	for _, tt := range tests {
 		name := tt.argument
 		if name == "" {
-			name = tt.prompted
+			name = tt.expected
 		}
 		t.Run(name, func(t *testing.T) {
 			if tt.remote {
@@ -931,14 +953,13 @@ func TestPulumiNewSetsTemplateTag(t *testing.T) {
 			t.Chdir(tempdir)
 			uniqueProjectName := filepath.Base(tempdir) + "test"
 
-			chooseTemplateMock := func(templates []cmdTemplates.Template, opts display.Options,
-			) (cmdTemplates.Template, error) {
-				for _, template := range templates {
-					if template.Name() == tt.prompted {
-						return template, nil
-					}
-				}
-				return nil, errors.New("template not found")
+			prompted := len(tt.answers) > 0
+			selectOne := func(string, []string, display.Options) (int, error) {
+				t.Error("a named template must not prompt")
+				return 0, nil
+			}
+			if prompted {
+				selectOne, _ = scriptedSelect(t, tt.answers...)
 			}
 
 			runtimeOptionsMock := func(ctx *plugin.Context, language plugin.LanguageRuntime,
@@ -949,15 +970,14 @@ func TestPulumiNewSetsTemplateTag(t *testing.T) {
 			}
 
 			args := newArgs{
-				interactive:          tt.prompted != "",
+				interactive:          prompted,
 				generateOnly:         true,
-				yes:                  tt.prompted == "",
-				templateMode:         true,
+				yes:                  !prompted,
 				name:                 projectName,
 				prompt:               promptMock(uniqueProjectName, stackName),
 				promptRuntimeOptions: runtimeOptionsMock,
 				languageTemplate:     languageTemplateMock,
-				chooseTemplate:       chooseTemplateMock,
+				selectOne:            selectOne,
 				secretsProvider:      "default",
 				templateNameOrURL:    tt.argument,
 			}
@@ -994,7 +1014,6 @@ func TestPulumiPromptRuntimeOptions(t *testing.T) {
 		interactive:          false,
 		generateOnly:         true,
 		yes:                  true,
-		templateMode:         true,
 		name:                 projectName,
 		prompt:               ui.PromptForValue,
 		promptRuntimeOptions: runtimeOptionsMock,
@@ -1012,7 +1031,6 @@ func TestPulumiPromptRuntimeOptions(t *testing.T) {
 	require.Equal(t, "someValue", proj.Runtime.Options()["someOption"])
 }
 
-//nolint:paralleltest // Sets a mock login manager
 func TestPulumiNewWithOrgTemplates(t *testing.T) {
 	// Set environment variable to disable registry resolution and use org templates
 	t.Setenv("PULUMI_DISABLE_REGISTRY_RESOLVE", "true")
@@ -1069,7 +1087,7 @@ func TestPulumiNewWithOrgTemplates(t *testing.T) {
 	}
 	mockCurrentBackend(t, mockBackend)
 
-	newCmd := NewNewCmd()
+	newCmd := NewNewCmd(nil)
 	var stdout, stderr bytes.Buffer
 	newCmd.SetOut(&stdout)
 	newCmd.SetErr(&stderr)
@@ -1082,7 +1100,7 @@ func TestPulumiNewWithOrgTemplates(t *testing.T) {
 Available Templates:
 `)
 	// Check that our org based templates are there
-	assert.Contains(t, stdout.String(), `
+	assertTemplateContains(t, stdout.String(), `
   template-1                         Describe 1
   template-2                         Describe 2
 `)
@@ -1102,8 +1120,6 @@ Available Templates:
 	assert.Equal(t, "", stderr.String())
 }
 
-func ptr[T any](v T) *T { return &v }
-
 // singlePage answers a template listing with one page holding the given templates.
 func singlePage(templates ...apitype.TemplateMetadata) iter.Seq2[apitype.ListTemplatesResponse, error] {
 	return func(yield func(apitype.ListTemplatesResponse, error) bool) {
@@ -1111,7 +1127,6 @@ func singlePage(templates ...apitype.TemplateMetadata) iter.Seq2[apitype.ListTem
 	}
 }
 
-//nolint:paralleltest // Sets a mock login manager
 func TestPulumiNewWithRegistryTemplates(t *testing.T) {
 	t.Setenv("PULUMI_DISABLE_REGISTRY_RESOLVE", "false")
 	t.Setenv("PULUMI_EXPERIMENTAL", "true")
@@ -1121,9 +1136,9 @@ func TestPulumiNewWithRegistryTemplates(t *testing.T) {
 				ctx context.Context, opts registry.ListTemplatesOptions,
 			) iter.Seq2[apitype.ListTemplatesResponse, error] {
 				return singlePage(apitype.TemplateMetadata{
-					Name: "template-1", Description: ptr("Describe 1"), Publisher: "Some org",
+					Name: "template-1", Description: new("Describe 1"), Publisher: "Some org",
 				}, apitype.TemplateMetadata{
-					Name: "template-2", Description: ptr("Describe 2"), RepoSlug: ptr("some-org/repo"), Source: "github",
+					Name: "template-2", Description: new("Describe 2"), RepoSlug: new("some-org/repo"), Source: "github",
 				})
 			},
 		},
@@ -1135,7 +1150,7 @@ func TestPulumiNewWithRegistryTemplates(t *testing.T) {
 	}
 	mockCurrentBackend(t, mockBackend)
 
-	newCmd := NewNewCmd()
+	newCmd := NewNewCmd(nil)
 	var stdout, stderr bytes.Buffer
 	newCmd.SetOut(&stdout)
 	newCmd.SetErr(&stderr)
@@ -1147,9 +1162,12 @@ func TestPulumiNewWithRegistryTemplates(t *testing.T) {
 	assert.Contains(t, stdout.String(), `
 Available Templates:
 `)
+
 	// Check that our registry based templates are there with the appropriate disambiguation prefix.
-	assert.Contains(t, stdout.String(), "template-1 [Some org]              Describe 1")
-	assert.Contains(t, stdout.String(), "template-2 [some-org/repo]         Describe 2")
+	assertTemplateContains(t, stdout.String(), `
+template-1 [Some org]              Describe 1
+template-2 [some-org/repo]         Describe 2
+`)
 
 	// Check that normal templates are there
 	assertTemplateContains(t, stdout.String(), `
@@ -1176,7 +1194,7 @@ func TestPulumiNewWithoutPulumiAccessToken(t *testing.T) {
 	t.Setenv("PULUMI_ACCESS_TOKEN", "")
 	tempdir := t.TempDir()
 	t.Setenv("PULUMI_HOME", tempdir)
-	newCmd := NewNewCmd()
+	newCmd := NewNewCmd(nil)
 	var stdout, stderr bytes.Buffer
 	newCmd.SetOut(&stdout)
 	newCmd.SetErr(&stderr)
@@ -1219,7 +1237,7 @@ func TestPulumiNewWithoutTemplateSupport(t *testing.T) {
 		NameF: func() string { return "mock" },
 	})
 
-	newCmd := NewNewCmd()
+	newCmd := NewNewCmd(nil)
 	var stdout, stderr bytes.Buffer
 	newCmd.SetOut(&stdout)
 	newCmd.SetErr(&stderr)
@@ -1230,12 +1248,13 @@ func TestPulumiNewWithoutTemplateSupport(t *testing.T) {
 	// Check that normal templates are there
 	assert.Contains(t, stdout.String(), `
 Available Templates:
+`)
+	assertTemplateContains(t, stdout.String(), `
   aiven-go                           A minimal Aiven Go Pulumi program
 `)
 	assert.Equal(t, "", stderr.String())
 }
 
-//nolint:paralleltest // Sets a mock login manager, changes the directory
 func TestPulumiNewOrgTemplate(t *testing.T) {
 	// Set environment variable to disable registry resolution and use org templates
 	t.Setenv("PULUMI_DISABLE_REGISTRY_RESOLVE", "true")
@@ -1305,7 +1324,7 @@ resources:
 	}
 	mockCurrentBackend(t, mockBackend)
 
-	newCmd := NewNewCmd()
+	newCmd := NewNewCmd(nil)
 	var stdout, stderr bytes.Buffer
 	newCmd.SetOut(&stdout)
 	newCmd.SetErr(&stderr)
@@ -1363,7 +1382,7 @@ func TestNewCmdYesWritesMinimalPulumiYAMLWithExplicitName(t *testing.T) {
 	useTempFilestateBackend(t)
 	dir := t.TempDir()
 	t.Chdir(dir)
-	cmd := NewNewCmd()
+	cmd := NewNewCmd(nil)
 	cmd.SetArgs([]string{"-y", "--name", "my-project"})
 
 	err := cmd.Execute()
@@ -1380,7 +1399,7 @@ func TestNewCmdYesUsesCurrentDirectoryNameByDefault(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "my-project")
 	require.NoError(t, os.Mkdir(dir, 0o755))
 	t.Chdir(dir)
-	cmd := NewNewCmd()
+	cmd := NewNewCmd(nil)
 	cmd.SetArgs([]string{"-y"})
 
 	err := cmd.Execute()
@@ -1397,7 +1416,7 @@ func TestNewCmdYesSanitizesDefaultDirectoryName(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "my project!")
 	require.NoError(t, os.Mkdir(dir, 0o755))
 	t.Chdir(dir)
-	cmd := NewNewCmd()
+	cmd := NewNewCmd(nil)
 	cmd.SetArgs([]string{"-y"})
 
 	err := cmd.Execute()
@@ -1413,7 +1432,7 @@ func TestNewCmdYesRejectsInvalidExplicitName(t *testing.T) {
 	useTempFilestateBackend(t)
 	dir := t.TempDir()
 	t.Chdir(dir)
-	cmd := NewNewCmd()
+	cmd := NewNewCmd(nil)
 	cmd.SetArgs([]string{"-y", "--name", "my project"})
 
 	err := cmd.Execute()
@@ -1548,7 +1567,7 @@ func TestNewCmdYesDoesNotOverwriteExistingPulumiYAML(t *testing.T) {
 	existing := filepath.Join(dir, "Pulumi.yaml")
 	require.NoError(t, os.WriteFile(existing, []byte("name: existing\n"), 0o600))
 	t.Chdir(dir)
-	cmd := NewNewCmd()
+	cmd := NewNewCmd(nil)
 	cmd.SetArgs([]string{"-y"})
 
 	err := cmd.Execute()

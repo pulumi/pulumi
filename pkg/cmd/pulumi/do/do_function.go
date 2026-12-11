@@ -25,10 +25,10 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/codegen/pcl"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 )
 
 func functionSchemaHelp(fn *schema.Function) string {
@@ -108,15 +108,16 @@ func (pc *packageCommand) newFunctionCommand(fn *schema.Function) *cobra.Command
 				return err
 			}
 
-			var result resource.PropertyValue
+			outputProperties := response.Properties
+			var result property.Value
 			if fn.Outputs != nil {
-				result = resource.NewProperty(filterOutputs(response.Properties, fn.Outputs.Properties))
+				result = property.New(filterOutputs(outputProperties, fn.Outputs.Properties))
 			} else if fn.ReturnType != nil {
-				if len(response.Properties) != 1 {
-					return fmt.Errorf("expected exactly one return value from function but got %d", len(response.Properties))
+				if outputProperties.Len() != 1 {
+					return fmt.Errorf("expected exactly one return value from function but got %d", outputProperties.Len())
 				}
 
-				for _, value := range response.Properties {
+				for _, value := range outputProperties.All() {
 					result = filterOutput(value, fn.ReturnType)
 					break
 				}

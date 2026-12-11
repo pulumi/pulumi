@@ -19,6 +19,16 @@ export class Foo extends pulumi.CustomResource {
         return new Foo(name, undefined as any, { ...opts, id: id });
     }
 
+    /**
+     * Check whether an existing Foo resource with the given ID exists.
+     *
+     * @param id The _unique_ provider ID of the resource to check.
+     * @param opts Optional settings to control the behavior of the CustomResource.
+     */
+    public static exists(id: pulumi.Input<string>, opts?: pulumi.CustomResourceOptions): pulumi.Output<boolean> {
+        return pulumi.runtime.existsResource("nestedcollections:index:Foo", id, {}, { ...opts }, undefined);
+    }
+
     /** @internal */
     public static readonly __pulumiType = 'nestedcollections:index:Foo';
 
@@ -33,8 +43,8 @@ export class Foo extends pulumi.CustomResource {
         return obj['__pulumiType'] === Foo.__pulumiType;
     }
 
-    declare public /*out*/ readonly conditionSets: pulumi.Output<outputs.Bar[][][]>;
-    declare public /*out*/ readonly privateEndpoint: pulumi.Output<{[key: string]: {[key: string]: {[key: string]: string}}}>;
+    declare public readonly conditionSets: pulumi.Output<outputs.Bar[][][]>;
+    declare public readonly privateEndpoint: pulumi.Output<{[key: string]: {[key: string]: {[key: string]: string}}}>;
 
     /**
      * Create a Foo resource with the given unique name, arguments, and options.
@@ -47,8 +57,8 @@ export class Foo extends pulumi.CustomResource {
         let resourceInputs: pulumi.Inputs = {};
         opts = opts || {};
         if (!opts.id) {
-            resourceInputs["conditionSets"] = undefined /*out*/;
-            resourceInputs["privateEndpoint"] = undefined /*out*/;
+            resourceInputs["conditionSets"] = args?.conditionSets;
+            resourceInputs["privateEndpoint"] = args?.privateEndpoint;
         } else {
             resourceInputs["conditionSets"] = undefined /*out*/;
             resourceInputs["privateEndpoint"] = undefined /*out*/;
@@ -62,4 +72,6 @@ export class Foo extends pulumi.CustomResource {
  * The set of arguments for constructing a Foo resource.
  */
 export interface FooArgs {
+    conditionSets?: pulumi.Input<pulumi.Input<pulumi.Input<pulumi.Input<inputs.BarArgs>[]>[]>[] | undefined>;
+    privateEndpoint?: pulumi.Input<{[key: string]: pulumi.Input<{[key: string]: pulumi.Input<{[key: string]: pulumi.Input<string>}>}>} | undefined>;
 }

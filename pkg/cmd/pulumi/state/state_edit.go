@@ -22,11 +22,14 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"strings"
 
 	"github.com/google/shlex"
+	"github.com/hexops/gotextdiff"
+	"github.com/hexops/gotextdiff/myers"
+	"github.com/hexops/gotextdiff/span"
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
-	"github.com/pulumi/pulumi/pkg/v3/backend/secrets"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	cmdStack "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/stack"
@@ -156,7 +159,7 @@ func (cmd *stateEditCmd) Run(ctx context.Context, s backend.Stack) error {
 		cmd.Stdin = os.Stdin
 	}
 
-	snap, err := s.Snapshot(ctx, secrets.DefaultProvider)
+	snap, err := s.Snapshot(ctx, cmdBackend.SecretsProvider(cmdBackend.DefaultLoginManager))
 	if err != nil {
 		return err
 	}
@@ -256,10 +259,38 @@ func (cmd *stateEditCmd) validateAndPrintState(ctx context.Context, f *snapshotB
 	}
 
 	fmt.Fprint(cmd.Stdout, cmd.Colorizer.Colorize(
-		colors.SpecHeadline+"New state:"+colors.Reset+"\n"))
+		colors.SpecHeadline+"State changes:"+colors.Reset+"\n"))
 
-	fmt.Fprintln(cmd.Stdout, string(previewText))
+	cmd.printDiff(string(f.originalText), string(previewText))
 	return news, nil
+}
+
+func (cmd *stateEditCmd) printDiff(old, new string) {
+	edits := myers.ComputeEdits(span.URIFromPath("original"), old, new)
+	unified := fmt.Sprint(gotextdiff.ToUnified("original", "edited", old, edits))
+	for _, line := range strings.SplitAfter(unified, "\n") {
+		if line == "" {
+			continue
+		}
+		var color string
+		switch {
+		case strings.HasPrefix(line, "---"), strings.HasPrefix(line, "+++"):
+			color = colors.Bold
+		case strings.HasPrefix(line, "@@"):
+			color = colors.Cyan
+		case strings.HasPrefix(line, "-"):
+			color = colors.SpecDelete
+		case strings.HasPrefix(line, "+"):
+			color = colors.SpecCreate
+		}
+		if color == "" {
+			fmt.Fprint(cmd.Stdout, line)
+			continue
+		}
+		fmt.Fprint(cmd.Stdout, cmd.Colorizer.Colorize(color), strings.TrimSuffix(line, "\n"),
+			cmd.Colorizer.Colorize(colors.Reset), "\n")
+	}
+	fmt.Fprintln(cmd.Stdout)
 }
 
 func openInEditor(filename string) error {
@@ -282,7 +313,7 @@ func openInEditorInternal(editor, filename string) error {
 	// Launching an editor subprocess; wire it to the actual terminal so the
 	// user can interact with it. Using the cobra writers (which may be
 	// buffered or piped) would break vim/emacs/etc.
-	cmd := exec.Command(args[0], args[1:]...) //nolint:gosec
+	cmd := exec.Command(args[0], args[1:]...)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout //nolint:forbidigo
 	cmd.Stderr = os.Stderr //nolint:forbidigo

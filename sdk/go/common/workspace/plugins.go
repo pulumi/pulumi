@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -40,15 +41,13 @@ import (
 	"time"
 
 	"github.com/blang/semver"
-	"github.com/cheggaaa/pb"
 	"github.com/djherbis/times"
+	git "github.com/go-git/go-git/v6"
 	"github.com/go-git/go-git/v6/plumbing"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/gitutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/httputil"
@@ -395,7 +394,7 @@ func (source *gitSource) GetLatestVersion(
 
 // Downloads a plugin from a git repository.  If the version is a pre-release version, the version is expected to be
 // a commit hash, that will be checked out.  Otherwise, the version is expected to be a tag, that will be checked out.
-// The tag is expected to be prefixed with a 'v' character.
+// The 'v'-prefixed tag is tried first, falling back to the unprefixed tag if it does not exist.
 // If the version is the special sentinel version 0.0.0, we'll use the latest commit on the default branch.
 func (source *gitSource) Download(
 	ctx context.Context, version semver.Version, _ string, _ string,
@@ -426,6 +425,15 @@ func (source *gitSource) Download(
 			ref = plumbing.ReferenceName("refs/tags/v" + version.String())
 		}
 		err := source.cloneOrPull(ctx, source.url, ref, tmpdir, true /* shallow */)
+		if ref != plumbing.HEAD && errors.Is(err, git.ErrRemoteRefNotFound) {
+			unprefixed := plumbing.ReferenceName("refs/tags/" + version.String())
+			unprefixedErr := source.cloneOrPull(ctx, source.url, unprefixed, tmpdir, true /* shallow */)
+			if unprefixedErr == nil {
+				err = nil
+			} else {
+				err = errors.Join(err, unprefixedErr)
+			}
+		}
 		if err != nil {
 			return nil, -1, err
 		}
@@ -577,8 +585,8 @@ func (source *githubSource) getHTTPResponse(
 	//   and trying again.  This can be useful for example if the user has a fine grained token, which when set doesn't
 	//   allow access to public repositories.
 	// All other errors are returned as is.
-	var downErr *downloadError
-	if !errors.As(err, &downErr) || !isRateLimitError(downErr) {
+	downErr, ok := errors.AsType[*downloadError](err)
+	if !ok || !isRateLimitError(downErr) {
 		// If we see a 401 or 403 error and we're using a token we'll disable that token and try again
 		if downErr != nil && (downErr.code == 401 || downErr.code == 403) && source.token != "" {
 			source.token = ""
@@ -759,6 +767,7 @@ func (source *httpSource) Download(
 ) (io.ReadCloser, int64, error) {
 	serverURL := interpolateURL(source.url, source.name, version, opSy, arch)
 	serverURL = strings.TrimSuffix(serverURL, "/")
+	logging.AddGlobalSecretFilter(httputil.URLSecrets(serverURL), "[credential]")
 	logging.V(1).Infof("%s downloading from %s", source.name, serverURL)
 
 	endpoint := fmt.Sprintf("%s/%s",
@@ -835,6 +844,7 @@ func (source *fallbackSource) Download(
 	// which returns the GitHub URL, not the get.pulumi.com URL. When we actually fall back to
 	// get.pulumi.com here, we need to check if there's an override for that specific URL.
 	if overrideURL, ok := pluginDownloadURLOverridesParsed.get(pulumi.url()); ok {
+		logging.AddGlobalSecretFilter(httputil.URLSecrets(overrideURL), "[credential]")
 		logging.V(1).Infof("Applying URL override for %s: %s -> %s", source.name, pulumi.url(), overrideURL)
 		overrideSource, err := newPluginSource(source.name, source.kind, overrideURL)
 		if err != nil {
@@ -891,6 +901,13 @@ type checksumReader struct {
 
 func (reader *checksumReader) Read(p []byte) (int, error) {
 	n, err := reader.io.Read(p)
+
+	// A reader may return its final bytes together with io.EOF, as net/http does for bodies with a known
+	// length, so hash what was read before looking at the error.
+	m, hashErr := reader.hasher.Write(p[0:n])
+	contract.AssertNoErrorf(hashErr, "error hashing input")
+	contract.Assertf(m == n, "wrote %d bytes, expected %d", m, n)
+
 	if err != nil {
 		if err == io.EOF {
 			// Check the checksum matches
@@ -901,10 +918,6 @@ func (reader *checksumReader) Read(p []byte) (int, error) {
 		}
 		return n, err
 	}
-
-	m, err := reader.hasher.Write(p[0:n])
-	contract.AssertNoErrorf(err, "error hashing input")
-	contract.Assertf(m == n, "wrote %d bytes, expected %d", m, n)
 
 	return n, nil
 }
@@ -986,6 +999,12 @@ type UnresolvedPackageDescriptor struct {
 
 	// The parameterization args to be applied against the plugin descriptor.
 	ParameterizationArgs []string
+}
+
+func (u UnresolvedPackageDescriptor) LogValue() slog.Value {
+	u.PluginDownloadURL = httputil.RedactURL(u.PluginDownloadURL)
+	type plain UnresolvedPackageDescriptor
+	return slog.AnyValue(plain(u))
 }
 
 func NewPackageDescriptor(spec PluginDescriptor, parameterization *Parameterization) PackageDescriptor {
@@ -1648,7 +1667,7 @@ func buildHTTPRequest(ctx context.Context, pluginEndpoint string, authorization 
 }
 
 func getHTTPResponse(req *http.Request) (io.ReadCloser, int64, error) {
-	logging.V(9).Infof("full plugin download url: %s", req.URL)
+	logging.V(9).Infof("full plugin download url: %s", httputil.RedactURL(req.URL.String()))
 	// This logs at level 11 because it could include authentication headers, we reserve log level 11 for
 	// detailed api logs that may include credentials.
 	logging.V(11).Infof("plugin install request headers: %v", req.Header)
@@ -1671,7 +1690,7 @@ func getHTTPResponse(req *http.Request) (io.ReadCloser, int64, error) {
 }
 
 func getHTTPResponseWithRetry(req *http.Request) (io.ReadCloser, int64, error) {
-	logging.V(9).Infof("full plugin download url: %s", req.URL)
+	logging.V(9).Infof("full plugin download url: %s", httputil.RedactURL(req.URL.String()))
 	// This logs at level 11 because it could include authentication headers, we reserve log level 11 for
 	// detailed api logs that may include credentials.
 	logging.V(11).Infof("plugin install request headers: %v", req.Header)
@@ -1723,7 +1742,7 @@ func newDownloadError(statusCode int, url *url.URL, header http.Header) error {
 	}
 	return &downloadError{
 		code:   statusCode,
-		msg:    fmt.Sprintf("%d HTTP error fetching plugin from %s", statusCode, url),
+		msg:    fmt.Sprintf("%d HTTP error fetching plugin from %s", statusCode, httputil.RedactURL(url.String())),
 		header: header,
 	}
 }
@@ -1867,14 +1886,13 @@ func (d *pluginDownloader) downloadToFileWithRetry(ctx context.Context, pkgPlugi
 			}
 
 			// If the readErr is a checksum error don't retry.
-			var checksumErr *checksumError
-			if errors.As(readErr, &checksumErr) {
+			if _, ok := errors.AsType[*checksumError](readErr); ok {
 				return false, "", readErr
 			}
 
 			// Don't retry, since the request was processed and rejected.
-			var downloadErr *downloadError
-			if errors.As(readErr, &downloadErr) && (downloadErr.code == 404 || downloadErr.code == 403) {
+			if downloadErr, ok := errors.AsType[*downloadError](readErr); ok &&
+				(downloadErr.code == 404 || downloadErr.code == 403) {
 				return false, "", readErr
 			}
 
@@ -2078,8 +2096,6 @@ func IsPluginBundled(kind apitype.PluginKind, name string) bool {
 		(kind == apitype.LanguagePlugin && name == "go") ||
 		(kind == apitype.LanguagePlugin && name == "python") ||
 		(kind == apitype.LanguagePlugin && name == "dotnet") ||
-		(kind == apitype.LanguagePlugin && name == "yaml") ||
-		(kind == apitype.LanguagePlugin && name == "java") ||
 		(kind == apitype.LanguagePlugin && name == "pcl") ||
 		(kind == apitype.ResourcePlugin && name == "pulumi-nodejs") ||
 		(kind == apitype.ResourcePlugin && name == "pulumi-python")
@@ -2144,6 +2160,7 @@ func getPluginInfoAndPath(
 	projectPlugins []ProjectPlugin,
 	markUsed bool,
 ) (*PluginInfo, string, error) {
+	logging.AddGlobalSecretFilter(httputil.URLSecrets(spec.PluginDownloadURL), "[credential]")
 	filename := spec.File()
 
 	for i, p1 := range projectPlugins {
@@ -2192,13 +2209,13 @@ func getPluginInfoAndPath(
 
 	// If we have a version of the plugin on its $PATH, use it, unless we have opted out of this behavior explicitly.
 	// This supports development scenarios.
-	includeAmbient := !(env.IgnoreAmbientPlugins.Value())
+	includeAmbient := !env.IgnoreAmbientPlugins.Value()
 	var ambientPath string
 	if includeAmbient {
 		if path, err := exec.LookPath(filename); err == nil {
 			ambientPath = path
 			logging.V(6).Infof("GetPluginPath(%s, %s, %v, %s): found on $PATH %s",
-				spec.Kind, spec.Name, spec.Version, spec.PluginDownloadURL, path)
+				spec.Kind, spec.Name, spec.Version, httputil.RedactURL(spec.PluginDownloadURL), path)
 		}
 	}
 
@@ -2222,7 +2239,7 @@ func getPluginInfoAndPath(
 					if stat, err := os.Stat(candidate); err == nil &&
 						(stat.Mode()&0o100 != 0 || runtime.GOOS == windowsGOOS) {
 						logging.V(6).Infof("GetPluginPath(%s, %s, %v, %s): found next to current executable %s",
-							spec.Kind, spec.Name, spec.Version, spec.PluginDownloadURL, candidate)
+							spec.Kind, spec.Name, spec.Version, httputil.RedactURL(spec.PluginDownloadURL), candidate)
 						bundledPath = candidate
 						break
 					}
@@ -2275,15 +2292,15 @@ func getPluginInfoAndPath(
 		isPreReleaseVersion(*spec.Version) {
 		// We're looking for a plugin matching an exact hash, so we can't use the semver range logic.
 		logging.V(6).Infof("GetPluginPath(%s, %s, %v, %s): enabling prerelease plugin behaviour",
-			spec.Kind, spec.Name, spec.Version, spec.PluginDownloadURL)
+			spec.Kind, spec.Name, spec.Version, httputil.RedactURL(spec.PluginDownloadURL))
 		match = SelectPrereleasePlugin(plugins, spec)
 	} else if !enableLegacyPluginBehavior && spec.Version != nil {
 		logging.V(6).Infof("GetPluginPath(%s, %s, %v, %s): enabling new plugin behavior",
-			spec.Kind, spec.Name, spec.Version, spec.PluginDownloadURL)
+			spec.Kind, spec.Name, spec.Version, httputil.RedactURL(spec.PluginDownloadURL))
 		match = SelectCompatiblePlugin(plugins, spec)
 	} else {
 		logging.V(6).Infof("GetPluginPath(%s, %s, %v, %s): using legacy plugin behavior",
-			spec.Kind, spec.Name, spec.Version, spec.PluginDownloadURL)
+			spec.Kind, spec.Name, spec.Version, httputil.RedactURL(spec.PluginDownloadURL))
 		match = LegacySelectCompatiblePlugin(plugins, spec)
 	}
 
@@ -2300,7 +2317,7 @@ func getPluginInfoAndPath(
 		}
 		matchPath := getPluginPath(match)
 		logging.V(6).Infof("GetPluginPath(%s, %s, %v, %s): found in cache at %s",
-			spec.Kind, spec.Name, spec.Version, spec.PluginDownloadURL, matchPath)
+			spec.Kind, spec.Name, spec.Version, httputil.RedactURL(spec.PluginDownloadURL), matchPath)
 		return match, matchPath, nil
 	}
 
@@ -2463,32 +2480,6 @@ func SelectCompatiblePlugin(
 	return &bestMatch
 }
 
-// ReadCloserProgressBar displays a progress bar for the given closer and returns a wrapper closer to manipulate it.
-func ReadCloserProgressBar(
-	closer io.ReadCloser, w io.Writer, size int64, message string, colorization colors.Colorization,
-) io.ReadCloser {
-	if size == -1 || !cmdutil.Interactive() {
-		// We can't render a progress bar (unknown size, or non-interactive output), but still tell the
-		// user what's happening.
-		fmt.Fprintln(w, colorization.Colorize(colors.SpecUnimportant+message+colors.Reset))
-		return closer
-	}
-
-	// If we know the length of the download, show a progress bar.
-	bar := pb.New(int(size))
-	bar.Output = w
-	bar.Prefix(colorization.Colorize(colors.SpecUnimportant + message + ":"))
-	bar.Postfix(colorization.Colorize(colors.Reset))
-	bar.SetMaxWidth(80)
-	bar.SetUnits(pb.U_BYTES)
-	bar.Start()
-
-	return &barCloser{
-		bar:        bar,
-		readCloser: bar.NewProxyReader(closer),
-	}
-}
-
 // getCandidateExtensions returns a set of file extensions (including the dot seprator) which should be used when
 // probing for an executable file.
 func getCandidateExtensions() []string {
@@ -2600,22 +2591,7 @@ func getPluginSize(path string) (uint64, error) {
 		if fs < 0 {
 			return 0, fmt.Errorf("file size is negative: %d", fs)
 		}
-		//nolint:gosec // Guarded by the check above.
 		size += uint64(fs)
 	}
 	return size, nil
-}
-
-type barCloser struct {
-	bar        *pb.ProgressBar
-	readCloser io.ReadCloser
-}
-
-func (bc *barCloser) Read(dest []byte) (int, error) {
-	return bc.readCloser.Read(dest)
-}
-
-func (bc *barCloser) Close() error {
-	bc.bar.Finish()
-	return bc.readCloser.Close()
 }

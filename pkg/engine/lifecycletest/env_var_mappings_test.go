@@ -22,7 +22,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	. "github.com/pulumi/pulumi/pkg/v3/engine" //nolint:revive
+	. "github.com/pulumi/pulumi/pkg/v3/engine"
 	lt "github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest/framework"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/deploytest"
 	deployProviders "github.com/pulumi/pulumi/pkg/v3/resource/deploy/providers"
@@ -82,7 +82,7 @@ func TestEnvVarMappingsOnProvider(t *testing.T) {
 	assert.Equal(t, "prov", provRes.URN.Name())
 
 	// Check that envVarMappings is in the provider's Inputs under __internal
-	envVarMappings, err := deployProviders.GetEnvironmentVariableMappings(provRes.Inputs)
+	envVarMappings, err := deployProviders.GetEnvironmentVariableMappings(resource.FromResourcePropertyMap(provRes.Inputs))
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{
 		"MY_VAR":    "PROVIDER_VAR",
@@ -130,7 +130,7 @@ func TestEnvVarMappingsOnNonProviderFails(t *testing.T) {
 
 	_, err := lt.TestOp(Update).
 		RunStep(p.GetProject(), p.GetTarget(t, nil), p.Options, false, p.BackendClient, nil, "0")
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "envVarMappings can only be used with provider resources")
 }
 
@@ -207,7 +207,7 @@ func TestEnvVarMappingsRemovedFromStateOnUpdate(t *testing.T) {
 				},
 				DiffF: func(_ context.Context, req plugin.DiffRequest) (plugin.DiffResponse, error) {
 					// Report a diff if inputs changed
-					if !req.OldInputs.DeepEquals(req.NewInputs) {
+					if !req.OldInputs.Equals(req.NewInputs) {
 						return plugin.DiffResponse{
 							Changes: plugin.DiffSome,
 						}, nil
@@ -262,7 +262,7 @@ func TestEnvVarMappingsRemovedFromStateOnUpdate(t *testing.T) {
 	require.Len(t, snap.Resources, 2)
 	provRes := snap.Resources[1]
 	require.True(t, providers.IsProviderType(provRes.Type))
-	envVarMappings, err := deployProviders.GetEnvironmentVariableMappings(provRes.Inputs)
+	envVarMappings, err := deployProviders.GetEnvironmentVariableMappings(resource.FromResourcePropertyMap(provRes.Inputs))
 	require.NoError(t, err)
 	assert.Equal(t, map[string]string{"MY_VAR": "PROVIDER_VAR"}, envVarMappings)
 

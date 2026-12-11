@@ -118,3 +118,65 @@ func TestConvertJSONEventExhaustive(t *testing.T) {
 		})
 	}
 }
+
+func TestPolicyViolationExceptionRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	exceptions := []apitype.PolicyEventException{
+		{ID: "EXC-42", Reason: "Log target bucket"},
+		{ID: "EXC-50", Reason: "Old"},
+	}
+	event := engine.NewEvent(engine.PolicyViolationEventPayload{
+		ResourceURN:      "urn:pulumi:stack::project::pkgA:index:typA::resA",
+		PolicyName:       "public-read",
+		EnforcementLevel: apitype.Mandatory,
+		Exceptions:       exceptions,
+	})
+
+	apiEvent, err := ConvertEngineEvent(event, false)
+	require.NoError(t, err)
+	assert.Equal(t, exceptions, apiEvent.PolicyEvent.Exceptions)
+
+	b, err := json.Marshal(apiEvent.PolicyEvent)
+	require.NoError(t, err)
+	assert.Contains(t, string(b),
+		`"exceptions":[{"id":"EXC-42","reason":"Log target bucket"},{"id":"EXC-50","reason":"Old"}]`)
+
+	back, err := ConvertJSONEvent(apiEvent)
+	require.NoError(t, err)
+	assert.Equal(t, exceptions, back.Payload().(engine.PolicyViolationEventPayload).Exceptions)
+}
+
+func TestDiagnosticSourceContextRoundTrip(t *testing.T) {
+	t.Parallel()
+	var input apitype.EngineEvent
+	require.NoError(t, json.Unmarshal([]byte(`{
+        "diagnosticEvent": {
+            "message": "invalid port",
+            "color": "raw",
+            "severity": "error",
+            "sourceContext": {
+                "sourcePosition": "project:///main.py#2",
+                "stackTrace": [
+                    {
+                        "sourcePosition": "project:///main.py#2",
+                        "module": "__main__",
+                        "boundary": {"kind": "program", "callSite": "project:///main.py#2"}
+                    }
+                ]
+            }
+        }
+    }`), &input))
+	event, err := ConvertJSONEvent(input)
+	require.NoError(t, err)
+	expected := event.Payload().(engine.DiagEventPayload)
+	require.NotNil(t, expected.SourceContext)
+	require.Len(t, expected.SourceContext.StackTrace, 1)
+	require.NotNil(t, expected.SourceContext.StackTrace[0].Boundary)
+	assert.Equal(t, "project:///main.py#2", expected.SourceContext.StackTrace[0].Boundary.CallSite)
+	result, err := ConvertEngineEvent(event, false)
+	require.NoError(t, err)
+	require.NotNil(t, result.DiagnosticEvent)
+	assert.Equal(t, input.DiagnosticEvent.SourceContext, result.DiagnosticEvent.SourceContext)
+	assert.Equal(t, "invalid port", result.DiagnosticEvent.Message)
+}

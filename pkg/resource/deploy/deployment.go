@@ -28,10 +28,13 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/promise"
 
+	"github.com/blang/semver"
 	uuid "github.com/gofrs/uuid"
 
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
+	"github.com/pulumi/pulumi/pkg/v3/display"
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
+	resourceanalyzer "github.com/pulumi/pulumi/pkg/v3/resource/analyzer"
 	"github.com/pulumi/pulumi/pkg/v3/resource/autonaming"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/providers"
 	"github.com/pulumi/pulumi/pkg/v3/resource/graph"
@@ -124,6 +127,12 @@ type Options struct {
 	ShowSecrets bool
 	// Analyzers is the list of policy analyzers to run during this deployment.
 	Analyzers []plugin.Analyzer
+	// PolicyExceptions are the policy exceptions to apply to each analyzer's violations.
+	PolicyExceptions map[plugin.Analyzer]resourceanalyzer.PolicyExceptions
+	// StateMigrationSerializer converts resource states to and from the checkpoint representation used by state
+	// migration callbacks. The engine injects it because the serialization logic lives in pkg/resource/stack, which
+	// already imports this package and therefore cannot be imported here.
+	StateMigrationSerializer StateMigrationResourceSerializer
 }
 
 // DegreeOfParallelism returns the degree of parallelism that should be used during the
@@ -254,9 +263,14 @@ type StepExecutorEvents interface {
 	OnResourceOutputs(step Step) error
 }
 
+// StateMigrationEvents is implemented by event handlers that can persist state migrations.
+type StateMigrationEvents interface {
+	OnStateMigration(transaction *StateMigrationTransaction) error
+}
+
 // PolicyEvents is an interface that can be used to hook policy events.
 type PolicyEvents interface {
-	OnPolicyViolation(resource.URN, plugin.AnalyzeDiagnostic)
+	OnPolicyViolation(resource.URN, plugin.AnalyzeDiagnostic, []apitype.PolicyEventException)
 	OnPolicyRemediation(resource.URN, plugin.Remediation, property.Map, property.Map)
 	OnPolicyAnalyzeSummary(plugin.PolicySummary)
 	OnPolicyRemediateSummary(plugin.PolicySummary)
@@ -267,16 +281,20 @@ type PolicyEvents interface {
 type Events interface {
 	StepExecutorEvents
 	PolicyEvents
+	StateMigrationEvents
 }
 
 type resourcePlans struct {
 	m     sync.RWMutex
 	plans Plan
+	// Same steps may be generated before a later delete creates a plan for the same URN.
+	deferredSames map[resource.URN][]display.StepOp
 }
 
 func newResourcePlan(config config.Map) *resourcePlans {
 	return &resourcePlans{
-		plans: NewPlan(config),
+		plans:         NewPlan(config),
+		deferredSames: map[resource.URN][]display.StepOp{},
 	}
 }
 
@@ -299,7 +317,24 @@ func (m *resourcePlans) get(urn resource.URN) (*ResourcePlan, bool) {
 	return p, ok
 }
 
+func (m *resourcePlans) deferSame(urn resource.URN) {
+	m.m.Lock()
+	defer m.m.Unlock()
+
+	m.deferredSames[urn] = append(m.deferredSames[urn], OpSame)
+}
+
 func (m *resourcePlans) plan() *Plan {
+	m.m.Lock()
+	defer m.m.Unlock()
+
+	for urn, ops := range m.deferredSames {
+		if plan, ok := m.plans.ResourcePlans[urn]; ok {
+			plan.Ops = append(ops, plan.Ops...)
+		}
+	}
+	clear(m.deferredSames)
+
 	return &m.plans
 }
 
@@ -350,6 +385,8 @@ type Deployment struct {
 	source Source
 	// the policy analyzers to run during this deployment.
 	analyzers []plugin.Analyzer
+	// the policy exceptions to apply to each analyzer's violations.
+	policyExceptions map[plugin.Analyzer]resourceanalyzer.PolicyExceptions
 	// the dependency graph of the old snapshot.
 	depGraph *graph.DependencyGraph
 	// the provider registry for this deployment.
@@ -366,6 +403,11 @@ type Deployment struct {
 	resourceStatus *resourceStatusServer
 	// the resource hook registry for this deployment
 	resourceHooks *ResourceHooks
+
+	// stateMigrationRewrites contains reference rewrites from migrations committed during this deployment. They are
+	// used to normalize references retained by the program across a migration.
+	stateMigrationRewritesM sync.RWMutex
+	stateMigrationRewrites  []*stateMigrationRewrite
 
 	// postStepErrors collects errors reported by phases that run after a step's primary cloud operation has succeeded
 	// (e.g. an after-hook callback). The step itself is still treated as successful and its state is committed to the
@@ -423,6 +465,49 @@ func (d *Deployment) LookupOrRegisterExtension(
 	return nil, completionSource
 }
 
+// ParameterizeExtension parameterizes the provider behind providerRef with ext. It calls the provider's Parameterize
+// once per (providerRef, ref) pair for the whole deployment, whichever of a resource, a remote component, an invoke or
+// a call needs the extension first. Concurrent callers for the same pair wait for that one call to finish.
+func (d *Deployment) ParameterizeExtension(
+	ctx context.Context, providerRef sdkproviders.Reference, ref apitype.ExtensionRef, ext apitype.Extension,
+) (err error) {
+	existing, created := d.LookupOrRegisterExtension(providerRef, ref)
+	if created == nil {
+		_, err := existing.Result(ctx)
+		return err
+	}
+	defer func() {
+		if err != nil {
+			created.MustReject(err)
+		} else {
+			created.MustFulfill(struct{}{})
+		}
+	}()
+	provider, ok := d.providers.GetProvider(providerRef)
+	if !ok {
+		return fmt.Errorf("provider %s not registered", providerRef)
+	}
+	version, err := semver.Parse(ext.Version)
+	if err != nil {
+		return fmt.Errorf("parse extension version %q: %w", ext.Version, err)
+	}
+	// Other callers share the result, so the cancellation of this caller must not fail the call for them.
+	resp, err := provider.Parameterize(context.WithoutCancel(ctx), plugin.ParameterizeRequest{
+		Parameters: &plugin.ParameterizeValue{
+			Name:    ext.Name,
+			Version: version,
+			Value:   ext.Value,
+		},
+	})
+	if err != nil {
+		return fmt.Errorf("parameterize provider for extension %q: %w", ext.Name, err)
+	}
+	if resp.Name != ext.Name {
+		return fmt.Errorf("parameterize response name %q does not match expected package %q", resp.Name, ext.Name)
+	}
+	return nil
+}
+
 // addDefaultProviders adds any necessary default provider definitions and references to the given snapshot. Version
 // information for these providers is sourced from the snapshot's manifest; inputs parameters are sourced from the
 // stack's configuration.
@@ -456,15 +541,14 @@ func addDefaultProviders(target *Target, source Source, prev *Snapshot) (bool, e
 		pkg := res.URN.Type().Package()
 		ref, ok := defaultProviderRefs[pkg]
 		if !ok {
-			minputs, err := target.GetPackageConfig(pkg)
+			inputs, err := target.GetPackageConfig(pkg)
 			if err != nil {
 				return false, fmt.Errorf("could not fetch configuration for default provider '%v'", pkg)
 			}
-			inputs := resource.ToResourcePropertyMap(minputs)
 			if pkgInfo, ok := defaultProviderInfo[pkg]; ok {
-				providers.SetProviderVersion(inputs, pkgInfo.Version)
-				providers.SetProviderURL(inputs, pkgInfo.PluginDownloadURL)
-				providers.SetProviderChecksums(inputs, pkgInfo.Checksums)
+				inputs = providers.SetProviderVersion(inputs, pkgInfo.Version)
+				inputs = providers.SetProviderURL(inputs, pkgInfo.PluginDownloadURL)
+				inputs = providers.SetProviderChecksums(inputs, pkgInfo.Checksums)
 			}
 
 			uuid, err := uuid.NewV4()
@@ -477,13 +561,14 @@ func addDefaultProviders(target *Target, source Source, prev *Snapshot) (bool, e
 			contract.Assertf(err == nil,
 				"could not create provider reference with URN %v and ID %v", urn, id)
 
+			minputs := resource.ToResourcePropertyMap(inputs)
 			provider := &pkgresource.State{
 				Type:    urn.Type(),
 				URN:     urn,
 				Custom:  true,
 				ID:      id,
-				Inputs:  inputs,
-				Outputs: inputs,
+				Inputs:  minputs,
+				Outputs: minputs,
 			}
 			defaultProviders = append(defaultProviders, provider)
 			defaultProviderRefs[pkg] = ref
@@ -571,6 +656,11 @@ func buildResourceMaps(prev *Snapshot) (
 		hasRefreshBeforeUpdateResources = hasRefreshBeforeUpdateResources || oldres.RefreshBeforeUpdate
 
 		urn := oldres.URN
+		if oldres.Custom && oldres.ID == "" {
+			return nil, false, nil, nil, nil, fmt.Errorf(
+				"resource '%s' is marked as custom but has no ID; "+
+					"remove it with `pulumi state remove --disable-integrity-checking '%s'` before retrying", urn, urn)
+		}
 		if olds[urn] != nil {
 			if oldres.Delete {
 				continue
@@ -661,6 +751,7 @@ func NewDeployment(
 		oldViews:                        oldViews,
 		source:                          source,
 		analyzers:                       opts.Analyzers,
+		policyExceptions:                opts.PolicyExceptions,
 		depGraph:                        depGraph,
 		providers:                       reg,
 		goals:                           newGoals,
@@ -752,8 +843,7 @@ func (d *Deployment) ensureProviderExtension(res *pkgresource.State) error {
 	if err != nil {
 		return fmt.Errorf("invalid provider reference %v: %w", res.Provider, err)
 	}
-	provider, ok := d.providers.GetProvider(providerRef)
-	if !ok {
+	if _, ok := d.providers.GetProvider(providerRef); !ok {
 		return nil
 	}
 	ref := res.ExtensionRef
@@ -761,13 +851,7 @@ func (d *Deployment) ensureProviderExtension(res *pkgresource.State) error {
 	if !ok {
 		return fmt.Errorf("extension blob for %s (resource %s) not found in snapshot", res.ExtensionRef, res.URN)
 	}
-	_, created := d.LookupOrRegisterExtension(providerRef, ref)
-	if created == nil {
-		return nil
-	}
-	step := NewExtensionParameterizeStep(d, provider, ref, blob, created)
-	_, _, err = step.Apply()
-	return err
+	return d.ParameterizeExtension(context.TODO(), providerRef, ref, blob)
 }
 
 func (d *Deployment) GetProvider(ref sdkproviders.Reference) (plugin.Provider, bool) {
@@ -828,7 +912,7 @@ func (d *Deployment) generateEventURN(event SourceEvent) resource.URN {
 
 // Execute executes a deployment to completion, using the given cancellation context and running a preview or update.
 func (d *Deployment) Execute(ctx context.Context) (*Plan, error) {
-	deploymentExec := &deploymentExecutor{deployment: d}
+	deploymentExec := newDeploymentExecutor(d)
 	return deploymentExec.Execute(ctx)
 }
 
@@ -842,6 +926,15 @@ func (d *Deployment) Close() error {
 	}
 
 	return nil
+}
+
+// toPropertyMapPtr converts a resource.PropertyMap to a *property.Map, preserving the
+// nil-vs-empty distinction (nil input yields a nil pointer).
+func toPropertyMapPtr(m resource.PropertyMap) *property.Map {
+	if m == nil {
+		return nil
+	}
+	return new(resource.FromResourcePropertyMap(m))
 }
 
 // RunHooks runs all the before/after hooks on the given state. A hook that returns an error will cause an error return,
@@ -865,7 +958,10 @@ func (d *Deployment) RunHooks(
 			urn, id, name, typ,
 			oldOptions,
 			newOptions,
-			newInputs, oldInputs, newOutputs, oldOutputs,
+			toPropertyMapPtr(newInputs),
+			toPropertyMapPtr(oldInputs),
+			toPropertyMapPtr(newOutputs),
+			toPropertyMapPtr(oldOutputs),
 		)
 		if err != nil {
 			if hook.IgnoreErrors {
@@ -908,7 +1004,9 @@ func (d *Deployment) RunErrorHooks(
 			urn, id, name, typ,
 			oldOptions,
 			newOptions,
-			newInputs, oldInputs, oldOutputs,
+			toPropertyMapPtr(newInputs),
+			toPropertyMapPtr(oldInputs),
+			toPropertyMapPtr(oldOutputs),
 			failedOperation,
 			errors,
 		)

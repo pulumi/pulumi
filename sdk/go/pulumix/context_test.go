@@ -447,7 +447,7 @@ func TestRegisterResource_inputSerialization(t *testing.T) {
 				return nil
 			}, pulumi.WithMocks("project", "stack", &mockResourceMonitor{
 				CallF: func(args pulumi.MockCallArgs) (resource.PropertyMap, error) {
-					t.Fatalf("unexpected Call(%#v)", args)
+					require.FailNowf(t, "unexpected Call", "%#v", args)
 					return nil, nil
 				},
 				NewResourceF: func(args pulumi.MockResourceArgs) (string, resource.PropertyMap, error) {
@@ -455,7 +455,7 @@ func TestRegisterResource_inputSerialization(t *testing.T) {
 						got = args.Inputs
 						ok = true
 					} else {
-						t.Fatalf("unexpected NewResource(%#v)", args)
+						require.FailNowf(t, "unexpected NewResource", "%#v", args)
 					}
 					return args.Name + "_id", nil, nil
 				},

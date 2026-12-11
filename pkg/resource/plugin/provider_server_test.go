@@ -25,6 +25,7 @@ import (
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -35,15 +36,15 @@ func TestProviderServer_Configure_variables(t *testing.T) {
 	t.Parallel()
 
 	provider := stubProvider{
-		ConfigureFunc: func(pm resource.PropertyMap) error {
-			assert.Equal(t, map[string]any{
-				"foo": "bar",
-				"baz": 42.0,
-				"qux": map[string]any{
-					"a": "str",
-					"b": true,
-				},
-			}, pm.Mappable())
+		ConfigureFunc: func(pm property.Map) error {
+			assert.Equal(t, property.NewMap(map[string]property.Value{
+				"foo": property.New("bar"),
+				"baz": property.New(42.0),
+				"qux": property.New(map[string]property.Value{
+					"a": property.New("str"),
+					"b": property.New(true),
+				}),
+			}), pm)
 			return nil
 		},
 	}
@@ -51,7 +52,7 @@ func TestProviderServer_Configure_variables(t *testing.T) {
 
 	ctx := t.Context()
 	_, err := srv.Configure(ctx, &pulumirpc.ConfigureRequest{
-		Variables: map[string]string{
+		Variables: map[string]string{ //nolint:staticcheck
 			"ns:foo": `"bar"`,
 			"ns:baz": "42",
 			"ns:qux": `{"a": "str", "b": true}`,
@@ -67,10 +68,10 @@ type stubProvider struct {
 
 	ReadFunc func(
 		urn resource.URN, id resource.ID,
-		inputs, state resource.PropertyMap,
+		inputs, state property.Map,
 	) (ReadResult, resource.Status, error)
 
-	ConfigureFunc func(resource.PropertyMap) error
+	ConfigureFunc func(property.Map) error
 
 	ListFunc func(ListRequest) (*ListStream, error)
 }
@@ -101,15 +102,13 @@ func TestProviderServer_Read_respects_ID(t *testing.T) {
 	provider := stubProvider{
 		ReadFunc: func(
 			urn resource.URN, id resource.ID,
-			inputs, state resource.PropertyMap,
+			inputs, state property.Map,
 		) (ReadResult, resource.Status, error) {
 			return ReadResult{
 				ID: resource.ID("none"),
-				Outputs: resource.NewPropertyMapFromMap(map[string]any{
-					"result": resource.NewProperty(&resource.Secret{
-						Element: resource.NewProperty(string(id)),
-					}),
-				}),
+				Outputs: new(property.NewMap(map[string]property.Value{
+					"result": property.New(string(id)).WithSecret(true),
+				})),
 			}, resource.StatusOK, nil
 		},
 	}

@@ -83,7 +83,7 @@ class Config(pulumi.CustomResource):
                  base64_encode: pulumi.Input[Optional[_builtins.bool]] = None,
                  boundary: pulumi.Input[Optional[_builtins.str]] = None,
                  gzip: pulumi.Input[Optional[_builtins.bool]] = None,
-                 parts: pulumi.Input[Optional[Sequence[pulumi.Input[Union['ConfigPartArgs', 'ConfigPartArgsDict']]]]] = None,
+                 parts: pulumi.Input[Optional[Sequence[pulumi.Input[Union['ConfigPartArgs', 'ConfigPartArgsDict', 'outputs.ConfigPart']]]]] = None,
                  __props__=None):
         """
         Create a Config resource with the given unique name, props, and options.
@@ -118,7 +118,7 @@ class Config(pulumi.CustomResource):
                  base64_encode: pulumi.Input[Optional[_builtins.bool]] = None,
                  boundary: pulumi.Input[Optional[_builtins.str]] = None,
                  gzip: pulumi.Input[Optional[_builtins.bool]] = None,
-                 parts: pulumi.Input[Optional[Sequence[pulumi.Input[Union['ConfigPartArgs', 'ConfigPartArgsDict']]]]] = None,
+                 parts: pulumi.Input[Optional[Sequence[pulumi.Input[Union['ConfigPartArgs', 'ConfigPartArgsDict', 'outputs.ConfigPart']]]]] = None,
                  __props__=None):
         opts = pulumi.ResourceOptions.merge(_utilities.get_resource_opts_defaults(), opts)
         if not isinstance(opts, pulumi.ResourceOptions):
@@ -161,6 +161,12 @@ class Config(pulumi.CustomResource):
         __props__.__dict__["parts"] = None
         __props__.__dict__["rendered"] = None
         return Config(resource_name, opts=opts, __props__=__props__)
+
+    @staticmethod
+    def exists(id: pulumi.Input[str],
+            opts: Optional[pulumi.ResourceOptions] = None) -> pulumi.Output[bool]:
+        __props__: dict = {}
+        return pulumi.runtime.exists_resource(None, 'cloudinit:index/config:Config', id, __props__, opts or pulumi.ResourceOptions())
 
     @_builtins.property
     @pulumi.getter(name="base64Encode")

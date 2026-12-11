@@ -253,6 +253,8 @@ func parseOptions(
 				pythonOptions.Typechecker = toolchain.TypeCheckerMypy
 			case "pyright":
 				pythonOptions.Typechecker = toolchain.TypeCheckerPyright
+			case "pyrefly":
+				pythonOptions.Typechecker = toolchain.TypeCheckerPyrefly
 			default:
 				return pythonOptions, fmt.Errorf("unsupported typechecker option: %s", typechecker)
 			}
@@ -850,8 +852,7 @@ func determinePluginVersion(packageVersion string) (string, error) {
 func debugCommand(ctx context.Context, opts toolchain.PythonOptions) ([]string, *debugger, error) {
 	err := checkForPackage(ctx, "debugpy", opts)
 	if err != nil {
-		var installError *NotInstalledError
-		if errors.As(err, &installError) {
+		if installError, ok := errors.AsType[*NotInstalledError](err); ok {
 			return nil, nil, fmt.Errorf("debugpy is not installed. %s", installError.InstallMessage)
 		}
 		return nil, nil, err
@@ -1095,41 +1096,41 @@ func (host *pythonLanguageHost) Run(ctx context.Context, req *pulumirpc.RunReque
 
 	// Before running the command, we might need to run typechecker first
 	var typechecker string
+	var typecheckerArgs []string
 	switch opts.Typechecker {
 	case toolchain.TypeCheckerNone:
 		break
 	case toolchain.TypeCheckerMypy:
 		typechecker = "mypy"
-	case toolchain.TypeCheckerPyright:
-		typechecker = "pyright"
-	}
-
-	if typechecker != "" {
-		typecheckerArgs := []string{"-m", typechecker}
-		if typechecker == "mypy" {
-			virtualenvPath, err := tc.VirtualEnvPath(ctx)
-			if err != nil {
-				return nil, err
-			}
-			relPath, err := filepath.Rel(req.Info.ProgramDirectory, virtualenvPath)
-			if err != nil {
-				return nil, err
-			}
-			typecheckerArgs = append(typecheckerArgs, "--exclude", relPath)
-		}
-		typecheckerArgs = append(typecheckerArgs, req.Info.ProgramDirectory)
-		typecheckerCmd, err := tc.Command(ctx, typecheckerArgs...)
+		virtualenvPath, err := tc.VirtualEnvPath(ctx)
 		if err != nil {
 			return nil, err
 		}
-		var typecheckerOutput bytes.Buffer
-		typecheckerCmd.Stdout = io.MultiWriter(os.Stdout, &typecheckerOutput)
-		typecheckerCmd.Stderr = io.MultiWriter(os.Stderr, &typecheckerOutput)
+		relPath, err := filepath.Rel(req.Info.ProgramDirectory, virtualenvPath)
+		if err != nil {
+			return nil, err
+		}
+		typecheckerArgs = []string{"--exclude", relPath}
+	case toolchain.TypeCheckerPyright:
+		typechecker = "pyright"
+	case toolchain.TypeCheckerPyrefly:
+		typechecker = "pyrefly"
+		typecheckerArgs = []string{"check", "--python-interpreter-path", cmd.Path}
+	}
+
+	if typechecker != "" {
+		typecheckerArgs = append(typecheckerArgs, req.Info.ProgramDirectory)
+		typecheckerCmd, err := tc.ModuleCommand(ctx, typechecker, typecheckerArgs...)
+		if err != nil {
+			return nil, err
+		}
+		var stdout, stderr bytes.Buffer
+		typecheckerCmd.Stdout = io.MultiWriter(os.Stdout, &stdout)
+		typecheckerCmd.Stderr = io.MultiWriter(os.Stderr, &stderr)
 		typecheckerCmd.Dir = req.Info.ProgramDirectory
 		err = checkForPackage(ctx, typechecker, opts)
 		if err != nil {
-			var installError *NotInstalledError
-			if errors.As(err, &installError) {
+			if installError, ok := errors.AsType[*NotInstalledError](err); ok {
 				return nil, fmt.Errorf("The typechecker option is set to %s, but %s is not installed. %s",
 					typechecker, typechecker, installError.InstallMessage)
 			}
@@ -1137,7 +1138,7 @@ func (host *pythonLanguageHost) Run(ctx context.Context, req *pulumirpc.RunReque
 		}
 
 		if err := typecheckerCmd.Run(); err != nil {
-			if output := typecheckerOutput.String(); output != "" {
+			if output := stdout.String() + stderr.String(); output != "" {
 				return nil, fmt.Errorf("%s failed: %w\n%s", typechecker, err, output)
 			}
 			return nil, fmt.Errorf("%s failed: %w", typechecker, err)
@@ -1339,29 +1340,17 @@ func (host *pythonLanguageHost) InstallDependencies(
 		return err
 	}
 
-	// For plugins with pyproject.toml (bootstrap-less mode), we need to install the package itself
-	// in addition to any dependencies listed in requirements.txt.
+	// For plugins with a buildable pyproject.toml (bootstrap-less mode), we need to install the package itself
+	// in addition to its dependencies.
 	if req.IsPlugin {
 		buildable, err := toolchain.IsBuildablePackage(req.Info.ProgramDirectory)
 		if err != nil {
 			return fmt.Errorf("checking if plugin is a buildable package: %w", err)
 		}
 		if buildable {
-			// Ensure the virtual environment exists first
-			if err := tc.EnsureVenv(server.Context(), req.Info.ProgramDirectory, req.UseLanguageVersionTools,
+			if err := tc.InstallPackage(server.Context(), req.Info.ProgramDirectory, req.UseLanguageVersionTools,
 				true /*showOutput*/, stdout, stderr); err != nil {
-				return fmt.Errorf("creating virtual environment: %w", err)
-			}
-
-			// Install the package itself (pip install .)
-			cmd, err := tc.ModuleCommand(server.Context(), "pip", "install", req.Info.ProgramDirectory)
-			if err != nil {
-				return fmt.Errorf("preparing pip install command: %w", err)
-			}
-			cmd.Stdout = stdout
-			cmd.Stderr = stderr
-			if err := cmd.Run(); err != nil {
-				return fmt.Errorf("installing package: %w", err)
+				return err
 			}
 		}
 	}
@@ -1394,7 +1383,14 @@ func (host *pythonLanguageHost) RuntimeOptionsPrompts(ctx context.Context,
 		// Pip is always available in a Python installation or virtual environment.
 		choices := slice.Prealloc[*pulumirpc.RuntimeOptionPrompt_RuntimeOptionValue](3)
 		choices = append(choices, pipOption)
-		choices = append(choices, plugin.MakeExecutablePromptChoices("poetry", "uv")...)
+		others := plugin.MakeExecutablePromptChoices("poetry", "uv")
+		// Only offer the other toolchains if at least one is installed. With pip as the single choice, the CLI
+		// uses it without prompting.
+		if slices.ContainsFunc(others, func(c *pulumirpc.RuntimeOptionPrompt_RuntimeOptionValue) bool {
+			return c.DisplayName == c.StringValue
+		}) {
+			choices = append(choices, others...)
+		}
 		prompts = append(prompts, &pulumirpc.RuntimeOptionPrompt{
 			Key:         "toolchain",
 			Description: "The toolchain to use for installing dependencies and running the program",
@@ -1527,7 +1523,7 @@ func (host *pythonLanguageHost) GetProgramDependencies(
 //     entrypoint.
 func (host *pythonLanguageHost) RunPlugin(
 	req *pulumirpc.RunPluginRequest, server pulumirpc.LanguageRuntime_RunPluginServer,
-) error {
+) (err error) {
 	logging.V(5).Infof("Attempting to run python plugin in %s with args %v", req.Info.ProgramDirectory, req.Args)
 	ctx := server.Context()
 
@@ -1650,6 +1646,11 @@ func (host *pythonLanguageHost) RunPlugin(
 		if err != nil {
 			return fmt.Errorf("could not start policy pack proxy: %w", err)
 		}
+		defer func() {
+			if err != nil {
+				policyPackServer.Abort(err)
+			}
+		}()
 
 		config, err := policyPackServer.AwaitConfiguration(ctx)
 		if err != nil {
@@ -1709,11 +1710,9 @@ func (host *pythonLanguageHost) RunPlugin(
 	}
 
 	if err = run(); err != nil {
-		var exiterr *exec.ExitError
-		if errors.As(err, &exiterr) {
+		if exiterr, ok := errors.AsType[*exec.ExitError](err); ok {
 			if status, ok := exiterr.Sys().(syscall.WaitStatus); ok {
 				return server.Send(&pulumirpc.RunPluginResponse{
-					//nolint:gosec // WaitStatus always uses the lower 8 bits for the exit code.
 					Output: &pulumirpc.RunPluginResponse_Exitcode{Exitcode: int32(status.ExitStatus())},
 				})
 			}

@@ -22,6 +22,7 @@ import (
 	"log/slog"
 	"maps"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -31,12 +32,12 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
-	"github.com/pulumi/pulumi/pkg/v3/backend/secrets"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/autonaming"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/config"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/deployment"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/hints"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/metadata"
 	pkgPlan "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/plan"
 	cmdStack "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/stack"
@@ -162,7 +163,7 @@ func buildImportFile(
 			// If this is a provider we need to note we've seen it so we can build the Version and PluginDownloadURL of
 			// any resources that use it.
 			if sdkproviders.IsProviderType(urn.Type()) {
-				providerInputs[urn] = preEvent.Metadata.Res.Inputs
+				providerInputs[urn] = resource.ToResourcePropertyMap(preEvent.Metadata.Res.Inputs)
 			}
 
 			// Only interested in creates
@@ -219,8 +220,9 @@ func buildImportFile(
 					}
 				}
 
-				inputs, has := providerInputs[ref.URN()]
+				minputs, has := providerInputs[ref.URN()]
 				contract.Assertf(has, "expected provider %q to be in provider inputs table", ref)
+				inputs := resource.FromResourcePropertyMap(minputs)
 
 				v, err := providers.GetProviderVersion(inputs)
 				if err != nil {
@@ -245,11 +247,29 @@ func buildImportFile(
 					contract.Assertf(preEvent.Metadata.Res.State != nil,
 						"%s: expected State to be non-nil for provider", urn)
 					if fullInputs := preEvent.Metadata.Res.State.Inputs; len(fullInputs) > 0 {
-						var serErr error
-						inputs, serErr = stack.SerializeProperties(ctx, fullInputs, enc, false)
-						if serErr != nil {
-							return importFile{}, fmt.Errorf(
-								"could not serialize provider inputs for %s: %w", urn, serErr)
+						// Anything not known during the preview would be written out as the unknown
+						// placeholder, which is not a value the import system can use.
+						known, unknown := resource.PropertyMap{}, []string{}
+						for _, k := range fullInputs.StableKeys() {
+							if fullInputs[k].ContainsUnknowns() {
+								unknown = append(unknown, string(k))
+								continue
+							}
+							known[k] = fullInputs[k]
+						}
+						if len(unknown) > 0 {
+							cmdutil.Diag().Warningf(diag.Message(urn,
+								"configuration of provider %s is not known during the preview and has "+
+									"been omitted from the import file, fill it in before importing: %s"),
+								urn, strings.Join(unknown, ", "))
+						}
+						if len(known) > 0 {
+							var serErr error
+							inputs, serErr = stack.SerializeProperties(ctx, known, enc, false)
+							if serErr != nil {
+								return importFile{}, fmt.Errorf(
+									"could not serialize provider inputs for %s: %w", urn, serErr)
+							}
 						}
 					}
 				} else {
@@ -284,10 +304,11 @@ func buildImportFile(
 	})
 }
 
-func NewPreviewCmd() *cobra.Command {
+func NewPreviewCmd(hm *hints.Manager) *cobra.Command {
 	var debug bool
 	var expectNop bool
 	var message string
+	var coherenceWindow string
 	var execKind string
 	var execAgent string
 	var stackName string
@@ -317,6 +338,7 @@ func NewPreviewCmd() *cobra.Command {
 	var skipConfigValidation bool
 	var showConfig bool
 	var showPolicyRemediations bool
+	var showPolicyExceptions bool
 	var showReplacementSteps bool
 	var showSames bool
 	var showReads bool
@@ -399,6 +421,7 @@ func NewPreviewCmd() *cobra.Command {
 				Color:                  cmdutil.GetGlobalColorization(),
 				ShowConfig:             showConfig,
 				ShowPolicyRemediations: showPolicyRemediations,
+				ShowPolicyExceptions:   showPolicyExceptions,
 				ShowReplacementSteps:   showReplacementSteps,
 				ShowSameResources:      showSames,
 				ShowReads:              showReads,
@@ -425,9 +448,9 @@ func NewPreviewCmd() *cobra.Command {
 
 			if remoteArgs.Remote {
 				err := deployment.ValidateUnsupportedRemoteFlags(expectNop, configArray, configPath, client, jsonDisplay,
-					policyPackPaths, policyPackConfigPaths, refresh, showConfig, showPolicyRemediations,
+					policyPackPaths, policyPackConfigPaths, refresh, showConfig, showPolicyRemediations, showPolicyExceptions,
 					showReplacementSteps, showSames, showReads, suppressOutputs, "default", &targets, nil, replaces,
-					targetReplaces, targetDependents, planFilePath, configFile, runProgram)
+					targetReplaces, targetDependents, planFilePath, configFile, runProgram, coherenceWindow)
 				if err != nil {
 					return err
 				}
@@ -444,7 +467,7 @@ func NewPreviewCmd() *cobra.Command {
 				return deployment.RunDeployment(ctx, ws, cmd, displayOpts, apitype.Preview, stackName, url, remoteArgs)
 			}
 
-			isDIYBackend, err := cmdBackend.IsDIYBackend(ws, displayOpts)
+			isDIYBackend, err := cmdBackend.IsDIYBackend(ctx, cmdBackend.DefaultLoginManager, ws, displayOpts)
 			if err != nil {
 				return err
 			}
@@ -455,11 +478,8 @@ func NewPreviewCmd() *cobra.Command {
 				displayOpts.SuppressPermalink = true
 			}
 
-			// Link to Neo will be shown for orgs that have Neo enabled, unless the user explicitly suppressed it.
-			slog.InfoContext(ctx, "PULUMI_SUPPRESS_NEO_LINK", "value", env.SuppressNeoLink.Value())
-			displayOpts.ShowLinkToNeo = !env.SuppressNeoLink.Value()
-
 			configureNeoOptions(neoEnabled, cmd, &displayOpts, isDIYBackend)
+			displayOpts.OfferNeoLink = hm.OfferNeoDebug
 			configureNeoTaskOption(neoTaskOnFailure, cmd, &displayOpts, isDIYBackend)
 
 			if err := validatePolicyPackConfig(policyPackPaths, policyPackConfigPaths); err != nil {
@@ -477,6 +497,9 @@ func NewPreviewCmd() *cobra.Command {
 				configFile,
 			)
 			if err != nil {
+				return err
+			}
+			if err = cmdStack.RejectConfigFlagsOnManagedStack(s, configArray, configFile); err != nil {
 				return err
 			}
 
@@ -534,7 +557,7 @@ func NewPreviewCmd() *cobra.Command {
 				replaceURNs = append(replaceURNs, tr)
 			}
 
-			refreshOption, err := getRefreshOption(proj, refresh)
+			refreshOption, err := GetRefreshOption(proj, refresh)
 			if err != nil {
 				return err
 			}
@@ -544,8 +567,14 @@ func NewPreviewCmd() *cobra.Command {
 				return fmt.Errorf("getting autonaming config: %w", err)
 			}
 
+			cloudCredentialEnv, err := cmdBackend.PluginCloudCredentialEnv(ctx, ws, cmdBackend.DefaultLoginManager, proj)
+			if err != nil {
+				return err
+			}
 			opts := backend.UpdateOptions{
 				Engine: engine.UpdateOptions{
+					CloudCredentialEnv:        cloudCredentialEnv,
+					HintRecorder:              hm.RecordProviderHint,
 					ParallelDiff:              env.ParallelDiff.Value(),
 					LocalPolicyPacks:          engine.MakeLocalPolicyPacks(policyPackPaths, policyPackConfigPaths),
 					Parallel:                  parallel,
@@ -600,8 +629,9 @@ func NewPreviewCmd() *cobra.Command {
 				Opts:               opts,
 				StackConfiguration: cfg,
 				SecretsManager:     sm,
-				SecretsProvider:    secrets.DefaultProvider,
+				SecretsProvider:    cmdBackend.SecretsProvider(cmdBackend.DefaultLoginManager),
 				Scopes:             backend.CancellationScopes,
+				CoherenceWindow:    coherenceWindow,
 			}, events)
 			// If we made an events channel then we need to close it to trigger the exit of the import goroutine above.
 			// The engine doesn't close the channel for us, but once its returned here we know it won't append any more
@@ -769,6 +799,9 @@ func NewPreviewCmd() *cobra.Command {
 		&showPolicyRemediations, "show-policy-remediations", false,
 		"Show per-resource policy remediation details instead of a summary")
 	cmd.PersistentFlags().BoolVar(
+		&showPolicyExceptions, "show-policy-exceptions", false,
+		"Show each exempted policy violation instead of a summary")
+	cmd.PersistentFlags().BoolVar(
 		&showReplacementSteps, "show-replacement-steps", false,
 		"Show detailed resource replacement creates and deletes instead of a single step")
 
@@ -840,6 +873,8 @@ func NewPreviewCmd() *cobra.Command {
 	}
 
 	// internal flags
+	cmd.PersistentFlags().StringVar(&coherenceWindow, "coherence-window", "", "")
+	_ = cmd.PersistentFlags().MarkHidden("coherence-window")
 	cmd.PersistentFlags().StringVar(&execKind, "exec-kind", "", "")
 	// ignore err, only happens if flag does not exist
 	_ = cmd.PersistentFlags().MarkHidden("exec-kind")

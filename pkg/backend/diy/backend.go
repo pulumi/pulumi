@@ -35,10 +35,10 @@ import (
 	"github.com/gofrs/uuid"
 
 	"gocloud.dev/blob"
-	_ "gocloud.dev/blob/azureblob" // driver for azblob://
-	_ "gocloud.dev/blob/fileblob"  // driver for file://
-	"gocloud.dev/blob/gcsblob"     // driver for gs://
-	_ "gocloud.dev/blob/s3blob"    // driver for s3://
+	"gocloud.dev/blob/azureblob"  // driver for azblob://
+	_ "gocloud.dev/blob/fileblob" // driver for file://
+	"gocloud.dev/blob/gcsblob"    // driver for gs://
+	_ "gocloud.dev/blob/s3blob"   // driver for s3://
 	"gocloud.dev/gcerrors"
 
 	"github.com/pulumi/pulumi/pkg/v3/authhelpers"
@@ -49,7 +49,6 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend/diy/unauthenticatedregistry"
 	sdkDisplay "github.com/pulumi/pulumi/pkg/v3/display"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
-	"github.com/pulumi/pulumi/pkg/v3/operations"
 	"github.com/pulumi/pulumi/pkg/v3/registry"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/edit"
@@ -57,6 +56,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/secrets"
 	"github.com/pulumi/pulumi/pkg/v3/secrets/passphrase"
 	"github.com/pulumi/pulumi/pkg/v3/util/nosleep"
+	"github.com/pulumi/pulumi/pkg/v3/util/terminalstatus"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
@@ -66,6 +66,8 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/httputil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 
@@ -239,6 +241,8 @@ func newDIYBackend(
 		opts.Env = env.Global()
 	}
 
+	logging.AddGlobalSecretFilter(httputil.URLSecrets(originalURL), "[credential]")
+
 	if !IsDIYBackendURL(originalURL) {
 		return nil, fmt.Errorf("diy URL %s has an illegal prefix; expected one of: %s",
 			originalURL, strings.Join(blob.DefaultURLMux().BucketSchemes(), ", "))
@@ -265,9 +269,23 @@ func newDIYBackend(
 		}
 	}
 
+	// go-cloud's default azblob opener refuses to open buckets when
+	// AZURE_STORAGE_SAS_TOKEN is set and the URL overrides the service
+	// endpoint, e.g. via the storage_account query parameter. The backend URL
+	// is provided by the user at login rather than an untrusted source, so use
+	// a custom opener without that restriction to keep such URLs working.
+	if p.Scheme == azureblob.Scheme {
+		blobmux = &blob.URLMux{}
+		blobmux.RegisterBucket(azureblob.Scheme, &azureblob.URLOpener{
+			MakeClient:        azureblob.NewDefaultClient,
+			ServiceURLOptions: *azureblob.NewDefaultServiceURLOptions(),
+		})
+	}
+
 	bucket, err := blobmux.OpenBucket(ctx, u)
 	if err != nil {
-		return nil, fmt.Errorf("unable to open bucket %s: %w", u, err)
+		return nil, fmt.Errorf("unable to open %s %s: %w",
+			stateStoreNoun(originalURL), describeBackendURL(originalURL, u, err), err)
 	}
 
 	if !strings.HasPrefix(u, FilePathPrefix) {
@@ -343,23 +361,21 @@ func newDIYBackend(
 				"by this version of the Pulumi CLI", meta.Version)
 	}
 
-	// If we're not in project mode and the user hasn't disabled the warning, warn that legacy mode is deprecated and
-	// due to be removed.
-	if !projectMode && !opts.Env.GetBool(env.DIYBackendIgnoreDeprecationError) {
+	// If we're not in project mode and the user hasn't disabled the warning, error that legacy mode is is no longer
+	// supported.
+	if !projectMode {
 		return nil, errors.New(`
 ================================================================================
-Legacy DIY state is deprecated, please upgrade your state to project mode using:
+Legacy DIY state is no longer supported, please use Pulumi v3.274.1 or earlier
+to upgrade your state to project mode using:
 'pulumi state upgrade'
 
-It is due to be removed in a future release before the end of this year (2026).
-If you have any feedback or concerns, please let us know by commenting on the
-issue at https://github.com/pulumi/pulumi/issues/19566.
-Set PULUMI_DIY_BACKEND_IGNORE_DEPRECATION_ERROR=1 to disable this error.
+See https://github.com/pulumi/pulumi/issues/19566.
 ================================================================================`)
 	}
 
-	// If we're not in project mode, or we've disabled the warning, we're done.
-	if !projectMode || opts.Env.GetBool(env.DIYBackendNoLegacyWarning) {
+	// If we've disabled the warning, we're done.
+	if opts.Env.GetBool(env.DIYBackendNoLegacyWarning) {
 		return backend, nil
 	}
 	// Otherwise, warn about any old stack files.
@@ -556,6 +572,47 @@ func (b *diyBackend) upgradeStack(
 	return nil
 }
 
+// stateStoreNoun names what a backend URL points at, so that errors do not call a local
+// directory or a database a "bucket" — go-cloud's vocabulary rather than the user's.
+func stateStoreNoun(originalURL string) string {
+	switch {
+	case strings.HasPrefix(originalURL, FilePathPrefix):
+		return "state directory"
+	case strings.HasPrefix(originalURL, "postgres://"):
+		return "state database"
+	default:
+		return "bucket"
+	}
+}
+
+// describeBackendURL names the backend for an error message: the URL as configured, plus
+// the normalized form when normalization changed something the user did not write.
+func describeBackendURL(originalURL, normalized string, cause error) string {
+	resolved := withoutInjectedNoTmpDir(originalURL, normalized)
+	if resolved == originalURL || strings.Contains(cause.Error(), resolved) {
+		return fmt.Sprintf("%q", originalURL)
+	}
+	return fmt.Sprintf("%q (resolved to %q)", originalURL, resolved)
+}
+
+// withoutInjectedNoTmpDir strips the no_tmp_dir parameter that massageBlobPath adds
+func withoutInjectedNoTmpDir(originalURL, normalized string) string {
+	if !strings.HasPrefix(originalURL, FilePathPrefix) || strings.Contains(originalURL, "no_tmp_dir") {
+		return normalized
+	}
+	u, err := url.Parse(normalized)
+	if err != nil {
+		return normalized
+	}
+	query := u.Query()
+	if query.Get("no_tmp_dir") == "" {
+		return normalized
+	}
+	query.Del("no_tmp_dir")
+	u.RawQuery = query.Encode()
+	return u.String()
+}
+
 // massageBlobPath takes the path the user provided and converts it to an appropriate form go-cloud
 // can support.  For s3:// paths this translates AWS SDK v1-era query parameters to their v2
 // equivalents; azblob/gs paths are not touched. file:// paths have a few oddities around them that
@@ -611,7 +668,7 @@ func massageBlobPath(path string) (string, error) {
 	}
 
 	// For file:// backend, ensure a relative path is resolved. fileblob only supports absolute paths.
-	path, err = filepath.Abs(path)
+	path, err = filepath.Abs(fsutil.NormalizeFileURLPath(path))
 	if err != nil {
 		return "", fmt.Errorf("an IO error occurred while building the absolute path: %w", err)
 	}
@@ -631,7 +688,9 @@ func massageBlobPath(path string) (string, error) {
 // before the upgrade keep working:
 //
 //   - disableSSL becomes disable_https; gocloud.dev v0.46 rejects the v1 name as an unknown
-//     query parameter.
+//     query parameter. When the endpoint carries an explicit scheme, disableSSL is dropped
+//     instead: the v1 SDK only used it to pick a scheme for scheme-less endpoints, while
+//     disable_https unconditionally downgrades requests to HTTP.
 //   - a scheme-less endpoint (e.g. endpoint=minio:9000) gets an explicit http:// or https://
 //     scheme depending on disableSSL; the v1 SDK implied the scheme, while the v2 SDK
 //     requires one.
@@ -658,7 +717,9 @@ func translateLegacyS3Params(urlstr string) (string, error) {
 			return "", fmt.Errorf("invalid value for query parameter %q: %w", "disableSSL", err)
 		}
 		query.Del("disableSSL")
-		query.Set("disable_https", strconv.FormatBool(disableSSL))
+		if !strings.Contains(query.Get("endpoint"), "://") {
+			query.Set("disable_https", strconv.FormatBool(disableSSL))
+		}
 		changed = true
 	}
 
@@ -764,6 +825,11 @@ func (b *diyBackend) GetDefaultOrg(ctx context.Context) (string, error) {
 	return "", nil
 }
 
+func (b *diyBackend) GetCurrentUserOrg(ctx context.Context) (string, error) {
+	user, _, _, err := b.CurrentUser()
+	return user, err
+}
+
 func (b *diyBackend) ParseStackReference(stackRef string) (backend.StackReference, error) {
 	return b.parseStackReference(stackRef)
 }
@@ -801,6 +867,9 @@ func (b *diyBackend) CreateStack(
 	}
 	if opts != nil && opts.Config != nil {
 		return nil, backend.ErrConfigNotSupported
+	}
+	if opts != nil && opts.ManagedEnvironment {
+		return nil, fmt.Errorf("%w by the DIY backend", backend.ErrManagedEnvironmentNotSupported)
 	}
 
 	if err := backend.CurrentProjectContradictsWorkspace(b.currentProject.Load(), stackRef); err != nil {
@@ -848,10 +917,7 @@ func (b *diyBackend) CreateStack(
 		}
 	}
 
-	stack := newStack(diyStackRef, b)
-	b.d.Infof(diag.Message("", "Created stack '%s'"), stack.Ref())
-
-	return stack, nil
+	return newStack(diyStackRef, b), nil
 }
 
 func (b *diyBackend) GetStack(ctx context.Context, stackRef backend.StackReference) (backend.Stack, error) {
@@ -1162,7 +1228,7 @@ func (b *diyBackend) Update(ctx context.Context, stack backend.Stack,
 
 func (b *diyBackend) Import(ctx context.Context, stack backend.Stack,
 	op backend.UpdateOperation, imports []deploy.Import,
-) (sdkDisplay.ResourceChanges, error) {
+) (sdkDisplay.ResourceChanges, *deploy.Snapshot, error) {
 	op.Imports = imports
 
 	if op.Opts.PreviewOnly {
@@ -1173,18 +1239,18 @@ func (b *diyBackend) Import(ctx context.Context, stack backend.Stack,
 		}
 
 		op.Opts.Engine.GeneratePlan = false
-		_, changes, err := b.apply(
+		_, changes, snap, err := b.apply(
 			ctx, apitype.ResourceImportUpdate, stack, op, opts, nil /*events*/)
-		return changes, err
+		return changes, snap, err
 	}
 
 	err := b.Lock(ctx, stack.Ref())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer b.Unlock(ctx, stack.Ref())
 
-	return backend.PreviewThenPromptThenExecute(ctx, apitype.ResourceImportUpdate, stack, op, b.apply, nil, nil)
+	return backend.PreviewThenPromptThenExecuteImport(ctx, stack, op, b.apply, nil)
 }
 
 func (b *diyBackend) Refresh(ctx context.Context, stack backend.Stack,
@@ -1198,7 +1264,7 @@ func (b *diyBackend) Refresh(ctx context.Context, stack backend.Stack,
 		}
 
 		op.Opts.Engine.GeneratePlan = false
-		_, changes, err := b.apply(
+		_, changes, _, err := b.apply(
 			ctx, apitype.RefreshUpdate, stack, op, opts, nil /*events*/)
 		return changes, err
 	}
@@ -1223,7 +1289,7 @@ func (b *diyBackend) Destroy(ctx context.Context, stack backend.Stack,
 		}
 
 		op.Opts.Engine.GeneratePlan = false
-		_, changes, err := b.apply(
+		_, changes, _, err := b.apply(
 			ctx, apitype.DestroyUpdate, stack, op, opts, nil /*events*/)
 		return changes, err
 	}
@@ -1237,34 +1303,35 @@ func (b *diyBackend) Destroy(ctx context.Context, stack backend.Stack,
 	return backend.PreviewThenPromptThenExecute(ctx, apitype.DestroyUpdate, stack, op, b.apply, nil, nil)
 }
 
-func (b *diyBackend) Watch(ctx context.Context, stk backend.Stack,
-	op backend.UpdateOperation, paths []string,
-) error {
-	return backend.Watch(ctx, b, stk, op, b.apply, paths)
-}
-
 // apply actually performs the provided type of update on a diy hosted stack.
 func (b *diyBackend) apply(
 	ctx context.Context, kind apitype.UpdateKind, stack backend.Stack,
 	op backend.UpdateOperation, opts backend.ApplierOptions,
 	events chan<- engine.Event,
-) (*deploy.Plan, sdkDisplay.ResourceChanges, error) {
+) (*deploy.Plan, sdkDisplay.ResourceChanges, *deploy.Snapshot, error) {
 	resetKeepRunning := nosleep.KeepRunning()
 	defer resetKeepRunning()
 	stackRef := stack.Ref()
 	diyStackRef, err := b.getReference(stackRef)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	if err := backend.CurrentProjectContradictsWorkspace(b.currentProject.Load(), stackRef); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
+	}
+
+	if op.CoherenceWindow != "" {
+		return nil, nil, nil, errors.New("coherence windows are only supported by the Pulumi Cloud backend")
 	}
 
 	actionLabel := backend.ActionLabel(kind, opts.DryRun)
+	if op.Opts.Display.IsInteractive && !op.Opts.Display.JSONDisplay && !op.Opts.Display.SummaryJSON {
+		clearStatus := terminalstatus.Working(op.Opts.Display.Stderr, actionLabel)
+		defer clearStatus()
+	}
 
-	if !op.Opts.Display.JSONDisplay && !op.Opts.Display.SummaryJSON &&
-		op.Opts.Display.Type != display.DisplayWatch {
+	if !op.Opts.Display.JSONDisplay && !op.Opts.Display.SummaryJSON {
 		// We're about to print the first line of output, record the time it took to get here. This is more of a metric
 		// than a logical span, but this is a convenient way to record this information.
 		if startTime, ok := cmdutil.ProcessStartTimeFromContext(ctx); ok && cmdutil.IsOTelEnabled() {
@@ -1280,7 +1347,7 @@ func (b *diyBackend) apply(
 	// Start the update.
 	update, err := b.newUpdate(ctx, op.SecretsProvider, diyStackRef, op)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	// Spawn a display loop to show events on the CLI.
@@ -1313,15 +1380,21 @@ func (b *diyBackend) apply(
 		Cancel:        scope.Context(),
 		Events:        engineEvents,
 		BackendClient: backend.NewBackendClient(b, op.SecretsProvider),
+		SnapshotManagerCapabilities: engine.SnapshotManagerCapabilities{
+			StateMigrations: true,
+		},
 	}
-	// Create the management machinery.
-	// We only need a snapshot manager if we're doing an update.
-	var manager *backend.SnapshotManager
-	if kind != apitype.PreviewUpdate && !opts.DryRun {
-		persister := b.newSnapshotPersister(ctx, diyStackRef)
-		manager = backend.NewSnapshotManager(persister, op.SecretsManager, update.Target.Snapshot, nil)
-		engineCtx.SnapshotManager = manager
+	// Create the snapshot manager. We always install one (even for preview and dry-run) so that
+	// the engine mutates an in-memory snapshot we can return to callers. For dry-run operations
+	// we substitute a discarding persister so nothing is written to disk.
+	var persister backend.SnapshotPersister
+	if kind == apitype.PreviewUpdate || opts.DryRun {
+		persister = backend.DiscardPersister{}
+	} else {
+		persister = b.newSnapshotPersister(ctx, diyStackRef)
 	}
+	manager := backend.NewSnapshotManager(persister, op.SecretsManager, update.Target.Snapshot, nil)
+	engineCtx.SnapshotManager = manager
 
 	if op.Opts.Engine.HostFactory == nil {
 		op.Opts.Engine.HostFactory = backend.DefaultHostFactory(b.GetReadOnlyCloudRegistry())
@@ -1362,17 +1435,18 @@ func (b *diyBackend) apply(
 	<-displayDone
 	scope.Close() // Don't take any cancellations anymore, we're shutting down.
 	close(engineEvents)
-	if manager != nil {
-		err = manager.Close()
-		// If the snapshot manager failed to close, we should return that error.
-		// Even though all the parts of the operation have potentially succeeded, a
-		// snapshotting failure is likely to rear its head on the next
-		// operation/invocation (e.g. an invalid snapshot that fails integrity
-		// checks, or a failure to write that means the snapshot is incomplete).
-		// Reporting now should make debugging and reporting easier.
-		if err != nil {
-			return plan, changes, fmt.Errorf("writing snapshot: %w", err)
-		}
+	// Capture the final in-memory snapshot before closing the manager; Snap() reads the manager's
+	// resource list which is safe to call once the engine has returned.
+	snap := manager.Snap()
+	err = manager.Close()
+	// If the snapshot manager failed to close, we should return that error.
+	// Even though all the parts of the operation have potentially succeeded, a
+	// snapshotting failure is likely to rear its head on the next
+	// operation/invocation (e.g. an invalid snapshot that fails integrity
+	// checks, or a failure to write that means the snapshot is incomplete).
+	// Reporting now should make debugging and reporting easier.
+	if err != nil {
+		return plan, changes, snap, fmt.Errorf("writing snapshot: %w", err)
 	}
 
 	// Make sure the goroutine writing to displayEvents and events has exited before proceeding.
@@ -1407,16 +1481,16 @@ func (b *diyBackend) apply(
 
 	if updateErr != nil {
 		// We swallow saveErr and backupErr as they are less important than the updateErr.
-		return plan, changes, updateErr
+		return plan, changes, snap, updateErr
 	}
 
 	if saveErr != nil {
 		// We swallow backupErr as it is less important than the saveErr.
-		return plan, changes, fmt.Errorf("saving update info: %w", saveErr)
+		return plan, changes, snap, fmt.Errorf("saving update info: %w", saveErr)
 	}
 
 	if backupErr != nil {
-		return plan, changes, fmt.Errorf("saving backup: %w", backupErr)
+		return plan, changes, snap, fmt.Errorf("saving backup: %w", backupErr)
 	}
 
 	// Make sure to print a link to the stack's checkpoint before exiting.
@@ -1453,7 +1527,7 @@ func (b *diyBackend) apply(
 		}
 	}
 
-	return plan, changes, nil
+	return plan, changes, snap, nil
 }
 
 func (b *diyBackend) GetHistory(
@@ -1471,48 +1545,6 @@ func (b *diyBackend) GetHistory(
 		return nil, err
 	}
 	return updates, nil
-}
-
-func (b *diyBackend) GetLogs(ctx context.Context,
-	secretsProvider secrets.Provider, stack backend.Stack, cfg backend.StackConfiguration,
-	query operations.LogQuery,
-) ([]operations.LogEntry, error) {
-	diyStackRef, err := b.getReference(stack.Ref())
-	if err != nil {
-		return nil, err
-	}
-
-	target, err := b.getTarget(ctx, secretsProvider, diyStackRef, cfg.Config, cfg.Decrypter)
-	if err != nil {
-		return nil, err
-	}
-
-	return GetLogsForTarget(ctx, target, query)
-}
-
-// GetLogsForTarget fetches stack logs using the config, decrypter, and checkpoint in the given target.
-func GetLogsForTarget(
-	ctx context.Context, target *deploy.Target, query operations.LogQuery,
-) ([]operations.LogEntry, error) {
-	contract.Requiref(target != nil, "target", "must not be nil")
-
-	if target.Snapshot == nil {
-		// If the stack has not been deployed yet, return no logs.
-		return nil, nil
-	}
-
-	config, err := target.Config.Decrypt(target.Decrypter)
-	if err != nil {
-		return nil, err
-	}
-
-	components := operations.NewResourceTree(target.Snapshot.Resources)
-	ops := components.OperationsProvider(config)
-	logs, err := ops.GetLogs(ctx, query)
-	if logs == nil {
-		return nil, err
-	}
-	return *logs, err
 }
 
 func (b *diyBackend) ExportDeployment(ctx context.Context,
@@ -1658,10 +1690,10 @@ func (b *diyBackend) CancelCurrentUpdate(ctx context.Context, stackRef backend.S
 	return nil
 }
 
-func (b *diyBackend) DefaultSecretManager(_ context.Context, ps *workspace.ProjectStack) (secrets.Manager, error) {
+func (b *diyBackend) DefaultSecretManager(ctx context.Context, ps *workspace.ProjectStack) (secrets.Manager, error) {
 	// The default secrets manager for stacks against a DIY backend is a
 	// passphrase-based manager.
-	return passphrase.NewPromptingPassphraseSecretsManager(ps, false /* rotateSecretsProvider */)
+	return passphrase.NewPromptingPassphraseSecretsManager(ctx, ps, false /* rotateSecretsProvider */)
 }
 
 func resolveCompression(e env.Env) (encoding.Compression, error) {

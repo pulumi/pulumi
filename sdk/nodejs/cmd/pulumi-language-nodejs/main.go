@@ -51,7 +51,6 @@ import (
 
 	"github.com/blang/semver"
 	"github.com/google/shlex"
-	"github.com/hashicorp/go-multierror"
 	opentracing "github.com/opentracing/opentracing-go"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -555,7 +554,7 @@ func getPackagesFromDir(
 	}
 
 	var packages []*pulumirpc.PackageDependency
-	var allErrors *multierror.Error
+	var errs []error
 	for _, file := range files {
 		name := file.Name()
 		curr := filepath.Join(dir, name)
@@ -572,7 +571,7 @@ func getPackagesFromDir(
 		if (typ & fs.ModeSymlink) != 0 {
 			symlink, err := filepath.EvalSymlinks(curr)
 			if err != nil {
-				allErrors = multierror.Append(allErrors, fmt.Errorf("resolving link in plugin dir %s: %w", curr, err))
+				errs = append(errs, fmt.Errorf("resolving link in plugin dir %s: %w", curr, err))
 				continue
 			}
 			curr = symlink
@@ -580,7 +579,7 @@ func getPackagesFromDir(
 			// And re-stat the directory to get the resolved mode bits
 			fi, err := os.Stat(curr)
 			if err != nil {
-				allErrors = multierror.Append(allErrors, err)
+				errs = append(errs, err)
 				continue
 			}
 			isDir = fi.IsDir()
@@ -592,7 +591,7 @@ func getPackagesFromDir(
 			// program, so we should not include them in the list of plugins to install.
 			policyPack, err := workspace.DetectPolicyPackPathAt(curr)
 			if err != nil {
-				allErrors = multierror.Append(allErrors, err)
+				errs = append(errs, err)
 				continue
 			}
 			if policyPack != "" {
@@ -606,7 +605,7 @@ func getPackagesFromDir(
 				inNodeModules || filepath.Base(dir) == "node_modules",
 				visitedPaths)
 			if err != nil {
-				allErrors = multierror.Append(allErrors, err)
+				errs = append(errs, err)
 			}
 			// Even if there was an error, still append any plugins found in the dir.
 			packages = append(packages, more...)
@@ -614,21 +613,20 @@ func getPackagesFromDir(
 			// if a package.json file within a node_modules package, parse it, and see if it's a source of plugins.
 			b, err := os.ReadFile(curr)
 			if err != nil {
-				allErrors = multierror.Append(allErrors, fmt.Errorf("reading package.json %s: %w", curr, err))
+				errs = append(errs, fmt.Errorf("reading package.json %s: %w", curr, err))
 				continue
 			}
 
 			var info packageJSON
 			if err := json.Unmarshal(b, &info); err != nil {
-				allErrors = multierror.Append(allErrors, fmt.Errorf("unmarshaling package.json %s: %w", curr, err))
+				errs = append(errs, fmt.Errorf("unmarshaling package.json %s: %w", curr, err))
 				continue
 			}
 
 			if info.Name == "@pulumi/pulumi" {
 				version, err := semver.Parse(info.Version)
 				if err != nil {
-					allErrors = multierror.Append(
-						allErrors, fmt.Errorf("Could not understand version %s in '%s': %w", info.Version, curr, err))
+					errs = append(errs, fmt.Errorf("Could not understand version %s in '%s': %w", info.Version, curr, err))
 					continue
 				}
 
@@ -637,7 +635,7 @@ func getPackagesFromDir(
 
 			ok, name, version, server, parameterization, err := getPackageInfo(info)
 			if err != nil {
-				allErrors = multierror.Append(allErrors, fmt.Errorf("unmarshaling package.json %s: %w", curr, err))
+				errs = append(errs, fmt.Errorf("unmarshaling package.json %s: %w", curr, err))
 			} else if ok {
 				var extension *pulumirpc.PackageParameterization
 				if info.Pulumi.ExtensionParameterization != nil {
@@ -658,7 +656,7 @@ func getPackagesFromDir(
 			}
 		}
 	}
-	return packages, allErrors.ErrorOrNil()
+	return packages, errors.Join(errs...)
 }
 
 // packageJSON is the minimal amount of package.json information we care about.
@@ -1313,8 +1311,9 @@ func installNodeVersion(cwd string, stdout io.Writer) error {
 	// within a shell. Version switching is managed by setting the default
 	// version of nodejs below.
 	if os.Getenv("FNM_MULTISHELL_PATH") == "" {
-		installCmd = exec.Command("bash", "-c", fmt.Sprintf("eval \"$(fnm env --shell bash)\";"+
-			"fnm use '%s' --install-if-missing", version)) // #nosec G204
+		installCmd = exec.Command("bash", "-c",
+			`eval "$(fnm env --shell bash)"; fnm use "$1" --install-if-missing`,
+			"pulumi-fnm", version) // #nosec G204
 	}
 	out, err := installCmd.CombinedOutput()
 	if err != nil {
@@ -1340,14 +1339,34 @@ func (host *nodeLanguageHost) RuntimeOptionsPrompts(ctx context.Context,
 	if host.runtime != "bun" {
 		rawOpts := req.Info.Options.AsMap()
 		if _, hasPackagemanager := rawOpts["packagemanager"]; !hasPackagemanager {
+			choices := plugin.MakeExecutablePromptChoices("npm", "pnpm", "yarn", "bun")
+			// Installed package managers keep their plain name, the others carry a `[not found]` suffix.
+			var installed []*pulumirpc.RuntimeOptionPrompt_RuntimeOptionValue
+			for _, choice := range choices {
+				if choice.DisplayName == choice.StringValue {
+					installed = append(installed, choice)
+				}
+			}
+			defaultPackageManager := "npm"
+			if len(installed) == 1 {
+				// A prompt with a single choice is answered without asking the user.
+				choices = installed
+				defaultPackageManager = installed[0].StringValue
+			} else {
+				for _, choice := range installed {
+					if choice.StringValue == "npm" {
+						choice.DisplayName = "npm (recommended)"
+					}
+				}
+			}
 			prompts = append(prompts, &pulumirpc.RuntimeOptionPrompt{
 				Key:         "packagemanager",
 				Description: "The package manager to use for installing dependencies",
 				PromptType:  pulumirpc.RuntimeOptionPrompt_STRING,
-				Choices:     plugin.MakeExecutablePromptChoices("npm", "pnpm", "yarn", "bun"),
+				Choices:     choices,
 				Default: &pulumirpc.RuntimeOptionPrompt_RuntimeOptionValue{
 					PromptType:  pulumirpc.RuntimeOptionPrompt_STRING,
-					StringValue: "npm",
+					StringValue: defaultPackageManager,
 				},
 			})
 		}
@@ -1606,7 +1625,7 @@ func startDebugging(
 
 func (host *nodeLanguageHost) RunPlugin(
 	req *pulumirpc.RunPluginRequest, server pulumirpc.LanguageRuntime_RunPluginServer,
-) error {
+) (err error) {
 	logging.V(5).Infof("Attempting to run nodejs plugin in %s", req.Info.ProgramDirectory)
 	ctx := server.Context()
 
@@ -1713,6 +1732,11 @@ func (host *nodeLanguageHost) RunPlugin(
 		if err != nil {
 			return fmt.Errorf("could not start policy pack proxy: %w", err)
 		}
+		defer func() {
+			if err != nil {
+				policyPackServer.Abort(err)
+			}
+		}()
 
 		config, err := policyPackServer.AwaitConfiguration(ctx)
 		if err != nil {
@@ -1785,8 +1809,7 @@ func (host *nodeLanguageHost) RunPlugin(
 	}
 
 	if err := run(); err != nil {
-		var exiterr *exec.ExitError
-		if errors.As(err, &exiterr) {
+		if exiterr, ok := errors.AsType[*exec.ExitError](err); ok {
 			// The program ran, but exited with a non-zero error code.  This will happen often, since user
 			// errors will trigger this.  So, the error message should look as nice as possible.
 			if status, stok := exiterr.Sys().(syscall.WaitStatus); stok {

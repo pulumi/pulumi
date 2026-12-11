@@ -37,6 +37,7 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/agentdetect"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 )
 
@@ -153,6 +154,13 @@ func NewAPICmd() *cobra.Command {
 			"255 internal.",
 		Example: "  # Verify an op's parameters and schemas with `describe` before calling it.\n" +
 			"  pulumi api describe AddStackTag\n\n" +
+			"  # Find endpoints by keyword.\n" +
+			"  pulumi api list --filter graph\n\n" +
+			"  # Query the organization's resource graph (Context API): what exists, what\n" +
+			"  # depends on what, what a change would affect. Read the guide first, then\n" +
+			"  # post a JSON selector.\n" +
+			"  pulumi api GetGraphQuerySchema\n" +
+			"  pulumi api GraphQuery --input selector.json\n\n" +
 			"  # Inspect the currently authenticated user.\n" +
 			"  pulumi api /api/user\n\n" +
 			"  # Call by raw path with template variables filled from -F.\n" +
@@ -225,7 +233,15 @@ func runAPI(cmd *cobra.Command, args []string, api *apiCommand) error {
 	}
 	userArg := strings.TrimSpace(args[0])
 
-	idx, err := LoadIndex(cmd.Context(), cmd.ErrOrStderr(), api.refreshSpec)
+	// Resolve cloud context up front so the backend-aware default org is
+	// available to template-var resolution. ResolveContext is non-interactive
+	// and returns a usable (anonymous) context when the user isn't logged in.
+	resolvedCtx, err := ResolveContext(cmd.Context())
+	if err != nil {
+		return resolveContextError(err)
+	}
+
+	idx, err := LoadIndex(cmd.Context(), resolvedCtx, cmd.ErrOrStderr(), api.refreshSpec)
 	if err != nil {
 		return err
 	}
@@ -235,19 +251,13 @@ func runAPI(cmd *cobra.Command, args []string, api *apiCommand) error {
 	if err != nil {
 		return err
 	}
+	if agentdetect.Detect(os.Getenv) != "" {
+		writeCLICommandHint(cmd.ErrOrStderr(), mr.Op.OperationID)
+	}
 
 	fields, err := parseFields(api.fields, api.rawFields, os.Stdin)
 	if err != nil {
 		return err
-	}
-
-	// Resolve cloud context up front so the backend-aware default org is
-	// available to template-var resolution. ResolveContext is non-interactive
-	// and returns a usable (anonymous) context when the user isn't logged in.
-	resolvedCtx, err := ResolveContext(cmd.Context())
-	if err != nil {
-		return NewAPIError(cmdutil.ExitInternalError, ErrToolError,
-			fmt.Sprintf("resolving cloud context: %v", err))
 	}
 
 	bindings, fields, err := resolveBindings(mr, fields, resolvedCtx)
@@ -375,7 +385,7 @@ func dumpRequestVerbose(
 ) {
 	fmt.Fprintf(errW, "> %s %s\n", method, fullURL)
 	fmt.Fprintf(errW, "> Authorization: token ***\n")
-	fmt.Fprintf(errW, "> Accept: %s, application/vnd.pulumi+8\n", accept)
+	fmt.Fprintf(errW, "> Accept: %s, %s\n", accept, client.AcceptAPIVersion())
 	if contentType != "" {
 		fmt.Fprintf(errW, "> Content-Type: %s\n", contentType)
 	}
@@ -962,7 +972,7 @@ func emitDryRun(
 	}
 	headers := map[string]string{
 		"Authorization": "token ***",
-		"Accept":        accept + ", application/vnd.pulumi+8",
+		"Accept":        accept + ", " + client.AcceptAPIVersion(),
 		"User-Agent":    client.UserAgent(),
 	}
 	if contentType != "" {

@@ -57,6 +57,14 @@ func TestSanitizeArchivePath(t *testing.T) {
 			fileName:   "../../../../../../../../../../tmp/bar",
 			shouldFail: true,
 		},
+		{
+			// A sibling directory that shares the destination as a string prefix
+			// must not be treated as inside it.
+			testName:   "sibling_prefix_escape",
+			dir:        "foo",
+			fileName:   "../foo-evil/bar",
+			shouldFail: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -152,8 +160,9 @@ func TestRetrieveZIPTemplates_FailsOnInvalidURLs(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // uses shared server URL
 func TestRetrieveZIPTemplates_FailsWhenPulumiYAMLIsMissing(t *testing.T) {
+	t.Parallel()
+
 	// Arrange.
 	cases := map[string][]string{
 		"empty.zip":          {},
@@ -171,8 +180,9 @@ func TestRetrieveZIPTemplates_FailsWhenPulumiYAMLIsMissing(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // uses shared server URL
 func TestRetrieveZIPTemplates_SucceedsWhenPulumiYAMLIsPresent(t *testing.T) {
+	t.Parallel()
+
 	// Arrange.
 	cases := map[string][]string{
 		"just-pulumi-yaml.zip":                    {"Pulumi.yaml"},
@@ -237,7 +247,7 @@ func TestRetrieveZIPTemplates_RequestOptions(t *testing.T) {
 	_, err := RetrieveZIPTemplates(server.URL, func(req *http.Request) {
 		req.Header.Set("Authorization", "token 123")
 	})
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 }
 
 // Returns a new test HTTP server that responds to requests according to the supplied map. Keys in the map correspond to

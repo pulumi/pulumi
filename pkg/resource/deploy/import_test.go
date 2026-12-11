@@ -30,6 +30,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/urn"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi-internal/gsync"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -201,8 +202,8 @@ func TestImporter(t *testing.T) {
 									// NOT just ambient config from GetPackageConfig.
 									// The registry's FilterProviderConfig strips internal fields
 									// but passes through user config like "region".
-									assert.Equal(t, resource.NewProperty("eu-west-1"),
-										req.News["region"])
+									assert.Equal(t, property.New("eu-west-1"),
+										req.News.Get("region"))
 									return plugin.CheckConfigResponse{}, expectedErr
 								},
 							}, nil
@@ -214,9 +215,9 @@ func TestImporter(t *testing.T) {
 							Name:     "res",
 							ID:       "some-id",
 							Provider: providerURN,
-							ProviderInputs: resource.PropertyMap{
-								"region": resource.NewProperty("eu-west-1"),
-							},
+							ProviderInputs: property.NewMap(map[string]property.Value{
+								"region": property.New("eu-west-1"),
+							}),
 						},
 					},
 				},
@@ -246,8 +247,8 @@ func TestImporter(t *testing.T) {
 								) (plugin.CheckConfigResponse, error) {
 									// The inputs come from the declared provider entry, not the
 									// referencing import, which carries none.
-									assert.Equal(t, resource.NewProperty("eu-west-1"),
-										req.News["region"])
+									assert.Equal(t, property.New("eu-west-1"),
+										req.News.Get("region"))
 									return plugin.CheckConfigResponse{}, expectedErr
 								},
 							}, nil
@@ -257,9 +258,9 @@ func TestImporter(t *testing.T) {
 						{
 							Type: "pulumi:providers:foo",
 							Name: "my-provider",
-							Inputs: resource.PropertyMap{
-								"region": resource.NewProperty("eu-west-1"),
-							},
+							Inputs: property.NewMap(map[string]property.Value{
+								"region": property.New("eu-west-1"),
+							}),
 						},
 						{
 							Type:     "foo:bar:Bar",
@@ -295,7 +296,7 @@ func TestImporter(t *testing.T) {
 					},
 					providers: providers.NewRegistry(newMockRegistryContext(&plugin.MockHost{
 						ProviderF: func(_ *plugin.Context, descriptor workspace.PluginDescriptor, e env.Env) (plugin.Provider, error) {
-							t.Fatal("ProviderF should not be called for provider already in state")
+							require.FailNow(t, "ProviderF should not be called for provider already in state")
 							return nil, nil
 						},
 					}), true, nil),
@@ -346,18 +347,18 @@ func TestImporter(t *testing.T) {
 							Name:     "res1",
 							ID:       "id-1",
 							Provider: providerURN,
-							ProviderInputs: resource.PropertyMap{
-								"region": resource.NewProperty("eu-west-1"),
-							},
+							ProviderInputs: property.NewMap(map[string]property.Value{
+								"region": property.New("eu-west-1"),
+							}),
 						},
 						{
 							Type:     "foo:bar:Baz",
 							Name:     "res2",
 							ID:       "id-2",
 							Provider: providerURN,
-							ProviderInputs: resource.PropertyMap{
-								"region": resource.NewProperty("eu-west-1"),
-							},
+							ProviderInputs: property.NewMap(map[string]property.Value{
+								"region": property.New("eu-west-1"),
+							}),
 						},
 					},
 				},
@@ -484,6 +485,7 @@ func TestImporterParameterizedProvider(t *testing.T) {
 			ctx: ctx,
 		},
 		deployment: &Deployment{
+			opts:  &Options{},
 			goals: &gsync.Map[urn.URN, *pkgresource.Goal]{},
 			ctx:   &plugin.Context{Diag: &deploytest.NoopSink{}},
 			target: &Target{
@@ -555,6 +557,7 @@ func TestImporterParameterizedExplicitProvider(t *testing.T) {
 			ctx: ctx,
 		},
 		deployment: &Deployment{
+			opts:  &Options{},
 			goals: &gsync.Map[urn.URN, *pkgresource.Goal]{},
 			ctx:   &plugin.Context{Diag: &deploytest.NoopSink{}},
 			target: &Target{
@@ -575,9 +578,9 @@ func TestImporterParameterizedExplicitProvider(t *testing.T) {
 					Name:     "res",
 					ID:       "some-id",
 					Provider: providerURN,
-					ProviderInputs: resource.PropertyMap{
-						"region": resource.NewProperty("eu-west-1"),
-					},
+					ProviderInputs: property.NewMap(map[string]property.Value{
+						"region": property.New("eu-west-1"),
+					}),
 					Parameterization: &Parameterization{
 						PluginName:    "foo",
 						PluginVersion: semver.MustParse("1.0.0"),
@@ -625,6 +628,7 @@ func TestImporterParameterizedDeclaredProvider(t *testing.T) {
 			ctx: ctx,
 		},
 		deployment: &Deployment{
+			opts:  &Options{},
 			goals: &gsync.Map[urn.URN, *pkgresource.Goal]{},
 			ctx:   &plugin.Context{Diag: &deploytest.NoopSink{}},
 			target: &Target{
@@ -643,9 +647,9 @@ func TestImporterParameterizedDeclaredProvider(t *testing.T) {
 					Version: &version,
 					Type:    "pulumi:providers:ParameterizationName",
 					Name:    "my-provider",
-					Inputs: resource.PropertyMap{
-						"region": resource.NewProperty("eu-west-1"),
-					},
+					Inputs: property.NewMap(map[string]property.Value{
+						"region": property.New("eu-west-1"),
+					}),
 					Parameterization: &Parameterization{
 						PluginName:    "foo",
 						PluginVersion: semver.MustParse("1.0.0"),

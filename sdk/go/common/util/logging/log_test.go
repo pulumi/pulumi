@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -74,7 +75,7 @@ func TestInitLoggingIgnoresLogToStderrWithOTel(t *testing.T) {
 // TestInitLoggingSkipsLogFileWithOTel verifies that no local log file is
 // created when logs are exported over OTel: the engine receives the records
 // and writes them to its own log output.
-func TestInitLoggingSkipsLogFileWithOTel(t *testing.T) { //nolint:paralleltest // mutates global logging state
+func TestInitLoggingSkipsLogFileWithOTel(t *testing.T) {
 	t.Setenv("PULUMI_LOG_OTLP_ENDPOINT", "127.0.0.1:1")
 
 	prevLog, prevV, prevFlow := LogToStderr, Verbose, LogFlow
@@ -96,6 +97,40 @@ func TestInitLoggingSkipsLogFileWithOTel(t *testing.T) { //nolint:paralleltest /
 	require.NotNil(t, exportHandler)
 	assert.Equal(t, discardHandler{}, primary)
 	assert.Equal(t, prevPath, logFilePath)
+}
+
+// TestInitLoggingLogFileIsPrivate verifies that the verbose log file, which is written to the shared
+// temp directory, is only readable by the current user.
+func TestInitLoggingLogFileIsPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix file permissions are not available on Windows")
+	}
+
+	t.Setenv("PULUMI_LOG_OTLP_ENDPOINT", "")
+	t.Setenv("TMPDIR", t.TempDir())
+
+	prevLog, prevV, prevFlow := LogToStderr, Verbose, LogFlow
+	prevPath, prevFile := logFilePath, logFile
+	t.Cleanup(func() {
+		handlerMu.Lock()
+		if logFile != nil && logFile != prevFile {
+			require.NoError(t, logFile.Close())
+		}
+		primary = discardHandler{}
+		logFilePath, logFile = prevPath, prevFile
+		rebuildLogger()
+		handlerMu.Unlock()
+		LogToStderr, Verbose, LogFlow = prevLog, prevV, prevFlow
+	})
+
+	InitLogging(false, 9, false)
+
+	path, err := GetLogfilePath()
+	require.NoError(t, err)
+	require.NotEqual(t, prevPath, path)
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
 //nolint:paralleltest // exercises the process-global secret filter state.
@@ -480,4 +515,51 @@ func TestSerializedSecretsRedactedBySignature(t *testing.T) {
 	assert.Contains(t, string(out), "[secret]")
 	assert.Contains(t, string(out), "web")
 	assert.NotContains(t, string(out), "hunter2")
+}
+
+//nolint:paralleltest // mutates global logging state and os.Stderr
+func TestSerializedOutputValueSecretsRedacted(t *testing.T) {
+	prevLog, prevV, prevFlow := LogToStderr, Verbose, LogFlow
+	t.Cleanup(func() {
+		handlerMu.Lock()
+		primary = discardHandler{}
+		rebuildLogger()
+		handlerMu.Unlock()
+		LogToStderr, Verbose, LogFlow = prevLog, prevV, prevFlow
+	})
+
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	oldStderr := os.Stderr
+	os.Stderr = w
+	InitLogging(true, 1, false)
+	os.Stderr = oldStderr
+
+	// A secret that carries dependencies is marshalled as an output value with its secret flag
+	// set, rather than as a plain secret.
+	outputValue := map[string]any{
+		sig.Key:        sig.OutputValue,
+		"value":        "hunter2",
+		"secret":       true,
+		"dependencies": []any{"urn:pulumi:dev::proj::pkg:m:R::db"},
+	}
+	sv, err := structpb.NewValue(map[string]any{"name": "web", "password": outputValue})
+	require.NoError(t, err)
+
+	slog.Info("checking inputs", "inputs", PropertyValue{Key: "inputs", Value: sv})
+	slog.Info("registering", "props", map[string]any{"name": "web", "password": outputValue})
+
+	require.NoError(t, w.Close())
+	out, err := io.ReadAll(r)
+	require.NoError(t, err)
+
+	assert.Contains(t, string(out), "[secret]")
+	assert.Contains(t, string(out), "web")
+	assert.NotContains(t, string(out), "hunter2")
+
+	// An output value that is not secret keeps its contents.
+	assert.False(t, isSerializedSecret(map[string]any{
+		sig.Key: sig.OutputValue,
+		"value": "public",
+	}))
 }

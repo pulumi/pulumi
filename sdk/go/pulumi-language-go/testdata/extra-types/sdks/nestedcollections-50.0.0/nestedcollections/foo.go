@@ -57,11 +57,21 @@ func (FooState) ElementType() reflect.Type {
 	return reflect.TypeOf((*fooState)(nil)).Elem()
 }
 
+// FooExists checks whether an existing Foo resource with the given ID exists.
+func FooExists(ctx *pulumi.Context,
+	id pulumi.StringInput, state *FooState, opts ...pulumi.ResourceOption) pulumi.BoolOutput {
+	return ctx.ExistsResource("nestedcollections:index:Foo", id, state, "", opts...)
+}
+
 type fooArgs struct {
+	ConditionSets   [][][]Bar                               `pulumi:"conditionSets"`
+	PrivateEndpoint map[string]map[string]map[string]string `pulumi:"privateEndpoint"`
 }
 
 // The set of arguments for constructing a Foo resource.
 type FooArgs struct {
+	ConditionSets   BarArrayArrayArrayInput
+	PrivateEndpoint pulumi.StringMapMapMapInput
 }
 
 func (FooArgs) ElementType() reflect.Type {

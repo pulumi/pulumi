@@ -34,6 +34,8 @@ import (
 	"strconv"
 	"strings"
 
+	mapset "github.com/deckarep/golang-set/v2"
+
 	"github.com/BurntSushi/toml"
 
 	"github.com/pulumi/pulumi/pkg/v3/codegen"
@@ -62,7 +64,9 @@ type typeDetails struct {
 	plainType          bool
 }
 
-type imports codegen.StringSet
+type imports struct{ mapset.Set[string] }
+
+func newImports() imports { return imports{mapset.NewSet[string]()} }
 
 // defaultMinPythonVersion is what we use as the minimum version field in generated
 // package metadata if the schema does not provide a value. This version corresponds
@@ -76,29 +80,24 @@ func (imports imports) addType(mod *modContext, t *schema.ObjectType, input bool
 
 func (imports imports) addTypeIf(mod *modContext, t *schema.ObjectType, input bool, predicate func(imp string) bool) {
 	if imp := mod.importObjectType(t, input); imp != "" && (predicate == nil || predicate(imp)) {
-		codegen.StringSet(imports).Add(imp)
+		imports.Add(imp)
 	}
 }
 
 func (imports imports) addEnum(mod *modContext, enum *schema.EnumType) {
 	if imp := mod.importEnumType(enum); imp != "" {
-		codegen.StringSet(imports).Add(imp)
+		imports.Add(imp)
 	}
 }
 
 func (imports imports) addResource(mod *modContext, r *schema.ResourceType) {
 	if imp := mod.importResourceType(r); imp != "" {
-		codegen.StringSet(imports).Add(imp)
+		imports.Add(imp)
 	}
 }
 
 func (imports imports) strings() []string {
-	result := slice.Prealloc[string](len(imports))
-	for imp := range imports {
-		result = append(result, imp)
-	}
-	sort.Strings(result)
-	return result
+	return mapset.Sorted(imports.Set)
 }
 
 type modLocator struct {
@@ -123,6 +122,10 @@ type modContext struct {
 	tool             string
 	extraSourceFiles []string
 	isConfig         bool
+
+	// typesFile is true while generating _inputs.py or outputs.py. These files import resources
+	// of their own module as modules, at the end of the file, to avoid a circular import.
+	typesFile bool
 
 	// Name overrides set in PackageInfo
 	modNameOverrides map[string]string // Optional overrides for Pulumi module names
@@ -271,6 +274,26 @@ func (mod *modContext) objectType(t *schema.ObjectType, input bool, forDict bool
 	return fmt.Sprintf("'%s%s%s'", modName, prefix, name)
 }
 
+// admittedOutputType returns the output class that resource and function signatures also accept
+// for the object type `t` in the classes-and-dicts flavor, or nil when there is none. Without the
+// `Mapping[str, Any]` member of `pulumi.InputType`, an output type is neither its Args class nor
+// its TypedDict, so listing the output class is what lets one resource's output flow into
+// another's input. TypedDict items are left alone: the component analyzer inlines them and
+// rejects unions.
+func (mod *modContext) admittedOutputType(t *schema.ObjectType) *schema.ObjectType {
+	if !typedDictEnabled(mod.inputTypes) || !codegen.PkgEquals(t.PackageReference, mod.pkg) {
+		return nil
+	}
+	plain := t
+	if t.IsInputShape() {
+		plain = t.PlainShape
+	}
+	if !mod.details(plain).outputType {
+		return nil
+	}
+	return plain
+}
+
 func (mod *modContext) enumType(enum *schema.EnumType) string {
 	tok := enum.Token
 	pkgName, modName, name := enum.PackageReference.Name(), mod.tokenToModule(tok), tokenToName(tok)
@@ -303,7 +326,12 @@ func (mod *modContext) enumType(enum *schema.EnumType) string {
 
 func (mod *modContext) resourceType(r *schema.ResourceType) string {
 	if r.Resource == nil || codegen.PkgEquals(r.Resource.PackageReference, mod.pkg) {
-		return mod.tokenToResource(r.Token)
+		name := mod.tokenToResource(r.Token)
+		if mod.typesFile && mod.isLocalResource(r) {
+			// importResourceType imports the module of this resource as `_<file>`.
+			return "_" + mod.resourceFileName(r) + "." + name
+		}
+		return name
 	}
 
 	// Is it a provider resource?
@@ -315,6 +343,13 @@ func (mod *modContext) resourceType(r *schema.ResourceType) string {
 	pkg := r.Resource.PackageReference
 	modName, name := mod.modNameAndName(pkg, r, false)
 	return fmt.Sprintf("%s.%s%s", PyPack(pkg.Namespace(), pkg.Name()), modName, name)
+}
+
+// isLocalResource returns true for a resource that this module imports from a relative path, as in
+// `from .widget import Widget`, and refers to by its bare class name.
+func (mod *modContext) isLocalResource(r *schema.ResourceType) bool {
+	return (r.Resource == nil || codegen.PkgEquals(r.Resource.PackageReference, mod.pkg)) &&
+		!strings.Contains(mod.tokenToResource(r.Token), ".")
 }
 
 func (mod *modContext) tokenToResource(tok string) string {
@@ -366,7 +401,7 @@ func tokenToName(tok string) string {
 	components := strings.Split(tok, ":")
 	contract.Assertf(len(components) == 3, "malformed token %v", tok)
 
-	return cgstrings.UppercaseFirst(components[2])
+	return cgstrings.UppercaseFirst(cgstrings.Unhyphenate(components[2]))
 }
 
 // tokenToModule accepts a *Pulumi token* and returns name of the *Python module* that it
@@ -473,7 +508,7 @@ func (mod *modContext) generateCommonImports(w io.Writer, imports imports, typin
 	fmt.Fprintf(w, "\n")
 }
 
-func (mod *modContext) genHeader(w io.Writer, needsSDK bool, imports imports) {
+func (mod *modContext) genHeader(w io.Writer, needsSDK bool, imports imports, extraTypings []string) {
 	genStandardHeader(w, mod.tool)
 
 	// Always import builtins as we use fully qualified type names `builtins.int` rather than just `int`.
@@ -481,9 +516,22 @@ func (mod *modContext) genHeader(w io.Writer, needsSDK bool, imports imports) {
 
 	// If needed, emit the standard Pulumi SDK import statement.
 	if needsSDK {
-		typings := typingImports()
+		typings := append(typingImports(), extraTypings...)
 		mod.generateCommonImports(w, imports, typings)
 	}
+}
+
+// literalTyping returns the extra typing import needed when any of props is a constant, since
+// propertyTypeString renders constant properties as Literal[value].
+func literalTyping(props ...[]*schema.Property) []string {
+	for _, ps := range props {
+		for _, p := range ps {
+			if p.ConstValue != nil && codegen.UnwrapType(p.Type) != schema.NumberType {
+				return []string{"Literal"}
+			}
+		}
+	}
+	return nil
 }
 
 func (mod *modContext) genFunctionHeader(w io.Writer, function *schema.Function, imports imports) {
@@ -491,6 +539,9 @@ func (mod *modContext) genFunctionHeader(w io.Writer, function *schema.Function,
 	typings := typingImports()
 	if function.Outputs == nil || len(function.Outputs.Properties) == 0 {
 		typings = append(typings, "Awaitable")
+	}
+	if obj, ok := function.ReturnType.(*schema.ObjectType); ok {
+		typings = append(typings, literalTyping(obj.Properties)...)
 	}
 
 	// Always import builtins as we use fully qualified type names `builtins.int` rather than just `int`.
@@ -824,7 +875,7 @@ func (mod *modContext) fullyQualifiedImportName() string {
 // genInit emits an __init__.py module, optionally re-exporting other members or submodules.
 func (mod *modContext) genInit(exports []string) string {
 	w := &bytes.Buffer{}
-	mod.genHeader(w, false /*needsSDK*/, nil)
+	mod.genHeader(w, false /*needsSDK*/, imports{}, nil)
 	if mod.isConfig {
 		fmt.Fprintf(w, "import sys\n")
 		fmt.Fprintf(w, "from .vars import _ExportableConfig\n")
@@ -1006,18 +1057,10 @@ func (mod *modContext) importResourceType(r *schema.ResourceType) string {
 	if mod.mod == modName || modName == "" {
 		// We want a relative import if we're in the same module: from .some_member import SomeMember
 		importPath := mod.getRelImportFromRoot(modName)
+		name := mod.resourceFileName(r)
 
-		name := PyName(tokenToName(r.Token))
-		if mod.compatibility == kubernetes20 {
-			// To maintain backward compatibility for kubernetes, the file names
-			// need to be CamelCase instead of the standard snake_case.
-			name = tokenToName(r.Token)
-		}
-		if r.Resource != nil && r.Resource.IsProvider {
-			name = "provider"
-		}
-		if mod.conflictsWithChildModule(name) {
-			name = name + "_"
+		if mod.typesFile {
+			return fmt.Sprintf("from %s import %[2]s as _%[2]s", importPath, name)
 		}
 
 		if strings.HasSuffix(importPath, ".") {
@@ -1035,14 +1078,31 @@ func (mod *modContext) importResourceType(r *schema.ResourceType) string {
 	return fmt.Sprintf("from %s import %[2]s as _%[2]s", mod.getRelImportFromRoot(""), components[0])
 }
 
+// resourceFileName returns the name of the file that defines a resource of this package.
+func (mod *modContext) resourceFileName(r *schema.ResourceType) string {
+	name := PyName(tokenToName(r.Token))
+	if mod.compatibility == kubernetes20 {
+		// To maintain backward compatibility for kubernetes, the file names
+		// need to be CamelCase instead of the standard snake_case.
+		name = tokenToName(r.Token)
+	}
+	if r.Resource != nil && r.Resource.IsProvider {
+		name = "provider"
+	}
+	if mod.conflictsWithChildModule(name) {
+		name = name + "_"
+	}
+	return name
+}
+
 // genConfig emits all config variables in the given module, returning the resulting file.
 func (mod *modContext) genConfig(variables []*schema.Property) (string, error) {
 	w := &bytes.Buffer{}
 
-	imports := imports{}
+	imports := newImports()
 	mod.collectImports(variables, imports, false /*input*/)
 
-	mod.genHeader(w, true /*needsSDK*/, imports)
+	mod.genHeader(w, true /*needsSDK*/, imports, nil)
 	fmt.Fprintf(w, "import types\n")
 	fmt.Fprintf(w, "\n")
 
@@ -1131,10 +1191,10 @@ func genConfigVarType(configVar *schema.Property) string {
 func (mod *modContext) genConfigStubs(variables []*schema.Property) (string, error) {
 	w := &bytes.Buffer{}
 
-	imports := imports{}
+	imports := newImports()
 	mod.collectImports(variables, imports, false /*input*/)
 
-	mod.genHeader(w, true /*needsSDK*/, imports)
+	mod.genHeader(w, true /*needsSDK*/, imports, nil)
 
 	// Emit an entry for all config variables.
 	for _, p := range variables {
@@ -1162,6 +1222,9 @@ func allTypesAreOverlays(types []*schema.ObjectType) bool {
 }
 
 func (mod *modContext) genTypes(dir string, fs codegen.Fs) error {
+	mod.typesFile = true
+	defer func() { mod.typesFile = false }()
+
 	genTypes := func(file string, input bool) error {
 		w := &bytes.Buffer{}
 
@@ -1170,11 +1233,22 @@ func (mod *modContext) genTypes(dir string, fs codegen.Fs) error {
 			return nil
 		}
 
-		imports := imports{}
+		imports := newImports()
+		// Resource modules of this module import this file, so these imports go at the end of the file.
+		resourceImports := newImports()
+		var emitted [][]*schema.Property
 		for _, t := range mod.types {
 			if t.IsOverlay {
 				// This type is generated by the provider, so no further action is required.
 				continue
+			}
+			if (input && mod.details(t).inputType) || (!input && mod.details(t).outputType) {
+				emitted = append(emitted, t.Properties)
+				codegen.VisitTypeClosure(t.Properties, func(t schema.Type) {
+					if r, ok := t.(*schema.ResourceType); ok && mod.isLocalResource(r) {
+						resourceImports.addResource(mod, r)
+					}
+				})
 			}
 
 			if input && mod.details(t).inputType {
@@ -1199,8 +1273,9 @@ func (mod *modContext) genTypes(dir string, fs codegen.Fs) error {
 		for _, e := range mod.enums {
 			imports.addEnum(mod, e)
 		}
+		imports.Set = imports.Difference(resourceImports.Set)
 
-		mod.genHeader(w, true /*needsSDK*/, imports)
+		mod.genHeader(w, true /*needsSDK*/, imports, literalTyping(emitted...))
 
 		// Export only the symbols we want exported.
 		fmt.Fprintf(w, "__all__ = [\n")
@@ -1238,6 +1313,9 @@ func (mod *modContext) genTypes(dir string, fs codegen.Fs) error {
 				}
 				hasTypes = true
 			}
+		}
+		for _, imp := range resourceImports.strings() {
+			fmt.Fprintf(w, "%s\n", imp)
 		}
 		if hasTypes {
 			fs.Add(path.Join(dir, file), w.Bytes())
@@ -1301,7 +1379,7 @@ func (mod *modContext) genAwaitableType(w io.Writer, obj *schema.ObjectType, fun
 	// Note that deprecation messages will be emitted on access to the property, rather than initialization.
 	// This avoids spamming end users with irrelevant deprecation messages.
 	if err := mod.genProperties(w, obj.Properties, false /*setters*/, "", func(prop *schema.Property) string {
-		return mod.typeString(prop.Type, typeStringOpts{})
+		return mod.propertyTypeString(prop, prop.Type, typeStringOpts{})
 	}); err != nil {
 		return "", err
 	}
@@ -1345,10 +1423,12 @@ func resourceName(res *schema.Resource) string {
 func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 	w := &bytes.Buffer{}
 
-	imports := imports{}
+	imports := newImports()
+	emitted := [][]*schema.Property{res.Properties, res.InputProperties}
 	mod.collectImportsForResource(res.Properties, imports, false /*input*/, res)
 	mod.collectImportsForResource(res.InputProperties, imports, true /*input*/, res)
 	if res.StateInputs != nil {
+		emitted = append(emitted, res.StateInputs.Properties)
 		mod.collectImportsForResource(res.StateInputs.Properties, imports, true /*input*/, res)
 	}
 	for _, method := range res.Methods {
@@ -1357,6 +1437,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 		}
 		returnType := returnTypeObject(method.Function)
 		if returnType != nil {
+			emitted = append(emitted, returnType.Properties)
 			mod.collectImportsForResource(returnType.Properties, imports, false /*input*/, res)
 		} else if method.Function.ReturnTypePlain {
 			mod.collectImportsForResource([]*schema.Property{{
@@ -1367,7 +1448,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 		}
 	}
 
-	mod.genHeader(w, true /*needsSDK*/, imports)
+	mod.genHeader(w, true /*needsSDK*/, imports, literalTyping(emitted...))
 
 	name := resourceName(res)
 
@@ -1459,7 +1540,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 
 		// If there's an argument type, emit it.
 		for _, prop := range res.InputProperties {
-			ty := mod.typeString(codegen.OptionalType(prop), typeStringOpts{input: true, acceptMapping: true})
+			ty := mod.propertyTypeString(prop, codegen.OptionalType(prop), typeStringOpts{input: true, acceptMapping: true})
 			fmt.Fprintf(w, ",\n                 %s: %s = None", InitParamName(prop.Name), ty)
 		}
 
@@ -1524,7 +1605,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 	fmt.Fprintf(w, "            __props__ = %[1]s.__new__(%[1]s)\n\n", resourceArgsName)
 	fmt.Fprintf(w, "")
 
-	ins := codegen.NewStringSet()
+	ins := mapset.NewSet[string]()
 	for _, prop := range res.InputProperties {
 		pname := InitParamName(prop.Name)
 		var arg any
@@ -1582,7 +1663,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 	for _, prop := range res.Properties {
 		// Default any pure output properties to None.  This ensures they are available as properties, even if
 		// they don't ever get assigned a real value, and get documentation if available.
-		if !ins.Has(prop.Name) {
+		if !ins.Contains(prop.Name) {
 			fmt.Fprintf(w, "            __props__.__dict__[%q] = None\n", PyName(prop.Name))
 		}
 
@@ -1654,7 +1735,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 		if hasStateInputs {
 			for _, prop := range res.StateInputs.Properties {
 				pname := InitParamName(prop.Name)
-				ty := mod.typeString(codegen.OptionalType(prop), typeStringOpts{input: true, acceptMapping: true})
+				ty := mod.propertyTypeString(prop, codegen.OptionalType(prop), typeStringOpts{input: true, acceptMapping: true})
 				fmt.Fprintf(w, ",\n            %s: %s = None", pname, ty)
 			}
 		}
@@ -1673,7 +1754,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 			fmt.Fprintf(w, "        __props__ = %[1]s.__new__(%[1]s)\n\n", resourceArgsName)
 		}
 
-		stateInputs := codegen.NewStringSet()
+		stateInputs := mapset.NewSet[string]()
 		if res.StateInputs != nil {
 			for _, prop := range res.StateInputs.Properties {
 				stateInputs.Add(prop.Name)
@@ -1681,7 +1762,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 			}
 		}
 		for _, prop := range res.Properties {
-			if !stateInputs.Has(prop.Name) {
+			if !stateInputs.Contains(prop.Name) {
 				fmt.Fprintf(w, "        __props__.__dict__[%q] = None\n", PyName(prop.Name))
 			}
 		}
@@ -1689,9 +1770,41 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 		fmt.Fprintf(w, "        return %s(resource_name, opts=opts, __props__=__props__)\n\n", name)
 	}
 
+	// Generate the `exists` static method for non-provider, non-component resources.
+	if !res.IsProvider && !res.IsComponent {
+		fmt.Fprintf(w, "    @staticmethod\n")
+		fmt.Fprintf(w, "    def exists(id: pulumi.Input[str],\n")
+		fmt.Fprintf(w, "            opts: Optional[pulumi.ResourceOptions] = None")
+
+		if hasStateInputs {
+			for _, prop := range res.StateInputs.Properties {
+				pname := InitParamName(prop.Name)
+				ty := mod.typeString(codegen.OptionalType(prop), typeStringOpts{input: true, acceptMapping: true})
+				fmt.Fprintf(w, ",\n            %s: %s = None", pname, ty)
+			}
+		}
+		fmt.Fprintf(w, ") -> pulumi.Output[bool]:\n")
+
+		fmt.Fprintf(w, "        __props__: dict = {}\n")
+		if hasStateInputs {
+			for _, prop := range res.StateInputs.Properties {
+				fmt.Fprintf(w, "        __props__[%q] = %s\n", prop.Name, InitParamName(prop.Name))
+			}
+		}
+		fmt.Fprintf(w, "        return pulumi.runtime.exists_resource(None, '%s', id, __props__, opts or pulumi.ResourceOptions()", tok)
+		pkg, err = res.PackageReference.Definition()
+		if err != nil {
+			return "", err
+		}
+		if pkg.Parameterization != nil {
+			fmt.Fprintf(w, ", package_ref=_utilities.get_package()")
+		}
+		fmt.Fprintf(w, ")\n\n")
+	}
+
 	// Write out Python property getters for each of the resource's properties.
 	if err := mod.genProperties(w, res.Properties, false /*setters*/, "", func(prop *schema.Property) string {
-		ty := mod.typeString(prop.Type, typeStringOpts{})
+		ty := mod.propertyTypeString(prop, prop.Type, typeStringOpts{})
 		return fmt.Sprintf("pulumi.Output[%s]", ty)
 	}); err != nil {
 		return "", err
@@ -1799,7 +1912,7 @@ func (mod *modContext) genMethodReturnType(w io.Writer, method *schema.Method) (
 	// Note that deprecation messages will be emitted on access to the property, rather than initialization.
 	// This avoids spamming end users with irrelevant deprecation messages.
 	if err := mod.genProperties(w, properties, false /*setters*/, "    ", func(prop *schema.Property) string {
-		return mod.typeString(prop.Type, typeStringOpts{})
+		return mod.propertyTypeString(prop, prop.Type, typeStringOpts{})
 	}); err != nil {
 		return "", err
 	}
@@ -1968,7 +2081,7 @@ func (mod *modContext) genMethods(w io.Writer, res *schema.Resource) error {
 func (mod *modContext) genFunction(fun *schema.Function) (string, error) {
 	w := &bytes.Buffer{}
 
-	imports := imports{}
+	imports := newImports()
 	if fun.Inputs != nil {
 		mod.collectImports(fun.Inputs.Properties, imports, true)
 	}
@@ -2051,6 +2164,18 @@ func (mod *modContext) genFunction(fun *schema.Function) (string, error) {
 			return err
 		}
 		mod.genFunDeprecationMessage(w, fun)
+		for _, arg := range args {
+			if arg.DefaultValue == nil {
+				continue
+			}
+			pname := PyName(arg.Name)
+			dv, err := getDefaultValue(arg.DefaultValue, codegen.UnwrapType(arg.Type))
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(w, "    if %s is None:\n", pname)
+			fmt.Fprintf(w, "        %s = %s\n", pname, dv)
+		}
 		// Copy the function arguments into a dictionary.
 		fmt.Fprintf(w, "    __args__ = dict()\n")
 		for _, arg := range args {
@@ -2242,7 +2367,7 @@ func returnTypeObject(fun *schema.Function) *schema.ObjectType {
 
 func (mod *modContext) genEnums(w io.Writer, enums []*schema.EnumType) error {
 	// Header
-	mod.genHeader(w, false /*needsSDK*/, nil)
+	mod.genHeader(w, false /*needsSDK*/, imports{}, nil)
 
 	fmt.Fprintf(w, "import pulumi\n")
 	// Enum import
@@ -2335,6 +2460,11 @@ func (mod *modContext) collectImportsForResource(properties []*schema.Property, 
 		switch t := t.(type) {
 		case *schema.ObjectType:
 			imports.addType(mod, t, input)
+			if input {
+				if out := mod.admittedOutputType(t); out != nil {
+					imports.addType(mod, out, false /*input*/)
+				}
+			}
 		case *schema.EnumType:
 			imports.addEnum(mod, t)
 		case *schema.ResourceType:
@@ -2397,7 +2527,7 @@ func genPackageMetadata(
 	tool string, pkg *schema.Package, pyPkgName string, requires map[string]string,
 ) (string, error) {
 	w := &bytes.Buffer{}
-	(&modContext{tool: tool}).genHeader(w, false /*needsSDK*/, nil)
+	(&modContext{tool: tool}).genHeader(w, false /*needsSDK*/, imports{}, nil)
 
 	// Now create a standard Python package from the metadata.
 	fmt.Fprintf(w, "import errno\n")
@@ -2575,6 +2705,9 @@ func (mod *modContext) genInitDocstring(w io.Writer, res *schema.Resource, resou
 // selfRef is set, refs within the same scope are returned unqualified.
 func (mod *modContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef) (string, bool) {
 	return func(ref schema.DocRef) (string, bool) {
+		if ref.Type == nil && ref.Function == nil {
+			return "", false
+		}
 		var base string
 		switch ref.Kind {
 		case schema.DocRefKindResource, schema.DocRefKindResourceProperty:
@@ -2584,16 +2717,29 @@ func (mod *modContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef)
 		case schema.DocRefKindFunction:
 			base = PyName(tokenToName(ref.Function.Token))
 		case schema.DocRefKindFunctionInputProperty:
-			base = cgstrings.UppercaseFirst(PyName(tokenToName(ref.Function.Token))) + "Args"
+			// Function inputs are keyword arguments, there is no args class.
+			base = PyName(tokenToName(ref.Function.Token))
 		case schema.DocRefKindFunctionOutputProperty:
-			base = cgstrings.UppercaseFirst(PyName(tokenToName(ref.Function.Token))) + "Result"
+			// The result class is named from the outputs type token, like genFunction does.
+			if returnType, ok := ref.Function.ReturnType.(*schema.ObjectType); ok {
+				base, _ = awaitableTypeNames(returnType.Token)
+			}
 		case schema.DocRefKindType, schema.DocRefKindTypeProperty:
 			switch t := ref.Type.(type) {
 			case *schema.ObjectType:
-				base = tokenToName(t.Token) + "Args"
+				// Prefer the input class. An output-only type has no input class.
+				if !mod.details(t.InputShape).inputType && mod.details(t).outputType {
+					base = mod.unqualifiedObjectTypeName(t, false)
+				} else {
+					base = mod.unqualifiedObjectTypeName(t.InputShape, true)
+				}
 			case *schema.EnumType:
 				base = tokenToName(t.Token)
 			}
+		case schema.DocRefKindProvider, schema.DocRefKindProviderProperty:
+			base = "Provider"
+		case schema.DocRefKindProviderInputProperty:
+			base = "ProviderArgs"
 		case schema.DocRefKindUnknown:
 			return "", false
 		}
@@ -2604,9 +2750,9 @@ func (mod *modContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef)
 
 		var property string
 		switch ref.Kind {
-		case schema.DocRefKindResource, schema.DocRefKindFunction, schema.DocRefKindType:
+		case schema.DocRefKindResource, schema.DocRefKindFunction, schema.DocRefKindType, schema.DocRefKindProvider:
 			return base, true
-		case schema.DocRefKindUnknown, schema.DocRefKindResourceProperty, schema.DocRefKindResourceInputProperty, schema.DocRefKindFunctionInputProperty, schema.DocRefKindFunctionOutputProperty, schema.DocRefKindTypeProperty:
+		case schema.DocRefKindUnknown, schema.DocRefKindResourceProperty, schema.DocRefKindResourceInputProperty, schema.DocRefKindFunctionInputProperty, schema.DocRefKindFunctionOutputProperty, schema.DocRefKindTypeProperty, schema.DocRefKindProviderProperty, schema.DocRefKindProviderInputProperty:
 			property = PyName(ref.Property)
 		}
 
@@ -2616,6 +2762,10 @@ func (mod *modContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef)
 
 		if ref.IsWithin(selfRef) {
 			return property, true
+		}
+
+		if ref.Kind == schema.DocRefKindFunctionInputProperty {
+			return fmt.Sprintf("%s(%s=...)", base, property), true
 		}
 
 		return fmt.Sprintf("%s.%s", base, property), true
@@ -2629,9 +2779,9 @@ func (mod *modContext) genComment(comment string, selfRef schema.DocRef, filterE
 	if filterExamples {
 		comment = codegen.FilterExamples(comment, "python")
 	}
-	comment, err := mod.pkg.InterpretPulumiRefs(comment, mod.docRefResolver(selfRef))
-	if err != nil {
-		return "", fmt.Errorf("error interpreting Pulumi references in comment %q: %w", comment, err)
+	comment, diags := mod.pkg.InterpretPulumiRefsWithDiagnostics(comment, mod.docRefResolver(selfRef))
+	if diags.HasErrors() {
+		return "", fmt.Errorf("error interpreting Pulumi references in comment %q: %w", comment, diags)
 	}
 
 	return comment, nil
@@ -2688,7 +2838,7 @@ func (mod *modContext) genPropDocstring(w io.Writer, name string, docRef schema.
 		return nil
 	}
 
-	ty := mod.typeString(codegen.RequiredType(prop), typeStringOpts{input: true, acceptMapping: acceptMapping})
+	ty := mod.propertyTypeString(prop, codegen.RequiredType(prop), typeStringOpts{input: true, acceptMapping: acceptMapping})
 	comment, err := mod.genComment(prop.Comment, docRef, false /*filterExamples*/)
 	if err != nil {
 		return err
@@ -2721,6 +2871,14 @@ type typeStringOpts struct {
 	forDict bool
 	// Whether these types are going to be used in the docs
 	forDocs bool
+	// The property's constant value, if any; primitive leaves render as Literal[value].
+	constValue any
+}
+
+// propertyTypeString is typeString for a property's type, narrowing constant properties to a Literal.
+func (mod *modContext) propertyTypeString(prop *schema.Property, t schema.Type, opts typeStringOpts) string {
+	opts.constValue = prop.ConstValue
+	return mod.typeString(t, opts)
 }
 
 func (mod *modContext) typeString(t schema.Type, opts typeStringOpts) string {
@@ -2793,7 +2951,11 @@ func (mod *modContext) typeString(t schema.Type, opts typeStringOpts) string {
 		// dictType covers the Mapping case in `InputType = Union[T, Mapping[str, Any]]`.
 		typedDicts := typedDictEnabled(inputTypes) && samePackage
 		if typedDicts && opts.input {
-			return fmt.Sprintf("Union[%s, %s]", typ, mod.objectType(t, opts.input, true /*dictType*/))
+			members := []string{typ, mod.objectType(t, opts.input, true /*dictType*/)}
+			if out := mod.admittedOutputType(t); out != nil {
+				members = append(members, mod.objectType(out, false /*input*/, false /*dictType*/))
+			}
+			return fmt.Sprintf("Union[%s]", strings.Join(members, ", "))
 		}
 		return fmt.Sprintf("pulumi.InputType[%s]", typ)
 	case *schema.ResourceType:
@@ -2813,17 +2975,22 @@ func (mod *modContext) typeString(t schema.Type, opts typeStringOpts) string {
 					return mod.typeString(typ.ElementType, opts)
 				}
 			}
-			if t.DefaultType != nil {
-				return mod.typeString(t.DefaultType, opts)
+			// A discriminated union of object types keeps its members on the output side too: the
+			// runtime reduces a value to the member its constants select, so only an
+			// undiscriminatable union degrades to its default type or `Any`.
+			if !codegen.IsWireDiscriminatableUnionType(t) {
+				if t.DefaultType != nil {
+					return mod.typeString(t.DefaultType, opts)
+				}
+				return "Any"
 			}
-			return "Any"
 		}
 
-		elementTypeSet := codegen.NewStringSet()
+		elementTypeSet := mapset.NewSet[string]()
 		elements := slice.Prealloc[string](len(t.ElementTypes))
 		for _, e := range t.ElementTypes {
 			et := mod.typeString(e, opts)
-			if !elementTypeSet.Has(et) {
+			if !elementTypeSet.Contains(et) {
 				elementTypeSet.Add(et)
 				elements = append(elements, et)
 			}
@@ -2839,6 +3006,13 @@ func (mod *modContext) typeString(t schema.Type, opts typeStringOpts) string {
 				return name
 			}
 			return "_builtins." + name
+		}
+
+		// typing.Literal does not admit floats, so number constants keep their primitive type.
+		if opts.constValue != nil && (t == schema.BoolType || t == schema.IntType || t == schema.StringType) {
+			v, err := getPrimitiveValue(opts.constValue)
+			contract.AssertNoErrorf(err, "constant values are validated by schema binding")
+			return fmt.Sprintf("Literal[%s]", v)
 		}
 
 		switch t {
@@ -3037,9 +3211,9 @@ func (mod *modContext) genType(w io.Writer, name, comment string, properties []*
 	}
 	for _, prop := range props {
 		pname := PyName(prop.Name)
-		ty := mod.typeString(prop.Type, typeStringOpts{input: input})
+		ty := mod.propertyTypeString(prop, prop.Type, typeStringOpts{input: input})
 		if prop.DefaultValue != nil {
-			ty = mod.typeString(codegen.OptionalType(prop), typeStringOpts{input: input})
+			ty = mod.propertyTypeString(prop, codegen.OptionalType(prop), typeStringOpts{input: input})
 		}
 
 		var defaultValue string
@@ -3105,7 +3279,7 @@ func (mod *modContext) genType(w io.Writer, name, comment string, properties []*
 
 	// Generate properties. Input types have getters and setters, output types only have getters.
 	if err := mod.genProperties(w, props, input /*setters*/, "", func(prop *schema.Property) string {
-		return mod.typeString(prop.Type, typeStringOpts{input: input})
+		return mod.propertyTypeString(prop, prop.Type, typeStringOpts{input: input})
 	}); err != nil {
 		return err
 	}
@@ -3145,7 +3319,7 @@ func (mod *modContext) genDictType(w io.Writer, name, comment string, properties
 
 	for _, prop := range props {
 		pname := PyName(prop.Name)
-		ty := mod.typeString(prop.Type, typeStringOpts{input: true, forDict: true})
+		ty := mod.propertyTypeString(prop, prop.Type, typeStringOpts{input: true, forDict: true})
 		fmt.Fprintf(w, "%s%s: %s\n", indent, pname, ty)
 		if prop.Comment != "" {
 			propComment, err := mod.genComment(prop.Comment, docRef, false /*filterExamples*/)
@@ -3597,9 +3771,7 @@ func genPyprojectTOML(tool string,
 		schema.Project.Description = &description
 	}
 	if pkg.License != "" {
-		schema.Project.License = &License{
-			Text: pkg.License,
-		}
+		schema.Project.License = pkg.License
 	}
 
 	// • Next, we set the version field.
@@ -3624,7 +3796,7 @@ func genPyprojectTOML(tool string,
 	// Populate build extensions as follows:
 	//
 	// [build-system]
-	// requires = ["setuptools>=61.0"]
+	// requires = ["setuptools>=77.0"]
 	// build-backend = "setuptools.build_meta"
 	// [tool.setuptools.package-data]
 	// pulumi_kubernetes = ["py.typed", "pulumi-plugin.json"]
@@ -3633,7 +3805,7 @@ func genPyprojectTOML(tool string,
 	// including the required files `py.typed` and `pulumi-plugin.json` in the distro.
 
 	schema.BuildSystem = &BuildSystem{
-		Requires:     []string{"setuptools>=61.0"},
+		Requires:     []string{"setuptools>=77.0"},
 		BuildBackend: "setuptools.build_meta",
 	}
 
@@ -3703,9 +3875,10 @@ func setDependencies(schema *PyprojectSchema, pkg *schema.Package, dependencies 
 
 var (
 	// Require the SDK to fall within the same major version.
-	MinimumValidSDKVersion = ">=3.231.0,<4.0.0"
-	// Parameterized packages call `pulumi.runtime.register_package`, which was introduced in 3.247.0
-	MinimumValidParameterizationSDKVersion = ">=3.247.0,<4.0.0"
+	MinimumValidSDKVersion = ">=3.269.0,<4.0.0"
+	// Parameterized packages call `pulumi.runtime.register_package`, which was introduced in 3.247.0, and all packages
+	// call `pulumi.runtime.exists_resource`, which was introduced in 3.269.0.
+	MinimumValidParameterizationSDKVersion = ">=3.269.0,<4.0.0"
 )
 
 // ensureValidPulumiVersion ensures that the Pulumi SDK has an entry.
@@ -3770,8 +3943,8 @@ func calculateDeps(parameterized bool, requires map[string]string) ([][2]string,
 	// or else we'd be writing nil to the file, but since we append
 	// them here, I'd expect them to show up twice in the output file.
 	deps := []string{
+		"packaging>=24.0",
 		"semver>=2.8.1",
-		"parver>=0.2.1",
 	}
 	for dep := range requires {
 		deps = append(deps, dep)

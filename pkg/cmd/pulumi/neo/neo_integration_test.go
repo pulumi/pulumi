@@ -66,6 +66,11 @@ type neoFakeServer struct {
 	// it via endStream ends the stream cleanly.
 	streamSend chan []byte
 	endOnce    sync.Once
+
+	// userEventStatus, when set, lets a test override the response status for
+	// individual PostNeoTaskUserEvent bodies. Return 0 for the default 200.
+	// Guarded by mu; set it before starting runNeo.
+	userEventStatus func(body []byte) int
 }
 
 type recordedPost struct {
@@ -178,7 +183,19 @@ func newNeoFakeServer(t *testing.T) *neoFakeServer {
 			body, _ := io.ReadAll(r.Body)
 			s.mu.Lock()
 			s.posts = append(s.posts, recordedPost{path: r.URL.Path, body: body})
+			statusFn := s.userEventStatus
 			s.mu.Unlock()
+			if statusFn != nil {
+				if status := statusFn(body); status != 0 {
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(status)
+					_ = json.NewEncoder(w).Encode(apitype.ErrorResponse{
+						Code:    status,
+						Message: "cannot respond while a request is still ongoing",
+					})
+					return
+				}
+			}
 			w.WriteHeader(http.StatusOK)
 		})
 
@@ -290,7 +307,7 @@ func TestRunNeoIntegration_DoubleCtrlCExits(t *testing.T) {
 		},
 		LoginF: func(context.Context, pkgWorkspace.Context, diag.Sink,
 			string, *workspace.Project, bool,
-			bool, colors.Colorization,
+			bool, colors.Colorization, ...cmdBackend.LoginOption,
 		) (backend.Backend, error) {
 			return be, nil
 		},
@@ -388,7 +405,7 @@ func TestRunNeoIntegration_DoubleCtrlCExits(t *testing.T) {
 				"unexpected error from runNeo: %v", err)
 		}
 	case <-time.After(testWaitTimeout):
-		t.Fatal("runNeo did not return in time — the cancel-on-TUI-exit fix has regressed " +
+		require.FailNow(t, "runNeo did not return in time — the cancel-on-TUI-exit fix has regressed "+
 			"(real *client.Client + real Session.Run hung after tea.Quit)")
 	}
 
@@ -442,7 +459,7 @@ func installNeoTestEnv(t *testing.T, srv *neoFakeServer, interactive bool) {
 		},
 		LoginF: func(context.Context, pkgWorkspace.Context, diag.Sink,
 			string, *workspace.Project, bool,
-			bool, colors.Colorization,
+			bool, colors.Colorization, ...cmdBackend.LoginOption,
 		) (backend.Backend, error) {
 			return be, nil
 		},
@@ -494,7 +511,7 @@ func TestRunNeoIntegration_NonInteractiveHappyPath(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(testWaitTimeout):
-		t.Fatal("non-interactive runNeo did not return in time")
+		require.FailNow(t, "non-interactive runNeo did not return in time")
 	}
 
 	posts := srv.recordedPosts()
@@ -530,7 +547,7 @@ func TestRunNeoResumeIntegration_AttachesFromTail(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("runNeoResume did not return within 5s")
+		require.FailNow(t, "runNeoResume did not return within 5s")
 	}
 
 	assert.Empty(t, srv.recordedPosts(), "resume must not create a new task or post user events")
@@ -609,7 +626,7 @@ func TestRunNeoResumeIntegration_InteractivePostsFollowup(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("runNeoResume interactive TUI did not return within 5s")
+		require.FailNow(t, "runNeoResume interactive TUI did not return within 5s")
 	}
 
 	for _, post := range srv.recordedPosts() {
@@ -630,7 +647,7 @@ func TestRunNeoIntegration_NonInteractiveRequiresPrompt(t *testing.T) {
 	installNeoTestEnv(t, srv, false /*interactive*/)
 
 	err := runNeoTest(t.Context(), "" /*prompt*/, t.TempDir())
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "prompt argument is required")
 
 	// The guard fires before any HTTP call — server must be untouched.
@@ -657,7 +674,7 @@ func TestRunNeoIntegration_RequiresCloudBackend(t *testing.T) {
 		},
 		LoginF: func(context.Context, pkgWorkspace.Context, diag.Sink,
 			string, *workspace.Project, bool,
-			bool, colors.Colorization,
+			bool, colors.Colorization, ...cmdBackend.LoginOption,
 		) (backend.Backend, error) {
 			return be, nil
 		},
@@ -672,7 +689,7 @@ func TestRunNeoIntegration_RequiresCloudBackend(t *testing.T) {
 	t.Cleanup(func() { pkgWorkspace.Instance = prevWorkspace })
 
 	err := runNeoTest(t.Context(), "do a thing", t.TempDir())
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "Pulumi Cloud backend",
 		"non-cloud backends must surface a clear error rather than panic on the type assertion")
 }
@@ -708,7 +725,7 @@ func TestRunNeoIntegration_ResolvesCwdWhenEmpty(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(testWaitTimeout):
-		t.Fatal("runNeo with empty cwd did not return in time")
+		require.FailNow(t, "runNeo with empty cwd did not return in time")
 	}
 }
 
@@ -725,7 +742,7 @@ func TestRunNeoIntegration_RejectsNonexistentCwd(t *testing.T) {
 
 	missing := t.TempDir() + "/does-not-exist"
 	err := runNeoTest(t.Context(), "do a thing", missing)
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	// The exact wrapping is internal to tools.NewFilesystem, but the missing
 	// path should be referenced so the user can see what went wrong.
 	assert.Contains(t, err.Error(), "does-not-exist")
@@ -753,7 +770,7 @@ func TestRunNeoIntegration_PropagatesReadProjectError(t *testing.T) {
 	}
 
 	err := runNeoTest(t.Context(), "do a thing", t.TempDir())
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "synthetic ReadProject failure")
 	assert.Empty(t, srv.recordedPosts(),
 		"no API calls should be made when project resolution fails")
@@ -793,7 +810,7 @@ func TestRunNeoIntegration_PropagatesCreateNeoTaskError(t *testing.T) {
 		},
 		LoginF: func(context.Context, pkgWorkspace.Context, diag.Sink,
 			string, *workspace.Project, bool,
-			bool, colors.Colorization,
+			bool, colors.Colorization, ...cmdBackend.LoginOption,
 		) (backend.Backend, error) {
 			return be, nil
 		},
@@ -812,7 +829,7 @@ func TestRunNeoIntegration_PropagatesCreateNeoTaskError(t *testing.T) {
 	t.Cleanup(func() { isInteractive = prevInteractive })
 
 	err := runNeoTest(t.Context(), "do a thing", t.TempDir())
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "creating Neo task")
 }
 
@@ -860,7 +877,7 @@ func TestRunNeoIntegration_InteractiveCreateNeoTaskFailureExits(t *testing.T) {
 		},
 		LoginF: func(context.Context, pkgWorkspace.Context, diag.Sink,
 			string, *workspace.Project, bool,
-			bool, colors.Colorization,
+			bool, colors.Colorization, ...cmdBackend.LoginOption,
 		) (backend.Backend, error) {
 			return be, nil
 		},
@@ -905,11 +922,11 @@ func TestRunNeoIntegration_InteractiveCreateNeoTaskFailureExits(t *testing.T) {
 	case err := <-done:
 		// CreateNeoTask's wrapped error must surface to the caller; the TUI
 		// tear-down path should not swallow it.
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Contains(t, err.Error(), "creating Neo task",
 			"CreateNeoTask error must propagate, not be replaced by tear-down state")
 	case <-time.After(testWaitTimeout):
-		t.Fatal("runNeo did not return in time after CreateNeoTask failure — " +
+		require.FailNow(t, "runNeo did not return in time after CreateNeoTask failure — "+
 			"the gctx.Done → p.Quit goroutine must tear the TUI down on worker error")
 	}
 }
@@ -949,7 +966,7 @@ func TestRunNeoIntegration_NewNeoCmdRunE(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(testWaitTimeout):
-		t.Fatal("cmd.RunE did not return in time")
+		require.FailNow(t, "cmd.RunE did not return in time")
 	}
 
 	posts := srv.recordedPosts()
@@ -988,7 +1005,7 @@ func TestRunNeoIntegration_DisableIntegrationsSendsEmptyList(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("cmd.RunE did not return within 5s")
+		require.FailNow(t, "cmd.RunE did not return within 5s")
 	}
 
 	posts := srv.recordedPosts()
@@ -1000,4 +1017,100 @@ func TestRunNeoIntegration_DisableIntegrationsSendsEmptyList(t *testing.T) {
 		"--disable-integrations must send an explicit enabledIntegrations field")
 	assert.Equal(t, []any{}, body["enabledIntegrations"],
 		"--disable-integrations must send an empty enabledIntegrations array")
+}
+
+// TestRunNeoIntegration_EscDuringPendingTool_CancelNotLost — end-to-end
+// pin for pulumi/pulumi-service#44059: when the service rejects a user_cancel
+// with 409 (it does so whenever the task is parked on a CLI tool call), the
+// CLI must not wedge in "Cancelling..." — the dispatcher auto-retries the
+// cancel, so a second user_cancel POST must show up.
+//
+//nolint:paralleltest,lll // mutates package globals (DefaultLoginManager, pkgWorkspace.Instance, newTeaProgram, isInteractive)
+func TestRunNeoIntegration_EscDuringPendingTool_CancelNotLost(t *testing.T) {
+	isolateWorkspace(t)
+	srv := newNeoFakeServer(t)
+
+	// The service 409s user_cancel events (the parked-task behavior); every
+	// other user event (exec_tool_call, tool_result) keeps succeeding.
+	srv.mu.Lock()
+	srv.userEventStatus = func(body []byte) int {
+		if bytes.Contains(body, []byte(userEventUserCancel)) {
+			return http.StatusConflict
+		}
+		return 0
+	}
+	srv.mu.Unlock()
+
+	installNeoTestEnv(t, srv, true /*interactive*/)
+
+	var (
+		programMu sync.Mutex
+		program   *tea.Program
+	)
+	prevProgram := newTeaProgram
+	newTeaProgram = func(m tea.Model) *tea.Program {
+		p := tea.NewProgram(
+			m,
+			tea.WithInput(nil),
+			tea.WithOutput(io.Discard),
+			tea.WithoutSignals(),
+			tea.WithoutSignalHandler(),
+			tea.WithoutRenderer(),
+		)
+		programMu.Lock()
+		program = p
+		programMu.Unlock()
+		return p
+	}
+	t.Cleanup(func() { newTeaProgram = prevProgram })
+
+	done := make(chan error, 1)
+	go func() { done <- runNeoTest(t.Context(), "do a thing", t.TempDir()) }()
+
+	// Wait for the TUI and the SSE stream, i.e. a running busy turn.
+	var p *tea.Program
+	deadline := time.Now().Add(testWaitTimeout)
+	for time.Now().Before(deadline) {
+		programMu.Lock()
+		p = program
+		programMu.Unlock()
+		if p != nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	require.NotNil(t, p, "runNeo never constructed the tea.Program")
+	require.True(t, srv.awaitStreamConnect(t, testWaitTimeout), "SSE stream never opened")
+
+	countCancelPosts := func() int {
+		n := 0
+		for _, post := range srv.recordedPosts() {
+			if strings.Contains(string(post.body), userEventUserCancel) {
+				n++
+			}
+		}
+		return n
+	}
+
+	// First ESC posts the cancel, which the server rejects with 409.
+	p.Send(tea.KeyPressMsg{Code: tea.KeyEsc})
+	require.Eventually(t, func() bool { return countCancelPosts() >= 1 },
+		testWaitTimeout, 20*time.Millisecond, "first ESC never posted a user_cancel")
+
+	// After the 409, the dispatcher must auto-retry the cancel (first retry
+	// fires after ~1s of backoff), so a second user_cancel post shows up
+	// without any further user input.
+	require.Eventually(t, func() bool { return countCancelPosts() >= 2 },
+		5*time.Second, 100*time.Millisecond,
+		"a 409-rejected cancel must be retried instead of dropped")
+
+	p.Quit()
+	select {
+	case err := <-done:
+		if err != nil {
+			require.ErrorIs(t, err, context.Canceled, "unexpected error from runNeo: %v", err)
+		}
+	case <-time.After(testWaitTimeout):
+		require.FailNow(t, "runNeo did not return after tea.Quit")
+	}
 }

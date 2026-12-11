@@ -41,6 +41,7 @@ from semver import Version
 from .. import _types, log
 from .. import urn as urn_util
 from . import known_types, settings
+from .proto import resource_pb2
 from .resource_cycle_breaker import declare_dependency
 
 if TYPE_CHECKING:
@@ -148,9 +149,32 @@ def _get_list_element_type(typ: Optional[type]) -> Optional[type]:
     if typ in [list, typing.List, typing.Sequence, abc.Sequence]:  # noqa - want typing types here
         return cast(type, Any)
 
+    # A schema `oneOf: [{type: array, items: T}, pulumi.json#/Any]` generates `Union[Sequence[T], Any, ...]` on the
+    # Python side. When the caller passed an actual list, resolve to the Sequence arm's element type; if the Union is
+    # ambiguous multiple distinct list arms fall back to Any rather than failing serialization.
+    origin = get_origin(typ)
+    if origin is Union:
+
+        def _is_list_like_type(typ: type) -> bool:
+            if typ in [list, typing.List, typing.Sequence, abc.Sequence]:  # noqa - want typing types here
+                return True
+            origin = get_origin(typ)
+            return origin in [
+                list,
+                typing.List,  # noqa - want typing types here
+                typing.Sequence,
+                abc.Sequence,
+            ]
+
+        list_args = [a for a in get_args(typ) if _is_list_like_type(a)]
+        if len(list_args) == 0:
+            return None
+        if len(list_args) == 1:
+            return _get_list_element_type(list_args[0])
+        return cast(type, Any)
+
     # If typ is a list, get the type for its values, to pass
     # along for each item.
-    origin = get_origin(typ)
     if typ is list or origin in [list, typing.List, typing.Sequence, abc.Sequence]:  # noqa - want typing types here
         args = get_args(typ)
         if len(args) == 1:
@@ -474,9 +498,8 @@ async def serialize_property(
         is_custom = known_types.is_custom_resource(value)
         resource_id = cast("CustomResource", value).id if is_custom else None
 
-        if (
-            exclude_resource_refs_from_deps
-            and await settings.monitor_supports_resource_references()
+        if exclude_resource_refs_from_deps and settings.monitor_supports_feature(
+            resource_pb2.RESOURCE_MONITOR_FEATURE_RESOURCE_REFERENCES
         ):
             # If excluding resource references from dependencies and the monitor supports resource
             # references, we don't want to track this dependency, so we set `deps` to `None` so when
@@ -484,7 +507,9 @@ async def serialize_property(
             deps = None
 
         # If we're retaining resources, serialize the resource as a reference.
-        if await settings.monitor_supports_resource_references():
+        if settings.monitor_supports_feature(
+            resource_pb2.RESOURCE_MONITOR_FEATURE_RESOURCE_REFERENCES
+        ):
             res = {
                 _special_sig_key: _special_resource_sig,
                 "urn": await serialize_property(
@@ -654,7 +679,9 @@ async def serialize_property(
             deps.extend(promise_deps)
         value_resources.update(promise_deps)
 
-        if keep_output_values and await settings.monitor_supports_output_values():
+        if keep_output_values and settings.monitor_supports_feature(
+            resource_pb2.RESOURCE_MONITOR_FEATURE_OUTPUT_VALUES
+        ):
             urn_deps: list[Resource] = []
             for resource in value_resources:
                 await serialize_property(
@@ -682,8 +709,16 @@ async def serialize_property(
             return output_value
 
         if not is_known:
+            # Preserve the secret marker even when the value is unknown: downstream consumers
+            # (stack outputs, schema-secret outputs) rely on the marker surviving an unknown.
+            if is_secret and settings.monitor_supports_feature(
+                resource_pb2.RESOURCE_MONITOR_FEATURE_SECRETS
+            ):
+                return {_special_sig_key: _special_secret_sig, "value": UNKNOWN}
             return UNKNOWN
-        if is_secret and await settings.monitor_supports_secrets():
+        if is_secret and settings.monitor_supports_feature(
+            resource_pb2.RESOURCE_MONITOR_FEATURE_SECRETS
+        ):
             # Serializing an output with a secret value requires the use of a magical signature key,
             # which the engine detects.
             return {_special_sig_key: _special_secret_sig, "value": value}
@@ -718,6 +753,12 @@ async def serialize_property(
         # If we have type information, we'll use it to do name translations rather than using
         # any passed-in input_transformer.
         if typ is not None:
+            # A union carries no metadata of its own, so reduce it to the member the value's
+            # wire shape selects and translate using that member's names.
+            case = _types.reduce_discriminated_union(typ, value, _types._py_name_for)
+            if case is not None:
+                typ = case
+
             if _types.is_input_type(typ):
                 # If it's intended to be an input type, translate using the type's metadata.
                 py_name_to_pulumi_name = _types.input_type_py_to_pulumi_names(typ)
@@ -1292,6 +1333,12 @@ def translate_output_properties(
         typ = None
 
     if isinstance(output, dict):
+        # Nothing below handles a union, so an unreduced one raises. A value matching no single
+        # member, such as a variant added to the provider since this SDK was generated, is left
+        # untyped instead.
+        if typ is not None and _types.is_discriminated_union(typ):
+            typ = _types.reduce_discriminated_union(typ, output, lambda _, name: name)
+
         # Function called to lookup a type for a given key.
         # The default always returns None.
         get_type: Callable[[str], Optional[type]] = lambda k: None

@@ -49,6 +49,20 @@ func TestFuzz(t *testing.T) {
 	rapid.Check(t, fuzzing.GeneratedFixture(fuzzing.FixtureOptions{}))
 }
 
+// TestFuzzUpdatePlans checks that successful generated updates also succeed with a saved plan.
+func TestFuzzUpdatePlans(t *testing.T) {
+	if os.Getenv("PULUMI_LIFECYCLE_TEST_FUZZ") == "" {
+		t.Skip("PULUMI_LIFECYCLE_TEST_FUZZ not set")
+	}
+
+	t.Setenv("PULUMI_DEV", "true")
+	t.Setenv("PULUMI_GOROUTINE_PANIC_RECOVERY", "true")
+
+	rapid.Check(t, fuzzing.GeneratedFixture(fuzzing.FixtureOptions{
+		ValidateUpdatePlans: true,
+	}))
+}
+
 // TestFuzzFromStateFile is a harness for running fuzz tests starting from a JSON state file such as that produced by a
 // `pulumi stack export` command. It can be used to try and reproduce errors that have occurred in a user's stack
 // without having access to the actual program that ran, or logs that might help infer the program that ran.
@@ -76,7 +90,6 @@ func TestFuzzFromStateFile(t *testing.T) {
 	err = json.NewDecoder(reader).Decode(&deployment)
 	require.NoError(t, err)
 
-	//nolint:usetesting // outlives t.Context inside the engine
 	v3Deployment, err := stack.UnmarshalUntypedDeployment(t.Context(), &deployment)
 	require.NoError(t, err)
 

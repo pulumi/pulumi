@@ -196,9 +196,7 @@ func TestResourceOptionMergingDependsOn(t *testing.T) {
 		res := &testRes{foo: name}
 		res.urn = CreateURN(String(name), String("t"), nil, String("stack"), String("project"))
 		urn, _, _, err := res.urn.awaitURN(t.Context())
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 		return res, urn
 	}
 
@@ -209,9 +207,7 @@ func TestResourceOptionMergingDependsOn(t *testing.T) {
 	resolveDependsOn := func(opts *resourceOptions) []URN {
 		allDeps := map[URN]Resource{}
 		for _, ds := range opts.DependsOn {
-			if err := ds.addDeps(t.Context(), allDeps, nil /* from */); err != nil {
-				t.Fatal(err)
-			}
+			require.NoError(t, ds.addDeps(t.Context(), allDeps, nil /* from */))
 		}
 		return slices.Sorted(maps.Keys(allDeps))
 	}
@@ -254,10 +250,6 @@ func TestResourceOptionMergingDeleteBeforeReplace(t *testing.T) {
 func TestResourceOptionComposite(t *testing.T) {
 	t.Parallel()
 
-	ptr := func(b bool) *bool {
-		return &b
-	}
-
 	tests := []struct {
 		name  string
 		input []ResourceOption
@@ -274,7 +266,7 @@ func TestResourceOptionComposite(t *testing.T) {
 				DeleteBeforeReplace(true),
 			},
 			want: &resourceOptions{
-				DeleteBeforeReplace: ptr(true),
+				DeleteBeforeReplace: new(true),
 			},
 		},
 		{
@@ -284,7 +276,7 @@ func TestResourceOptionComposite(t *testing.T) {
 				DeleteBeforeReplace(false),
 			},
 			want: &resourceOptions{
-				DeleteBeforeReplace: ptr(false),
+				DeleteBeforeReplace: new(false),
 			},
 		},
 		{
@@ -295,7 +287,7 @@ func TestResourceOptionComposite(t *testing.T) {
 				DeleteBeforeReplace(true),
 			},
 			want: &resourceOptions{
-				DeleteBeforeReplace: ptr(true),
+				DeleteBeforeReplace: new(true),
 			},
 		},
 		{
@@ -305,8 +297,8 @@ func TestResourceOptionComposite(t *testing.T) {
 				Protect(true),
 			},
 			want: &resourceOptions{
-				DeleteBeforeReplace: ptr(true),
-				Protect:             ptr(true),
+				DeleteBeforeReplace: new(true),
+				Protect:             new(true),
 			},
 		},
 	}
@@ -1382,9 +1374,7 @@ func newUnknownRes() *testRes {
 
 func urnForRes(t *testing.T, ctx *Context, res Resource) URN {
 	urn, _, _, err := res.URN().awaitURN(ctx.ctx)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return urn
 }
 
@@ -1408,10 +1398,7 @@ func (dt *dependenciesTracker) Wrap(cl pulumirpc.ResourceMonitorClient) pulumirp
 		resp *pulumirpc.RegisterResourceResponse,
 		err error,
 	) {
-		deps := slice.Prealloc[URN](len(in.GetDependencies()))
-		for _, dep := range in.GetDependencies() {
-			deps = append(deps, URN(dep))
-		}
+		deps := slice.Cast[URN](in.GetDependencies())
 		dt.dependsOn.Store(URN(resp.Urn), deps)
 	}
 	return m
@@ -1694,8 +1681,7 @@ func TestInvokeOutputArgsDependencies(t *testing.T) {
 		dep := newTestRes(t, ctx, "dep")
 		args := DoEchoOutputArgs{
 			Echo: dep.URN().ApplyT(func(urn URN) *string {
-				s := string(urn)
-				return &s
+				return new(string(urn))
 			}).(StringPtrOutput),
 		}
 
@@ -1741,8 +1727,7 @@ func TestInvokeOutputArgsDependencyPendingCreate(t *testing.T) {
 		args := DoEchoOutputArgs{
 			// The argument's value is known, but it depends on dep, whose ID is unknown.
 			Echo: dep.URN().ApplyT(func(URN) *string {
-				s := "known value"
-				return &s
+				return new("known value")
 			}).(StringPtrOutput),
 		}
 
@@ -1918,7 +1903,7 @@ func TestInvokeDependsOnIgnored(t *testing.T) {
 	select {
 	case <-testDone:
 	case <-time.After(2 * time.Second):
-		t.Fatal("test timed out")
+		require.FailNow(t, "test timed out")
 	}
 }
 

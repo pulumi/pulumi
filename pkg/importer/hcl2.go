@@ -81,6 +81,12 @@ func filterReferences(resourceName string, importState ImportState) ImportState 
 	}
 }
 
+// isLocalComponent reports whether a resource state is a component resource declared by a Pulumi program rather than
+// by a package. Remote components are served by a provider and do have a schema, so they are not included.
+func isLocalComponent(state *pkgresource.State) bool {
+	return !state.Custom && state.Provider == ""
+}
+
 // GenerateHCL2Definition generates a Pulumi HCL2 definition for a given resource.
 //
 // GenerateHCL2Definition will drop map entries who's type doesn't conform to the schema type.
@@ -89,7 +95,55 @@ func GenerateHCL2Definition(
 	state *pkgresource.State,
 	importState ImportState,
 ) (*model.Block, *schema.PackageDescriptor, error) {
-	// First up, we'll need to load the appropriate package for this resource. We'll do this by grabbing the resource's
+	var items []model.BodyItem
+	name := state.URN.Name()
+	// Check if _this_ urn is in the name table, if so we need to set logicalName and use the mapped name for
+	// the resource block.
+	if mappedName, ok := importState.Names[state.URN]; ok {
+		if mappedName != name {
+			items = append(items, &model.Attribute{
+				Name: "__logicalName",
+				Value: &model.TemplateExpression{
+					Parts: []model.Expression{
+						&model.LiteralValueExpression{
+							Value: cty.StringVal(state.URN.Name()),
+						},
+					},
+				},
+			})
+		}
+		name = mappedName
+	}
+
+	contract.Assertf(sanitizeName(name) == name, "names should be sanitized by this point")
+
+	// Local component resources are declared by a Pulumi program rather than by a package schema, so there is no
+	// provider to look up and no schema to shape their inputs. Emit a source-less component block naming the
+	// component by its type token, which code generation turns into a base ComponentResource construction.
+	if isLocalComponent(state) {
+		typ := cty.StringVal(string(state.URN.Type()))
+		items = append(items, &model.Attribute{
+			Name:  "token",
+			Value: &model.TemplateExpression{Parts: []model.Expression{&model.LiteralValueExpression{Value: typ}}},
+		})
+
+		options, err := makeResourceOptions(state, importState.Names, map[string]bool{})
+		if err != nil {
+			return nil, nil, err
+		}
+		if options != nil {
+			items = append(items, options)
+		}
+
+		return &model.Block{
+			Tokens: syntax.NewBlockTokens("component", name),
+			Type:   "component",
+			Labels: []string{name},
+			Body:   &model.Body{Items: items},
+		}, nil, nil
+	}
+
+	// Otherwise we'll need to load the appropriate package for this resource. We'll do this by grabbing the resource's
 	// provider reference and looking up that provider resource in the current program snapshot. From there, we can build
 	// a package descriptor and load the package and its schema.
 	providerRef, err := sdkproviders.ParseReference(state.Provider)
@@ -115,20 +169,21 @@ func GenerateHCL2Definition(
 		// position as the package instead.
 		packageName = tokens.Package(state.Type.Name())
 	}
-	pluginName, err := providers.GetProviderName(packageName, provider.Inputs)
+	inputs := resource.FromResourcePropertyMap(provider.Inputs)
+	pluginName, err := providers.GetProviderName(packageName, inputs)
 	if err != nil {
 		return nil, nil, fmt.Errorf("get provider name: %w", err)
 	}
-	pluginVersion, err := providers.GetProviderVersion(provider.Inputs)
+	pluginVersion, err := providers.GetProviderVersion(inputs)
 	if err != nil {
 		return nil, nil, fmt.Errorf("get provider version: %w", err)
 	}
-	downloadURL, err := providers.GetProviderDownloadURL(provider.Inputs)
+	downloadURL, err := providers.GetProviderDownloadURL(inputs)
 	if err != nil {
 		return nil, nil, fmt.Errorf("get provider version: %w", err)
 	}
 	var parameterization *schema.ParameterizationDescriptor
-	parameters, err := providers.GetProviderParameterization(packageName, provider.Inputs)
+	parameters, err := providers.GetProviderParameterization(packageName, inputs)
 	if err != nil {
 		return nil, nil, fmt.Errorf("get provider parameterization: %w", err)
 	}
@@ -156,8 +211,7 @@ func GenerateHCL2Definition(
 		//
 		// https://github.com/pulumi/pulumi/issues/18271 tracks the issue of whether we can do a bit better here (e.g.
 		// allowing semver-compatible version differences but not any others).
-		var versionMismatchErr *schema.PackageReferenceVersionMismatchError
-		if !errors.As(err, &versionMismatchErr) {
+		if _, ok := errors.AsType[*schema.PackageReferenceVersionMismatchError](err); !ok {
 			return nil, nil, fmt.Errorf("loading package '%v': %w", pkgDesc, err)
 		}
 	}
@@ -179,28 +233,6 @@ func GenerateHCL2Definition(
 		return nil, nil, fmt.Errorf("unknown resource type '%v'", r)
 	}
 
-	var items []model.BodyItem
-	name := state.URN.Name()
-	// Check if _this_ urn is in the name table, if so we need to set logicalName and use the mapped name for
-	// the resource block.
-	if mappedName, ok := importState.Names[state.URN]; ok {
-		if mappedName != name {
-			items = append(items, &model.Attribute{
-				Name: "__logicalName",
-				Value: &model.TemplateExpression{
-					Parts: []model.Expression{
-						&model.LiteralValueExpression{
-							Value: cty.StringVal(state.URN.Name()),
-						},
-					},
-				},
-			})
-		}
-		name = mappedName
-	}
-
-	contract.Assertf(sanitizeName(name) == name, "names should be sanitized by this point")
-
 	// keep track of a set of added references to avoid adding the same reference to the dependsOn list
 	// when the resource is already implicitly referenced via its properties
 	addedReferences := make(map[string]bool)
@@ -209,9 +241,9 @@ func GenerateHCL2Definition(
 	}
 
 	importStateContext := filterReferences(name, importState)
+	stateInputs := resource.FromResourcePropertyMap(state.Inputs)
 	for _, p := range r.InputProperties {
-		input := state.Inputs[resource.PropertyKey(p.Name)]
-		inputV := resource.FromResourcePropertyValue(input)
+		inputV := stateInputs.Get(p.Name)
 		x, err := generatePropertyValue(p, inputV, importStateContext, onReferenceFound)
 		if err != nil {
 			return nil, nil, err
@@ -635,7 +667,7 @@ removeNonStructuralTypes:
 	case value.IsMap():
 		switch arg := schemaType.(type) {
 		case *schema.MapType:
-			for _, vv := range value.AsMap().All {
+			for _, vv := range value.AsMap().All() {
 				if !valueStructurallyTypedAs(vv, arg.ElementType) {
 					return false
 				}
@@ -649,7 +681,7 @@ removeNonStructuralTypes:
 
 			objectProperties := value.AsMap()
 			// check that each property is present in the schema and that the value is structurally typed as well
-			for propertyKey, propertyValue := range objectProperties.All {
+			for propertyKey, propertyValue := range objectProperties.All() {
 				propertyValueSchema, ok := arg.Property(propertyKey)
 				if !ok {
 					// unknown property
@@ -735,7 +767,7 @@ removeNonStructuralTypes:
 		// basic case: check that each element in the array is structurally typed as the element type of the schenma array
 		switch arg := schemaType.(type) {
 		case *schema.ArrayType:
-			for _, element := range value.AsArray().All {
+			for _, element := range value.AsArray().All() {
 				if !valueStructurallyTypedAs(element, arg.ElementType) {
 					return false
 				}
@@ -900,7 +932,7 @@ func generateValue(
 
 		arr := value.AsArray()
 		exprs := make([]model.Expression, arr.Len())
-		for i, v := range arr.All {
+		for i, v := range arr.All() {
 			x, err := generateValue(elementType, v, importState, onReferenceFound)
 			if err != nil {
 				return nil, err
@@ -952,7 +984,7 @@ func generateValue(
 				elementType = mapType.ElementType
 			}
 
-			for k, v := range obj.AllStable {
+			for k, v := range obj.AllStable() {
 				if !valueStructurallyTypedAs(v, elementType) {
 					slog.Info("dropped non-conforming value from object type",
 						slog.Any("expected-type", elementType), slog.Any("found-value", v))
@@ -975,7 +1007,7 @@ func generateValue(
 			Tokens: syntax.NewObjectConsTokens(len(items)),
 			Items:  items,
 		}, nil
-	case value.Secret():
+	case value.IsSecret():
 		arg, err := generateValue(typ, value.WithSecret(false), importState, onReferenceFound)
 		if err != nil {
 			return nil, err

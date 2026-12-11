@@ -108,7 +108,7 @@ func (p *CallProvider) GetSchema(context.Context, plugin.GetSchemaRequest) (plug
 		Version:   "15.7.9",
 		Functions: map[string]schema.FunctionSpec{},
 		Resources: map[string]schema.ResourceSpec{},
-		Provider: ptr(customResource(
+		Provider: new(customResource(
 			"The `call` package's provider resource",
 			map[string]schema.PropertySpec{
 				"value": primitiveType("string"),
@@ -224,29 +224,29 @@ func (p *CallProvider) CheckConfig(
 	_ context.Context,
 	req plugin.CheckConfigRequest,
 ) (plugin.CheckConfigResponse, error) {
-	version, ok := req.News["version"]
+	version, ok := req.News.GetOk("version")
 	if !ok {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "missing version"),
+			Failures: makeCheckConfigFailure("version", "missing version"),
 		}, nil
 	}
 
 	if !version.IsString() {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "version is not a string"),
+			Failures: makeCheckConfigFailure("version", "version is not a string"),
 		}, nil
 	}
 
-	if version.StringValue() != "15.7.9" {
+	if version.AsString() != "15.7.9" {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "version is not 15.7.9"),
+			Failures: makeCheckConfigFailure("version", "version is not 15.7.9"),
 		}, nil
 	}
 
 	// version and value
-	if len(req.News) > 2 {
+	if req.News.Len() > 2 {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("", fmt.Sprintf("too many properties: %v", req.News)),
+			Failures: makeCheckConfigFailure("", fmt.Sprintf("too many properties: %v", req.News)),
 		}, nil
 	}
 
@@ -267,8 +267,9 @@ func (p *CallProvider) Check(
 	_ context.Context,
 	req plugin.CheckRequest,
 ) (plugin.CheckResponse, error) {
+	news := resource.ToResourcePropertyMap(req.NewInputs)
 	if req.URN.Type() == "call:index:Custom" {
-		value, ok := req.News["value"]
+		value, ok := news["value"]
 		if !ok {
 			return plugin.CheckResponse{
 				Failures: makeCheckFailure("value", "missing value"),
@@ -281,13 +282,13 @@ func (p *CallProvider) Check(
 			}, nil
 		}
 
-		if len(req.News) != 1 {
+		if len(news) != 1 {
 			return plugin.CheckResponse{
-				Failures: makeCheckFailure("", fmt.Sprintf("too many properties: %v", req.News)),
+				Failures: makeCheckFailure("", fmt.Sprintf("too many properties: %v", news)),
 			}, nil
 		}
 
-		return plugin.CheckResponse{Properties: req.News}, nil
+		return plugin.CheckResponse{Properties: resource.FromResourcePropertyMap(news)}, nil
 	}
 
 	return plugin.CheckResponse{
@@ -305,6 +306,7 @@ func (p *CallProvider) Create(
 	_ context.Context,
 	req plugin.CreateRequest,
 ) (plugin.CreateResponse, error) {
+	properties := resource.ToResourcePropertyMap(req.Properties)
 	if req.URN.Type() == "call:index:Custom" {
 		id := "id-" + req.URN.Name()
 		if req.Preview {
@@ -313,7 +315,7 @@ func (p *CallProvider) Create(
 
 		return plugin.CreateResponse{
 			ID:         resource.ID(id),
-			Properties: req.Properties,
+			Properties: resource.FromResourcePropertyMap(properties),
 			Status:     resource.StatusOK,
 		}, nil
 	}

@@ -32,11 +32,11 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/archive"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/asset"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -145,7 +145,7 @@ Flags:
       --provider string        The URN of a provider resource in the current stack whose inputs to use as the base of the provider configuration (requires a stack context)
       --provider-file string   Path to a file containing provider configuration
       --show-secrets           Show secret values in output
-      --stateless              Run create/patch/delete directly against the provider without persisting state. Required for now: the stateful (engine-driven) implementation is still in development, so patch/delete error out unless --stateless is set.
+      --stateless              Run create/patch/delete directly against the provider without persisting state.
 `
 	assert.Equal(t, expected, stdout.String())
 }
@@ -196,15 +196,15 @@ func TestDoCmdFunctionInvoke(t *testing.T) {
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					assert.False(t, req.Preview, "expected Preview to be false")
 					assert.Equal(t, "azure:index:myFunction", string(req.Tok))
-					assert.Equal(t, "hello", req.Args["param1"].StringValue())
-					assert.Equal(t, 42.0, req.Args["param2"].NumberValue())
-					assert.Equal(t, true, req.Args["param3"].BoolValue())
+					assert.Equal(t, "hello", req.Args.Get("param1").AsString())
+					assert.Equal(t, 42.0, req.Args.Get("param2").AsNumber())
+					assert.Equal(t, true, req.Args.Get("param3").AsBool())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"output1": resource.NewProperty("world"),
-							"output2": resource.NewProperty(43.0),
-							"output3": resource.NewProperty(false),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"output1": property.New("world"),
+							"output2": property.New(43.0),
+							"output3": property.New(false),
+						}),
 					}, nil
 				},
 			},
@@ -259,11 +259,11 @@ func TestDoCmdFunctionInvokeFiltersOutputsToSchema(t *testing.T) {
 			MockProvider: plugin.MockProvider{
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"result":     resource.NewProperty("visible"),
-							"__defaults": resource.NewProperty([]resource.PropertyValue{resource.NewProperty("internal")}),
-							"extra":      resource.NewProperty("hidden"),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"result":     property.New("visible"),
+							"__defaults": property.New([]property.Value{property.New("internal")}),
+							"extra":      property.New("hidden"),
+						}),
 					}, nil
 				},
 			},
@@ -332,31 +332,31 @@ func TestDoCmdFunctionInvokeFiltersNestedObjectsInCollections(t *testing.T) {
 				},
 			},
 		}
-		extras := resource.PropertyMap{
-			"__defaults": resource.NewProperty([]resource.PropertyValue{resource.NewProperty("internal")}),
-			"extra":      resource.NewProperty("hidden"),
+		extras := map[string]property.Value{
+			"__defaults": property.New([]property.Value{property.New("internal")}),
+			"extra":      property.New("hidden"),
 		}
-		listItem := resource.PropertyMap{
-			"name":       resource.NewProperty("list-item"),
+		listItem := property.NewMap(map[string]property.Value{
+			"name":       property.New("list-item"),
 			"__defaults": extras["__defaults"],
 			"extra":      extras["extra"],
-		}
-		mapItem := resource.PropertyMap{
-			"name":       resource.NewProperty("map-item"),
+		})
+		mapItem := property.NewMap(map[string]property.Value{
+			"name":       property.New("map-item"),
 			"__defaults": extras["__defaults"],
 			"extra":      extras["extra"],
-		}
+		})
 		return &testProvider{
 			spec: spec,
 			MockProvider: plugin.MockProvider{
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"items": resource.NewProperty([]resource.PropertyValue{resource.NewProperty(listItem)}),
-							"itemsByKey": resource.NewProperty(resource.PropertyMap{
-								"a": resource.NewProperty(mapItem),
+						Properties: property.NewMap(map[string]property.Value{
+							"items": property.New([]property.Value{property.New(listItem)}),
+							"itemsByKey": property.New(map[string]property.Value{
+								"a": property.New(mapItem),
 							}),
-						},
+						}),
 					}, nil
 				},
 			},
@@ -412,9 +412,9 @@ func TestDoCmdFunctionInvokeReturnType(t *testing.T) {
 			MockProvider: plugin.MockProvider{
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"result": resource.NewProperty("visible"),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"result": property.New("visible"),
+						}),
 					}, nil
 				},
 			},
@@ -482,18 +482,18 @@ func TestDoCmdFunctionInvokeReturnTypeFiltersSchema(t *testing.T) {
 			MockProvider: plugin.MockProvider{
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"payload": resource.NewProperty(resource.PropertyMap{
-								"name": resource.NewProperty("visible"),
-								"details": resource.NewProperty(resource.PropertyMap{
-									"enabled":    resource.NewProperty(true),
-									"__defaults": resource.NewProperty([]resource.PropertyValue{resource.NewProperty("internal")}),
-									"extra":      resource.NewProperty("hidden"),
+						Properties: property.NewMap(map[string]property.Value{
+							"payload": property.New(map[string]property.Value{
+								"name": property.New("visible"),
+								"details": property.New(map[string]property.Value{
+									"enabled":    property.New(true),
+									"__defaults": property.New([]property.Value{property.New("internal")}),
+									"extra":      property.New("hidden"),
 								}),
-								"__defaults": resource.NewProperty([]resource.PropertyValue{resource.NewProperty("internal")}),
-								"extra":      resource.NewProperty("hidden"),
+								"__defaults": property.New([]property.Value{property.New("internal")}),
+								"extra":      property.New("hidden"),
 							}),
-						},
+						}),
 					}, nil
 				},
 			},
@@ -566,18 +566,18 @@ func TestDoCmdFunctionInvokeReturnTypeFiltersSchemaSecrets(t *testing.T) {
 			MockProvider: plugin.MockProvider{
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"payload": resource.NewProperty(resource.PropertyMap{
-								"name": resource.NewProperty("visible"),
-								"details": resource.MakeSecret(resource.NewProperty(resource.PropertyMap{
-									"enabled":    resource.NewProperty(true),
-									"__defaults": resource.NewProperty([]resource.PropertyValue{resource.NewProperty("internal")}),
-									"extra":      resource.NewProperty("hidden"),
-								})),
-								"__defaults": resource.NewProperty([]resource.PropertyValue{resource.NewProperty("internal")}),
-								"extra":      resource.NewProperty("hidden"),
+						Properties: property.NewMap(map[string]property.Value{
+							"payload": property.New(map[string]property.Value{
+								"name": property.New("visible"),
+								"details": property.New(map[string]property.Value{
+									"enabled":    property.New(true),
+									"__defaults": property.New([]property.Value{property.New("internal")}),
+									"extra":      property.New("hidden"),
+								}).WithSecret(true),
+								"__defaults": property.New([]property.Value{property.New("internal")}),
+								"extra":      property.New("hidden"),
 							}),
-						},
+						}),
 					}, nil
 				},
 			},
@@ -646,11 +646,11 @@ func TestDoCmdFunctionInvokeNestedModule(t *testing.T) {
 			MockProvider: plugin.MockProvider{
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					assert.Equal(t, "pkg:mod1/mod2:fun", string(req.Tok))
-					assert.Equal(t, "hello", req.Args["param"].StringValue())
+					assert.Equal(t, "hello", req.Args.Get("param").AsString())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"result": resource.NewProperty("world"),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"result": property.New("world"),
+						}),
 					}, nil
 				},
 			},
@@ -807,7 +807,7 @@ param1 = ["hello"]
 			wantErrs: []string{
 				`Cannot assign value to input "param1"`,
 				`to input "param1" of type string`,
-				`Cannot assign value (string)`,
+				`Cannot assign value ("hello")`,
 			},
 		},
 		{
@@ -825,7 +825,7 @@ param4 = "tag"
 `,
 			wantErrs: []string{
 				`Cannot assign value to input "param4"`,
-				`Cannot assign value string to input "param4" of type list(string)`,
+				`Cannot assign value "tag" to input "param4" of type list(string)`,
 			},
 		},
 		{
@@ -836,7 +836,7 @@ param4 = ["tag", []]
 `,
 			wantErrs: []string{
 				`Cannot assign value to input "param4"`,
-				`Cannot assign value (string, ()) to input "param4" of type list(string)`,
+				`Cannot assign value ("tag", ()) to input "param4" of type list(string)`,
 			},
 		},
 		{
@@ -909,7 +909,7 @@ param3 = {
 			inputFile := writeHCLFile(t, "inputs.pcl", tt.input)
 			cmd.SetArgs([]string{"azure:index:myFunction", "--input", "pcl", "--input-file", inputFile})
 			err := cmd.Execute()
-			require.Error(t, err)
+			require.Error(t, err) //nolint:forbidigo // pre-existing
 			for _, want := range tt.wantErrs {
 				assert.ErrorContains(t, err, want)
 			}
@@ -958,7 +958,7 @@ func TestDoCmdFunctionInvokeInputFileForInputlessFunction(t *testing.T) {
 	cmd.SetErr(&stdout)
 	cmd.SetArgs([]string{"azure:index:myFunction", "--input", "pcl", "--input-file", inputFile})
 	err := cmd.Execute()
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, "unsupported attribute 'bogus'")
 }
 
@@ -1014,7 +1014,7 @@ stuff {
 	cmd.SetErr(&stdout)
 	cmd.SetArgs([]string{"azure:index:myFunction", "--input", "pcl", "--input-file", inputFile})
 	err := cmd.Execute()
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, `unexpected block "stuff"`)
 }
 
@@ -1048,13 +1048,13 @@ func TestDoCmdFunctionInvokeInputFileSchemaConversions(t *testing.T) {
 			spec: spec,
 			MockProvider: plugin.MockProvider{
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
-					assert.Equal(t, "44", req.Args["param1"].StringValue())
-					assert.True(t, req.Args["param2"].BoolValue())
-					assert.Equal(t, 45.0, req.Args["param3"].NumberValue())
+					assert.Equal(t, "44", req.Args.Get("param1").AsString())
+					assert.True(t, req.Args.Get("param2").AsBool())
+					assert.Equal(t, 45.0, req.Args.Get("param3").AsNumber())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"output1": resource.NewProperty("world"),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"output1": property.New("world"),
+						}),
 					}, nil
 				},
 			},
@@ -1129,15 +1129,15 @@ func TestDoCmdFunctionInvokeDryRun(t *testing.T) {
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					assert.Truef(t, req.Preview, "expected Preview to be true")
 					assert.Equal(t, "azure:index:myFunction", string(req.Tok))
-					assert.Equal(t, "hello", req.Args["param1"].StringValue())
-					assert.Equal(t, 42.0, req.Args["param2"].NumberValue())
-					assert.Equal(t, true, req.Args["param3"].BoolValue())
+					assert.Equal(t, "hello", req.Args.Get("param1").AsString())
+					assert.Equal(t, 42.0, req.Args.Get("param2").AsNumber())
+					assert.Equal(t, true, req.Args.Get("param3").AsBool())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"output1": resource.NewProperty("world"),
-							"output2": resource.NewProperty(43.0),
-							"output3": resource.MakeComputed(resource.NewProperty("")),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"output1": property.New("world"),
+							"output2": property.New(43.0),
+							"output3": property.New(property.Computed),
+						}),
 					}, nil
 				},
 			},
@@ -1205,12 +1205,12 @@ func TestDoCmdFunctionInvokeWithBuiltinFunctions(t *testing.T) {
 			spec: spec,
 			MockProvider: plugin.MockProvider{
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
-					assert.Equal(t, `{"value":true}`, req.Args["param1"].StringValue())
-					assert.Equal(t, 6.0, req.Args["param2"].NumberValue())
+					assert.Equal(t, `{"value":true}`, req.Args.Get("param1").AsString())
+					assert.Equal(t, 6.0, req.Args.Get("param2").AsNumber())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"ok": resource.NewProperty(true),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"ok": property.New(true),
+						}),
 					}, nil
 				},
 			},
@@ -1281,13 +1281,13 @@ func TestDoCmdFunctionInvokeWithProjectContext(t *testing.T) {
 			spec: spec,
 			MockProvider: plugin.MockProvider{
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
-					assert.Equal(t, mainDir, req.Args["pwd"].StringValue())
-					assert.Equal(t, root, req.Args["root"].StringValue())
-					assert.Equal(t, "my-project", req.Args["project"].StringValue())
+					assert.Equal(t, mainDir, req.Args.Get("pwd").AsString())
+					assert.Equal(t, root, req.Args.Get("root").AsString())
+					assert.Equal(t, "my-project", req.Args.Get("project").AsString())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"ok": resource.NewProperty(true),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"ok": property.New(true),
+						}),
 					}, nil
 				},
 			},
@@ -1365,21 +1365,21 @@ func TestDoCmdFunctionInvokeWithConfiguration(t *testing.T) {
 			MockProvider: plugin.MockProvider{
 				ConfigureF: func(ctx context.Context, req plugin.ConfigureRequest) (plugin.ConfigureResponse, error) {
 					configureCalled = true
-					assert.Equal(t, "val1", req.Inputs["opt1"].StringValue())
+					assert.Equal(t, "val1", req.Inputs.Get("opt1").AsString())
 					return plugin.ConfigureResponse{}, nil
 				},
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					assert.False(t, req.Preview, "expected Preview to be false")
 					assert.Equal(t, "azure:index:myFunction", string(req.Tok))
-					assert.Equal(t, "hello", req.Args["param1"].StringValue())
-					assert.Equal(t, 42.0, req.Args["param2"].NumberValue())
-					assert.Equal(t, true, req.Args["param3"].BoolValue())
+					assert.Equal(t, "hello", req.Args.Get("param1").AsString())
+					assert.Equal(t, 42.0, req.Args.Get("param2").AsNumber())
+					assert.Equal(t, true, req.Args.Get("param3").AsBool())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"output1": resource.NewProperty("world"),
-							"output2": resource.NewProperty(43.0),
-							"output3": resource.NewProperty(false),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"output1": property.New("world"),
+							"output2": property.New(43.0),
+							"output3": property.New(false),
+						}),
 					}, nil
 				},
 			},
@@ -1460,16 +1460,16 @@ func TestDoCmdFunctionInvokeNestedResults(t *testing.T) {
 					assert.Equal(t, "azure:index:myFunction", string(req.Tok))
 					assert.Empty(t, req.Args, "expected Args to be empty")
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"secret": resource.MakeSecret(resource.NewProperty("hello")),
-							"list": resource.NewProperty([]resource.PropertyValue{
-								resource.NewProperty("a"),
-								resource.NewProperty("b"),
+						Properties: property.NewMap(map[string]property.Value{
+							"secret": property.New("hello").WithSecret(true),
+							"list": property.New([]property.Value{
+								property.New("a"),
+								property.New("b"),
 							}),
-							"object": resource.NewProperty(resource.PropertyMap{
-								"nested": resource.NewProperty("value"),
+							"object": property.New(map[string]property.Value{
+								"nested": property.New("value"),
 							}),
-						},
+						}),
 					}, nil
 				},
 			},
@@ -1531,12 +1531,12 @@ func TestDoCmdFunctionInvokeShowSecrets(t *testing.T) {
 			MockProvider: plugin.MockProvider{
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"secret": resource.MakeSecret(resource.NewProperty("hello")),
-							"object": resource.NewProperty(resource.PropertyMap{
-								"nested": resource.MakeSecret(resource.NewProperty("value")),
+						Properties: property.NewMap(map[string]property.Value{
+							"secret": property.New("hello").WithSecret(true),
+							"object": property.New(map[string]property.Value{
+								"nested": property.New("value").WithSecret(true),
 							}),
-						},
+						}),
 					}, nil
 				},
 			},
@@ -1602,10 +1602,10 @@ func TestDoCmdFunctionInvokeAssetArchiveResults(t *testing.T) {
 			MockProvider: plugin.MockProvider{
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"asset":   resource.NewProperty(textAsset),
-							"archive": resource.NewProperty(literalArchive),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"asset":   property.New(textAsset),
+							"archive": property.New(literalArchive),
+						}),
 					}, nil
 				},
 			},
@@ -1717,11 +1717,11 @@ func TestDoCmdFunctionInvokeWithParameterizedPackage(t *testing.T) {
 				},
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					assert.Equal(t, "myparam:index:myFunction", string(req.Tok))
-					assert.Equal(t, "hello", req.Args["x"].StringValue())
+					assert.Equal(t, "hello", req.Args.Get("x").AsString())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"y": resource.NewProperty("world"),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"y": property.New("world"),
+						}),
 					}, nil
 				},
 			},
@@ -1840,15 +1840,15 @@ param3 = true
 			MockProvider: plugin.MockProvider{
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					assert.Equal(t, "azure:index:myFunction", string(req.Tok))
-					assert.Equal(t, "hello", req.Args["param1"].StringValue())
-					assert.Equal(t, 42.0, req.Args["param2"].NumberValue())
-					assert.Equal(t, true, req.Args["param3"].BoolValue())
+					assert.Equal(t, "hello", req.Args.Get("param1").AsString())
+					assert.Equal(t, 42.0, req.Args.Get("param2").AsNumber())
+					assert.Equal(t, true, req.Args.Get("param3").AsBool())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"output1": resource.NewProperty("world"),
-							"output2": resource.NewProperty(43.0),
-							"output3": resource.NewProperty(false),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"output1": property.New("world"),
+							"output2": property.New(43.0),
+							"output3": property.New(false),
+						}),
 					}, nil
 				},
 			},
@@ -1935,9 +1935,9 @@ func TestDoCmdFunctionInvokeYAMLInputByDefault(t *testing.T) {
 			spec: spec,
 			MockProvider: plugin.MockProvider{
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
-					assert.Equal(t, "hello", req.Args["x"].StringValue())
+					assert.Equal(t, "hello", req.Args.Get("x").AsString())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{"y": resource.NewProperty("world")},
+						Properties: property.NewMap(map[string]property.Value{"y": property.New("world")}),
 					}, nil
 				},
 			},
@@ -2039,9 +2039,9 @@ func TestDoCmdFunctionInvokeWithYAMLInputFileParameterized(t *testing.T) {
 					return plugin.ParameterizeResponse{Name: "myparam", Version: subVersion}, nil
 				},
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
-					assert.Equal(t, "hello", req.Args["x"].StringValue())
+					assert.Equal(t, "hello", req.Args.Get("x").AsString())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{"y": resource.NewProperty("world")},
+						Properties: property.NewMap(map[string]property.Value{"y": property.New("world")}),
 					}, nil
 				},
 			},
@@ -2100,7 +2100,7 @@ func TestDoCmdFunctionInvokeParameterizedSchemaWithoutArgs(t *testing.T) {
 	cmd.SetErr(&stdout)
 	cmd.SetArgs([]string{"azure:index:myFunction"})
 	err := cmd.Execute()
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, "provider returned parameterization but no parameterization args were sent")
 }
 
@@ -2171,12 +2171,12 @@ func TestDoCmdFunctionInvokeWithYAMLProviderFile(t *testing.T) {
 				ConfigureF: func(ctx context.Context, req plugin.ConfigureRequest) (plugin.ConfigureResponse, error) {
 					configureCalled = true
 					// The converted PCL ("opt1 = \"val1\"") should be bound, evaluated, and reach Configure intact.
-					assert.Equal(t, "val1", req.Inputs["opt1"].StringValue())
+					assert.Equal(t, "val1", req.Inputs.Get("opt1").AsString())
 					return plugin.ConfigureResponse{}, nil
 				},
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{"output1": resource.NewProperty("world")},
+						Properties: property.NewMap(map[string]property.Value{"output1": property.New("world")}),
 					}, nil
 				},
 			},
@@ -2251,7 +2251,7 @@ func TestDoCmdFunctionInvokeWithUnknownInputFormat(t *testing.T) {
 	cmd.SetErr(&stdout)
 	cmd.SetArgs([]string{"azure:index:myFunction", "--input", "fictional", "--input-file", inputFile})
 	err := cmd.Execute()
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, "load fictional input converter")
 	assert.ErrorContains(t, err, "converter not found")
 }
@@ -2309,7 +2309,7 @@ func TestDoCmdFunctionInvokeWithConverterMissingConvertSnippet(t *testing.T) {
 	cmd.SetErr(&stdout)
 	cmd.SetArgs([]string{"azure:myFunction", "--input", "yaml", "--input-file", inputFile})
 	err := cmd.Execute()
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, "yaml input converter does not support snippet conversion; "+
 		"use pcl format or try installing a newer yaml converter")
 	assert.NotContains(t, err.Error(), "ConvertSnippet not implemented")
@@ -2377,7 +2377,7 @@ func TestDoCmdFunctionInvokeWithConverterDiagnostics(t *testing.T) {
 	cmd.SetErr(&stdout)
 	cmd.SetArgs([]string{"azure:index:myFunction", "--input", "yaml", "--input-file", inputFile})
 	err := cmd.Execute()
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, "could not convert: synthetic failure")
 }
 
@@ -2444,7 +2444,7 @@ func TestDoCmdFunctionInvokeWithConverterReturningInvalidPCL(t *testing.T) {
 	cmd.SetErr(&stdout)
 	cmd.SetArgs([]string{"azure:index:myFunction", "--input", "yaml", "--input-file", inputFile})
 	err := cmd.Execute()
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, "not_an_input")
 }
 
@@ -2487,16 +2487,16 @@ func TestDoCmdFunctionInvokeWithFlags(t *testing.T) {
 				ConfigureF: func(ctx context.Context, req plugin.ConfigureRequest) (plugin.ConfigureResponse, error) {
 					configureCalled = true
 					// The converted PCL ("opt1 = \"val1\"") + optTwo=val2 should be bound, evaluated, and reach Configure intact.
-					assert.Equal(t, "val1", req.Inputs["opt1"].StringValue())
-					assert.Equal(t, "val2", req.Inputs["optTwo"].StringValue())
+					assert.Equal(t, "val1", req.Inputs.Get("opt1").AsString())
+					assert.Equal(t, "val2", req.Inputs.Get("optTwo").AsString())
 					return plugin.ConfigureResponse{}, nil
 				},
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
-					assert.Equal(t, "p1", req.Args["in1"].StringValue())
-					assert.Equal(t, "p2", req.Args["inTwo"].StringValue())
-					assert.Equal(t, true, req.Args["dryRun"].BoolValue())
+					assert.Equal(t, "p1", req.Args.Get("in1").AsString())
+					assert.Equal(t, "p2", req.Args.Get("inTwo").AsString())
+					assert.Equal(t, true, req.Args.Get("dryRun").AsBool())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{"output1": resource.NewProperty("world")},
+						Properties: property.NewMap(map[string]property.Value{"output1": property.New("world")}),
 					}, nil
 				},
 			},
@@ -2615,16 +2615,16 @@ func TestDoCmdFunctionInvokeWithYAMLFlags(t *testing.T) {
 				ConfigureF: func(ctx context.Context, req plugin.ConfigureRequest) (plugin.ConfigureResponse, error) {
 					configureCalled = true
 					// The converted PCL ("opt1 = \"val1\"") + optTwo=val2 should be bound, evaluated, and reach Configure intact.
-					assert.Equal(t, "val1", req.Inputs["opt1"].StringValue())
-					assert.Equal(t, "val2", req.Inputs["optTwo"].StringValue())
+					assert.Equal(t, "val1", req.Inputs.Get("opt1").AsString())
+					assert.Equal(t, "val2", req.Inputs.Get("optTwo").AsString())
 					return plugin.ConfigureResponse{}, nil
 				},
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
-					assert.Equal(t, "p1", req.Args["in1"].StringValue())
-					assert.Equal(t, "p2", req.Args["inTwo"].StringValue())
-					assert.Equal(t, true, req.Args["dryRun"].BoolValue())
+					assert.Equal(t, "p1", req.Args.Get("in1").AsString())
+					assert.Equal(t, "p2", req.Args.Get("inTwo").AsString())
+					assert.Equal(t, true, req.Args.Get("dryRun").AsBool())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{"output1": resource.NewProperty("world")},
+						Properties: property.NewMap(map[string]property.Value{"output1": property.New("world")}),
 					}, nil
 				},
 			},
@@ -2719,9 +2719,9 @@ func TestDoCmdFunctionInvokeWithYAMLInputFlagsNoInputFile(t *testing.T) {
 			spec: spec,
 			MockProvider: plugin.MockProvider{
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
-					assert.Equal(t, "outstring", req.Args["message"].StringValue())
+					assert.Equal(t, "outstring", req.Args.Get("message").AsString())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{"output1": resource.NewProperty("world")},
+						Properties: property.NewMap(map[string]property.Value{"output1": property.New("world")}),
 					}, nil
 				},
 			},
@@ -2774,9 +2774,9 @@ func TestDoCmdFunctionInvokeWithPlainFlagsSkipsConverter(t *testing.T) {
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					assert.Equal(t,
 						"convert: allow empty files):\nwith ${not.interpolated} and %{no.directive}",
-						req.Args["message"].StringValue())
+						req.Args.Get("message").AsString())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{"output1": resource.NewProperty("world")},
+						Properties: property.NewMap(map[string]property.Value{"output1": property.New("world")}),
 					}, nil
 				},
 			},
@@ -2872,11 +2872,11 @@ func TestDoCmdFunctionInvokeWithYAMLExpression(t *testing.T) {
 			spec: spec,
 			MockProvider: plugin.MockProvider{
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
-					assert.Equal(t, 37.0, req.Args["number"].NumberValue())
-					assert.Equal(t, 45.0, req.Args["expr"].SecretValue().Element.NumberValue())
-					assert.Equal(t, false, req.Args["flag"].BoolValue())
+					assert.Equal(t, 37.0, req.Args.Get("number").AsNumber())
+					assert.Equal(t, 45.0, req.Args.Get("expr").AsNumber())
+					assert.Equal(t, false, req.Args.Get("flag").AsBool())
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{"output1": resource.NewProperty("world")},
+						Properties: property.NewMap(map[string]property.Value{"output1": property.New("world")}),
 					}, nil
 				},
 			},
@@ -2898,4 +2898,93 @@ func TestDoCmdFunctionInvokeWithYAMLExpression(t *testing.T) {
 	require.NoError(t, err)
 	assert.True(t, converterCalled, "ConvertSnippet should be called for expression flags even without --input-file")
 	assert.JSONEq(t, `{"output1": "world"}`, stdout.String())
+}
+
+// Repro: if a converter emits an expression-flag value whose type does not match the schema (e.g. a string
+// literal or secret(string) assigned to a Number input), `do` must reject it during PCL bind rather than
+// forwarding a mistyped value to the provider.
+func TestDoCmdFunctionInvokeExpressionFlagTypeMismatch(t *testing.T) {
+	t.Parallel()
+
+	mlm := &cmdBackend.MockLoginManager{}
+	mws := &pkgWorkspace.MockContext{
+		ReadProjectF: func(_ string) (*workspace.Project, string, error) {
+			return &workspace.Project{
+				Name:    tokens.PackageName("my-project"),
+				Runtime: workspace.NewProjectRuntimeInfo("yaml", nil),
+			}, t.TempDir(), nil
+		},
+	}
+	yamlHost := func(_ context.Context, d, statusD diag.Sink) (plugin.Host, error) {
+		return &plugin.MockHost{
+			LoaderF: func(ctx *plugin.Context) (*plugin.GrpcServer, error) {
+				return plugin.NewServer(ctx, schema.LoaderRegistration(schema.NewLoaderServerFromContext(ctx)))
+			},
+		}, nil
+	}
+	loadConverter := func(
+		_ *plugin.Context, name string, _ func(sev diag.Severity, msg string),
+	) (plugin.Converter, error) {
+		return &plugin.MockConverter{
+			ConvertSnippetF: func(ctx context.Context, req *plugin.ConvertSnippetRequest) (
+				*plugin.ConvertSnippetResponse, error,
+			) {
+				// Simulate the YAML converter failing to evaluate "4 * 2" and passing it through as a
+				// string (wrapped as secret, matching the observed prod behaviour).
+				return &plugin.ConvertSnippetResponse{
+					Filename: "inputs.pp",
+					Attributes: map[string]string{
+						"number": `"4 * 2"`,
+					},
+				}, nil
+			},
+		}, nil
+	}
+	invokeCalled := false
+	loader := func(ctx context.Context, pctx *plugin.Context, wd, source string) (plugin.Provider, error) {
+		spec := schema.PackageSpec{
+			Name: "azure",
+			Functions: map[string]schema.FunctionSpec{
+				"azure:index:myFunction": {
+					Inputs: &schema.ObjectTypeSpec{
+						Properties: map[string]schema.PropertySpec{
+							"number": {TypeSpec: schema.TypeSpec{Type: "number"}},
+						},
+						Required: []string{"number"},
+					},
+					Outputs: &schema.ObjectTypeSpec{
+						Properties: map[string]schema.PropertySpec{
+							"output1": {TypeSpec: schema.TypeSpec{Type: "string"}},
+						},
+					},
+				},
+			},
+		}
+		return &testProvider{
+			spec: spec,
+			MockProvider: plugin.MockProvider{
+				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
+					invokeCalled = true
+					return plugin.InvokeResponse{
+						Properties: property.NewMap(map[string]property.Value{"output1": property.New("world")}),
+					}, nil
+				},
+			},
+		}, nil
+	}
+
+	var stdout bytes.Buffer
+	cmd := NewDoCmd(mlm, mws, loader, yamlHost, loadConverter, nil)
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stdout)
+	cmd.SetArgs([]string{
+		"azure:index:myFunction",
+		"--input", "yaml",
+		"--input:number+", "4 * 2",
+	})
+	err := cmd.Execute()
+	require.EqualError(t, err,
+		`parse input file: :0,0-16: apply schema inputs: property "number": `+
+			`cannot convert string "4 * 2" to number: strconv.ParseFloat: parsing "4 * 2": invalid syntax; `)
+	assert.False(t, invokeCalled, "provider Invoke must not be called when the input type does not match the schema")
 }

@@ -15,6 +15,8 @@
 package auto
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -33,7 +35,7 @@ func TestConcurrentUpdateError(t *testing.T) {
 	ctx := t.Context()
 	pName := "conflict_error"
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, sName)
 
 	// The program blocks until this file is removed, letting us hold one update inside the program while a
 	// second update races to produce a concurrent update error.
@@ -80,7 +82,7 @@ func TestInlineConcurrentUpdateError(t *testing.T) {
 	ctx := t.Context()
 	pName := "inline_conflict_error"
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(cloudOrg(t), pName, sName)
 
 	block := make(chan struct{})
 
@@ -126,11 +128,12 @@ func TestCompilationErrorGo(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, compilationErrProj, sName)
+	stackName := FullyQualifiedStackName(localOrg, compilationErrProj, sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "errors", "compilation_error", "go")
-	s, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -159,11 +162,11 @@ func TestSelectStack404Error(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, "testproj", sName)
+	stackName := FullyQualifiedStackName(localOrg, "testproj", sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "testproj")
-	opts := []LocalWorkspaceOption{WorkDir(pDir)}
+	opts := []LocalWorkspaceOption{WorkDir(pDir), localBackend(t)}
 	w, err := NewLocalWorkspace(ctx, opts...)
 	if err != nil {
 		t.Errorf("failed to initialize workspace, err: %v", err)
@@ -180,11 +183,12 @@ func TestCreateStack409Error(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, "testproj", sName)
+	stackName := FullyQualifiedStackName(localOrg, "testproj", sName)
 
 	// initialize first stack
 	pDir := filepath.Join(".", "test", "testproj")
-	s, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -197,7 +201,7 @@ func TestCreateStack409Error(t *testing.T) {
 	}()
 
 	// initialize workspace for dupe stack
-	opts := []LocalWorkspaceOption{WorkDir(pDir)}
+	opts := []LocalWorkspaceOption{WorkDir(pDir), backend}
 	w, err := NewLocalWorkspace(ctx, opts...)
 	if err != nil {
 		t.Errorf("failed to initialize workspace, err: %v", err)
@@ -214,11 +218,12 @@ func TestCompilationErrorDotnet(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, compilationErrProj, sName)
+	stackName := FullyQualifiedStackName(localOrg, compilationErrProj, sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "errors", "compilation_error", "dotnet")
-	s, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -247,7 +252,7 @@ func TestCompilationErrorTypescript(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, compilationErrProj, sName)
+	stackName := FullyQualifiedStackName(localOrg, compilationErrProj, sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "errors", "compilation_error", "typescript")
@@ -260,7 +265,8 @@ func TestCompilationErrorTypescript(t *testing.T) {
 		t.FailNow()
 	}
 
-	s, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -291,11 +297,12 @@ func TestRuntimeErrorGo(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, runtimeErrProj, sName)
+	stackName := FullyQualifiedStackName(localOrg, runtimeErrProj, sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "errors", "runtime_error", "go")
-	s, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -324,12 +331,13 @@ func TestRuntimeErrorInlineGo(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, runtimeErrProj, sName)
+	stackName := FullyQualifiedStackName(localOrg, runtimeErrProj, sName)
 
 	// initialize
+	backend := localBackend(t)
 	s, err := NewStackInlineSource(ctx, stackName, runtimeErrProj, func(ctx *pulumi.Context) error {
 		panic("great sadness")
-	})
+	}, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -358,7 +366,7 @@ func TestRuntimeErrorPython(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, runtimeErrProj, sName)
+	stackName := FullyQualifiedStackName(localOrg, runtimeErrProj, sName)
 
 	// initialize
 	pDir, err := filepath.Abs(filepath.Join(".", "test", "errors", "runtime_error", "python"))
@@ -402,7 +410,8 @@ func TestRuntimeErrorPython(t *testing.T) {
 		t.FailNow()
 	}
 
-	s, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -432,7 +441,7 @@ func TestRuntimeErrorJavascript(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, runtimeErrProj, sName)
+	stackName := FullyQualifiedStackName(localOrg, runtimeErrProj, sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "errors", "runtime_error", "javascript")
@@ -445,7 +454,8 @@ func TestRuntimeErrorJavascript(t *testing.T) {
 		t.FailNow()
 	}
 
-	s, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -474,7 +484,7 @@ func TestRuntimeErrorTypescript(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, runtimeErrProj, sName)
+	stackName := FullyQualifiedStackName(localOrg, runtimeErrProj, sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "errors", "runtime_error", "typescript")
@@ -487,7 +497,8 @@ func TestRuntimeErrorTypescript(t *testing.T) {
 		t.FailNow()
 	}
 
-	s, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -516,11 +527,12 @@ func TestRuntimeErrorDotnet(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, runtimeErrProj, sName)
+	stackName := FullyQualifiedStackName(localOrg, runtimeErrProj, sName)
 
 	// initialize
 	pDir := filepath.Join(".", "test", "errors", "runtime_error", "dotnet")
-	s, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	s, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	if err != nil {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
@@ -542,4 +554,110 @@ func TestRuntimeErrorDotnet(t *testing.T) {
 		t.Errorf("destroy failed, err: %v", err)
 		t.FailNow()
 	}
+}
+
+// errPredicate pairs one of the exported error predicates with an autoError it is expected to match.
+type errPredicate struct {
+	name    string
+	matches func(error) bool
+	err     autoError
+}
+
+func errPredicates() []errPredicate {
+	cause := errors.New("exit status 255")
+	return []errPredicate{
+		{
+			name:    "IsConcurrentUpdateError",
+			matches: IsConcurrentUpdateError,
+			err: newAutoError(cause, "",
+				"error: [409] Conflict: Another update is currently in progress.", 255),
+		},
+		{
+			name:    "IsSelectStack404Error",
+			matches: IsSelectStack404Error,
+			err:     newAutoError(cause, "", "error: no stack named 'dev' found", 255),
+		},
+		{
+			name:    "IsCreateStack409Error",
+			matches: IsCreateStack409Error,
+			err:     newAutoError(cause, "", "error: stack 'dev' already exists", 255),
+		},
+		{
+			name:    "IsCompilationError",
+			matches: IsCompilationError,
+			err:     newAutoError(cause, "Build FAILED.", "", 255),
+		},
+		{
+			name:    "IsRuntimeError",
+			matches: IsRuntimeError,
+			err:     newAutoError(cause, "pulumi:pulumi:Stack failed with an unhandled exception:", "", 255),
+		},
+		{
+			name:    "IsUnexpectedEngineError",
+			matches: IsUnexpectedEngineError,
+			err: newAutoError(cause,
+				"The Pulumi CLI encountered a fatal error. This is a bug!", "", 255),
+		},
+	}
+}
+
+func TestErrorPredicatesMatchUnwrapped(t *testing.T) {
+	t.Parallel()
+
+	for _, p := range errPredicates() {
+		t.Run(p.name, func(t *testing.T) {
+			t.Parallel()
+			assert.True(t, p.matches(p.err), "%s did not match its own autoError", p.name)
+		})
+	}
+}
+
+// Wrapping an error with fmt.Errorf("...: %w", err) is the standard Go idiom, and autoError is
+// unexported so callers cannot reach it with errors.As themselves. The predicates must therefore
+// look through wrapping.
+func TestErrorPredicatesMatchWrapped(t *testing.T) {
+	t.Parallel()
+
+	for _, p := range errPredicates() {
+		t.Run(p.name, func(t *testing.T) {
+			t.Parallel()
+
+			wrapped := fmt.Errorf("stack operation failed: %w", p.err)
+			assert.True(t, p.matches(wrapped), "%s did not match a singly wrapped autoError", p.name)
+
+			doubleWrapped := fmt.Errorf("deploy: %w", wrapped)
+			assert.True(t, p.matches(doubleWrapped), "%s did not match a doubly wrapped autoError", p.name)
+		})
+	}
+}
+
+// autoError must unwrap to the error it was created from so that errors.Is and errors.As can reach
+// the underlying cause.
+func TestAutoErrorUnwrapsCause(t *testing.T) {
+	t.Parallel()
+
+	sentinel := errors.New("boom")
+	var ae error = newAutoError(sentinel, "", "", 255)
+
+	assert.ErrorIs(t, ae, sentinel)
+	assert.ErrorIs(t, fmt.Errorf("stack operation failed: %w", ae), sentinel)
+}
+
+type causeError struct{ msg string }
+
+func (e *causeError) Error() string { return e.msg }
+
+func TestAutoErrorAsCause(t *testing.T) {
+	t.Parallel()
+
+	cause := &causeError{msg: "boom"}
+	var ae error = newAutoError(cause, "", "", 255)
+
+	var target *causeError
+	require.ErrorAs(t, ae, &target)
+	assert.Equal(t, cause, target)
+
+	target = nil
+	require.ErrorAs(t, fmt.Errorf("stack operation failed: %w", ae), &target)
+	assert.Equal(t, cause, target)
 }

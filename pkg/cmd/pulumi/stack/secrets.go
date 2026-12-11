@@ -23,7 +23,7 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
-	backend_secrets "github.com/pulumi/pulumi/pkg/v3/backend/secrets"
+	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	pkgLogging "github.com/pulumi/pulumi/pkg/v3/logging"
 	"github.com/pulumi/pulumi/pkg/v3/resource/stack"
 	"github.com/pulumi/pulumi/pkg/v3/secrets"
@@ -73,7 +73,7 @@ func CreateSecretsManagerForExistingStack(
 	if isDefaultSecretsProvider {
 		_, err = stack.DefaultSecretManager(ctx, ps)
 	} else if secretsProvider == passphrase.Type {
-		_, err = passphrase.NewPromptingPassphraseSecretsManager(ps, rotateSecretsProvider)
+		_, err = passphrase.NewPromptingPassphraseSecretsManager(ctx, ps, rotateSecretsProvider)
 	} else {
 		// All other non-default secrets providers are handled by the cloud secrets provider which
 		// uses a URL schema to identify the provider
@@ -98,19 +98,12 @@ func CreateSecretsManagerForExistingStack(
 // fall back to a default defined by the backend that will manage the stack.
 func createSecretsManagerForNewStack(
 	ctx context.Context,
-	sink diag.Sink,
-	ws pkgWorkspace.Context,
 	b backend.Backend,
-	stackRef backend.StackReference,
+	ps *workspace.ProjectStack,
 	secretsProvider string,
-	configFile string,
-) (*workspace.ProjectStack, bool, secrets.Manager, error) {
+) (bool, secrets.Manager, error) {
 	var sm secrets.Manager
-
-	ps, err := readStackConfiguration(ctx, sink, ws, b, stackRef, configFile)
-	if err != nil {
-		return nil, false, nil, err
-	}
+	var err error
 
 	oldConfig := deepcopy.Copy(ps).(*workspace.ProjectStack)
 
@@ -118,16 +111,16 @@ func createSecretsManagerForNewStack(
 	if isDefaultSecretsProvider {
 		sm, err = b.DefaultSecretManager(ctx, ps)
 	} else if secretsProvider == passphrase.Type {
-		sm, err = passphrase.NewPromptingPassphraseSecretsManager(ps, false /*rotateSecretsProvider*/)
+		sm, err = passphrase.NewPromptingPassphraseSecretsManager(ctx, ps, false /*rotateSecretsProvider*/)
 	} else {
 		sm, err = cloud.NewCloudSecretsManager(ps, secretsProvider, false /*rotateSecretsProvider*/)
 	}
 	if err != nil {
-		return nil, false, nil, err
+		return false, nil, err
 	}
 
 	needsSave := needsSaveProjectStackAfterSecretManger(oldConfig, ps)
-	return ps, needsSave, sm, err
+	return needsSave, sm, err
 }
 
 func readStackConfiguration(ctx context.Context, sink diag.Sink, ws pkgWorkspace.Context, b backend.Backend,
@@ -146,11 +139,11 @@ func readStackConfiguration(ctx context.Context, sink diag.Sink, ws pkgWorkspace
 		if configFile != "" {
 			return workspace.LoadProjectStack(sink, project, configFile)
 		}
-		return workspace.DetectProjectStack(sink, stackRef.Name().Q())
+		return pkgWorkspace.DetectProjectStack(sink, stackRef.Name().Q())
 	}
 	ps, err := LoadProjectStack(ctx, sink, project, s, configFile)
 	if configFile == "" && (err != nil || ps == nil) {
-		return workspace.DetectProjectStack(sink, stackRef.Name().Q())
+		return pkgWorkspace.DetectProjectStack(sink, stackRef.Name().Q())
 	}
 
 	return ps, err
@@ -242,6 +235,7 @@ func (l *SecretsManagerLoader) GetSecretsManager(
 		)
 	} else if ps.EncryptionSalt != "" {
 		sm, err = passphrase.NewPromptingPassphraseSecretsManager(
+			ctx,
 			ps,
 			false, /* rotateSecretsProvider */
 		)
@@ -256,7 +250,7 @@ func (l *SecretsManagerLoader) GetSecretsManager(
 		// default secrets manager which differs from what the user has previously
 		// specified.
 		if l.FallbackToState {
-			snap, err := s.Snapshot(ctx, backend_secrets.DefaultProvider)
+			snap, err := s.Snapshot(ctx, cmdBackend.SecretsProvider(cmdBackend.DefaultLoginManager))
 			if err != nil {
 				return nil, SecretsManagerUnchanged, err
 			}
@@ -284,6 +278,8 @@ func (l *SecretsManagerLoader) GetSecretsManager(
 				ps.EncryptedKey = ""
 			}
 		} else {
+			// See PULUMI_FALLBACK_TO_STATE_SECRETS_MANAGER (env.go) and
+			// https://github.com/pulumi/pulumi/issues/16412.
 			sm, err = s.DefaultSecretManager(ctx, ps)
 		}
 	}

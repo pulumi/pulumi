@@ -29,6 +29,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pulumi/pulumi/pkg/v3/backend"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/autonames"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	sdkDisplay "github.com/pulumi/pulumi/pkg/v3/display"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
@@ -47,6 +48,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 )
 
 // installMockUpsertBackend wires a MockBackend + MockStack whose snapshot exposes the given
@@ -64,7 +66,9 @@ func installMockUpsertBackend(t *testing.T, snapshot *deploy.Snapshot) (pkgWorks
 		NewF: func(string) (pkgWorkspace.W, error) {
 			return &pkgWorkspace.MockW{
 				SettingsF: func() *pkgWorkspace.Settings {
-					return &pkgWorkspace.Settings{Stack: "myorg/proj/dev"}
+					return &pkgWorkspace.Settings{
+						Stack: "myorg/proj/dev", //nolint:staticcheck
+					}
 				},
 			}, nil
 		},
@@ -94,7 +98,7 @@ func installMockUpsertBackend(t *testing.T, snapshot *deploy.Snapshot) (pkgWorks
 		},
 		LoginF: func(context.Context, pkgWorkspace.Context, diag.Sink,
 			string, *workspace.Project, bool,
-			bool, colors.Colorization,
+			bool, colors.Colorization, ...cmdBackend.LoginOption,
 		) (backend.Backend, error) {
 			return mockBackend, nil
 		},
@@ -111,9 +115,9 @@ func snapshotWithReferencedResource(t *testing.T, referencedURN resource.URN) *d
 	require.NoError(t, err)
 
 	version := semver.MustParse("1.2.3")
-	providerInputs := resource.PropertyMap{}
-	deployproviders.SetProviderVersion(providerInputs, &version)
-	deployproviders.SetProviderURL(providerInputs, "https://example.com/azure")
+	providerInputs := property.Map{}
+	providerInputs = deployproviders.SetProviderVersion(providerInputs, &version)
+	providerInputs = deployproviders.SetProviderURL(providerInputs, "https://example.com/azure")
 
 	return &deploy.Snapshot{
 		Resources: []*pkgresource.State{
@@ -122,7 +126,7 @@ func snapshotWithReferencedResource(t *testing.T, referencedURN resource.URN) *d
 				URN:    providerURN,
 				Custom: true,
 				ID:     providerID,
-				Inputs: providerInputs,
+				Inputs: resource.ToResourcePropertyMap(providerInputs),
 			},
 			{
 				Type:     referencedURN.Type(),
@@ -381,7 +385,7 @@ func TestDoCmdResourceUpsertConvertsReferences(t *testing.T) {
 				assert.Equal(t, "azure", ref.Package.Package)
 				assert.Equal(t, "1.2.3", ref.Package.Version)
 				assert.Equal(t, "https://example.com/azure", ref.Package.DownloadUrl)
-				autoName := availableHashedResourceIdent("source", referencedURN, nil)
+				autoName := autonames.AvailableHashedIdent("source", referencedURN, nil)
 				assert.Equal(t, req.Resources["source-name"], req.Resources[autoName],
 					"auto-assigned identifier should describe the same resource")
 				return &plugin.ConvertSnippetResponse{
@@ -426,15 +430,15 @@ func TestResourceReferenceInfosIncludesProviderParameterization(t *testing.T) {
 	baseVersion := semver.MustParse("2.0.0")
 	parameterVersion := semver.MustParse("1.2.3")
 	parameterValue := []byte("parameter-value")
-	providerInputs := resource.PropertyMap{}
-	deployproviders.SetProviderVersion(providerInputs, &baseVersion)
-	deployproviders.SetProviderName(providerInputs, "terraform-provider")
-	deployproviders.SetProviderParameterization(providerInputs, &workspace.Parameterization{
+	providerInputs := property.Map{}
+	providerInputs = deployproviders.SetProviderVersion(providerInputs, &baseVersion)
+	providerInputs = deployproviders.SetProviderName(providerInputs, "terraform-provider")
+	providerInputs = deployproviders.SetProviderParameterization(providerInputs, &workspace.Parameterization{
 		Name:    "myparam",
 		Version: parameterVersion,
 		Value:   parameterValue,
 	})
-	deployproviders.SetProviderURL(providerInputs, "https://example.com/terraform-provider")
+	providerInputs = deployproviders.SetProviderURL(providerInputs, "https://example.com/terraform-provider")
 
 	infos, err := resourceReferenceInfos(map[string]string{
 		"source": string(referencedURN),
@@ -445,7 +449,7 @@ func TestResourceReferenceInfosIncludesProviderParameterization(t *testing.T) {
 				URN:    providerURN,
 				Custom: true,
 				ID:     providerID,
-				Inputs: providerInputs,
+				Inputs: resource.ToResourcePropertyMap(providerInputs),
 			},
 			{
 				Type:     referencedURN.Type(),
@@ -513,6 +517,110 @@ func TestDoCmdResourceUpsertReusesExistingSnippet(t *testing.T) {
 	_ = stderr
 }
 
+//nolint:paralleltest // installMockUpsertBackend calls t.Setenv.
+func TestDoCmdResourcePatchMergesAndFiltersReferences(t *testing.T) {
+	oldURN := resource.URN("urn:pulumi:dev::proj::azure:index:myResource::old")
+	newURN := resource.URN("urn:pulumi:dev::proj::azure:index:myResource::new")
+	existing := resource.Snippet{
+		UUID: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+		Name: "myres", Type: "azure:index:myResource",
+		Code:       "name = old.name\nsize = 1\n",
+		Descriptor: resource.PackageDescriptor{Name: "azure"},
+		References: map[string]string{
+			"old": string(oldURN),
+		},
+	}
+	snapshot := &deploy.Snapshot{
+		Resources: []*pkgresource.State{
+			{Type: oldURN.Type(), URN: oldURN, Custom: true, ID: "old-id"},
+			{Type: newURN.Type(), URN: newURN, Custom: true, ID: "new-id"},
+		},
+		Snippets: []resource.Snippet{existing},
+	}
+	mws, mlm := installMockUpsertBackend(t, snapshot)
+
+	var got StatefulUpdateRequest
+	stub := func(_ context.Context, _ *pflag.FlagSet, req StatefulUpdateRequest,
+	) (*StatefulUpdateResult, error) {
+		got = req
+		return &StatefulUpdateResult{SnippetUUIDs: []string{req.Snippets[len(req.Snippets)-1].UUID}}, nil
+	}
+	loader := func(_ context.Context, _ *plugin.Context, _, source string) (plugin.Provider, error) {
+		assert.Equal(t, "azure", source)
+		return &testProvider{spec: doResourceSpec(false)}, nil
+	}
+	var stdout, stderr bytes.Buffer
+	cmd := NewDoCmd(mlm, mws, loader, testHost, panicLoadConverterPlugin, stub)
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+
+	inputFile := writeHCLFile(t, "patch.pcl", `name = new.name`)
+	resourcesFile := writeHCLFile(t, "resources.json", `{"new":"`+string(newURN)+`"}`)
+	cmd.SetArgs([]string{
+		"azure:index:myResource", "patch", "myres", "--yes",
+		"--input", "pcl", "--input-file", inputFile, "--resources-file", resourcesFile,
+	})
+	require.NoError(t, cmd.Execute())
+
+	require.Len(t, got.Snippets, 1)
+	patched := got.Snippets[0]
+	assert.Equal(t, existing.UUID, patched.UUID)
+	assert.Contains(t, patched.Code, "name = new.name")
+	assert.Contains(t, patched.Code, "size = 1")
+	assert.Equal(t, map[string]string{"new": string(newURN)}, patched.References)
+	_ = stdout
+	_ = stderr
+}
+
+//nolint:paralleltest // installMockUpsertBackend calls t.Setenv.
+func TestDoCmdResourcePatchRejectsReferenceRemapConflict(t *testing.T) {
+	oldURN := resource.URN("urn:pulumi:dev::proj::azure:index:myResource::old")
+	newURN := resource.URN("urn:pulumi:dev::proj::azure:index:myResource::new")
+	existing := resource.Snippet{
+		UUID: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+		Name: "myres", Type: "azure:index:myResource",
+		Code:       "name = hi.name\n",
+		Descriptor: resource.PackageDescriptor{Name: "azure"},
+		References: map[string]string{
+			"hi": string(oldURN),
+		},
+	}
+	snapshot := &deploy.Snapshot{
+		Resources: []*pkgresource.State{
+			{Type: oldURN.Type(), URN: oldURN, Custom: true, ID: "old-id"},
+			{Type: newURN.Type(), URN: newURN, Custom: true, ID: "new-id"},
+		},
+		Snippets: []resource.Snippet{existing},
+	}
+	mws, mlm := installMockUpsertBackend(t, snapshot)
+
+	stub := func(context.Context, *pflag.FlagSet, StatefulUpdateRequest) (*StatefulUpdateResult, error) {
+		require.Fail(t, "conflicting patch references must not run an update")
+		return nil, nil
+	}
+	loader := func(_ context.Context, _ *plugin.Context, _, source string) (plugin.Provider, error) {
+		assert.Equal(t, "azure", source)
+		return &testProvider{spec: doResourceSpec(false)}, nil
+	}
+	var stdout, stderr bytes.Buffer
+	cmd := NewDoCmd(mlm, mws, loader, testHost, panicLoadConverterPlugin, stub)
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+
+	inputFile := writeHCLFile(t, "patch.pcl", `name = hi.name`)
+	resourcesFile := writeHCLFile(t, "resources.json", `{"hi":"`+string(newURN)+`"}`)
+	cmd.SetArgs([]string{
+		"azure:index:myResource", "patch", "myres", "--yes",
+		"--input", "pcl", "--input-file", inputFile, "--resources-file", resourcesFile,
+	})
+	err := cmd.Execute()
+	require.ErrorContains(t, err, `resource reference "hi" already points to`)
+	require.ErrorContains(t, err, string(oldURN))
+	require.ErrorContains(t, err, string(newURN))
+	_ = stdout
+	_ = stderr
+}
+
 // TestDoCmdResourceUpsertEndToEnd drives `pulumi do <token> upsert` through the real deployment
 // engine (via the lifecycletest framework) so we can assert that a fresh snippet ends up in the
 // snapshot and the engine creates the underlying resource. The runStatefulUpdate stub bridges the
@@ -545,7 +653,7 @@ func TestDoCmdResourceUpsertEndToEnd(t *testing.T) {
   }
 }`
 
-	var createdInputs resource.PropertyMap
+	var createdInputs property.Map
 	loaders := []*deploytest.ProviderLoader{
 		deploytest.NewProviderLoader("azure", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
 			return &deploytest.Provider{
@@ -624,9 +732,8 @@ size = 3
 	assert.Equal(t, tokens.Type("azure:index:myResource"), finalSnap.Resources[1].Type)
 	assert.Equal(t, "myres", finalSnap.Resources[1].URN.Name())
 
-	require.NotNil(t, createdInputs, "provider.Create should have been called")
-	assert.Equal(t, "myres", createdInputs["name"].StringValue())
-	assert.Equal(t, 3.0, createdInputs["size"].NumberValue())
+	assert.Equal(t, "myres", createdInputs.Get("name").AsString())
+	assert.Equal(t, 3.0, createdInputs.Get("size").AsNumber())
 	_ = stderr
 }
 
@@ -647,27 +754,27 @@ func TestDoCmdResourceUpsertStateless(t *testing.T) {
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
 							ID: "res-1",
-							Inputs: resource.PropertyMap{
-								"name":    resource.NewProperty("old"),
-								"size":    resource.NewProperty(1.0),
-								"enabled": resource.NewProperty(true),
-							},
-							Outputs: resource.PropertyMap{
-								"name":    resource.NewProperty("old"),
-								"size":    resource.NewProperty(1.0),
-								"enabled": resource.NewProperty(true),
-							},
+							Inputs: new(property.NewMap(map[string]property.Value{
+								"name":    property.New("old"),
+								"size":    property.New(1.0),
+								"enabled": property.New(true),
+							})),
+							Outputs: new(property.NewMap(map[string]property.Value{
+								"name":    property.New("old"),
+								"size":    property.New(1.0),
+								"enabled": property.New(true),
+							})),
 						},
 					}, nil
 				},
 				CheckF: func(_ context.Context, req plugin.CheckRequest) (plugin.CheckResponse, error) {
 					calls = append(calls, "check")
-					assert.Equal(t, "old", req.Olds["name"].StringValue())
-					assert.Equal(t, "new", req.News["name"].StringValue())
-					assert.Equal(t, 2.0, req.News["size"].NumberValue())
-					_, hasEnabled := req.News["enabled"]
+					assert.Equal(t, "old", req.OldInputs.Get("name").AsString())
+					assert.Equal(t, "new", req.NewInputs.Get("name").AsString())
+					assert.Equal(t, 2.0, req.NewInputs.Get("size").AsNumber())
+					_, hasEnabled := req.NewInputs.GetOk("enabled")
 					assert.False(t, hasEnabled, "inputs should be fully replaced, not merged")
-					return plugin.CheckResponse{Properties: req.News}, nil
+					return plugin.CheckResponse{Properties: req.NewInputs}, nil
 				},
 				DiffF: func(_ context.Context, req plugin.DiffRequest) (plugin.DiffResponse, error) {
 					calls = append(calls, "diff")
@@ -678,15 +785,15 @@ func TestDoCmdResourceUpsertStateless(t *testing.T) {
 				},
 				UpdateF: func(_ context.Context, req plugin.UpdateRequest) (plugin.UpdateResponse, error) {
 					calls = append(calls, "update")
-					assert.Equal(t, "new", req.NewInputs["name"].StringValue())
-					assert.Equal(t, 2.0, req.NewInputs["size"].NumberValue())
-					_, hasEnabled := req.NewInputs["enabled"]
+					assert.Equal(t, "new", req.NewInputs.Get("name").AsString())
+					assert.Equal(t, 2.0, req.NewInputs.Get("size").AsNumber())
+					_, hasEnabled := req.NewInputs.GetOk("enabled")
 					assert.False(t, hasEnabled, "inputs should be fully replaced, not merged")
 					return plugin.UpdateResponse{
-						Properties: resource.PropertyMap{
-							"name": resource.NewProperty("new"),
-							"size": resource.NewProperty(2.0),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"name": property.New("new"),
+							"size": property.New(2.0),
+						}),
 					}, nil
 				},
 			},
@@ -718,19 +825,19 @@ size = 2
 				},
 				CheckF: func(_ context.Context, req plugin.CheckRequest) (plugin.CheckResponse, error) {
 					calls = append(calls, "check")
-					assert.Empty(t, req.Olds)
-					assert.Equal(t, "new", req.News["name"].StringValue())
-					return plugin.CheckResponse{Properties: req.News}, nil
+					assert.Zero(t, req.OldInputs.Len())
+					assert.Equal(t, "new", req.NewInputs.Get("name").AsString())
+					return plugin.CheckResponse{Properties: req.NewInputs}, nil
 				},
 				CreateF: func(_ context.Context, req plugin.CreateRequest) (plugin.CreateResponse, error) {
 					calls = append(calls, "create")
-					assert.Equal(t, "new", req.Properties["name"].StringValue())
+					assert.Equal(t, "new", req.Properties.Get("name").AsString())
 					return plugin.CreateResponse{
 						ID: "res-2",
-						Properties: resource.PropertyMap{
-							"name": resource.NewProperty("new"),
-							"size": resource.NewProperty(2.0),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"name": property.New("new"),
+							"size": property.New(2.0),
+						}),
 					}, nil
 				},
 			},
@@ -758,21 +865,21 @@ size = 2
 				ReadF: func(_ context.Context, req plugin.ReadRequest) (plugin.ReadResponse, error) {
 					calls = append(calls, "read")
 					return plugin.ReadResponse{ReadResult: plugin.ReadResult{
-						Inputs:  resource.PropertyMap{},
-						Outputs: resource.PropertyMap{},
+						Inputs:  new(property.Map{}),
+						Outputs: new(property.Map{}),
 					}}, nil
 				},
 				CheckF: func(_ context.Context, req plugin.CheckRequest) (plugin.CheckResponse, error) {
 					calls = append(calls, "check")
-					return plugin.CheckResponse{Properties: req.News}, nil
+					return plugin.CheckResponse{Properties: req.NewInputs}, nil
 				},
 				CreateF: func(_ context.Context, req plugin.CreateRequest) (plugin.CreateResponse, error) {
 					calls = append(calls, "create")
 					return plugin.CreateResponse{
 						ID: "res-2",
-						Properties: resource.PropertyMap{
-							"name": resource.NewProperty("new"),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"name": property.New("new"),
+						}),
 					}, nil
 				},
 				UpdateF: func(_ context.Context, req plugin.UpdateRequest) (plugin.UpdateResponse, error) {
@@ -1024,7 +1131,7 @@ func TestDoCmdResourceCreateStatelessTakesNoNameArg(t *testing.T) {
 	cmd, stdout, _ := newDoResourceCommand(t, &testProvider{spec: doResourceSpec(false)})
 	cmd.SetArgs([]string{"--stateless", "azure:index:myResource", "create", "myres"})
 	err := cmd.Execute()
-	require.Error(t, err, "stateless create should reject a positional name arg")
+	require.Error(t, err, "stateless create should reject a positional name arg") //nolint:forbidigo // pre-existing
 	_ = stdout
 }
 
@@ -1096,6 +1203,68 @@ size = 3
 `, got.Snippets[len(got.Snippets)-1].Code)
 	_ = stdout
 	_ = stderr
+}
+
+// Regression: when invoked from a directory that isn't itself a Pulumi project (the common case
+// for `pulumi do` under the global-project fallback), DefaultRunStatefulUpdate must not fail with
+// "no Pulumi.yaml project file found" from a CWD-based lookup. req.Root points at the fallback
+// project, and the stack config file path must be resolved from that, not from CWD.
+func TestDefaultRunStatefulUpdateGlobalProjectFromUnrelatedCwd(t *testing.T) {
+	// CWD has no Pulumi.yaml.
+	cwd := t.TempDir()
+	t.Chdir(cwd)
+
+	// $PULUMI_HOME hosts the global fallback project.
+	home := t.TempDir()
+	t.Setenv("PULUMI_HOME", home)
+	proj, root, err := ensureGlobalProject()
+	require.NoError(t, err)
+
+	stackRef := &backend.MockStackReference{
+		StringV:             "organization/" + globalProjectName + "/default",
+		NameV:               tokens.MustParseStackName(globalStackName),
+		FullyQualifiedNameV: "organization/" + globalProjectName + "/default",
+	}
+	var previewCalled bool
+	mockBackend := &backend.MockBackend{
+		PreviewF: func(_ context.Context, _ backend.Stack, op backend.UpdateOperation,
+		) (*deploy.Plan, sdkDisplay.ResourceChanges, error) {
+			previewCalled = true
+			require.Len(t, op.Opts.Engine.TargetSnippets, 1)
+			return nil, nil, nil
+		},
+	}
+	mockStack := &backend.MockStack{
+		RefF:            func() backend.StackReference { return stackRef },
+		ConfigLocationF: func() backend.StackConfigLocation { return backend.StackConfigLocation{IsRemote: false} },
+		DefaultSecretManagerF: func(context.Context, *workspace.ProjectStack) (secrets.Manager, error) {
+			return b64.NewBase64SecretsManager(), nil
+		},
+		SnapshotF: func(context.Context, secrets.Provider) (*deploy.Snapshot, error) {
+			return &deploy.Snapshot{SecretsManager: b64.NewBase64SecretsManager()}, nil
+		},
+		BackendF: func() backend.Backend { return mockBackend },
+	}
+	var stdout, stderr bytes.Buffer
+
+	_, err = DefaultRunStatefulUpdate(
+		t.Context(), pflag.NewFlagSet("test", pflag.ContinueOnError), StatefulUpdateRequest{
+			Snippets: []resource.Snippet{{
+				UUID:       "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+				Name:       "myres",
+				Type:       "azure:index:myResource",
+				Code:       `name = "myres"`,
+				Descriptor: resource.PackageDescriptor{Name: "azure"},
+			}},
+			Stack:  mockStack,
+			DryRun: true,
+			Proj:   proj,
+			Root:   root,
+			Sink:   diag.DefaultSink(&stdout, &stderr, diag.FormatOptions{Color: colors.Never}),
+		},
+	)
+	require.NoError(t, err, "must not fail with a CWD-based project lookup when req.Root is supplied")
+	require.True(t, previewCalled)
 }
 
 //nolint:paralleltest // Uses t.Chdir

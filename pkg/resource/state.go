@@ -41,6 +41,9 @@ type (
 // ExtensionRef identifies an extension parameterization within a deployment.
 type ExtensionRef = apitype.ExtensionRef
 
+// StackFrame records a frame from the time a resource was registered.
+type StackFrame = apitype.StackFrameV1
+
 // State is a structure containing state associated with a resource. This resource may have been serialized and
 // deserialized, or snapshotted from a live graph of resource objects. The value's state is not, however, associated
 // with any runtime objects in memory that may be actively involved in ongoing computations.
@@ -76,7 +79,7 @@ type State struct {
 	CustomTimeouts          CustomTimeouts        // A config block that will be used to configure timeouts for CRUD operations.
 	ImportID                ID                    // the resource's import id, if this was an imported resource.
 	RetainOnDelete          bool                  // if set to True, the providers Delete method will not be called for this resource.
-	DeletedWith             URN                   // If set, the providers Delete method will not be called for this resource if specified resource is being deleted as well.
+	DeletedWith             URN                   // If set, the providers Delete method will not be called for this resource if specified resource is being deleted as well. If the named resource is being replaced, this resource will be replaced as well.
 	ReplaceWith             []URN                 // If set, the URNs of the resources whose replaces will also trigger a replace of this resource.
 	Created                 *time.Time            // If set, the time when the state was initially added to the state file. (i.e. Create, Import)
 	Modified                *time.Time            // If set, the time when the state was last modified in the state file.
@@ -389,10 +392,4 @@ func (s *State) GetAllDependencies() (string, []StateDependency) {
 		}
 	}
 	return s.Provider, allDeps
-}
-
-// StackFrames are used to record the stack at the time a resource is registered.
-type StackFrame struct {
-	// The source position associated with the stack frame.
-	SourcePosition string
 }

@@ -26,6 +26,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/promise"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 )
 
@@ -95,21 +96,19 @@ func TestSnippetReferenceValue(t *testing.T) {
 	urn := resource.URN("urn:pulumi:stack::project::pkg:index:parent$pkg:index:res::name")
 	value := snippetReferenceValue(urn, URNRegistration{
 		ID: "id",
-		Outputs: resource.PropertyMap{
-			"output": resource.NewProperty("value"),
-		},
+		Outputs: property.NewMap(map[string]property.Value{
+			"output": property.New("value"),
+		}),
 	})
 
-	output := value.OutputValue()
-	require.True(t, output.Known)
-	require.Equal(t, []resource.URN{urn}, output.Dependencies)
-	require.Equal(t, resource.PropertyMap{
-		"output": resource.NewProperty("value"),
-		"urn":    resource.NewProperty(string(urn)),
-		"id":     resource.NewProperty("id"),
-		"__name": resource.NewProperty("name"),
-		"__type": resource.NewProperty("pkg:index:res"),
-	}, output.Element.ObjectValue())
+	require.Equal(t, []resource.URN{urn}, value.Dependencies())
+	require.Equal(t, property.New(map[string]property.Value{
+		"output": property.New("value"),
+		"urn":    property.New(string(urn)),
+		"id":     property.New("id"),
+		"__name": property.New("name"),
+		"__type": property.New("pkg:index:res"),
+	}).WithDependencies([]resource.URN{urn}), value)
 }
 
 func TestSnippetSourceRequiresObserver(t *testing.T) {
@@ -221,7 +220,7 @@ func TestMuxSource_MultipleErrorsJoin(t *testing.T) {
 	bCS.Reject(bErr)
 
 	_, err := out.Result(t.Context())
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	require.ErrorIs(t, err, mainErr)
 	require.ErrorIs(t, err, bErr)
 }
@@ -240,9 +239,8 @@ func TestMuxSource_WaitsForAll(t *testing.T) {
 	mainCS.Fulfill(struct{}{})
 
 	// With one of two sources still pending the mux promise must not be resolved yet.
-	if _, _, ok := out.TryResult(); ok {
-		t.Fatal("mux should not be resolved while a sub-source is still pending")
-	}
+	_, _, ok := out.TryResult()
+	require.False(t, ok, "mux should not be resolved while a sub-source is still pending")
 
 	aCS.Fulfill(struct{}{})
 	_, err := out.Result(t.Context())
@@ -265,9 +263,8 @@ func TestMuxSource_CancelContextStopsWaiting(t *testing.T) {
 	mainCS.Fulfill(struct{}{})
 
 	// While hangCS is pending and ctx is alive, mux should still be waiting.
-	if _, _, ok := out.TryResult(); ok {
-		t.Fatal("mux should still be waiting while a sub-source is pending and ctx is alive")
-	}
+	_, _, ok := out.TryResult()
+	require.False(t, ok, "mux should still be waiting while a sub-source is pending and ctx is alive")
 
 	// Cancelling the ctx wakes the still-blocked waiter and the mux resolves.
 	cancel()

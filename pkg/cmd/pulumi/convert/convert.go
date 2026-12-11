@@ -26,7 +26,6 @@ import (
 	"strings"
 
 	"github.com/blang/semver"
-	"github.com/hashicorp/go-multierror"
 	"github.com/hashicorp/hcl/v2"
 	hclsyntax "github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/syntax"
 	"github.com/pulumi/pulumi/pkg/v3/pluginstorage"
@@ -82,9 +81,9 @@ func NewConvertCmd(lm cmdBackend.LoginManager, ws pkgWorkspace.Context) *cobra.C
 			"\n" +
 			"Valid source languages: yaml, terraform, bicep, arm, kubernetes\n" +
 			"\n" +
-			"Valid target languages: typescript, python, csharp, go, java, yaml" +
+			"Valid target languages: typescript, python, csharp, go, java, yaml\n" +
 			"\n" +
-			"Example command usage:" +
+			"Example command usage:\n" +
 			"\n" +
 			"    pulumi convert --from yaml --language java --out . \n" +
 			"\n\n" +
@@ -178,21 +177,17 @@ func safePclBindDirectory(sourceDirectory string, loader schema.ReferenceLoader,
 
 // pclGenerateProject writes out a pcl.Program directly as .pp files
 func pclGenerateProject(
-	sourceDirectory, targetDirectory string, proj *workspace.Project, loader schema.ReferenceLoader, strict bool,
+	sourceDirectory, targetDirectory string, proj *workspace.Project, loader schema.ReferenceLoader,
+	_ convert.Mapper, strict bool,
 ) (hcl.Diagnostics, error) {
 	_, diagnostics, bindErr := safePclBindDirectory(sourceDirectory, loader, strict)
 	// We always try to copy the source directory to the target directory even if binding failed
 	copyErr := aferoUtil.CopyDir(afero.NewOsFs(), sourceDirectory, targetDirectory, nil)
-	// And then we return the combined diagnostics and errors
-	var err error
-	if bindErr != nil || copyErr != nil {
-		err = multierror.Append(bindErr, copyErr)
-	}
-	return diagnostics, err
+	return diagnostics, errors.Join(bindErr, copyErr)
 }
 
 type projectGeneratorFunction func(
-	string, string, *workspace.Project, schema.ReferenceLoader, bool,
+	string, string, *workspace.Project, schema.ReferenceLoader, convert.Mapper, bool,
 ) (hcl.Diagnostics, error)
 
 func runConvert(
@@ -227,7 +222,11 @@ func runConvert(
 	// the plugin context uses the output directory as the working directory
 	// of the generated program because in general, where Pulumi.yaml lives is
 	// the root of the project.
-	pCtx, err := packages.NewPluginContext(outDir, reg)
+	cloudCredentialEnv, err := cmdBackend.PluginCloudCredentialEnv(ctx, ws, lm, nil)
+	if err != nil {
+		return err
+	}
+	pCtx, err := packages.NewPluginContext(outDir, reg, cloudCredentialEnv)
 	if err != nil {
 		return fmt.Errorf("create plugin host: %w", err)
 	}
@@ -263,6 +262,7 @@ func runConvert(
 			sourceDirectory, targetDirectory string,
 			proj *workspace.Project,
 			loader schema.ReferenceLoader,
+			mapper convert.Mapper,
 			strict bool,
 		) (hcl.Diagnostics, error) {
 			contract.Requiref(proj != nil, "proj", "must not be nil")
@@ -273,7 +273,10 @@ func runConvert(
 			}
 
 			loaderServer := schema.NewLoaderServer(loader)
-			grpcServer, err := plugin.NewServer(pCtx, schema.LoaderRegistration(loaderServer))
+			mapperServer := convert.NewMapperServer(mapper)
+			grpcServer, err := plugin.NewServer(pCtx,
+				schema.LoaderRegistration(loaderServer),
+				convert.MapperRegistration(mapperServer))
 			if err != nil {
 				return nil, err
 			}
@@ -288,7 +291,7 @@ func runConvert(
 			var diags hcl.Diagnostics
 			ds, err := languagePlugin.GenerateProject(ctx,
 				sourceDirectory, targetDirectory, projectJSON,
-				strict, grpcServer.Addr(), nil /*localDependencies*/)
+				strict, grpcServer.Addr(), grpcServer.Addr(), nil /*localDependencies*/)
 			diags = append(diags, ds...)
 			if err != nil {
 				return nil, err
@@ -474,7 +477,7 @@ func runConvert(
 	}
 
 	pCtx.Diag.Infof(diag.Message("", "Converting to %s..."), language)
-	diagnostics, err := projectGenerator(pclDirectory, outDir, proj, loader, strict)
+	diagnostics, err := projectGenerator(pclDirectory, outDir, proj, loader, mapper, strict)
 	// If we have error diagnostics then program generation failed, print an error to the user that they
 	// should raise an issue about this
 	if diagnostics.HasErrors() {
@@ -526,8 +529,13 @@ func runConvert(
 			return err
 		}
 		defer contract.IgnoreClose(pluginHost) // host is owned here, closed after the context
+		cloudCredentialEnv, err := cmdBackend.PluginCloudCredentialEnv(ctx, ws, lm, proj)
+		if err != nil {
+			return err
+		}
 		_, main, pctx, err := engine.ProjectInfoContext(
 			ctx, projinfo, pluginHost, cmdutil.Diag(), cmdutil.Diag(), false, nil, nil,
+			cloudCredentialEnv,
 		)
 		if err != nil {
 			return err

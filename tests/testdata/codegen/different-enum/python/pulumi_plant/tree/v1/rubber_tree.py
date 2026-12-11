@@ -122,7 +122,7 @@ class RubberTree(pulumi.CustomResource):
     def __init__(__self__,
                  resource_name: str,
                  opts: Optional[pulumi.ResourceOptions] = None,
-                 container: pulumi.Input[Optional[Union['_root_inputs.ContainerArgs', '_root_inputs.ContainerArgsDict']]] = None,
+                 container: pulumi.Input[Optional[Union['_root_inputs.ContainerArgs', '_root_inputs.ContainerArgsDict', '_root_outputs.Container']]] = None,
                  diameter: pulumi.Input[Optional['Diameter']] = None,
                  farm: pulumi.Input[Optional[Union['Farm', _builtins.str]]] = None,
                  size: pulumi.Input[Optional['TreeSize']] = None,
@@ -158,7 +158,7 @@ class RubberTree(pulumi.CustomResource):
     def _internal_init(__self__,
                  resource_name: str,
                  opts: Optional[pulumi.ResourceOptions] = None,
-                 container: pulumi.Input[Optional[Union['_root_inputs.ContainerArgs', '_root_inputs.ContainerArgsDict']]] = None,
+                 container: pulumi.Input[Optional[Union['_root_inputs.ContainerArgs', '_root_inputs.ContainerArgsDict', '_root_outputs.Container']]] = None,
                  diameter: pulumi.Input[Optional['Diameter']] = None,
                  farm: pulumi.Input[Optional[Union['Farm', _builtins.str]]] = None,
                  size: pulumi.Input[Optional['TreeSize']] = None,
@@ -218,6 +218,14 @@ class RubberTree(pulumi.CustomResource):
         __props__.__dict__["size"] = None
         __props__.__dict__["type"] = None
         return RubberTree(resource_name, opts=opts, __props__=__props__)
+
+    @staticmethod
+    def exists(id: pulumi.Input[str],
+            opts: Optional[pulumi.ResourceOptions] = None,
+            farm: pulumi.Input[Optional[Union['Farm', _builtins.str]]] = None) -> pulumi.Output[bool]:
+        __props__: dict = {}
+        __props__["farm"] = farm
+        return pulumi.runtime.exists_resource(None, 'plant:tree/v1:RubberTree', id, __props__, opts or pulumi.ResourceOptions())
 
     @_builtins.property
     @pulumi.getter

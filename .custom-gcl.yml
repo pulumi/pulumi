@@ -1,14 +1,18 @@
-# Builds a custom golangci-lint binary that includes the requiredfield and
-# noosexit linters as module plugins. The version below must match
-# GOLANGCI_LINT_VERSION in .github/workflows/ci-lint.yml.
+# Builds a custom golangci-lint binary that includes the requiredfield,
+# noosexit, testifymsg and propertycopy linters as module plugins. The version
+# below must match GOLANGCI_LINT_VERSION in .github/workflows/ci-lint.yml.
 #
 # Build with: golangci-lint custom
 # Result:     bin/custom-gcl
-version: v2.12.2
+version: v2.14.0
 name: custom-gcl
 destination: ./bin
 plugins:
+  - module: github.com/pulumi/pulumi/.golangci/plugins/propertycopy
+    path: ./.golangci/plugins/propertycopy
   - module: github.com/pulumi/pulumi/.golangci/plugins/requiredfield
     path: ./.golangci/plugins/requiredfield
   - module: github.com/pulumi/pulumi/.golangci/plugins/noosexit
     path: ./.golangci/plugins/noosexit
+  - module: github.com/pulumi/pulumi/.golangci/plugins/testifymsg
+    path: ./.golangci/plugins/testifymsg

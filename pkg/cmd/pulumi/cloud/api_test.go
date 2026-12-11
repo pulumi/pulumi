@@ -152,9 +152,9 @@ func TestResolveBindings_MissingParamErrorSuggestsFlag(t *testing.T) {
 		},
 	}
 	_, _, err := resolveBindings(mr, nil, nil)
-	require.Error(t, err)
-	var apiErr *APIError
-	require.True(t, errors.As(err, &apiErr))
+	require.Error(t, err) //nolint:forbidigo // pre-existing
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
 	assert.Equal(t, ErrMissingContext, apiErr.Envelope.Error.Code)
 	joined := strings.Join(apiErr.Envelope.Error.Suggestions, "|")
 	assert.Contains(t, joined, "-F poolId=")
@@ -174,9 +174,9 @@ func TestResolveBindings_NullFieldRejected(t *testing.T) {
 		{Key: "poolId", Value: nil},
 	}
 	_, _, err := resolveBindings(mr, fields, nil)
-	require.Error(t, err)
-	var apiErr *APIError
-	require.True(t, errors.As(err, &apiErr))
+	require.Error(t, err) //nolint:forbidigo // pre-existing
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
 	assert.Equal(t, ErrInvalidFlags, apiErr.Envelope.Error.Code)
 }
 
@@ -259,9 +259,9 @@ func TestNegotiateAccept_MarkdownNotDeclared(t *testing.T) {
 		SuccessContentTypes: []string{"application/json"},
 	}
 	_, err := negotiateAccept(op, "markdown")
-	require.Error(t, err)
-	var apiErr *APIError
-	require.True(t, errors.As(err, &apiErr))
+	require.Error(t, err) //nolint:forbidigo // pre-existing
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
 	assert.Equal(t, ErrInvalidFlags, apiErr.Envelope.Error.Code)
 	joined := strings.Join(apiErr.Envelope.Error.Suggestions, "|")
 	assert.Contains(t, joined, "application/json")
@@ -271,9 +271,9 @@ func TestNegotiateAccept_MarkdownNotDeclared(t *testing.T) {
 func TestNegotiateAccept_InvalidValue(t *testing.T) {
 	t.Parallel()
 	_, err := negotiateAccept(&Operation{}, "yaml")
-	require.Error(t, err)
-	var apiErr *APIError
-	require.True(t, errors.As(err, &apiErr))
+	require.Error(t, err) //nolint:forbidigo // pre-existing
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
 	assert.Equal(t, ErrInvalidFlags, apiErr.Envelope.Error.Code)
 }
 
@@ -543,9 +543,9 @@ func TestValidateFlagCombos_BodyAndInputMutuallyExclusive(t *testing.T) {
 		body:            `{"a":1}`,
 		input:           "payload.json",
 	})
-	require.Error(t, err)
-	var apiErr *APIError
-	require.True(t, errors.As(err, &apiErr))
+	require.Error(t, err) //nolint:forbidigo // pre-existing
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
 	assert.Equal(t, ErrInvalidFlags, apiErr.Envelope.Error.Code)
 	assert.Equal(t, cmdutil.ExitConfigurationError, apiErr.ExitCode)
 }
@@ -561,9 +561,9 @@ func TestValidateFlagCombos_SilentAndVerboseMutuallyExclusive(t *testing.T) {
 		silent:          true,
 		verbose:         true,
 	})
-	require.Error(t, err)
-	var apiErr *APIError
-	require.True(t, errors.As(err, &apiErr))
+	require.Error(t, err) //nolint:forbidigo // pre-existing
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
 	assert.Equal(t, ErrInvalidFlags, apiErr.Envelope.Error.Code)
 	assert.Equal(t, cmdutil.ExitConfigurationError, apiErr.ExitCode)
 }
@@ -720,6 +720,7 @@ func TestEmitDryRun_Envelope(t *testing.T) {
 		assert.Equal(t, "POST", env.DryRun.Plan.Method)
 		assert.Equal(t, "https://example.test/api/x?y=1", env.DryRun.Plan.URL)
 		assert.Equal(t, "token ***", env.DryRun.Plan.Headers["Authorization"])
+		assert.Equal(t, "application/json, "+client.AcceptAPIVersion(), env.DryRun.Plan.Headers["Accept"])
 		assert.Equal(t, "application/json", env.DryRun.Plan.Headers["Content-Type"])
 		assert.Equal(t, "abc", env.DryRun.Plan.Headers["X-Trace"])
 		assert.JSONEq(t, `{"name":"acme"}`, string(env.DryRun.Plan.Body))
@@ -762,6 +763,7 @@ func TestDumpRequestVerbose_DropsUserAuthorization(t *testing.T) {
 	assert.Contains(t, stderr, "Authorization: token ***",
 		"the redacted Authorization line must still appear")
 	assert.Contains(t, stderr, "X-Trace: abc")
+	assert.Contains(t, stderr, "> Accept: application/json, "+client.AcceptAPIVersion()+"\n")
 }
 
 // fakeBody wraps a reader with a no-op Close so we can hand-build *http.Response
@@ -818,26 +820,39 @@ func TestHandleResponse(t *testing.T) {
 		var buf bytes.Buffer
 		err := handleResponse(&buf, io.Discard, newResp(500, "application/json", `{"code":500}`),
 			&apiCommand{silent: true})
-		require.Error(t, err)
-		var apiErr *APIError
-		require.True(t, errors.As(err, &apiErr))
+		require.Error(t, err) //nolint:forbidigo // pre-existing
+		apiErr, ok := errors.AsType[*APIError](err)
+		require.True(t, ok)
 		assert.Equal(t, cmdutil.ExitCodeError, apiErr.ExitCode)
 	})
 	t.Run("4xx_returns_apierror", func(t *testing.T) {
 		t.Parallel()
 		err := handleResponse(io.Discard, io.Discard, newResp(404, "application/json", `{"code":404}`), &apiCommand{})
-		require.Error(t, err)
-		var apiErr *APIError
-		require.True(t, errors.As(err, &apiErr))
+		require.Error(t, err) //nolint:forbidigo // pre-existing
+		apiErr, ok := errors.AsType[*APIError](err)
+		require.True(t, ok)
 		assert.Equal(t, cmdutil.ExitCodeError, apiErr.ExitCode)
 		assert.Equal(t, ErrHTTP4xx, apiErr.Envelope.Error.Code)
 	})
 	t.Run("401_returns_auth_apierror", func(t *testing.T) {
 		t.Parallel()
 		err := handleResponse(io.Discard, io.Discard, newResp(401, "application/json", `{"code":401}`), &apiCommand{})
-		require.Error(t, err)
-		var apiErr *APIError
-		require.True(t, errors.As(err, &apiErr))
+		require.Error(t, err) //nolint:forbidigo // pre-existing
+		apiErr, ok := errors.AsType[*APIError](err)
+		require.True(t, ok)
 		assert.Equal(t, cmdutil.ExitAuthenticationError, apiErr.ExitCode)
 	})
+}
+
+func TestWriteCLICommandHint(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	writeCLICommandHint(&buf, "ListAccounts")
+	assert.Empty(t, buf.String())
+
+	writeCLICommandHint(&buf, "ListPolicyIssues")
+	assert.Equal(t,
+		"ListPolicyIssues has a dedicated command; run `pulumi policy issue list` instead of `pulumi api`.\n",
+		buf.String())
 }

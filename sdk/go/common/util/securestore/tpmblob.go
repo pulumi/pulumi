@@ -36,9 +36,9 @@ func encodeSealedBlob(priv, pub []byte) ([]byte, error) {
 		return nil, fmt.Errorf("TPM sealed blob is implausibly large (%d/%d bytes)", len(priv), len(pub))
 	}
 	out := make([]byte, 0, 4+len(priv)+len(pub))
-	out = binary.BigEndian.AppendUint16(out, uint16(len(priv))) //nolint:gosec // bounds checked above
+	out = binary.BigEndian.AppendUint16(out, uint16(len(priv)))
 	out = append(out, priv...)
-	out = binary.BigEndian.AppendUint16(out, uint16(len(pub))) //nolint:gosec // bounds checked above
+	out = binary.BigEndian.AppendUint16(out, uint16(len(pub)))
 	out = append(out, pub...)
 	return out, nil
 }
@@ -48,14 +48,14 @@ func encodeSealedBlob(priv, pub []byte) ([]byte, error) {
 func decodeSealedBlob(blob []byte) (priv, pub []byte, err error) {
 	priv, rest, err := readSealedChunk(blob)
 	if err != nil {
-		return nil, nil, fmt.Errorf("stored key is corrupt (bad TPM blob): %w", err)
+		return nil, nil, fmt.Errorf("%w (bad TPM blob): %w", ErrKeyCorrupt, err)
 	}
 	pub, rest, err = readSealedChunk(rest)
 	if err != nil {
-		return nil, nil, fmt.Errorf("stored key is corrupt (bad TPM blob): %w", err)
+		return nil, nil, fmt.Errorf("%w (bad TPM blob): %w", ErrKeyCorrupt, err)
 	}
 	if len(rest) != 0 {
-		return nil, nil, fmt.Errorf("stored key is corrupt (%d trailing bytes in TPM blob)", len(rest))
+		return nil, nil, fmt.Errorf("%w (%d trailing bytes in TPM blob)", ErrKeyCorrupt, len(rest))
 	}
 	return priv, pub, nil
 }

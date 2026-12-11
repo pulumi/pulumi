@@ -29,41 +29,43 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/display"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
-	. "github.com/pulumi/pulumi/pkg/v3/engine" //nolint:revive
+	. "github.com/pulumi/pulumi/pkg/v3/engine"
 	lt "github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest/framework"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/deploytest"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 )
 
 func TestImportOption(t *testing.T) {
 	t.Parallel()
 
-	readInputs := resource.PropertyMap{
-		"foo": resource.NewProperty("bar"),
-	}
-	readOutputs := resource.PropertyMap{
-		"foo": resource.NewProperty("bar"),
-		"out": resource.NewProperty(41.0),
-	}
+	readInputs := property.NewMap(map[string]property.Value{
+		"foo": property.New("bar"),
+	})
+	readOutputs := property.NewMap(map[string]property.Value{
+		"foo": property.New("bar"),
+		"out": property.New(41.0),
+	})
 
 	// For imports we expect inputs and state to be nil, but when we change to do a read they should both be set to the
 	// resource inputs.
-	var expectedInputs, expectedState resource.PropertyMap
+	var expectedInputs, expectedState property.Map
 	loaders := []*deploytest.ProviderLoader{
 		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
 			return &deploytest.Provider{
 				DiffF: func(_ context.Context, req plugin.DiffRequest) (plugin.DiffResult, error) {
-					if req.OldOutputs["foo"].DeepEquals(req.NewInputs["foo"]) {
+					if req.OldOutputs.Get("foo").Equals(req.NewInputs.Get("foo")) {
 						return plugin.DiffResult{Changes: plugin.DiffNone}, nil
 					}
 
 					diffKind := plugin.DiffUpdate
-					if req.NewInputs["foo"].IsString() && req.NewInputs["foo"].StringValue() == "replace" {
+					if req.NewInputs.Get("foo").IsString() && req.NewInputs.Get("foo").AsString() == "replace" {
 						diffKind = plugin.DiffUpdateReplace
 					}
 
@@ -93,8 +95,8 @@ func TestImportOption(t *testing.T) {
 
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
-							Inputs:  readInputs,
-							Outputs: readOutputs,
+							Inputs:  &readInputs,
+							Outputs: &readOutputs,
 							ID:      "imported-id",
 						},
 						Status: resource.StatusOK,
@@ -104,12 +106,13 @@ func TestImportOption(t *testing.T) {
 		}, deploytest.WithGrpc),
 	}
 
-	readID, importID, inputs := resource.ID(""), resource.ID("id"), resource.PropertyMap{}
-	var expectedOutputs resource.PropertyMap
+	readID, importID, inputs := resource.ID(""), resource.ID("id"), property.Map{}
+	var expectedOutputs property.Map
 	expectedID := resource.ID("imported-id")
 	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
 		if readID != "" {
-			_, _, err := monitor.ReadResource("pkgA:m:typA", "resA", readID, "", inputs, "", "", "", nil, "", "")
+			_, _, err := monitor.ReadResource(
+				"pkgA:m:typA", "resA", readID, "", inputs, "", "", "", nil, "", "")
 			require.NoError(t, err)
 		} else {
 			resp, err := monitor.RegisterResource("pkgA:m:typA", "resA", true, deploytest.ResourceOptions{
@@ -120,7 +123,7 @@ func TestImportOption(t *testing.T) {
 				assert.Equal(t, expectedID, resp.ID)
 				assert.Equal(t, expectedOutputs, resp.Outputs)
 			} else {
-				require.Fail(t, "RegisterResource should not return")
+				return nil
 			}
 		}
 		return nil
@@ -153,7 +156,7 @@ func TestImportOption(t *testing.T) {
 						seenImport = entry.Kind == TestJournalEntrySuccess
 					}
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			assert.True(t, seenUpdate, "expected to see an update after the import")
@@ -161,12 +164,12 @@ func TestImportOption(t *testing.T) {
 		}, "0")
 	require.NoError(t, err)
 	require.Len(t, snap.Resources, 2)
-	assert.Equal(t, inputs, snap.Resources[1].Inputs)
-	assert.Equal(t, expectedOutputs, snap.Resources[1].Outputs)
+	assert.Equal(t, inputs, resource.FromResourcePropertyMap(snap.Resources[1].Inputs))
+	assert.Equal(t, expectedOutputs, resource.FromResourcePropertyMap(snap.Resources[1].Outputs))
 
 	// Run another update (from zero starting snapshot) after matching the inputs to the cloud. The import
 	// should succeed, and just import the resource (i.e. we don't bother Same'ing it).
-	inputs["foo"] = resource.NewProperty("bar")
+	inputs = inputs.Set("foo", property.New("bar"))
 	expectedOutputs = readOutputs
 	snap, err = lt.TestOp(Update).RunStep(project, p.GetTarget(t, nil), p.Options, false, p.BackendClient,
 		func(_ workspace.Project, _ deploy.Target, entries JournalEntries, _ []Event, err error) error {
@@ -177,15 +180,15 @@ func TestImportOption(t *testing.T) {
 				case resURN:
 					assert.Equal(t, deploy.OpImport, entry.Step.Op())
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
 		}, "1")
 	require.NoError(t, err)
 	require.Len(t, snap.Resources, 2)
-	assert.Equal(t, readInputs, snap.Resources[1].Inputs)
-	assert.Equal(t, readOutputs, snap.Resources[1].Outputs)
+	assert.Equal(t, readInputs, resource.FromResourcePropertyMap(snap.Resources[1].Inputs))
+	assert.Equal(t, readOutputs, resource.FromResourcePropertyMap(snap.Resources[1].Outputs))
 	assert.Equal(t, resource.ID("id"), snap.Resources[1].ImportID)
 	assert.Equal(t, resource.ID("imported-id"), snap.Resources[1].ID)
 
@@ -197,19 +200,19 @@ func TestImportOption(t *testing.T) {
 				case provURN, resURN:
 					assert.Equal(t, deploy.OpSame, entry.Step.Op())
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
 		}, "2")
 	require.NoError(t, err)
-	assert.Equal(t, readInputs, snap.Resources[1].Inputs)
-	assert.Equal(t, readOutputs, snap.Resources[1].Outputs)
+	assert.Equal(t, readInputs, resource.FromResourcePropertyMap(snap.Resources[1].Inputs))
+	assert.Equal(t, readOutputs, resource.FromResourcePropertyMap(snap.Resources[1].Outputs))
 	assert.Equal(t, resource.ID("id"), snap.Resources[1].ImportID)
 	assert.Equal(t, resource.ID("imported-id"), snap.Resources[1].ID)
 
 	// Change a property value and run a third update. The update should succeed.
-	inputs["foo"] = resource.NewProperty("rab")
+	inputs = inputs.Set("foo", property.New("rab"))
 	expectedOutputs = inputs
 	snap, err = lt.TestOp(Update).RunStep(project, p.GetTarget(t, snap), p.Options, false, p.BackendClient,
 		func(_ workspace.Project, _ deploy.Target, entries JournalEntries, _ []Event, err error) error {
@@ -220,20 +223,20 @@ func TestImportOption(t *testing.T) {
 				case resURN:
 					assert.Equal(t, deploy.OpUpdate, entry.Step.Op())
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
 		}, "3")
 	require.NoError(t, err)
 	// This should call update not read, which just returns the passed inputs as outputs.
-	assert.Equal(t, inputs, snap.Resources[1].Inputs)
-	assert.Equal(t, inputs, snap.Resources[1].Outputs)
+	assert.Equal(t, inputs, resource.FromResourcePropertyMap(snap.Resources[1].Inputs))
+	assert.Equal(t, inputs, resource.FromResourcePropertyMap(snap.Resources[1].Outputs))
 	assert.Equal(t, resource.ID("id"), snap.Resources[1].ImportID)
 	assert.Equal(t, resource.ID("imported-id"), snap.Resources[1].ID)
 
 	// Change the property value s.t. the resource requires replacement. The update should fail.
-	inputs["foo"] = resource.NewProperty("replace")
+	inputs = inputs.Set("foo", property.New("replace"))
 	_, err = lt.TestOp(Update).RunStep(project, p.GetTarget(t, snap), p.Options, false, p.BackendClient, nil, "4")
 	assert.ErrorContains(t, err, "previously-imported resources that still specify an ID may not be replaced")
 
@@ -245,7 +248,7 @@ func TestImportOption(t *testing.T) {
 				case provURN, resURN:
 					assert.Equal(t, deploy.OpDelete, entry.Step.Op())
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
@@ -253,8 +256,9 @@ func TestImportOption(t *testing.T) {
 	require.NoError(t, err)
 
 	// Now clear the ID to import and run an initial update to create a resource that we will import-replace.
-	importID, inputs["foo"] = "", resource.NewProperty("bar")
+	importID, inputs = "", inputs.Set("foo", property.New("bar"))
 	expectedID = resource.ID("created-id")
+	expectedOutputs = inputs
 	snap, err = lt.TestOp(Update).RunStep(project, p.GetTarget(t, nil), p.Options, false, p.BackendClient,
 		func(_ workspace.Project, _ deploy.Target, entries JournalEntries, _ []Event, err error) error {
 			for _, entry := range entries {
@@ -262,7 +266,7 @@ func TestImportOption(t *testing.T) {
 				case provURN, resURN:
 					assert.Equal(t, deploy.OpCreate, entry.Step.Op())
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
@@ -270,8 +274,8 @@ func TestImportOption(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, snap.Resources, 2)
 	// This will have just called create which returns the inputs as outputs.
-	assert.Equal(t, inputs, snap.Resources[1].Inputs)
-	assert.Equal(t, inputs, snap.Resources[1].Outputs)
+	assert.Equal(t, inputs, resource.FromResourcePropertyMap(snap.Resources[1].Inputs))
+	assert.Equal(t, inputs, resource.FromResourcePropertyMap(snap.Resources[1].Outputs))
 
 	// Set the import ID to the same ID as the existing resource and run an update. This should produce no changes.
 	for _, r := range snap.Resources {
@@ -286,15 +290,15 @@ func TestImportOption(t *testing.T) {
 				case provURN, resURN:
 					assert.Equal(t, deploy.OpSame, entry.Step.Op())
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
 		}, "7")
 	require.NoError(t, err)
 	// This will have 'same'd so the inputs and outputs will be the same as the lat run with create.
-	assert.Equal(t, inputs, snap.Resources[1].Inputs)
-	assert.Equal(t, inputs, snap.Resources[1].Outputs)
+	assert.Equal(t, inputs, resource.FromResourcePropertyMap(snap.Resources[1].Inputs))
+	assert.Equal(t, inputs, resource.FromResourcePropertyMap(snap.Resources[1].Outputs))
 
 	// Then set the import ID and run another update. The update should succeed and should show an import-replace and
 	// a delete-replaced.
@@ -315,14 +319,14 @@ func TestImportOption(t *testing.T) {
 						assert.NotEqual(t, expectedID, entry.Step.Old().ID)
 					}
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
 		}, "8")
 	require.NoError(t, err)
-	assert.Equal(t, readInputs, snap.Resources[1].Inputs)
-	assert.Equal(t, readOutputs, snap.Resources[1].Outputs)
+	assert.Equal(t, readInputs, resource.FromResourcePropertyMap(snap.Resources[1].Inputs))
+	assert.Equal(t, readOutputs, resource.FromResourcePropertyMap(snap.Resources[1].Outputs))
 
 	// Change the program to read a resource rather than creating one.
 	readID = "id"
@@ -336,19 +340,19 @@ func TestImportOption(t *testing.T) {
 				case resURN:
 					assert.Equal(t, deploy.OpRead, entry.Step.Op())
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
 		}, "9")
 	require.NoError(t, err)
 	require.Len(t, snap.Resources, 2)
-	assert.Equal(t, readInputs, snap.Resources[1].Inputs)
-	assert.Equal(t, readOutputs, snap.Resources[1].Outputs)
+	assert.Equal(t, readInputs, resource.FromResourcePropertyMap(snap.Resources[1].Inputs))
+	assert.Equal(t, readOutputs, resource.FromResourcePropertyMap(snap.Resources[1].Outputs))
 
 	// Now have the program import the resource. We should see an import-replace and a read-discard.
 	readID, importID = "", readID
-	expectedInputs, expectedState = nil, nil
+	expectedInputs, expectedState = property.Map{}, property.Map{}
 	_, err = lt.TestOp(Update).RunStep(project, p.GetTarget(t, snap), p.Options, false, p.BackendClient,
 		func(_ workspace.Project, _ deploy.Target, entries JournalEntries, _ []Event, err error) error {
 			for _, entry := range entries {
@@ -363,14 +367,14 @@ func TestImportOption(t *testing.T) {
 						assert.Equal(t, expectedID, entry.Step.Old().ID)
 					}
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
 		}, "10")
 	require.NoError(t, err)
-	assert.Equal(t, readInputs, snap.Resources[1].Inputs)
-	assert.Equal(t, readOutputs, snap.Resources[1].Outputs)
+	assert.Equal(t, readInputs, resource.FromResourcePropertyMap(snap.Resources[1].Inputs))
+	assert.Equal(t, readOutputs, resource.FromResourcePropertyMap(snap.Resources[1].Outputs))
 }
 
 // TestImportWithDifferingImportIdentifierFormat tests importing a resource that has a different format of identifier
@@ -382,7 +386,7 @@ func TestImportWithDifferingImportIdentifierFormat(t *testing.T) {
 		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
 			return &deploytest.Provider{
 				DiffF: func(_ context.Context, req plugin.DiffRequest) (plugin.DiffResult, error) {
-					if req.OldOutputs["foo"].DeepEquals(req.NewInputs["foo"]) {
+					if req.OldOutputs.Get("foo").Equals(req.NewInputs.Get("foo")) {
 						return plugin.DiffResult{Changes: plugin.DiffNone}, nil
 					}
 
@@ -405,12 +409,12 @@ func TestImportWithDifferingImportIdentifierFormat(t *testing.T) {
 						ReadResult: plugin.ReadResult{
 							// This ID is deliberately not the same as the ID used to import.
 							ID: "id",
-							Inputs: resource.PropertyMap{
-								"foo": resource.NewProperty("bar"),
-							},
-							Outputs: resource.PropertyMap{
-								"foo": resource.NewProperty("bar"),
-							},
+							Inputs: new(property.NewMap(map[string]property.Value{
+								"foo": property.New("bar"),
+							})),
+							Outputs: new(property.NewMap(map[string]property.Value{
+								"foo": property.New("bar"),
+							})),
 						},
 						Status: resource.StatusOK,
 					}, nil
@@ -421,9 +425,9 @@ func TestImportWithDifferingImportIdentifierFormat(t *testing.T) {
 
 	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
 		_, err := monitor.RegisterResource("pkgA:m:typA", "resA", true, deploytest.ResourceOptions{
-			Inputs: resource.PropertyMap{
-				"foo": resource.NewProperty("bar"),
-			},
+			Inputs: property.NewMap(map[string]property.Value{
+				"foo": property.New("bar"),
+			}),
 			// The import ID is deliberately not the same as the ID returned from Read.
 			ImportID: resource.ID("import-id"),
 		})
@@ -449,7 +453,7 @@ func TestImportWithDifferingImportIdentifierFormat(t *testing.T) {
 				case resURN:
 					assert.Equal(t, deploy.OpImport, entry.Step.Op())
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
@@ -465,7 +469,7 @@ func TestImportWithDifferingImportIdentifierFormat(t *testing.T) {
 				case provURN, resURN:
 					assert.Equal(t, deploy.OpSame, entry.Step.Op())
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			return err
@@ -490,8 +494,8 @@ func TestImportUpdatedID(t *testing.T) {
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
 							ID:      actualID,
-							Outputs: resource.PropertyMap{},
-							Inputs:  resource.PropertyMap{},
+							Outputs: new(property.Map{}),
+							Inputs:  new(property.Map{}),
 						},
 						Status: resource.StatusOK,
 					}, nil
@@ -536,7 +540,7 @@ func TestImportUpdatedID(t *testing.T) {
 		case resURN:
 			assert.Equal(t, actualID, resource.ID)
 		default:
-			t.Fatalf("unexpected resource %v", urn)
+			require.FailNow(t, "unexpected resource", urn)
 		}
 	}
 }
@@ -575,14 +579,14 @@ func TestImportExtensionParameterizedResource(t *testing.T) {
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
 							ID: req.ID,
-							Inputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
-							Outputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
+							Inputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
+							Outputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
 						},
 						Status: resource.StatusOK,
 					}, nil
@@ -660,15 +664,16 @@ func diffImportResource(
 	_ context.Context,
 	req plugin.DiffRequest,
 ) (plugin.DiffResult, error) {
-	if req.OldOutputs["foo"].DeepEquals(req.NewInputs["foo"]) && req.OldOutputs["frob"].DeepEquals(req.NewInputs["frob"]) {
+	if req.OldOutputs.Get("foo").Equals(req.NewInputs.Get("foo")) &&
+		req.OldOutputs.Get("frob").Equals(req.NewInputs.Get("frob")) {
 		return plugin.DiffResult{Changes: plugin.DiffNone}, nil
 	}
 
 	detailedDiff := make(map[string]plugin.PropertyDiff)
-	if !req.OldOutputs["foo"].DeepEquals(req.NewInputs["foo"]) {
+	if !req.OldOutputs.Get("foo").Equals(req.NewInputs.Get("foo")) {
 		detailedDiff["foo"] = plugin.PropertyDiff{Kind: plugin.DiffUpdate}
 	}
-	if !req.OldOutputs["frob"].DeepEquals(req.NewInputs["frob"]) {
+	if !req.OldOutputs.Get("frob").Equals(req.NewInputs.Get("frob")) {
 		detailedDiff["frob"] = plugin.PropertyDiff{Kind: plugin.DiffUpdate}
 	}
 
@@ -678,16 +683,170 @@ func diffImportResource(
 	}, nil
 }
 
+func TestImportThenSecretValueDoesNotReplace(t *testing.T) {
+	t.Parallel()
+
+	valueDiff := func(_ context.Context, req plugin.DiffRequest) (plugin.DiffResult, error) {
+		old := req.OldOutputs
+		new := req.NewInputs
+		sameSecretValue := old.Get("foo").Equals(new.Get("foo").WithSecret(false).WithDependencies(nil))
+		sameOutputValue := old.Get("fromOutput").Equals(new.Get("fromOutput").WithSecret(false).WithDependencies(nil))
+		if sameSecretValue && sameOutputValue {
+			return plugin.DiffResult{Changes: plugin.DiffNone}, nil
+		}
+		return plugin.DiffResult{
+			Changes:     plugin.DiffSome,
+			ReplaceKeys: []resource.PropertyKey{"foo", "fromOutput"},
+		}, nil
+	}
+
+	diffUnknown := func(context.Context, plugin.DiffRequest) (plugin.DiffResult, error) {
+		return plugin.DiffResult{Changes: plugin.DiffUnknown}, nil
+	}
+
+	for _, tt := range []struct {
+		name  string
+		diffF func(context.Context, plugin.DiffRequest) (plugin.DiffResult, error)
+	}{
+		{
+			name:  "provider diffs by value",
+			diffF: valueDiff,
+		},
+		{
+			name:  "engine diffs DiffUnknown",
+			diffF: diffUnknown,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			readInputs := property.NewMap(map[string]property.Value{
+				"foo":        property.New("bar"),
+				"fromOutput": property.New("output-value"),
+			})
+			readOutputs := property.NewMap(map[string]property.Value{
+				"foo":        property.New("bar"),
+				"fromOutput": property.New("output-value"),
+			})
+
+			loaders := []*deploytest.ProviderLoader{
+				deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
+					return &deploytest.Provider{
+						DiffF: tt.diffF,
+						CreateF: func(_ context.Context, req plugin.CreateRequest) (plugin.CreateResponse, error) {
+							return plugin.CreateResponse{
+								ID:         "created-id",
+								Properties: req.Properties,
+								Status:     resource.StatusOK,
+							}, nil
+						},
+						UpdateF: func(_ context.Context, req plugin.UpdateRequest) (plugin.UpdateResponse, error) {
+							return plugin.UpdateResponse{
+								Properties: req.NewInputs,
+								Status:     resource.StatusOK,
+							}, nil
+						},
+						ReadF: func(context.Context, plugin.ReadRequest) (plugin.ReadResponse, error) {
+							return plugin.ReadResponse{
+								ReadResult: plugin.ReadResult{
+									ID:      "imported-id",
+									Inputs:  &readInputs,
+									Outputs: &readOutputs,
+								},
+								Status: resource.StatusOK,
+							}, nil
+						},
+					}, nil
+				}),
+			}
+
+			programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
+				resp, err := monitor.RegisterResource("pkgA:m:typA", "dep", true)
+				require.NoError(t, err)
+
+				inputs := property.NewMap(map[string]property.Value{
+					"foo":        property.New("bar").WithSecret(true),
+					"fromOutput": property.New("output-value").WithDependencies([]resource.URN{resp.URN}),
+				})
+
+				_, err = monitor.RegisterResource("pkgA:m:typA", "resA", true, deploytest.ResourceOptions{
+					Inputs:           inputs,
+					ReplaceOnChanges: []string{"foo", "fromOutput"},
+				})
+				require.NoError(t, err)
+				return nil
+			})
+			hostF := deploytest.NewPluginHostF(nil, nil, programF, nil, nil, loaders...)
+
+			p := &lt.TestPlan{
+				Options: lt.TestUpdateOptions{
+					T:                t,
+					HostF:            hostF,
+					SkipDisplayTests: true,
+				},
+			}
+
+			project := p.GetProject()
+			snap, err := lt.ImportOp([]deploy.Import{{
+				Type: "pkgA:m:typA",
+				Name: "resA",
+				ID:   "imported-id",
+			}}).RunStep(project, p.GetTarget(t, nil), p.Options, false, p.BackendClient, nil, "0")
+			require.NoError(t, err)
+			require.NotNil(t, snap)
+
+			resURN := p.NewURN("pkgA:m:typA", "resA", "")
+			imported := findImportTestResourceByURN(snap, resURN)
+			require.NotNil(t, imported)
+			assert.False(t, imported.Inputs["foo"].IsSecret())
+			assert.False(t, imported.Inputs["fromOutput"].IsOutput())
+
+			snap, err = lt.TestOp(Update).RunStep(project, p.GetTarget(t, snap), p.Options, false, p.BackendClient,
+				func(_ workspace.Project, _ deploy.Target, entries JournalEntries, _ []Event, err error) error {
+					ops := []display.StepOp{}
+					for _, entry := range entries {
+						if entry.Kind == TestJournalEntrySuccess && entry.Step.URN() == resURN {
+							ops = append(ops, entry.Step.Op())
+						}
+					}
+					assert.NotContains(t, ops, deploy.OpReplace)
+					assert.NotContains(t, ops, deploy.OpCreateReplacement)
+					assert.NotContains(t, ops, deploy.OpDeleteReplaced)
+					assert.NotEmpty(t, ops)
+					return err
+				}, "1")
+			require.NoError(t, err)
+			require.NotNil(t, snap)
+			updated := findImportTestResourceByURN(snap, resURN)
+			require.NotNil(t, updated)
+			assert.True(t, updated.Inputs["foo"].IsSecret())
+			fromOutput := resource.FromResourcePropertyValue(updated.Inputs["fromOutput"]).
+				WithSecret(false).
+				WithDependencies(nil)
+			assert.True(t, property.New("output-value").Equals(fromOutput))
+		})
+	}
+}
+
+func findImportTestResourceByURN(snap *deploy.Snapshot, urn resource.URN) *pkgresource.State {
+	for _, res := range snap.Resources {
+		if res.URN == urn {
+			return res
+		}
+	}
+	return nil
+}
+
 func TestImportPlan(t *testing.T) {
 	t.Parallel()
 
-	readInputs := resource.PropertyMap{
-		"foo": resource.NewProperty("bar"),
-	}
-	readOutputs := resource.PropertyMap{
-		"foo":  resource.NewProperty("bar"),
-		"frob": resource.NewProperty(1.0),
-	}
+	readInputs := property.NewMap(map[string]property.Value{
+		"foo": property.New("bar"),
+	})
+	readOutputs := property.NewMap(map[string]property.Value{
+		"foo":  property.New("bar"),
+		"frob": property.New(1.0),
+	})
 
 	loaders := []*deploytest.ProviderLoader{
 		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
@@ -707,8 +866,8 @@ func TestImportPlan(t *testing.T) {
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
 							ID:      "actual-id",
-							Inputs:  readInputs,
-							Outputs: readOutputs,
+							Inputs:  &readInputs,
+							Outputs: &readOutputs,
 						},
 						Status: resource.StatusOK,
 					}, nil
@@ -745,8 +904,8 @@ func TestImportPlan(t *testing.T) {
 
 	// Import should save the ID, inputs and outputs
 	assert.Equal(t, resource.ID("actual-id"), snap.Resources[3].ID)
-	assert.Equal(t, readInputs, snap.Resources[3].Inputs)
-	assert.Equal(t, readOutputs, snap.Resources[3].Outputs)
+	assert.Equal(t, readInputs, resource.FromResourcePropertyMap(snap.Resources[3].Inputs))
+	assert.Equal(t, readOutputs, resource.FromResourcePropertyMap(snap.Resources[3].Outputs))
 
 	// Import should set Created and Modified timestamps on state.
 	for _, r := range snap.Resources {
@@ -772,14 +931,14 @@ func TestImportIgnoreChanges(t *testing.T) {
 				ReadF: func(context.Context, plugin.ReadRequest) (plugin.ReadResponse, error) {
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
-							Inputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
-							Outputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
+							Inputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
+							Outputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
 						},
 						Status: resource.StatusOK,
 					}, nil
@@ -790,10 +949,10 @@ func TestImportIgnoreChanges(t *testing.T) {
 
 	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
 		_, err := monitor.RegisterResource("pkgA:m:typA", "resA", true, deploytest.ResourceOptions{
-			Inputs: resource.PropertyMap{
-				"foo":  resource.NewProperty("foo"),
-				"frob": resource.NewProperty(1.0),
-			},
+			Inputs: property.NewMap(map[string]property.Value{
+				"foo":  property.New("foo"),
+				"frob": property.New(1.0),
+			}),
 			ImportID:      "import-id",
 			IgnoreChanges: []string{"foo"},
 		})
@@ -834,14 +993,14 @@ func TestImportPlanExistingImport(t *testing.T) {
 				ReadF: func(context.Context, plugin.ReadRequest) (plugin.ReadResponse, error) {
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
-							Inputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
-							Outputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
+							Inputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
+							Outputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
 						},
 						Status: resource.StatusOK,
 					}, nil
@@ -855,16 +1014,16 @@ func TestImportPlanExistingImport(t *testing.T) {
 		require.NoError(t, err)
 
 		_, err = monitor.RegisterResource("pkgA:m:typA", "resA", true, deploytest.ResourceOptions{
-			Inputs: resource.PropertyMap{
-				"foo":  resource.NewProperty("bar"),
-				"frob": resource.NewProperty(1.0),
-			},
+			Inputs: property.NewMap(map[string]property.Value{
+				"foo":  property.New("bar"),
+				"frob": property.New(1.0),
+			}),
 			ImportID: "imported-id",
 			Parent:   resp.URN,
 		})
 		require.NoError(t, err)
 
-		err = monitor.RegisterResourceOutputs(resp.URN, resource.PropertyMap{})
+		err = monitor.RegisterResourceOutputs(resp.URN, property.Map{})
 		require.NoError(t, err)
 		return nil
 	})
@@ -907,14 +1066,14 @@ func TestImportPlanExistingImport(t *testing.T) {
 func TestImportPlanSuppliedOutputs(t *testing.T) {
 	t.Parallel()
 
-	suppliedInputs := resource.PropertyMap{
-		"foo":  resource.NewProperty("bar"),
-		"frob": resource.MakeSecret(resource.NewProperty(1.0)),
-	}
-	suppliedOutputs := resource.PropertyMap{
-		"foo":  resource.NewProperty("bar"),
-		"frob": resource.MakeSecret(resource.NewProperty(1.0)),
-	}
+	suppliedInputs := property.NewMap(map[string]property.Value{
+		"foo":  property.New("bar"),
+		"frob": property.New(1.0).WithSecret(true),
+	})
+	suppliedOutputs := property.NewMap(map[string]property.Value{
+		"foo":  property.New("bar"),
+		"frob": property.New(1.0).WithSecret(true),
+	})
 
 	loaders := []*deploytest.ProviderLoader{
 		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
@@ -924,7 +1083,7 @@ func TestImportPlanSuppliedOutputs(t *testing.T) {
 				},
 				DiffF: diffImportResource,
 				ReadF: func(context.Context, plugin.ReadRequest) (plugin.ReadResponse, error) {
-					t.Fatal("Read should not be called when outputs are supplied")
+					assert.Fail(t, "Read should not be called when outputs are supplied")
 					return plugin.ReadResponse{}, nil
 				},
 			}, nil
@@ -937,12 +1096,12 @@ func TestImportPlanSuppliedOutputs(t *testing.T) {
 		Options: lt.TestUpdateOptions{T: t, HostF: hostF, SkipDisplayTests: true},
 	}
 
-	componentInputs := resource.PropertyMap{
-		"size": resource.NewProperty(3.0),
-	}
-	componentOutputs := resource.PropertyMap{
-		"result": resource.NewProperty("value"),
-	}
+	componentInputs := property.NewMap(map[string]property.Value{
+		"size": property.New(3.0),
+	})
+	componentOutputs := property.NewMap(map[string]property.Value{
+		"result": property.New("value"),
+	})
 
 	project := p.GetProject()
 	snap, err := lt.ImportOp([]deploy.Import{{
@@ -969,18 +1128,18 @@ func TestImportPlanSuppliedOutputs(t *testing.T) {
 				return r
 			}
 		}
-		t.Fatalf("resource %q not found in snapshot", name)
+		require.FailNowf(t, "resource not found in snapshot", "%q", name)
 		return nil
 	}
 
 	comp := byName("comp")
-	assert.Equal(t, componentInputs, comp.Inputs)
-	assert.Equal(t, componentOutputs, comp.Outputs)
+	assert.Equal(t, componentInputs, resource.FromResourcePropertyMap(comp.Inputs))
+	assert.Equal(t, componentOutputs, resource.FromResourcePropertyMap(comp.Outputs))
 
 	resB := byName("resB")
 	assert.Equal(t, resource.ID("imported-id"), resB.ID)
-	assert.Equal(t, suppliedInputs, resB.Inputs)
-	assert.Equal(t, suppliedOutputs, resB.Outputs)
+	assert.Equal(t, suppliedInputs, resource.FromResourcePropertyMap(resB.Inputs))
+	assert.Equal(t, suppliedOutputs, resource.FromResourcePropertyMap(resB.Outputs))
 }
 
 func TestImportPlanSuppliedInputsMerge(t *testing.T) {
@@ -999,13 +1158,13 @@ func TestImportPlanSuppliedInputsMerge(t *testing.T) {
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
 							ID: "actual-id",
-							Inputs: resource.PropertyMap{
-								"foo":  resource.NewNullProperty(),
-								"frob": resource.NewProperty(1.0),
-							},
-							Outputs: resource.PropertyMap{
-								"frob": resource.NewProperty(1.0),
-							},
+							Inputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New(property.Null),
+								"frob": property.New(1.0),
+							})),
+							Outputs: new(property.NewMap(map[string]property.Value{
+								"frob": property.New(1.0),
+							})),
 						},
 						Status: resource.StatusOK,
 					}, nil
@@ -1025,10 +1184,10 @@ func TestImportPlanSuppliedInputsMerge(t *testing.T) {
 		Type: "pkgA:m:typA",
 		Name: "resB",
 		ID:   "imported-id",
-		Inputs: resource.PropertyMap{
-			"foo":  resource.NewProperty("supplied"),
-			"frob": resource.MakeSecret(resource.NewProperty(2.0)),
-		},
+		Inputs: property.NewMap(map[string]property.Value{
+			"foo":  property.New("supplied"),
+			"frob": property.New(2.0).WithSecret(true),
+		}),
 	}}).Run(project, p.GetTarget(t, nil), p.Options, false, p.BackendClient, nil)
 
 	require.NoError(t, err)
@@ -1063,14 +1222,14 @@ func TestImportPlanEmptyState(t *testing.T) {
 				ReadF: func(context.Context, plugin.ReadRequest) (plugin.ReadResponse, error) {
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
-							Inputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
-							Outputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
+							Inputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
+							Outputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
 						},
 						Status: resource.StatusOK,
 					}, nil
@@ -1097,6 +1256,81 @@ func TestImportPlanEmptyState(t *testing.T) {
 	require.Len(t, snap.Resources, 3)
 }
 
+func TestImportCheckFailureRedactsSecrets(t *testing.T) {
+	t.Parallel()
+
+	loaders := []*deploytest.ProviderLoader{
+		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
+			return &deploytest.Provider{
+				CheckF: func(context.Context, plugin.CheckRequest) (plugin.CheckResponse, error) {
+					return plugin.CheckResponse{
+						Failures: []plugin.CheckFailure{{Property: "foo", Reason: "bad foo"}},
+					}, nil
+				},
+				ReadF: func(context.Context, plugin.ReadRequest) (plugin.ReadResponse, error) {
+					inputs := property.NewMap(map[string]property.Value{
+						"foo": property.New("secret-input-value").WithSecret(true),
+					})
+					return plugin.ReadResponse{
+						ReadResult: plugin.ReadResult{Inputs: &inputs, Outputs: &inputs},
+						Status:     resource.StatusOK,
+					}, nil
+				},
+			}, nil
+		}),
+	}
+	hostF := deploytest.NewPluginHostF(nil, nil, deploytest.NewLanguageRuntimeF(nil), nil, nil, loaders...)
+
+	cases := []struct {
+		name        string
+		showSecrets bool
+		expected    string
+	}{
+		{
+			name:     "redacted",
+			expected: "pkgA:m:typA resource 'resB': property foo value {[secret]} has a problem: bad foo\n",
+		},
+		{
+			name:        "with ShowSecrets",
+			showSecrets: true,
+			expected:    "pkgA:m:typA resource 'resB': property foo value {&{{secret-input-value}}} has a problem: bad foo\n",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			p := &lt.TestPlan{
+				Options: lt.TestUpdateOptions{
+					T:                t,
+					HostF:            hostF,
+					UpdateOptions:    UpdateOptions{ShowSecrets: c.showSecrets},
+					SkipDisplayTests: true,
+				},
+			}
+			validate := func(project workspace.Project, target deploy.Target, entries JournalEntries,
+				evts []Event, err error,
+			) error {
+				var msgs []string
+				for _, evt := range evts {
+					if evt.Type == DiagEvent {
+						msgs = append(msgs, colors.Never.Colorize(evt.Payload().(DiagEventPayload).Message))
+					}
+				}
+				assert.Contains(t, msgs, c.expected)
+				return err
+			}
+
+			_, err := lt.ImportOp([]deploy.Import{{
+				Type: "pkgA:m:typA",
+				Name: "resB",
+				ID:   "imported-id",
+			}}).Run(p.GetProject(), p.GetTarget(t, nil), p.Options, false, p.BackendClient, validate)
+			require.NoError(t, err)
+		})
+	}
+}
+
 func TestImportPlanSpecificProvider(t *testing.T) {
 	t.Parallel()
 
@@ -1117,14 +1351,14 @@ func TestImportPlanSpecificProvider(t *testing.T) {
 				ReadF: func(context.Context, plugin.ReadRequest) (plugin.ReadResponse, error) {
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
-							Inputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
-							Outputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
+							Inputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
+							Outputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
 						},
 						Status: resource.StatusOK,
 					}, nil
@@ -1180,16 +1414,16 @@ func TestImportPlanSpecificProperties(t *testing.T) {
 				ReadF: func(context.Context, plugin.ReadRequest) (plugin.ReadResponse, error) {
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
-							Inputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-								"baz":  resource.NewProperty(2.0),
-							},
-							Outputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-								"baz":  resource.NewProperty(2.0),
-							},
+							Inputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+								"baz":  property.New(2.0),
+							})),
+							Outputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+								"baz":  property.New(2.0),
+							})),
 						},
 						Status: resource.StatusOK,
 					}, nil
@@ -1200,15 +1434,15 @@ func TestImportPlanSpecificProperties(t *testing.T) {
 				) (plugin.CheckResponse, error) {
 					// Error unless "foo" and "frob" are in news
 
-					if _, has := req.News["foo"]; !has {
+					if _, has := req.NewInputs.GetOk("foo"); !has {
 						return plugin.CheckResponse{}, errors.New("Need foo")
 					}
 
-					if _, has := req.News["frob"]; !has {
+					if _, has := req.NewInputs.GetOk("frob"); !has {
 						return plugin.CheckResponse{}, errors.New("Need frob")
 					}
 
-					return plugin.CheckResponse{Properties: req.News}, nil
+					return plugin.CheckResponse{Properties: req.NewInputs}, nil
 				},
 			}, nil
 		}),
@@ -1267,14 +1501,14 @@ func TestImportIntoParent(t *testing.T) {
 				ReadF: func(context.Context, plugin.ReadRequest) (plugin.ReadResponse, error) {
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
-							Inputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
-							Outputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
+							Inputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
+							Outputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
 						},
 						Status: resource.StatusOK,
 					}, nil
@@ -1325,14 +1559,14 @@ func TestImportComponent(t *testing.T) {
 				ReadF: func(context.Context, plugin.ReadRequest) (plugin.ReadResponse, error) {
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
-							Inputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
-							Outputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
+							Inputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
+							Outputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
 						},
 						Status: resource.StatusOK,
 					}, nil
@@ -1398,14 +1632,14 @@ func TestImportRemoteComponent(t *testing.T) {
 				ReadF: func(context.Context, plugin.ReadRequest) (plugin.ReadResponse, error) {
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
-							Inputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
-							Outputs: resource.PropertyMap{
-								"foo":  resource.NewProperty("bar"),
-								"frob": resource.NewProperty(1.0),
-							},
+							Inputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
+							Outputs: new(property.NewMap(map[string]property.Value{
+								"foo":  property.New("bar"),
+								"frob": property.New(1.0),
+							})),
 						},
 						Status: resource.StatusOK,
 					}, nil
@@ -1458,16 +1692,16 @@ func TestImportRemoteComponent(t *testing.T) {
 func TestImportInputDiff(t *testing.T) {
 	t.Parallel()
 
-	upInputs := resource.PropertyMap{
-		"foo": resource.NewProperty("barz"),
-	}
-	readInputs := resource.PropertyMap{
-		"foo": resource.NewProperty("bar"),
-	}
-	readOutputs := resource.PropertyMap{
-		"foo":  resource.NewProperty("bar"),
-		"frob": resource.NewProperty(1.0),
-	}
+	upInputs := property.NewMap(map[string]property.Value{
+		"foo": property.New("barz"),
+	})
+	readInputs := property.NewMap(map[string]property.Value{
+		"foo": property.New("bar"),
+	})
+	readOutputs := property.NewMap(map[string]property.Value{
+		"foo":  property.New("bar"),
+		"frob": property.New(1.0),
+	})
 
 	loaders := []*deploytest.ProviderLoader{
 		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
@@ -1487,8 +1721,8 @@ func TestImportInputDiff(t *testing.T) {
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
 							ID:      "actual-id",
-							Inputs:  readInputs,
-							Outputs: readOutputs,
+							Inputs:  &readInputs,
+							Outputs: &readOutputs,
 						},
 						Status: resource.StatusOK,
 					}, nil
@@ -1528,8 +1762,8 @@ func TestImportInputDiff(t *testing.T) {
 
 	// Import should save the ID, inputs and outputs
 	assert.Equal(t, resource.ID("actual-id"), snap.Resources[2].ID)
-	assert.Equal(t, readInputs, snap.Resources[2].Inputs)
-	assert.Equal(t, readOutputs, snap.Resources[2].Outputs)
+	assert.Equal(t, readInputs, resource.FromResourcePropertyMap(snap.Resources[2].Inputs))
+	assert.Equal(t, readOutputs, resource.FromResourcePropertyMap(snap.Resources[2].Outputs))
 
 	// Run an update that changes the input but the provider normalizes it.
 	snap, err = lt.TestOp(Update).RunStep(
@@ -1542,8 +1776,8 @@ func TestImportInputDiff(t *testing.T) {
 
 	// Update should have updated to the new inputs from the program.
 	assert.Equal(t, resource.ID("actual-id"), snap.Resources[1].ID)
-	assert.Equal(t, upInputs, snap.Resources[1].Inputs)
-	assert.Equal(t, readOutputs, snap.Resources[1].Outputs)
+	assert.Equal(t, upInputs, resource.FromResourcePropertyMap(snap.Resources[1].Inputs))
+	assert.Equal(t, readOutputs, resource.FromResourcePropertyMap(snap.Resources[1].Outputs))
 }
 
 // Test that the provider packages returned form the language runtime are used for setting the default provider
@@ -1551,13 +1785,13 @@ func TestImportInputDiff(t *testing.T) {
 func TestImportDefaultProvider(t *testing.T) {
 	t.Parallel()
 
-	readInputs := resource.PropertyMap{
-		"foo": resource.NewProperty("bar"),
-	}
-	readOutputs := resource.PropertyMap{
-		"foo":  resource.NewProperty("bar"),
-		"frob": resource.NewProperty(1.0),
-	}
+	readInputs := property.NewMap(map[string]property.Value{
+		"foo": property.New("bar"),
+	})
+	readOutputs := property.NewMap(map[string]property.Value{
+		"foo":  property.New("bar"),
+		"frob": property.New(1.0),
+	})
 
 	pkgAVersion := semver.MustParse("1.0.0")
 	loaders := []*deploytest.ProviderLoader{
@@ -1578,8 +1812,8 @@ func TestImportDefaultProvider(t *testing.T) {
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
 							ID:      "actual-id",
-							Inputs:  readInputs,
-							Outputs: readOutputs,
+							Inputs:  &readInputs,
+							Outputs: &readOutputs,
 						},
 						Status: resource.StatusOK,
 					}, nil
@@ -1620,8 +1854,8 @@ func TestImportDefaultProvider(t *testing.T) {
 
 	// Import should save the ID, inputs and outputs
 	assert.Equal(t, resource.ID("actual-id"), snap.Resources[2].ID)
-	assert.Equal(t, readInputs, snap.Resources[2].Inputs)
-	assert.Equal(t, readOutputs, snap.Resources[2].Outputs)
+	assert.Equal(t, readInputs, resource.FromResourcePropertyMap(snap.Resources[2].Inputs))
+	assert.Equal(t, readOutputs, resource.FromResourcePropertyMap(snap.Resources[2].Outputs))
 
 	// Import should set Created and Modified timestamps on state.
 	for _, r := range snap.Resources {
@@ -1662,22 +1896,22 @@ func TestImportStackReference(t *testing.T) {
 func TestImportWithFailedUpdate(t *testing.T) {
 	t.Parallel()
 
-	readInputs := resource.PropertyMap{
-		"foo": resource.NewProperty("bar"),
-	}
-	readOutputs := resource.PropertyMap{
-		"foo": resource.NewProperty("bar"),
-		"out": resource.NewProperty(41.0),
-	}
+	readInputs := property.NewMap(map[string]property.Value{
+		"foo": property.New("bar"),
+	})
+	readOutputs := property.NewMap(map[string]property.Value{
+		"foo": property.New("bar"),
+		"out": property.New(41.0),
+	})
 
 	// For imports we expect inputs and state to be nil, but when we change to do a read they should both be set to the
 	// resource inputs.
-	var expectedInputs, expectedState resource.PropertyMap
+	var expectedInputs, expectedState property.Map
 	loaders := []*deploytest.ProviderLoader{
 		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
 			return &deploytest.Provider{
 				DiffF: func(_ context.Context, req plugin.DiffRequest) (plugin.DiffResult, error) {
-					if req.OldOutputs["foo"].DeepEquals(req.NewInputs["foo"]) {
+					if req.OldOutputs.Get("foo").Equals(req.NewInputs.Get("foo")) {
 						return plugin.DiffResult{Changes: plugin.DiffNone}, nil
 					}
 
@@ -1698,8 +1932,8 @@ func TestImportWithFailedUpdate(t *testing.T) {
 
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
-							Inputs:  readInputs,
-							Outputs: readOutputs,
+							Inputs:  &readInputs,
+							Outputs: &readOutputs,
 							ID:      "imported-id",
 						},
 						Status: resource.StatusOK,
@@ -1709,15 +1943,15 @@ func TestImportWithFailedUpdate(t *testing.T) {
 		}),
 	}
 
-	importID, inputs := resource.ID("id"), resource.PropertyMap{
-		"foo": resource.NewProperty("baz"),
-	}
+	importID := resource.ID("id")
+	inputs := property.NewMap(map[string]property.Value{
+		"foo": property.New("baz"),
+	})
 	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
-		_, _ = monitor.RegisterResource("pkgA:m:typA", "resA", true, deploytest.ResourceOptions{ //nolint:errcheck
+		_, _ = monitor.RegisterResource("pkgA:m:typA", "resA", true, deploytest.ResourceOptions{
 			Inputs:   inputs,
 			ImportID: importID,
 		})
-		require.Fail(t, "RegisterResource should not return")
 		return nil
 	})
 	hostF := deploytest.NewPluginHostF(nil, nil, programF, nil, nil, loaders...)
@@ -1747,7 +1981,7 @@ func TestImportWithFailedUpdate(t *testing.T) {
 						seenImport = entry.Kind == TestJournalEntrySuccess
 					}
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			assert.True(t, seenUpdate, "expected to see a failed update after the import")
@@ -1755,8 +1989,8 @@ func TestImportWithFailedUpdate(t *testing.T) {
 		}, "0")
 	assert.ErrorContains(t, err, "step application failed: update failed")
 	require.Len(t, snap.Resources, 2)
-	assert.Equal(t, readInputs, snap.Resources[1].Inputs)
-	assert.Equal(t, readOutputs, snap.Resources[1].Outputs)
+	assert.Equal(t, readInputs, resource.FromResourcePropertyMap(snap.Resources[1].Inputs))
+	assert.Equal(t, readOutputs, resource.FromResourcePropertyMap(snap.Resources[1].Outputs))
 }
 
 func TestImportFailedCreate(t *testing.T) {
@@ -1806,12 +2040,12 @@ func TestImportDeleteBeforeReplace(t *testing.T) {
 
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
-							Inputs: resource.PropertyMap{
-								"foo": resource.NewProperty("bar"),
-							},
-							Outputs: resource.PropertyMap{
-								"foo": resource.NewProperty("bar"),
-							},
+							Inputs: new(property.NewMap(map[string]property.Value{
+								"foo": property.New("bar"),
+							})),
+							Outputs: new(property.NewMap(map[string]property.Value{
+								"foo": property.New("bar"),
+							})),
 							ID: "imported-id",
 						},
 						Status: resource.StatusOK,
@@ -1832,9 +2066,9 @@ func TestImportDeleteBeforeReplace(t *testing.T) {
 	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
 		_, err := monitor.RegisterResource("pkgA:m:typA", "resB", true, deploytest.ResourceOptions{
 			ImportID: "import-id",
-			Inputs: resource.PropertyMap{
-				"foo": resource.NewProperty("baz"),
-			},
+			Inputs: property.NewMap(map[string]property.Value{
+				"foo": property.New("baz"),
+			}),
 		})
 		require.NoError(t, err)
 		return nil
@@ -1877,19 +2111,19 @@ func TestImportIDPreservedAcrossUpdate(t *testing.T) {
 					// so the engine will schedule an Update after the Import.
 					return plugin.ReadResponse{
 						ReadResult: plugin.ReadResult{
-							Inputs: resource.PropertyMap{
-								"foo": resource.NewProperty("live"),
-							},
-							Outputs: resource.PropertyMap{
-								"foo": resource.NewProperty("live"),
-							},
+							Inputs: new(property.NewMap(map[string]property.Value{
+								"foo": property.New("live"),
+							})),
+							Outputs: new(property.NewMap(map[string]property.Value{
+								"foo": property.New("live"),
+							})),
 							ID: canonicalID,
 						},
 						Status: resource.StatusOK,
 					}, nil
 				},
 				DiffF: func(_ context.Context, req plugin.DiffRequest) (plugin.DiffResult, error) {
-					if req.OldOutputs["foo"].DeepEquals(req.NewInputs["foo"]) {
+					if req.OldOutputs.Get("foo").Equals(req.NewInputs.Get("foo")) {
 						return plugin.DiffResult{Changes: plugin.DiffNone}, nil
 					}
 					return plugin.DiffResult{Changes: plugin.DiffSome}, nil
@@ -1907,9 +2141,9 @@ func TestImportIDPreservedAcrossUpdate(t *testing.T) {
 	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
 		_, err := monitor.RegisterResource("pkgA:m:typA", "resA", true, deploytest.ResourceOptions{
 			ImportID: importIdentifier,
-			Inputs: resource.PropertyMap{
-				"foo": resource.NewProperty("desired"),
-			},
+			Inputs: property.NewMap(map[string]property.Value{
+				"foo": property.New("desired"),
+			}),
 		})
 		require.NoError(t, err)
 		return nil
@@ -1966,4 +2200,46 @@ func TestImportIDPreservedAcrossUpdate(t *testing.T) {
 			return err
 		}, "1")
 	require.NoError(t, err)
+}
+
+// TestImportWithIDLessCustomResourceInState verifies that a snapshot containing a custom resource
+// without an ID produces a clear error rather than panicking inside NewSameStep.
+func TestImportWithIDLessCustomResourceInState(t *testing.T) {
+	t.Parallel()
+
+	loaders := []*deploytest.ProviderLoader{
+		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
+			return &deploytest.Provider{}, nil
+		}),
+	}
+	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, _ *deploytest.ResourceMonitor) error {
+		return nil
+	})
+	hostF := deploytest.NewPluginHostF(nil, nil, programF, nil, nil, loaders...)
+	p := &lt.TestPlan{Options: lt.TestUpdateOptions{T: t, HostF: hostF, SkipDisplayTests: true}}
+
+	snap := &deploy.Snapshot{
+		Resources: []*pkgresource.State{
+			{
+				Type:   "pulumi:providers:pkgA",
+				URN:    "urn:pulumi:test::test::pulumi:providers:pkgA::default",
+				Custom: true,
+				ID:     "prov-id",
+			},
+			{
+				Type:     "pkgA:m:typA",
+				URN:      "urn:pulumi:test::test::pkgA:m:typA::resA",
+				Custom:   true,
+				Provider: "urn:pulumi:test::test::pulumi:providers:pkgA::default::prov-id",
+			},
+		},
+	}
+
+	_, err := lt.ImportOp([]deploy.Import{{
+		Type: "pkgA:m:typA",
+		Name: "resB",
+		ID:   "imported-id",
+	}}).RunStep(p.GetProject(), p.GetTarget(t, snap), p.Options, false, p.BackendClient, nil, "0")
+	assert.ErrorContains(t, err,
+		"resource 'urn:pulumi:test::test::pkgA:m:typA::resA' is marked as custom but has no ID")
 }

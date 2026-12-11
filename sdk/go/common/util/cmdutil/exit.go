@@ -19,11 +19,11 @@ import (
 	"os"
 	"strings"
 
-	"github.com/hashicorp/go-multierror"
 	pkgerrors "github.com/pkg/errors"
 	"github.com/spf13/cobra"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
@@ -103,7 +103,7 @@ func DisplayErrorMessage(err error) {
 		logging.V(3).Info(DetailedError(err))
 	}
 
-	Diag().Errorf(diag.Message("", "%s"), msg)
+	Diag().Errorf(diag.Message("", "%s"), colors.HighlightCommands(msg))
 }
 
 // Exit exits with a given error.
@@ -113,7 +113,7 @@ func Exit(err error) {
 
 // ExitError issues an error and exits with a standard error exit code.
 func ExitError(msg string) {
-	Diag().Errorf(diag.Message("", "%s"), msg)
+	Diag().Errorf(diag.Message("", "%s"), colors.HighlightCommands(msg))
 	os.Exit(ExitCodeError) //nolint:noosexit // ExitError is also forbidden outside of main functions
 }
 
@@ -157,24 +157,15 @@ func errorMessage(err error) string {
 	}
 }
 
-// Flattens an error into a slice of errors containing the supplied error and
-// all errors it wraps. If the set of wrapped errors is a tree (as e.g. produced
-// by errors.Join), the errors are flattened in a depth-first manner. This
-// function supports both native wrapped errors and those produced by the
-// multierror package.
+// flattenErrors expands errors with multiple children, such as those from errors.Join, in depth-first order.
 func flattenErrors(err error) []error {
+	multi, ok := err.(interface{ Unwrap() []error })
+	if !ok {
+		return []error{err}
+	}
 	var errs []error
-	switch multi := err.(type) {
-	case *multierror.Error:
-		for _, e := range multi.Errors {
-			errs = append(errs, flattenErrors(e)...)
-		}
-	case interface{ Unwrap() []error }:
-		for _, e := range multi.Unwrap() {
-			errs = append(errs, flattenErrors(e)...)
-		}
-	default:
-		errs = append(errs, err)
+	for _, e := range multi.Unwrap() {
+		errs = append(errs, flattenErrors(e)...)
 	}
 	return errs
 }

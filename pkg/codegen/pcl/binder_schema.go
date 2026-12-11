@@ -17,8 +17,11 @@ package pcl
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
+
+	mapset "github.com/deckarep/golang-set/v2"
 
 	"github.com/blang/semver"
 	"github.com/hashicorp/hcl/v2"
@@ -334,7 +337,7 @@ func (b *binder) getReadPkgOpts(node *ReadResource) packageOpts {
 // loadReferencedPackageSchemas loads the schemas for any packages referenced by a given node.
 func (b *binder) loadReferencedPackageSchemas(ctx context.Context, n Node) error {
 	var pkgOpts packageOpts
-	packageNames := codegen.StringSet{}
+	packageNames := mapset.NewSet[string]()
 
 	switch r := n.(type) {
 	case *Resource:
@@ -376,7 +379,7 @@ func (b *binder) loadReferencedPackageSchemas(ctx context.Context, n Node) error
 	})
 	contract.Assertf(len(diags) == 0, "unexpected diagnostics: %v", diags)
 
-	for _, name := range packageNames.SortedValues() {
+	for _, name := range mapset.Sorted(packageNames) {
 		if _, ok := b.referencedPackages[name]; ok && pkgOpts.version == "" || name == "" {
 			continue
 		}
@@ -415,11 +418,22 @@ func buildEnumValue(v any) cty.Value {
 	case int64:
 		return cty.NumberIntVal(v)
 	case float64:
-		return cty.NumberFloatVal(v)
+		return ctyNumberFromFloat64(v)
 	default:
 		contract.Failf("Found unexpected constant type %T: %[1]v", v)
 		return cty.NilVal
 	}
+}
+
+// ctyNumberFromFloat64 builds a [cty.Number] whose internal big.Float matches the one cty creates when parsing
+// the number from text. cty.NumberFloatVal rounds to 53 bits (float64's mantissa) while cty.ParseNumberVal uses
+// 512 bits, and cty.Value.RawEquals is representation-sensitive — so a schema const built with NumberFloatVal
+// never compares equal to the same number parsed back out of HCL source. Routing through ParseNumberVal keeps
+// the two paths bit-identical.
+func ctyNumberFromFloat64(v float64) cty.Value {
+	// strconv.FormatFloat with precision -1 emits the shortest decimal that round-trips through float64, which
+	// is sufficient for ParseNumberVal to recover the exact same bits.
+	return cty.MustParseNumberVal(strconv.FormatFloat(v, 'g', -1, 64))
 }
 
 // A marker struct to ensure type safety when retrieving the type from an
@@ -492,7 +506,12 @@ func (b *binder) schemaTypeToType(src schema.Type) model.Type {
 			return t
 		}
 
-		properties := map[string]model.Type{}
+		// A resource reference is typed the way a bound resource is: its identity and every
+		// property as an output, so a resource converts to a reference to its own type.
+		properties := map[string]model.Type{
+			"id":  model.NewOutputType(model.IDType),
+			"urn": model.NewOutputType(model.StringType),
+		}
 		objType := model.NewObjectType(properties, src)
 		if b.options.skipResourceTypecheck || b.options.allowMissingProperties {
 			objType.Strict = false
@@ -504,7 +523,7 @@ func (b *binder) schemaTypeToType(src schema.Type) model.Type {
 				typ = &schema.OptionalType{ElementType: typ}
 			}
 
-			properties[prop.Name] = b.schemaTypeToTypeOrConst(typ, prop)
+			properties[prop.Name] = model.NewOutputType(b.schemaTypeToTypeOrConst(typ, prop))
 		}
 		return objType
 	default:
@@ -542,8 +561,10 @@ func (b *binder) schemaTypeToTypeOrConst(typ schema.Type, prop *schema.Property)
 		switch v := prop.ConstValue.(type) {
 		case bool:
 			value = cty.BoolVal(v)
+		case int32:
+			value = cty.NumberIntVal(int64(v))
 		case float64:
-			value = cty.NumberFloatVal(v)
+			value = ctyNumberFromFloat64(v)
 		case string:
 			value = cty.StringVal(v)
 		default:

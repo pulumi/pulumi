@@ -102,8 +102,10 @@ func (NopPluginManager) IsExternalURL(ctx context.Context, source string) bool {
 	return workspace.IsExternalURL(source)
 }
 
-func (NopPluginManager) HasPlugin(ctx context.Context, spec workspace.PluginDescriptor) bool {
-	return true
+func (NopPluginManager) HasPlugin(
+	ctx context.Context, spec workspace.PluginDescriptor,
+) pluginstorage.InstallState {
+	return pluginstorage.PluginInstalled
 }
 
 func (NopPluginManager) HasPluginGTE(
@@ -171,7 +173,14 @@ type ValidateFunc func(project workspace.Project, target deploy.Target, entries 
 func (op TestOp) Plan(project workspace.Project, target deploy.Target, opts TestUpdateOptions,
 	backendClient deploy.BackendClient, validate ValidateFunc,
 ) (*deploy.Plan, error) {
-	plan, _, err := op.runWithContext(context.Background(), project, target, opts, true, backendClient, validate, "")
+	return op.PlanWithContext(context.Background(), project, target, opts, backendClient, validate)
+}
+
+// PlanWithContext runs a preview and returns its plan using the supplied context.
+func (op TestOp) PlanWithContext(ctx context.Context, project workspace.Project, target deploy.Target,
+	opts TestUpdateOptions, backendClient deploy.BackendClient, validate ValidateFunc,
+) (*deploy.Plan, error) {
+	plan, _, err := op.runWithContext(ctx, project, target, opts, true, backendClient, validate, "")
 	return plan, err
 }
 
@@ -220,6 +229,7 @@ func (op TestOp) runWithContext(
 	info := NewUpdateInfo(project, target)
 
 	cancelCtx, cancelSrc := cancel.NewContext(context.Background())
+	defer cancelSrc.Terminate()
 	done := make(chan bool)
 	defer close(done)
 	go func() {
@@ -274,7 +284,8 @@ func (op TestOp) runWithContext(
 		require.NoErrorf(opts.T, err, "got error setting up journaler")
 
 		snapshotManager := backend.NewSnapshotManager(persister, secretsManager, target.Snapshot, nil)
-		journalSnapshotManager, err := engine.NewJournalSnapshotManager(journaler, target.Snapshot, secretsManager)
+		journalSnapshotManager, err := engine.NewJournalSnapshotManagerWithVersion(
+			journaler, target.Snapshot, secretsManager, apitype.LatestJournalVersion)
 		require.NoError(opts.T, err)
 
 		combined = &engine.CombinedManager{
@@ -287,11 +298,16 @@ func (op TestOp) runWithContext(
 		pluginManager = NopPluginManager{}
 	}
 	ctx := &engine.Context{
-		Cancel:          cancelCtx,
-		Events:          events,
-		SnapshotManager: combined,
-		BackendClient:   backendClient,
-		PluginManager:   pluginManager,
+		Cancel:                      cancelCtx,
+		Events:                      events,
+		BackendClient:               backendClient,
+		PluginManager:               pluginManager,
+		SnapshotManagerCapabilities: opts.SnapshotManagerCapabilities,
+	}
+	// Avoid storing a typed-nil interface value in SnapshotManager — the engine's preview actions
+	// now consult this field and would call methods on a nil receiver.
+	if combined != nil {
+		ctx.SnapshotManager = combined
 	}
 
 	updateOpts := opts.Options()
@@ -690,7 +706,6 @@ func assertDiffDisplay(
 		Stdout:               &stdout,
 		Stderr:               &stderr,
 		DeterministicOutput:  true,
-		ShowLinkToNeo:        false,
 	})
 
 	for _, e := range events {
@@ -746,7 +761,6 @@ func assertProgressDisplay(
 			Stdout:               &stdout,
 			Stderr:               &stderr,
 			DeterministicOutput:  true,
-			ShowLinkToNeo:        false,
 		}, false,
 	)
 
@@ -793,9 +807,11 @@ type TestUpdateOptions struct {
 	// a factory to produce a plugin host for an update operation.
 	HostF deploytest.PluginHostFactory
 	// PluginManager overrides the engine.Context.PluginManager used by the run. Defaults to NopPluginManager{}.
-	PluginManager    engine.PluginManager
-	T                TB
-	SkipDisplayTests bool
+	PluginManager engine.PluginManager
+	// SnapshotManagerCapabilities configures the test backend's persistence capabilities.
+	SnapshotManagerCapabilities engine.SnapshotManagerCapabilities
+	T                           TB
+	SkipDisplayTests            bool
 }
 
 // Options produces UpdateOptions for an update operation.
@@ -803,7 +819,7 @@ func (o TestUpdateOptions) Options() engine.UpdateOptions {
 	opts := o.UpdateOptions
 	// Set a sensible parallel count because most tests leave this zero.
 	if opts.Parallel == 0 {
-		opts.Parallel = int32(runtime.NumCPU()) //nolint:gosec // NumCPU isn't going to overflow int32
+		opts.Parallel = int32(runtime.NumCPU())
 	}
 
 	return opts
@@ -911,7 +927,7 @@ func (p *TestPlan) RunWithName(t TB, snapshot *deploy.Snapshot, name string) *de
 				fmt.Sprintf("%s-%d-%d-preview", name, i, p.run),
 			)
 			if step.ExpectFailure {
-				assert.Error(t, err)
+				assert.Error(t, err) //nolint:forbidigo // pre-existing
 				continue
 			}
 
@@ -923,7 +939,7 @@ func (p *TestPlan) RunWithName(t TB, snapshot *deploy.Snapshot, name string) *de
 		snap, err = step.Op.RunStep(project, target, p.Options, false, p.BackendClient, step.Validate,
 			fmt.Sprintf("%s-%d-%d", name, i, p.run))
 		if step.ExpectFailure {
-			assert.Error(t, err)
+			assert.Error(t, err) //nolint:forbidigo // pre-existing
 			continue
 		}
 

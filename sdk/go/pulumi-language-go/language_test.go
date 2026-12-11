@@ -99,19 +99,24 @@ func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
 
 // Add test names here that are expected to fail and the reason why they are failing
 var expectedFailures = map[string]string{
-	"l2-resource-any":               "a list inside an any-typed input generates pulumi.Any{...}, but pulumi.Any is a func not a type; does not compile", //nolint:lll
-	"l2-config-default-from-invoke": "config variable defaulting to an invoke result is never declared; generated code does not compile",                 //nolint:lll
-	"l1-config-types-object":        "fails to compile",
-	"l1-config-types-optional":      "fails to compile: cfg.GetObject signature mismatch (same as l1-config-types-object)", //nolint:lll
-	"l1-builtin-try":                "pulumi#18506 Support try in Go program generation",
-	"l1-expand-final":               "Go program generation does not support `...` argument expansion",
-	"l1-builtin-can":                "pulumi#18570 Support can in Go program generation",
-	"l1-builtin-list":               "list(string) config decoded as string; element/split emit TODO stubs",
-	"l1-builtin-object":             "entries/lookup emit TODO stubs",
-	"l2-builtin-object":             "entries/lookup emit TODO stubs",
-	"l1-builtin-to-json":            "Go doesn't support output based toJSON",
-	"l2-resource-config-objects":    "cannot convert plainBooleanMap (variable of type string) to type pulumi.BoolMap",
-	"l2-resource-schema-secret":     "does not preserve schema-secret unknown outputs",
+	"l2-quoted-names":                    "program generation does not support property names that are not identifiers",
+	"l2-resource-any":                    "a list inside an any-typed input generates pulumi.Any{...}, but pulumi.Any is a func not a type; does not compile",                    //nolint:lll
+	"l2-resource-array-or-any-primitive": "oneOf[array, Any] inputs generate pulumi.Any{...} on the Any arm, but pulumi.Any is a func not a type; does not compile (see #17181)", //nolint:lll
+	"l2-resource-array-or-any-object":    "oneOf[array, Any] inputs generate pulumi.Any{...} on the Any arm, but pulumi.Any is a func not a type; does not compile (see #17181)", //nolint:lll
+	"l2-config-default-from-invoke":      "config variable defaulting to an invoke result is never declared; generated code does not compile",                                    //nolint:lll
+	"l1-config-types-object":             "fails to compile",
+	"l1-operator-precedence":             "exporting a conditional expression of type string passes a string, not a pulumi.Input; does not compile", //nolint:lll
+	"l1-config-types-optional":           "fails to compile: cfg.GetObject signature mismatch (same as l1-config-types-object)",                     //nolint:lll
+	"l1-builtin-try":                     "pulumi#18506 Support try in Go program generation",
+	"l1-expand-final":                    "Go program generation does not support `...` argument expansion",
+	"l1-builtin-can":                     "pulumi#18570 Support can in Go program generation",
+	"l1-builtin-list":                    "list(string) config decoded as string; element/split emit TODO stubs",
+	"l1-builtin-object":                  "entries/lookup emit TODO stubs",
+	"l1-builtin-range":                   "range emits a TODO stub",
+	"l2-builtin-object":                  "entries/lookup emit TODO stubs",
+	"l1-builtin-to-json":                 "Go doesn't support output based toJSON",
+	"l2-resource-config-objects":         "cannot convert plainBooleanMap (variable of type string) to type pulumi.BoolMap", //nolint:lll
+	"l2-resource-schema-secret":          "does not preserve schema-secret unknown outputs",
 
 	"l2-plain": "map literals nested in plain list elements render without a type; generated code does not compile",
 
@@ -131,6 +136,7 @@ var expectedFailures = map[string]string{
 
 	"l3-component-config-primitives":     "does not compile; missing necessary casts for pulumi inputs",
 	"l3-component-config-objects":        "does not compile; missing necessary casts for pulumi inputs",
+	"l3-map-keys":                        "does not compile; missing necessary casts for pulumi inputs",
 	"l3-component-provider":              "does not compile; missing necessary casts for pulumi inputs and untyped component outputs", //nolint:lll
 	"l2-resource-primitive-conversions":  "primitive conversions accepted by PCL bind, but not lowered correctly by SDK generators",   //nolint:lll
 	"l3-component-primitive-conversions": "primitive conversions accepted by PCL bind, but not lowered correctly by SDK generators",   //nolint:lll
@@ -139,9 +145,12 @@ var expectedFailures = map[string]string{
 	"l3-range-map-ref":  "fails with syntax errors: mapResource.K1 undefined (type []*nestedobject.Target has no field or method K1)", //nolint:lll
 	"l3-range-bool-ref": "fails with syntax errors: index < createBool (mismatched types int and bool)",
 
-	"l1-builtin-string": "cannot convert strings.Split(aString, \"-\") (value of type []string) to type pulumi.StringArray", //nolint:lll
+	"l2-recover-invoke": "Go SDK output recovery is not implemented",
 
-	"l2-failed-create-recover-continue-on-error": "Go SDK output recovery is not implemented",
+	"l2-invoke-per-value-deps": "output aware invokes not yet implemented",
+	"l2-call-per-value-deps":   "output aware calls not yet implemented",
+
+	"l2-component-output-value-input-deps": "SDK does not yet set uses_output_values on RegisterResource",
 }
 
 // Add program overrides here for programs that can't yet be generated correctly due to programgen bugs.
@@ -180,6 +189,13 @@ var programOverrides = map[string]*testingrpc.PrepareLanguageTestsRequest_Progra
 			filepath.Join("testdata", "overrides", "l2-resource-elide-unknowns"),
 		},
 	},
+
+	// Programgen wraps the id expression in pulumi.ID(...) which doesn't compile when the id is an output.
+	"l2-resource-read-unknown": {
+		Paths: []string{
+			filepath.Join("testdata", "overrides", "l2-resource-read-unknown"),
+		},
+	},
 }
 
 // The conformance suite runs in three configurations, one top-level test
@@ -205,10 +221,6 @@ func TestLanguageExtraTypes(t *testing.T) {
 		// don't believe it is worth it to test independently.
 		languageInfo: &gocodegen.GoPackageInfo{
 			GenerateResourceContainerTypes: true,
-			// TODO[https://github.com/pulumi/pulumi/issues/21116]:
-			// l2-resource-config requires that RespectSchemaVersion
-			// is set if any language option is set.
-			RespectSchemaVersion: true,
 		},
 	})
 }
@@ -292,6 +304,11 @@ func testLanguage(t *testing.T, config languageTestConfig) {
 
 			if expected, ok := expectedFailures[tt]; ok {
 				t.Skipf("Skipping known failure: %s", expected)
+			}
+
+			if tt == "l2-resource-self-reference" &&
+				(config.languageInfo == nil || !config.languageInfo.GenerateResourceContainerTypes) {
+				t.Skip("Resource array and map inputs require generateResourceContainerTypes; tested in extra-types mode")
 			}
 
 			if _, has := programOverrides[tt]; config.local && has {

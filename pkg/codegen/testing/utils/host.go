@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//nolint:revive // Legacy package name we don't want to change
 package utils
 
 import (
@@ -91,7 +90,7 @@ func NewContextWithProviders(schemaDirectoryPath string, providers ...SchemaProv
 	host := deploytest.NewPluginHost(nil, nil, nil,
 		pluginLoaders...,
 	)
-	pctx, err := plugin.NewContextWithHost(context.Background(), nil, nil, host, "", "", nil)
+	pctx, err := plugin.NewContextWithHost(context.Background(), nil, nil, host, "", "", nil, nil)
 	contract.AssertNoErrorf(err, "failed to create schema-only plugin context")
 	return pctx
 }

@@ -20,7 +20,11 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 
+	git "github.com/go-git/go-git/v6"
+	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/plumbing/object"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/iotest"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
@@ -69,8 +73,19 @@ func TestSanitizedPkg(t *testing.T) {
 	v3 := getSanitizedModulePath("github.com/pulumi/pulumi-aws/sdk/v3")
 	assert.Equal(t, "github.com/pulumi/pulumi-aws/sdk", v3)
 
+	v10 := getSanitizedModulePath("github.com/pulumi/pulumi-gcp/sdk/v10")
+	assert.Equal(t, "github.com/pulumi/pulumi-gcp/sdk", v10)
+
+	v123 := getSanitizedModulePath("github.com/pulumi/pulumi-gcp/sdk/v123")
+	assert.Equal(t, "github.com/pulumi/pulumi-gcp/sdk", v123)
+
 	nonVersion := getSanitizedModulePath("github.com/pulumi/pulumi-auth/sdk")
 	assert.Equal(t, "github.com/pulumi/pulumi-auth/sdk", nonVersion)
+
+	// Only a trailing major version element is stripped, never a lookalike
+	// element in the middle of the path.
+	embedded := getSanitizedModulePath("github.com/pulumi/v2fly/sdk")
+	assert.Equal(t, "github.com/pulumi/v2fly/sdk", embedded)
 }
 
 func TestDepRootCalc(t *testing.T) {
@@ -95,6 +110,12 @@ func TestDepRootCalc(t *testing.T) {
 
 	dep = getRewritePath("github.com/pulumi/pulumi-auth0/sdk", "gopath", "/my-go-src")
 	assert.Equal(t, "/my-go-src/pulumi-auth0/sdk", filepath.ToSlash(dep))
+
+	dep = getRewritePath("github.com/pulumi/pulumi-gcp/sdk/v10", "/gopath", "/my-go-src")
+	assert.Equal(t, "/my-go-src/pulumi-gcp/sdk", filepath.ToSlash(dep))
+
+	dep = getRewritePath("github.com/pulumi/pulumi-gcp/sdk/v10", "/gopath", "")
+	assert.Equal(t, "/gopath/src/github.com/pulumi/pulumi-gcp/sdk", filepath.ToSlash(dep))
 }
 
 func TestGoModEdits(t *testing.T) {
@@ -236,6 +257,34 @@ func TestDefaultPrepareProjectUnknownRuntime(t *testing.T) {
 		},
 	}
 	err := pt.defaultPrepareProject(projinfo)
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "unrecognized project runtime")
+}
+
+// Test that defaultBranchCommit follows HEAD to the default branch, and does not assume that branch is "master".
+func TestDefaultBranchCommit(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	repo, err := git.PlainInit(dir, false, git.WithDefaultBranch(plumbing.NewBranchReferenceName("main")))
+	require.NoError(t, err)
+	wt, err := repo.Worktree()
+	require.NoError(t, err)
+	commit := func(msg string) plumbing.Hash {
+		hash, err := wt.Commit(msg, &git.CommitOptions{
+			AllowEmptyCommits: true,
+			Author:            &object.Signature{Name: "test", Email: "test@example.com", When: time.Now()},
+		})
+		require.NoError(t, err)
+		return hash
+	}
+
+	first := commit("first")
+	require.NoError(t, repo.Storer.SetReference(
+		plumbing.NewHashReference(plumbing.NewBranchReferenceName("master"), first)))
+	second := commit("second")
+
+	actual, err := defaultBranchCommit(dir)
+	require.NoError(t, err)
+	assert.Equal(t, second.String(), actual)
 }

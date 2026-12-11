@@ -22,7 +22,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	. "github.com/pulumi/pulumi/pkg/v3/engine" //nolint:revive
+	. "github.com/pulumi/pulumi/pkg/v3/engine"
 	lt "github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest/framework"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/deploytest"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
@@ -43,7 +43,7 @@ func TestAutonaming(t *testing.T) {
 					// Capture the autonaming options
 					receivedAutonaming = req.Autonaming
 					return plugin.CheckResponse{
-						Properties: req.News,
+						Properties: req.NewInputs,
 					}, nil
 				},
 			}, nil

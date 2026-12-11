@@ -16,7 +16,6 @@ package httputil
 
 import (
 	"context"
-	"crypto/tls"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -25,35 +24,16 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/net/http2"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func http2ServerAndClient(handler http.Handler) (*httptest.Server, *http.Client) {
-	// Create an HTTP/2 test server.
-	// httptest.StartTLS will set NextProtos to ["http/1.1"] if it's unset, so we need to add
-	// HTTP/2 eagerly before starting the server.
 	server := httptest.NewUnstartedServer(handler)
-	server.TLS = &tls.Config{ //nolint:gosec
-
-		NextProtos: []string{http2.NextProtoTLS},
-	}
+	server.EnableHTTP2 = true
 	server.StartTLS()
 
-	// Create a client for the test server that will use HTTP/2.
-	// We need a client that will (a) upgrade to HTTP/2 and (b) trust the test server's certs.
-	// In order to satisfy (b), httptest sets Transport to an `http.Transport`, breaking (a),
-	// so we have to manually create an `http2.Transport` and copy over the `tls.Config`.
-	tlsConfig := server.Client().Transport.(*http.Transport).TLSClientConfig
-	client := &http.Client{
-		Transport: &http2.Transport{
-			TLSClientConfig: tlsConfig,
-		},
-	}
-
-	return server, client
+	return server, server.Client()
 }
 
 // Test that DoWithRetry rewinds and resends the request body when retrying POSTs over HTTP/2.
@@ -196,9 +176,30 @@ func TestRetry429ContextCanceledDuringWait(t *testing.T) {
 	delay := time.Millisecond
 	start := time.Now()
 	_, err = DoWithRetryOpts(req, server.Client(), RetryOpts{Delay: &delay}) //nolint:bodyclose // no response on error
-	require.Error(t, err)
+	require.Error(t, err)                                                    //nolint:forbidigo // pre-existing
 	assert.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Less(t, time.Since(start), 5*time.Second)
+}
+
+func TestRetryContextCanceledDuringBackoff(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer server.Close()
+
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "POST", server.URL, strings.NewReader("hello, server"))
+	require.NoError(t, err)
+
+	delay := 10 * time.Second
+	start := time.Now()
+	_, err = DoWithRetryOpts(req, server.Client(), RetryOpts{Delay: &delay}) //nolint:bodyclose // no response on error
+	require.Error(t, err)                                                    //nolint:forbidigo // pre-existing
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Less(t, time.Since(start), 5*time.Second, "the backoff must not outlive the request context")
 }
 
 func TestRetryAfterDelay(t *testing.T) {

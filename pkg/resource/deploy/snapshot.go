@@ -15,9 +15,11 @@
 package deploy
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 
 	"github.com/go-test/deep"
@@ -50,6 +52,17 @@ type Snapshot struct {
 type SnapshotMetadata struct {
 	// Metadata associated with any integrity error affecting the snapshot.
 	IntegrityErrorMetadata *SnapshotIntegrityErrorMetadata
+	// Metadata about the command that last edited the snapshot outside of a deployment, if any.
+	ManualEditMetadata *SnapshotManualEditMetadata
+}
+
+// SnapshotManualEditMetadata contains metadata about a manual edit of a snapshot, such as `pulumi state delete`,
+// recording the command that made it.
+type SnapshotManualEditMetadata struct {
+	// The CLI command that edited the snapshot, e.g. "pulumi state remove".
+	Command string
+	// The names of the flags passed to the command, without their values.
+	Flags []string
 }
 
 // SnapshotIntegrityErrorMetadata contains metadata about a snapshot integrity error, such as the version
@@ -304,8 +317,14 @@ func (snap *Snapshot) Toposort() error {
 		}
 	}
 
+	// Visit dependencies in snapshot order so that sorting is deterministic
+	indices := make(map[*pkgresource.State]int, len(snap.Resources))
+	for i, state := range snap.Resources {
+		indices[state] = i
+	}
+
 	for _, state := range snap.Resources {
-		err := topoVisit(state, &sorted, oldsByURN, newsByURN, visiting, visited)
+		err := topoVisit(state, &sorted, oldsByURN, newsByURN, indices, visiting, visited)
 		if err != nil {
 			return err
 		}
@@ -469,6 +488,7 @@ func topoVisit(
 	sorted *[]*pkgresource.State,
 	oldsByURN map[resource.URN]*pkgresource.State,
 	newsByURN map[resource.URN]*pkgresource.State,
+	indices map[*pkgresource.State]int,
 	visiting map[*pkgresource.State]bool,
 	visited map[*pkgresource.State]bool,
 ) error {
@@ -526,8 +546,11 @@ func topoVisit(
 			}
 		}
 
-		for next := range nexts {
-			if err := topoVisit(next, sorted, oldsByURN, newsByURN, visiting, visited); err != nil {
+		ordered := slices.SortedFunc(maps.Keys(nexts), func(a, b *pkgresource.State) int {
+			return cmp.Compare(indices[a], indices[b])
+		})
+		for _, next := range ordered {
+			if err := topoVisit(next, sorted, oldsByURN, newsByURN, indices, visiting, visited); err != nil {
 				return err
 			}
 		}
@@ -659,6 +682,7 @@ func (snap *Snapshot) NormalizeURNReferences() (*Snapshot, error) {
 //  5. For every URN in the snapshot, there must be at most one resource with that URN that is not pending deletion
 //  6. Every snippet must have a non-empty, unique UUID
 //  7. The magic manifest number should change every time the snapshot is mutated
+//  8. There may be at most one provider in state with a given (URN, ID) pair
 //
 // N.B. Constraints 2 does NOT apply for resources that are pending deletion. This is because they may have
 // had their provider replaced but not yet be replaced themselves yet (due to a partial update). Pending
@@ -692,6 +716,9 @@ func (snap *Snapshot) VerifyIntegrity() error {
 				ref, err := providers.NewReference(urn, state.ID)
 				if err != nil {
 					return snapshot.SnapshotIntegrityErrorf("provider %s is not referenceable: %w", urn, err)
+				}
+				if _, exists := provs[ref]; exists {
+					return snapshot.SnapshotIntegrityErrorf("duplicate provider reference %s", ref)
 				}
 				provs[ref] = struct{}{}
 			}

@@ -19,7 +19,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
+	"path/filepath"
 
 	"github.com/blang/semver"
 	"github.com/gofrs/uuid"
@@ -28,7 +30,8 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
-	backendSecrets "github.com/pulumi/pulumi/pkg/v3/backend/secrets"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/autonames"
+	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	cmdConfig "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/config"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/metadata"
 	cmdStack "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/stack"
@@ -38,12 +41,14 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	deployproviders "github.com/pulumi/pulumi/pkg/v3/resource/deploy/providers"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
+	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	sdkproviders "github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	codegenrpc "github.com/pulumi/pulumi/sdk/v3/proto/go/codegen"
 )
 
@@ -142,8 +147,8 @@ func (pc *packageCommand) newStatelessResourceUpsertCommand(res *schema.Resource
 				Name:   urn.Name(),
 				Type:   urn.Type(),
 				ID:     id,
-				Inputs: resource.PropertyMap{},
-				State:  resource.PropertyMap{},
+				Inputs: property.Map{},
+				State:  property.Map{},
 			})
 			if err != nil {
 				return err
@@ -157,7 +162,7 @@ func (pc *packageCommand) newStatelessResourceUpsertCommand(res *schema.Resource
 				return fmt.Errorf("parse input file: %w", err)
 			}
 			if readNotFound(read) {
-				return pc.runStatelessCreate(cmd, res, yes, func() (resource.PropertyMap, error) {
+				return pc.runStatelessCreate(cmd, res, yes, func() (property.Map, error) {
 					return inputs, nil
 				})
 			}
@@ -211,7 +216,7 @@ func (pc *packageCommand) runStatefulSnippetUpdate(cmd *cobra.Command, args stat
 	if err != nil {
 		return err
 	}
-	snap, err := stack.Snapshot(ctx, backendSecrets.DefaultProvider)
+	snap, err := stack.Snapshot(ctx, cmdBackend.SecretsProvider(pc.lm))
 	if err != nil {
 		return fmt.Errorf("load stack snapshot: %w", err)
 	}
@@ -222,7 +227,7 @@ func (pc *packageCommand) runStatefulSnippetUpdate(cmd *cobra.Command, args stat
 	}
 	// Merge the auto-assigned identifiers (derived from the stack snapshot) with the user's
 	// --resources-file. User entries win on collision.
-	resources := mergeResourceNames(autoResourceNames(snap), userResources)
+	resources := autonames.Merge(autonames.ResourceNames(snap), userResources)
 	resourceInfos, err := resourceReferenceInfos(resources, snap)
 	if err != nil {
 		return err
@@ -323,6 +328,120 @@ func (pc *packageCommand) runStatefulSnippetUpdate(cmd *cobra.Command, args stat
 	return nil
 }
 
+// runStatefulSnippetPatch finds the existing snippet for (name, res.Token), overlays the patch
+// inputs onto its PCL Code, and re-runs the stateful update. The snippet's UUID, References,
+// and Descriptor are preserved so the engine treats this as an in-place update.
+func (pc *packageCommand) runStatefulSnippetPatch(
+	cmd *cobra.Command, res *schema.Resource, name, inputFile, inputFormat, resourcesFile string, yes bool,
+) error {
+	contract.Assertf(pc.runStatefulUpdate != nil, "stateful snippet update is not wired up in this build")
+
+	contract.Assertf(pc.proj != nil, "project must be set (the global fallback should have supplied one)")
+	if err := pc.requireYesIfNonInteractive(yes); err != nil {
+		return err
+	}
+
+	ctx := cmd.Context()
+	displayOpts := display.Options{Color: cmdutil.GetGlobalColorization()}
+	stack, err := pc.loadStackForStateful(ctx, displayOpts)
+	if err != nil {
+		return err
+	}
+	snap, err := stack.Snapshot(ctx, cmdBackend.SecretsProvider(pc.lm))
+	if err != nil {
+		return fmt.Errorf("load stack snapshot: %w", err)
+	}
+
+	var existing *resource.Snippet
+	if snap != nil {
+		for i := range snap.Snippets {
+			s := snap.Snippets[i]
+			if s.Name == name && s.Type == res.Token {
+				existing = &s
+				break
+			}
+		}
+	}
+	if existing == nil {
+		return fmt.Errorf("resource %s %q does not exist in stack %s", res.Token, name, stack.Ref())
+	}
+
+	userResources, err := readResourceReferences(resourcesFile)
+	if err != nil {
+		return err
+	}
+	resources := autonames.Merge(autonames.ResourceNames(snap), userResources)
+	resourceInfos, err := resourceReferenceInfos(resources, snap)
+	if err != nil {
+		return err
+	}
+
+	inputFlags := collectInputFlags(cmd, "input", res.InputProperties)
+	patch, patchFilename, resourceNames, err := parseFile(
+		ctx, inputFile, "input", inputFormat, res.Token,
+		pc.converter, pc.loaderTarget, pc.packageDescriptor, inputFlags, resourceInfos,
+	)
+	if err != nil {
+		return fmt.Errorf("read input file: %w", err)
+	}
+	patchReferences, err := applyResourceNameRemaps(resources, resourceNames)
+	if err != nil {
+		return err
+	}
+	references, err := mergePatchReferences(existing.References, patchReferences)
+	if err != nil {
+		return err
+	}
+
+	sourceFilename := fmt.Sprintf("<snippet %s>", existing.UUID)
+	merged, err := mergePCLAttributesIntoPCL([]byte(existing.Code), sourceFilename, patch, patchFilename)
+	if err != nil {
+		return fmt.Errorf("merge patch inputs: %w", err)
+	}
+	references = filterReferencesByPCLUsage(references, merged, sourceFilename)
+
+	patched := *existing
+	patched.Code = string(merged)
+	patched.References = references
+
+	result, err := pc.runStatefulUpdate(ctx, cmd.Flags(), StatefulUpdateRequest{
+		Snippets:    []resource.Snippet{patched},
+		Stack:       stack,
+		DryRun:      pc.dryrun,
+		Yes:         yes,
+		ShowSecrets: pc.showSecrets,
+		Proj:        pc.proj,
+		Root:        pc.root,
+		Sink:        pc.diagFwd,
+	})
+	if err != nil {
+		return err
+	}
+	if result != nil && !pc.dryrun && len(result.SnippetUUIDs) > 0 {
+		fmt.Fprintf(cmd.OutOrStdout(), "Patched %s (snippet %s)\n", name, result.SnippetUUIDs[len(result.SnippetUUIDs)-1])
+	}
+	return nil
+}
+
+func mergePatchReferences(existing, patch map[string]string) (map[string]string, error) {
+	if len(existing) == 0 && len(patch) == 0 {
+		return nil, nil
+	}
+
+	merged := make(map[string]string, len(existing)+len(patch))
+	maps.Copy(merged, existing)
+	for name, urn := range patch {
+		if existingURN, ok := merged[name]; ok && existingURN != urn {
+			return nil, fmt.Errorf(
+				"resource reference %q already points to %s and cannot be patched to point to %s",
+				name, existingURN, urn,
+			)
+		}
+		merged[name] = urn
+	}
+	return merged, nil
+}
+
 func (pc *packageCommand) runStatefulSnippetDelete(
 	cmd *cobra.Command, res *schema.Resource, name string, yes bool,
 ) error {
@@ -339,7 +458,7 @@ func (pc *packageCommand) runStatefulSnippetDelete(
 	if err != nil {
 		return err
 	}
-	snap, err := stack.Snapshot(ctx, backendSecrets.DefaultProvider)
+	snap, err := stack.Snapshot(ctx, cmdBackend.SecretsProvider(pc.lm))
 	if err != nil {
 		return fmt.Errorf("load stack snapshot: %w", err)
 	}
@@ -473,13 +592,15 @@ func resourceReferenceInfos(
 		}
 		if providerState != nil {
 			providerPackage := sdkproviders.GetProviderPackage(providerState.Type)
-			schemaPackage, err := deployproviders.GetProviderName(providerPackage, providerState.Inputs)
+
+			inputs := resource.FromResourcePropertyMap(providerState.Inputs)
+			schemaPackage, err := deployproviders.GetProviderName(providerPackage, inputs)
 			if err != nil {
 				return nil, fmt.Errorf("resources file reference %q: get provider name: %w", name, err)
 			}
 			packageReq.Package = string(schemaPackage)
 
-			version, err := deployproviders.GetProviderVersion(providerState.Inputs)
+			version, err := deployproviders.GetProviderVersion(inputs)
 			if err != nil {
 				return nil, fmt.Errorf("resources file reference %q: get provider version: %w", name, err)
 			}
@@ -487,13 +608,13 @@ func resourceReferenceInfos(
 				packageReq.Version = version.String()
 			}
 
-			downloadURL, err := deployproviders.GetProviderDownloadURL(providerState.Inputs)
+			downloadURL, err := deployproviders.GetProviderDownloadURL(inputs)
 			if err != nil {
 				return nil, fmt.Errorf("resources file reference %q: get provider download URL: %w", name, err)
 			}
 			packageReq.DownloadUrl = downloadURL
 
-			parameterization, err := deployproviders.GetProviderParameterization(providerPackage, providerState.Inputs)
+			parameterization, err := deployproviders.GetProviderParameterization(providerPackage, inputs)
 			if err != nil {
 				return nil, fmt.Errorf("resources file reference %q: get provider parameterization: %w", name, err)
 			}
@@ -623,19 +744,19 @@ func (pc *packageCommand) buildProviderSnippet(
 			if err != nil {
 				return nil, nil, nil, fmt.Errorf("--provider: %w", err)
 			}
-			baseLiterals := make(map[string]string, len(base))
-			for k, v := range base {
+			baseLiterals := make(map[string]string, base.Len())
+			for k, v := range base.All() {
 				// Skip engine bookkeeping (__internal) and the pinned plugin version — carrying
 				// these into a new snippet would collide with the plugin selection the descriptor
 				// already encodes.
 				if k == "__internal" || k == "version" {
 					continue
 				}
-				lit, err := propertyValueToPCLLiteral(string(k), v)
+				lit, err := propertyValueToPCLLiteral(k, v)
 				if err != nil {
 					return nil, nil, nil, fmt.Errorf("--provider: %w", err)
 				}
-				baseLiterals[string(k)] = lit
+				baseLiterals[k] = lit
 			}
 			providerCode, err = mergeAbsentAttributeLiteralsIntoPCL(providerCode, providerFilename, "provider", baseLiterals)
 			if err != nil {
@@ -683,7 +804,12 @@ func DefaultRunStatefulUpdate(
 	}
 
 	ssml := cmdStack.SecretsManagerLoader{FallbackToState: true}
-	cfg, sm, err := cmdConfig.GetStackConfiguration(ctx, req.Sink, ssml, req.Stack, req.Proj, "", nil)
+	// Compute the stack config file path from req.Root rather than letting LoadProjectStack walk
+	// upward from CWD — for `pulumi do` we may be running outside any Pulumi project directory
+	// (with req.Proj/req.Root supplied by the global fallback under $PULUMI_HOME).
+	configFile := workspace.ProjectStackPath(
+		filepath.Join(req.Root, workspace.ProjectFile+".yaml"), req.Proj, req.Stack.Ref().Name().Q())
+	cfg, sm, err := cmdConfig.GetStackConfiguration(ctx, req.Sink, ssml, req.Stack, req.Proj, configFile, nil)
 	if err != nil {
 		return nil, fmt.Errorf("get stack configuration: %w", err)
 	}
@@ -719,10 +845,16 @@ func DefaultRunStatefulUpdate(
 		uuids = append(uuids, s.UUID)
 	}
 
+	cloudCredentialEnv, err := cmdBackend.PluginCloudCredentialEnv(
+		ctx, pkgWorkspace.Instance, cmdBackend.DefaultLoginManager, req.Proj)
+	if err != nil {
+		return nil, err
+	}
 	engineOpts := engine.UpdateOptions{
-		Snippets:       snippets,
-		TargetSnippets: targetSnippets,
-		ShowSecrets:    req.ShowSecrets,
+		CloudCredentialEnv: cloudCredentialEnv,
+		Snippets:           snippets,
+		TargetSnippets:     targetSnippets,
+		ShowSecrets:        req.ShowSecrets,
 	}
 
 	op := backend.UpdateOperation{
@@ -732,7 +864,7 @@ func DefaultRunStatefulUpdate(
 		Opts:               backend.UpdateOptions{Engine: engineOpts, Display: displayOpts, AutoApprove: req.Yes},
 		StackConfiguration: cfg,
 		SecretsManager:     sm,
-		SecretsProvider:    backendSecrets.DefaultProvider,
+		SecretsProvider:    cmdBackend.SecretsProvider(cmdBackend.DefaultLoginManager),
 		Scopes:             backend.CancellationScopes,
 	}
 

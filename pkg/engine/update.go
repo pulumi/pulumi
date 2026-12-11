@@ -31,11 +31,13 @@ import (
 	"github.com/gofrs/uuid"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 	"github.com/pulumi/pulumi/pkg/v3/display"
+	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 	resourceanalyzer "github.com/pulumi/pulumi/pkg/v3/resource/analyzer"
 	"github.com/pulumi/pulumi/pkg/v3/resource/autonaming"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/promise"
@@ -194,23 +196,22 @@ type RequiredPolicy interface {
 	Name() string
 	// Version of the PolicyPack.
 	Version() string
-	// Installed returns true if the PolicyPack is already installed locally.
-	Installed() bool
 	// LocalPath returns the local path of the PolicyPack.
 	LocalPath() (string, error)
-	// Download the PolicyPack.
-	Download(
-		ctx context.Context,
-		wrapper func(stream io.ReadCloser, size int64) io.ReadCloser,
-	) (io.ReadCloser, int64, error)
-	// Install the PolicyPack. content is the tarball of the PolicyPack.
-	// stdout and stderr are used for dependency installation output.
-	Install(ctx *plugin.Context, content io.ReadCloser, stdout, stderr io.Writer) error
+	// Ensure that the policy is downloaded & installed on disk.
+	EnsureInstalled(
+		ctx *plugin.Context,
+		downloadWrapper func(stream io.ReadCloser, size int64) io.ReadCloser,
+		installWriter io.Writer,
+	) error
 	// Config returns the PolicyPack's configuration.
 	Config() map[string]*json.RawMessage
 	// ResolveEnvironments opens any referenced ESC environments and returns
 	// resolved config and environment variables. Returns nil, nil if no environments are referenced.
 	ResolveEnvironments(ctx context.Context) (*ResolvedPolicyEnvironment, error)
+	// Exceptions returns the PolicyPack's active policy exceptions, keyed by exception ID.
+	// Each value should be an apitype.PolicyException.
+	Exceptions() map[string]json.RawMessage
 }
 
 // LocalPolicyPack represents a set of local Policy Packs to apply during an update.
@@ -296,18 +297,20 @@ func LoadLocalPolicyPackAnalyzers(
 		if err != nil {
 			return nil, err
 		}
+		var configFromFile map[string]plugin.AnalyzerPolicyConfig
+		if pack.Config != "" {
+			file, err := resourceanalyzer.LoadPolicyPackConfigFile(pack.Config)
+			if err != nil {
+				return nil, err
+			}
+			configFromFile = file.Config
+		}
+		// Exceptions apply to every pack, but other config needs the pack's support.
 		if !info.SupportsConfig {
-			if pack.Config != "" {
+			if len(configFromFile) > 0 {
 				return nil, fmt.Errorf("policy pack %q at %q does not support config", info.Name, pack.Path)
 			}
 		} else {
-			var configFromFile map[string]plugin.AnalyzerPolicyConfig
-			if pack.Config != "" {
-				configFromFile, err = resourceanalyzer.LoadPolicyPackConfigFromFile(pack.Config)
-				if err != nil {
-					return nil, err
-				}
-			}
 			config, validationErrors, err := resourceanalyzer.ReconcilePolicyPackConfig(
 				info.Policies, info.InitialConfig, configFromFile)
 			if err != nil {
@@ -327,6 +330,36 @@ func LoadLocalPolicyPackAnalyzers(
 	return analyzers, nil
 }
 
+// LocalPolicyPackExceptions reads the policy exceptions from the local policy packs' config files, keyed by their
+// analyzers, and warns about exceptions that name policies the pack doesn't have. analyzers[i] must be the analyzer of
+// packs[i], as LoadLocalPolicyPackAnalyzers returns them.
+func LocalPolicyPackExceptions(
+	ctx context.Context,
+	sink diag.Sink,
+	packs []LocalPolicyPack,
+	analyzers []plugin.Analyzer,
+) (map[plugin.Analyzer]resourceanalyzer.PolicyExceptions, error) {
+	result := map[plugin.Analyzer]resourceanalyzer.PolicyExceptions{}
+	for i, pack := range packs {
+		if pack.Config == "" {
+			continue
+		}
+		file, err := resourceanalyzer.LoadPolicyPackConfigFile(pack.Config)
+		if err != nil {
+			return nil, err
+		}
+		info, err := analyzers[i].GetAnalyzerInfo(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, w := range file.Exceptions.UnknownPolicyWarnings(info.Name, info.Policies) {
+			sink.Warningf(diag.Message("", "%s"), w)
+		}
+		result[analyzers[i]] = file.Exceptions
+	}
+	return result, nil
+}
+
 // HostFactory constructs the plugin host for a deployment.
 type HostFactory func(
 	ctx context.Context, d, statusD diag.Sink, debug plugin.DebugContext,
@@ -339,6 +372,12 @@ type HostFactory func(
 //
 //nolint:structcheck
 type UpdateOptions struct {
+	// CloudCredentialEnv overrides the Pulumi backend credentials passed to plugins.
+	CloudCredentialEnv map[string]string
+
+	// HintRecorder, if non-nil, is called with each product hint that providers report for their failures.
+	HintRecorder func(plugin.Hint)
+
 	// true if the step generator should calculate diffs in parallel via DiffSteps.
 	ParallelDiff bool
 
@@ -401,6 +440,21 @@ type UpdateOptions struct {
 
 	// true if the engine should disable output value support.
 	DisableOutputValues bool
+
+	// true if the engine should not advertise the INVOKE_OUTPUT_VALUES monitor feature. SDKs that check the
+	// feature list before opting in will fall back to the legacy union-of-arg-deps behaviour on Invoke. Test-only
+	// knob for exercising the fallback path against providers that do advertise `accepts_outputs_in_invoke`.
+	DisableInvokeOutputValues bool
+
+	// true if the engine should not advertise the CALL_OUTPUT_VALUES monitor feature. SDKs that check the
+	// feature list before opting in will fall back to the legacy union-of-arg-deps behaviour on Call. Test-only
+	// knob for exercising the fallback path against providers that do advertise `accepts_outputs_in_call`.
+	DisableCallOutputValues bool
+
+	// true if the engine should not advertise the REGISTER_RESOURCE_OUTPUT_VALUES monitor feature. SDKs that
+	// check the feature list before opting in will fall back to sending propertyDependencies maps instead of
+	// OutputValues on RegisterResource inputs. Test-only knob for exercising the legacy path.
+	DisableRegisterResourceOutputValues bool
 
 	// HostFactory builds the plugin host for this operation.
 	HostFactory HostFactory
@@ -554,8 +608,35 @@ func Update(u UpdateInfo, ctx *Context, opts UpdateOptions, dryRun bool) (
 	if err != nil {
 		return nil, nil, err
 	}
+	// Snippet deletions are held back until the resources they registered are gone: removing a
+	// snippet whose resource delete then fails would orphan the resource with no way to retry
+	// the deletion.
+	var snippetsPre []resource.Snippet
+	var snippetDeletions *snippetDeletionTracker
 	if len(opts.Snippets) > 0 {
 		u.Target = targetWithSnippets(u.Target, effectiveSnippets)
+
+		upserts := make(map[uuid.UUID]*resource.Snippet, len(opts.Snippets))
+		deleted := map[string]bool{}
+		for id, snippet := range opts.Snippets {
+			if snippet == nil {
+				deleted[id.String()] = true
+				continue
+			}
+			upserts[id] = snippet
+		}
+		snippetsPre = effectiveSnippets
+		if len(deleted) > 0 {
+			snippetsPre, err = applySnippetUpdates(baseSnippets, upserts)
+			if err != nil {
+				return nil, nil, err
+			}
+			var oldResources []*pkgresource.State
+			if u.Target != nil && u.Target.Snapshot != nil {
+				oldResources = u.Target.Snapshot.Resources
+			}
+			snippetDeletions = newSnippetDeletionTracker(deleted, oldResources)
+		}
 	}
 
 	info, err := newDeploymentContext(ctx.Cancel.Base(), u, "update", ctx.ParentSpan)
@@ -576,27 +657,91 @@ func Update(u UpdateInfo, ctx *Context, opts UpdateOptions, dryRun bool) (
 	// We skip the target check here because the targeted resource may not exist yet.
 
 	return update(ctx, info, &deploymentOptions{
-		UpdateOptions: opts,
-		SourceFunc:    newUpdateSource,
-		Events:        emitter,
-		Diag:          newEventSink(emitter, false),
-		StatusDiag:    newEventSink(emitter, true),
-		DryRun:        dryRun,
-		pluginManager: ctx.PluginManager,
+		UpdateOptions:      opts,
+		SourceFunc:         newUpdateSource,
+		Events:             emitter,
+		Diag:               newEventSink(emitter, false),
+		StatusDiag:         newEventSink(emitter, true),
+		DryRun:             dryRun,
+		pluginManager:      ctx.PluginManager,
+		snippetsPrePersist: snippetsPre,
+		snippetDeletions:   snippetDeletions,
 	})
 }
 
+// snippetDeletionTracker counts, for each snippet being deleted, how many old resources it
+// registered are still in the stack. A snippet's deletion is only persisted once its count
+// reaches zero, so a failed resource delete keeps its snippet and can be retried.
+type snippetDeletionTracker struct {
+	mu        sync.Mutex
+	surviving map[string]int
+}
+
+func newSnippetDeletionTracker(deleted map[string]bool, oldResources []*pkgresource.State) *snippetDeletionTracker {
+	t := &snippetDeletionTracker{surviving: make(map[string]int, len(deleted))}
+	for id := range deleted {
+		t.surviving[id] = 0
+	}
+	for _, r := range oldResources {
+		if r == nil || r.ViewOf != "" || r.Delete {
+			continue
+		}
+		if _, ok := t.surviving[r.SnippetID]; ok {
+			t.surviving[r.SnippetID]++
+		}
+	}
+	return t
+}
+
+// recordStep notes when a successfully applied step removed a resource registered by one of the
+// tracked snippets.
+func (t *snippetDeletionTracker) recordStep(step deploy.Step) {
+	if step.Op() != deploy.OpDelete && step.Op() != deploy.OpRemovePendingReplace {
+		return
+	}
+	old := step.Old()
+	if old == nil || old.ViewOf != "" || old.Delete {
+		return
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if _, ok := t.surviving[old.SnippetID]; ok {
+		t.surviving[old.SnippetID]--
+	}
+}
+
+// remaining filters snippets down to those that must still be persisted, dropping the tracked
+// deletions whose resources are all gone. The second return value reports whether anything was
+// dropped.
+func (t *snippetDeletionTracker) remaining(snippets []resource.Snippet) ([]resource.Snippet, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	dropped := false
+	out := slice.Prealloc[resource.Snippet](len(snippets))
+	for _, s := range snippets {
+		if n, ok := t.surviving[s.UUID]; ok && n <= 0 {
+			dropped = true
+			continue
+		}
+		out = append(out, s)
+	}
+	return out, dropped
+}
+
+// persistValidatedSnippets validates the snippets in validate and persists the persist list on
+// the snapshot manager; the two differ for deletions, which are persisted only after the
+// deployment succeeds.
 func persistValidatedSnippets(
 	ctx context.Context,
 	manager SnapshotManager,
-	snippets []resource.Snippet,
+	validate, persist []resource.Snippet,
 	plugctx *plugin.Context,
 ) error {
 	if manager == nil {
 		return nil
 	}
 	loader := schema.NewPluginLoader(plugctx)
-	for _, snippet := range snippets {
+	for _, snippet := range validate {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
@@ -604,7 +749,7 @@ func persistValidatedSnippets(
 			return err
 		}
 	}
-	return manager.SetSnippets(snippets)
+	return manager.SetSnippets(persist)
 }
 
 func installPlugins(
@@ -696,8 +841,8 @@ func loadPolicyAnalyzer(
 		return analyzer, nil
 	}
 
-	var me *workspace.MissingError
-	if !errors.As(err, &me) {
+	me, ok := errors.AsType[*workspace.MissingError](err)
+	if !ok {
 		return nil, err
 	}
 
@@ -709,7 +854,7 @@ func loadPolicyAnalyzer(
 		plugctx.Host.Log(sev, "", msg, 0)
 	}
 
-	_, installErr := installPluginFunc(ctx, me.Spec(), log, schema.NewLoaderServerFromContext)
+	_, installErr := installPluginFunc(ctx, me.Spec(), log, schema.NewLoaderServerFromContext, plugctx.CloudCredentialEnv)
 	if installErr != nil {
 		return nil, fmt.Errorf("failed to automatically install analyzer plugin %q: %w: %w",
 			string(name), installErr, me)
@@ -717,8 +862,7 @@ func loadPolicyAnalyzer(
 
 	analyzer, err = plugctx.Host.PolicyAnalyzer(plugctx, name, path, opts)
 	if err != nil {
-		var retryMe *workspace.MissingError
-		if errors.As(err, &retryMe) {
+		if retryMe, ok := errors.AsType[*workspace.MissingError](err); ok {
 			return nil, policyAnalyzerMissingError(name, retryMe)
 		}
 		return nil, err
@@ -749,9 +893,10 @@ func loadPolicyPlugins(plugctx *plugin.Context,
 	}
 
 	var (
-		wg              sync.WaitGroup
-		analyzersMu     sync.Mutex
-		loadedAnalyzers []plugin.Analyzer
+		wg               sync.WaitGroup
+		analyzersMu      sync.Mutex
+		loadedAnalyzers  []plugin.Analyzer
+		policyExceptions = map[plugin.Analyzer]resourceanalyzer.PolicyExceptions{}
 	)
 	addAnalyzer := func(a plugin.Analyzer) {
 		analyzersMu.Lock()
@@ -805,6 +950,15 @@ func loadPolicyPlugins(plugctx *plugin.Context,
 				return
 			}
 
+			// Invalid exceptions from the service are skipped, so the violations they match still fail the run.
+			exceptions, parseErrs := resourceanalyzer.ParsePolicyExceptions(policy.Exceptions())
+			for _, err := range parseErrs {
+				plugctx.Diag.Warningf(diag.Message("", "policy pack %q: %v; ignoring it"), analyzerInfo.Name, err)
+			}
+			analyzersMu.Lock()
+			policyExceptions[analyzer] = exceptions
+			analyzersMu.Unlock()
+
 			// Merge ESC policyConfig under API config (API config wins on conflict).
 			var escConfig map[string]*json.RawMessage
 			if resolved != nil {
@@ -852,16 +1006,17 @@ func loadPolicyPlugins(plugctx *plugin.Context,
 				return
 			}
 
-			// Load config and ESC environment references from the config file.
+			// Load config, ESC environment references and exceptions from the config file.
 			var configFromFile map[string]plugin.AnalyzerPolicyConfig
 			var environments []string
+			var exceptions resourceanalyzer.PolicyExceptions
 			if pack.Config != "" {
-				var loadErr error
-				configFromFile, environments, loadErr = resourceanalyzer.LoadPolicyPackConfigAndEnvironmentsFromFile(pack.Config)
+				file, loadErr := resourceanalyzer.LoadPolicyPackConfigFile(pack.Config)
 				if loadErr != nil {
 					errs <- loadErr
 					return
 				}
+				configFromFile, environments, exceptions = file.Config, file.Environments, file.Exceptions
 			}
 
 			// Resolve ESC environments if present.
@@ -911,9 +1066,17 @@ func loadPolicyPlugins(plugctx *plugin.Context,
 			deployOpts.LocalPolicyPacks[i].Name = analyzerInfo.Name
 			deployOpts.LocalPolicyPacks[i].Version = analyzerInfo.Version
 
-			// Load config, reconcile & validate it, and pass it to the policy pack.
+			for _, w := range exceptions.UnknownPolicyWarnings(analyzerInfo.Name, analyzerInfo.Policies) {
+				plugctx.Diag.Warningf(diag.Message("", "%s"), w)
+			}
+			analyzersMu.Lock()
+			policyExceptions[analyzer] = exceptions
+			analyzersMu.Unlock()
+
+			// Load config, reconcile & validate it, and pass it to the policy pack. Exceptions apply to every
+			// pack, but other config needs the pack's support.
 			if !analyzerInfo.SupportsConfig {
-				if pack.Config != "" {
+				if len(configFromFile) > 0 {
 					errs <- fmt.Errorf("policy pack %q at %q does not support config", analyzerInfo.Name, pack.Path)
 					return
 				}
@@ -969,6 +1132,7 @@ func loadPolicyPlugins(plugctx *plugin.Context,
 	}
 
 	deployOpts.LoadedAnalyzers = loadedAnalyzers
+	deployOpts.PolicyExceptions = policyExceptions
 	return nil
 }
 
@@ -1049,11 +1213,16 @@ func newUpdateSource(ctx context.Context,
 	}
 
 	evalOpts := deploy.EvalSourceOptions{
-		DryRun:                    opts.DryRun,
-		Parallel:                  opts.Parallel,
-		DisableResourceReferences: opts.DisableResourceReferences,
-		DisableOutputValues:       opts.DisableOutputValues,
-		AttachDebugger:            opts.AttachDebugger,
+		DryRun:                              opts.DryRun,
+		Parallel:                            opts.Parallel,
+		DisableResourceReferences:           opts.DisableResourceReferences,
+		DisableOutputValues:                 opts.DisableOutputValues,
+		DisableInvokeOutputValues:           opts.DisableInvokeOutputValues,
+		DisableCallOutputValues:             opts.DisableCallOutputValues,
+		DisableRegisterResourceOutputValues: opts.DisableRegisterResourceOutputValues,
+		AttachDebugger:                      opts.AttachDebugger,
+		SupportsStateMigrations:             opts.supportsStateMigrations,
+		ShowSecrets:                         opts.ShowSecrets,
 	}
 
 	program := deploy.NewProgramSource(plugctx, runinfo, evalOpts, panicErrs)
@@ -1082,7 +1251,7 @@ func newUpdateSource(ctx context.Context,
 			}
 			for _, r := range target.Snapshot.Resources {
 				if r != nil && !r.Delete && !slices.Contains(opts.TargetSnippets, r.SnippetID) {
-					observer.Resolve(r.URN, r.ID, r.Outputs)
+					observer.Resolve(r.URN, r.ID, resource.FromResourcePropertyMap(r.Outputs))
 				}
 			}
 		}
@@ -1128,6 +1297,14 @@ func update(
 
 	// Execute the deployment.
 	plan, changes, err := deployment.run(ctx)
+
+	if !opts.DryRun && opts.snippetDeletions != nil && ctx.SnapshotManager != nil {
+		if remaining, dropped := opts.snippetDeletions.remaining(opts.snippetsPrePersist); dropped {
+			if serr := ctx.SnapshotManager.SetSnippets(remaining); serr != nil {
+				err = errors.Join(err, fmt.Errorf("persist snippet deletions: %w", serr))
+			}
+		}
+	}
 
 	if ctx.FinalizeUpdateFunc != nil {
 		ctx.FinalizeUpdateFunc()
@@ -1193,6 +1370,21 @@ func (acts *updateActions) OnRebuiltBaseState() error {
 	return acts.Context.SnapshotManager.RebuiltBaseState()
 }
 
+func (acts *updateActions) OnStateMigration(transaction *deploy.StateMigrationTransaction) error {
+	manager := acts.Context.SnapshotManager
+	if manager == nil || !manager.SupportsStateMigrations() {
+		return deploy.ErrStateMigrationsUnsupported
+	}
+	if err := manager.StateMigration(transaction); err != nil {
+		return err
+	}
+	// TODO[https://github.com/pulumi/pulumi/issues/24714]: Replace with display event
+	acts.Opts.Diag.Infof(diag.Message(transaction.RootURN,
+		"State migration applied (state entries: %d before, %d after)."),
+		len(transaction.PriorSubtree), len(transaction.ResultSubtree))
+	return nil
+}
+
 func (acts *updateActions) OnResourceStepPre(step deploy.Step) (any, error) {
 	// Ensure we've marked this step as observed.
 	acts.MapLock.Lock()
@@ -1236,11 +1428,23 @@ func (acts *updateActions) OnResourceStepPost(
 			errorURN = step.URN()
 		}
 
-		// Issue a true, bonafide error.
-		acts.Opts.Diag.Errorf(diag.GetResourceOperationFailedError(errorURN), err)
+		// Issue a diagnostic for true bonafide errors. Await failures get none: the resource's
+		// status and the summary already report it as awaiting.
+		_, awaited := errors.AsType[*plugin.AwaitError](err)
+		if !awaited {
+			diagnostic := diag.GetResourceOperationFailedError(errorURN)
+			if !isInternalStep {
+				diagnostic.SourceContext = deploy.RenderedStepSourceContext(step)
+			}
+			acts.Opts.Diag.Errorf(diagnostic, err)
+		}
 		steps := atomic.LoadInt32(&acts.Steps)
-		acts.Opts.Events.resourceOperationFailedEvent(step, status, steps, acts.Opts.Debug, acts.Opts.ShowSecrets)
+		acts.Opts.Events.resourceOperationFailedEvent(step, status, steps, awaited, acts.Opts.Debug, acts.Opts.ShowSecrets)
 	} else {
+		if t := acts.Opts.snippetDeletions; t != nil {
+			t.recordStep(step)
+		}
+
 		op, record := step.Op(), step.Logical()
 		if acts.Opts.isRefresh && op == deploy.OpRefresh {
 			// Refreshes are handled specially.
@@ -1309,6 +1513,13 @@ func (acts *updateActions) OnResourceStepPost(
 		maps.Copy(new.Inputs, old.Inputs)
 	}
 
+	// A custom resource without an ID can't be addressed later. Skip End() so its pending create
+	// operation stays open for `pulumi refresh` to resolve.
+	if status == resource.StatusPartialFailure && step.New() != nil &&
+		step.New().Custom && step.New().ID == "" {
+		return nil
+	}
+
 	// Write out the current snapshot. Note that even if a failure has occurred, we should still have a
 	// safe checkpoint.  Note that any error that occurs when writing the checkpoint trumps the error
 	// reported above.
@@ -1335,8 +1546,10 @@ func (acts *updateActions) OnResourceOutputs(step deploy.Step) error {
 	return acts.Context.SnapshotManager.RegisterResourceOutputs(step)
 }
 
-func (acts *updateActions) OnPolicyViolation(urn resource.URN, d plugin.AnalyzeDiagnostic) {
-	acts.Opts.Events.policyViolationEvent(urn, d)
+func (acts *updateActions) OnPolicyViolation(
+	urn resource.URN, d plugin.AnalyzeDiagnostic, exceptions []apitype.PolicyEventException,
+) {
+	acts.Opts.Events.policyViolationEvent(urn, d, exceptions)
 }
 
 func (acts *updateActions) OnPolicyRemediation(urn resource.URN, t plugin.Remediation,
@@ -1413,6 +1626,14 @@ func (acts *previewActions) OnRebuiltBaseState() error {
 	return nil
 }
 
+func (acts *previewActions) OnStateMigration(transaction *deploy.StateMigrationTransaction) error {
+	// TODO[https://github.com/pulumi/pulumi/issues/24714]: Replace with display event
+	acts.Opts.Diag.Infof(diag.Message(transaction.RootURN,
+		"State migration planned (state entries: %d before, %d after)."),
+		len(transaction.PriorSubtree), len(transaction.ResultSubtree))
+	return nil
+}
+
 func (acts *previewActions) OnResourceStepPre(step deploy.Step) (any, error) {
 	acts.MapLock.Lock()
 	acts.Seen[step.URN()] = step
@@ -1425,6 +1646,13 @@ func (acts *previewActions) OnResourceStepPre(step deploy.Step) (any, error) {
 		acts.Opts.ShowSecrets,
 	)
 
+	// If a SnapshotManager is wired up (e.g. by the backend for preview/dry-run), mutate it so
+	// the in-memory snapshot reflects what would have happened. Nothing is persisted — the
+	// backend installs a discarding persister for dry-run — but callers like `pulumi import
+	// --preview-only` need the resulting snapshot to drive codegen.
+	if acts.Context.SnapshotManager != nil {
+		return acts.Context.SnapshotManager.BeginMutation(step)
+	}
 	return nil, nil
 }
 
@@ -1445,7 +1673,11 @@ func (acts *previewActions) OnResourceStepPost(ctx any,
 			reportedURN = step.URN()
 		}
 
-		acts.Opts.Diag.Errorf(diag.GetPreviewFailedError(reportedURN), err)
+		diagnostic := diag.GetPreviewFailedError(reportedURN)
+		if !isInternalStep {
+			diagnostic.SourceContext = deploy.RenderedStepSourceContext(step)
+		}
+		acts.Opts.Diag.Errorf(diagnostic, err)
 	} else {
 		op, record := step.Op(), step.Logical()
 		if acts.Opts.isRefresh && op == deploy.OpRefresh {
@@ -1481,6 +1713,11 @@ func (acts *previewActions) OnResourceStepPost(ctx any,
 		)
 	}
 
+	// Commit the step to the in-memory snapshot if a SnapshotManager is wired up. See
+	// OnResourceStepPre for the rationale.
+	if mutation, ok := ctx.(SnapshotMutation); ok && mutation != nil {
+		return mutation.End(step, err == nil)
+	}
 	return nil
 }
 
@@ -1502,8 +1739,10 @@ func (acts *previewActions) OnResourceOutputs(step deploy.Step) error {
 	return nil
 }
 
-func (acts *previewActions) OnPolicyViolation(urn resource.URN, d plugin.AnalyzeDiagnostic) {
-	acts.Opts.Events.policyViolationEvent(urn, d)
+func (acts *previewActions) OnPolicyViolation(
+	urn resource.URN, d plugin.AnalyzeDiagnostic, exceptions []apitype.PolicyEventException,
+) {
+	acts.Opts.Events.policyViolationEvent(urn, d, exceptions)
 }
 
 func (acts *previewActions) OnPolicyRemediation(urn resource.URN, t plugin.Remediation,

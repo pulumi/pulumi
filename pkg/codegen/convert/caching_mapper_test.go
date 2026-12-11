@@ -35,7 +35,7 @@ func TestCachingPluginMapper_OnlyInstallsOnce(t *testing.T) {
 	ws := &testWorkspace{}
 
 	providerFactory := func(descriptor workspace.PackageDescriptor) (plugin.Provider, error) {
-		t.Fatal("should not be called")
+		require.FailNow(t, "should not be called")
 		return nil, nil
 	}
 
@@ -88,7 +88,7 @@ func TestCachingPluginMapper_ConcurrentAccess(t *testing.T) {
 	ws := &testWorkspace{}
 
 	providerFactory := func(descriptor workspace.PackageDescriptor) (plugin.Provider, error) {
-		t.Fatal("should not be called")
+		assert.Fail(t, "should not be called")
 		return nil, nil
 	}
 

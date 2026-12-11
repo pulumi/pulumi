@@ -31,6 +31,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/archive"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/asset"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/urn"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/deepcopy"
@@ -58,7 +59,7 @@ type EventPayload interface {
 		ResourcePreEventPayload | ResourceOutputsEventPayload | ResourceOperationFailedPayload |
 		PolicyViolationEventPayload | PolicyRemediationEventPayload | PolicyLoadEventPayload | StartDebuggingEventPayload |
 		PolicyAnalyzeSummaryEventPayload | PolicyRemediateSummaryEventPayload | PolicyAnalyzeStackSummaryEventPayload |
-		ProgressEventPayload | ErrorEventPayload
+		ProgressEventPayload | ErrorEventPayload | UpdateStartedEventPayload
 }
 
 func NewCancelEvent() Event {
@@ -110,6 +111,8 @@ func NewEvent[T EventPayload](payload T) Event {
 		typ = ProgressEvent
 	case ErrorEventPayload:
 		typ = ErrorEvent
+	case UpdateStartedEventPayload:
+		typ = UpdateStartedEvent
 	default:
 		contract.Failf("unknown event type %v", typ)
 	}
@@ -141,6 +144,7 @@ const (
 	StartDebuggingEvent            EventType = "debugging-start"
 	ProgressEvent                  EventType = "progress"
 	ErrorEvent                     EventType = "error"
+	UpdateStartedEvent             EventType = "update-started"
 )
 
 // ProgressType is the type of download occurring.
@@ -163,14 +167,15 @@ func (e Event) Payload() any {
 	return e.payload
 }
 
-// Returns true if this is a ResourcePreEvent or ResourceOutputsEvent with the internal flag set.
+// Returns true if this is a ResourcePreEvent or ResourceOutputsEvent with the internal flag set, or
+// an event type that is never displayed or persisted (StartDebuggingEvent, UpdateStartedEvent).
 func (e Event) Internal() bool {
 	switch payload := e.payload.(type) {
 	case ResourcePreEventPayload:
 		return payload.Internal
 	case ResourceOutputsEventPayload:
 		return payload.Internal
-	case StartDebuggingEventPayload:
+	case StartDebuggingEventPayload, UpdateStartedEventPayload:
 		return true
 	default:
 		return false
@@ -189,15 +194,26 @@ func (e Event) Ephemeral() bool {
 	}
 }
 
+// Awaited returns true if this is a ResourceOperationFailed event whose failure was caused by an
+// AwaitError from the provider. Callers use this to distinguish "the operation could not be
+// awaited" from a regular resource failure.
+func (e Event) Awaited() bool {
+	if p, ok := e.payload.(ResourceOperationFailedPayload); ok {
+		return p.Awaited
+	}
+	return false
+}
+
 // DiagEventPayload is the payload for an event with type `diag`
 type DiagEventPayload struct {
-	URN       resource.URN
-	Prefix    string
-	Message   string
-	Color     colors.Colorization
-	Severity  diag.Severity
-	StreamID  int32
-	Ephemeral bool
+	URN           resource.URN
+	Prefix        string
+	Message       string
+	Color         colors.Colorization
+	Severity      diag.Severity
+	StreamID      int32
+	Ephemeral     bool
+	SourceContext *apitype.DiagnosticSourceContext
 }
 
 // PolicyViolationEventPayload is the payload for an event with type `policy-violation`.
@@ -211,6 +227,7 @@ type PolicyViolationEventPayload struct {
 	EnforcementLevel  apitype.EnforcementLevel
 	Prefix            string
 	Severity          apitype.PolicySeverity
+	Exceptions        []apitype.PolicyEventException
 }
 
 // PolicyRemediationEventPayload is the payload for an event with type `policy-remediation`.
@@ -291,6 +308,20 @@ type ProgressEventPayload struct {
 	Done bool
 }
 
+// UpdateStartedEventPayload is emitted by backends that track updates (currently the Pulumi Cloud
+// backend) once an update or preview has been started, before the engine runs. The engine never emits it.
+type UpdateStartedEventPayload struct {
+	// UpdateID is the operation's unique ID.
+	UpdateID string
+	// Version is the value the backend reported when starting the operation. For an update, it
+	// is the stack version the update becomes. For a preview, the backend still reports the
+	// stack's next version, which the preview never becomes, so a consumer that started a
+	// preview must not treat it as identifying that preview.
+	Version int
+	// Permalink is the operation's page in the Pulumi Cloud console.
+	Permalink string
+}
+
 type StdoutEventPayload struct {
 	Message string
 	Color   colors.Colorization
@@ -314,6 +345,10 @@ type ResourceOperationFailedPayload struct {
 	Metadata StepEventMetadata
 	Status   resource.Status
 	Steps    int32
+	// Awaited is true if the failure was caused by a provider returning AwaitError — i.e. the provider had to await the
+	// operation, and the step is being surfaced as failed but with distinct display treatment ("awaiting" rather than
+	// "failed").
+	Awaited bool
 }
 
 type ResourceOutputsEventPayload struct {
@@ -403,10 +438,10 @@ type StepEventStateMetadata struct {
 	// have a simple hash-based representation.  This allows clients to display this information
 	// properly, without worrying about leaking sensitive data, and without having to transmit huge
 	// amounts of data.
-	Inputs resource.PropertyMap
+	Inputs property.Map
 	// the resource's complete output state (as returned by the resource provider).  See "Inputs"
 	// for additional details about how data will be transformed before going into this map.
-	Outputs resource.PropertyMap
+	Outputs property.Map
 	// the resource's provider reference
 	Provider string
 	// InitErrors is the set of errors encountered in the process of initializing resource (i.e.,
@@ -560,11 +595,13 @@ func makeStepEventStateMetadata(state *pkgresource.State, debug bool, showSecret
 		Taint:          state.Taint,
 		External:       state.External,
 		RetainOnDelete: state.RetainOnDelete,
-		Inputs:         filterResourceProperties(state.Inputs, debug, showSecrets),
-		Outputs:        filterResourceProperties(state.Outputs, debug, showSecrets),
-		Provider:       state.Provider,
-		InitErrors:     state.InitErrors,
-		HideDiffs:      state.HideDiff,
+		Inputs: filterResourceProperties(
+			resource.FromResourcePropertyMap(state.Inputs), debug, showSecrets),
+		Outputs: filterResourceProperties(
+			resource.FromResourcePropertyMap(state.Outputs), debug, showSecrets),
+		Provider:   state.Provider,
+		InitErrors: state.InitErrors,
+		HideDiffs:  state.HideDiff,
 	}
 }
 
@@ -578,7 +615,7 @@ func (e *eventEmitter) sendEvent(event Event) {
 }
 
 func (e *eventEmitter) resourceOperationFailedEvent(
-	step deploy.Step, status resource.Status, steps int32, debug, showSecrets bool,
+	step deploy.Step, status resource.Status, steps int32, awaited, debug, showSecrets bool,
 ) {
 	contract.Requiref(e != nil, "e", "!= nil")
 
@@ -586,6 +623,7 @@ func (e *eventEmitter) resourceOperationFailedEvent(
 		Metadata: makeStepEventMetadata(step.Op(), step, debug, showSecrets),
 		Status:   status,
 		Steps:    steps,
+		Awaited:  awaited,
 	}))
 }
 
@@ -647,7 +685,9 @@ func (e *eventEmitter) summaryEvent(preview, maybeCorrupt bool, duration time.Du
 	}))
 }
 
-func (e *eventEmitter) policyViolationEvent(urn resource.URN, d plugin.AnalyzeDiagnostic) {
+func (e *eventEmitter) policyViolationEvent(
+	urn resource.URN, d plugin.AnalyzeDiagnostic, exceptions []apitype.PolicyEventException,
+) {
 	contract.Requiref(e != nil, "e", "!= nil")
 
 	// Write prefix.
@@ -685,6 +725,7 @@ func (e *eventEmitter) policyViolationEvent(urn resource.URN, d plugin.AnalyzeDi
 		EnforcementLevel:  d.EnforcementLevel,
 		Prefix:            logging.FilterString(prefix.String()),
 		Severity:          d.Severity,
+		Exceptions:        exceptions,
 	}))
 }
 
@@ -774,14 +815,38 @@ func diagEvent(e *eventEmitter, d *diag.Diag, prefix, msg string, sev diag.Sever
 ) {
 	contract.Requiref(e != nil, "e", "!= nil")
 
+	// Diagnostics logged by a provider during an existence check carry a synthetic URN that doesn't name a resource
+	// in the stack, so report them at the stack level instead.
+	urn := d.URN
+	if deploy.IsExistsURN(urn) {
+		urn = ""
+	}
+
+	var sourceContext *apitype.DiagnosticSourceContext
+	if d.SourceContext != nil {
+		sourceContext = &apitype.DiagnosticSourceContext{
+			SourcePosition: logging.FilterString(d.SourceContext.SourcePosition),
+			Rendered:       logging.FilterString(d.SourceContext.Rendered),
+		}
+		for _, frame := range d.SourceContext.StackTrace {
+			sourceContext.StackTrace = append(sourceContext.StackTrace, apitype.StackFrameV1{
+				SourcePosition: logging.FilterString(frame.SourcePosition),
+				Module:         logging.FilterString(frame.Module),
+				Origin:         apitype.StackFrameOrigin(logging.FilterString(string(frame.Origin))),
+				Boundary:       filterStackBoundarySecrets(frame.Boundary),
+			})
+		}
+	}
+
 	e.sendEvent(NewEvent(DiagEventPayload{
-		URN:       d.URN,
-		Prefix:    logging.FilterString(prefix),
-		Message:   logging.FilterString(msg),
-		Color:     colors.Raw,
-		Severity:  sev,
-		StreamID:  d.StreamID,
-		Ephemeral: ephemeral,
+		URN:           urn,
+		Prefix:        logging.FilterString(prefix),
+		Message:       logging.FilterString(msg),
+		Color:         colors.Raw,
+		Severity:      sev,
+		StreamID:      d.StreamID,
+		Ephemeral:     ephemeral,
+		SourceContext: sourceContext,
 	}))
 }
 
@@ -812,53 +877,57 @@ func (e *eventEmitter) startDebugging(info plugin.DebuggingInfo) {
 	}))
 }
 
-func filterResourceProperties(m resource.PropertyMap, debug bool, showSecrets bool) resource.PropertyMap {
-	return filterPropertyValue(resource.NewProperty(m), debug, showSecrets).ObjectValue()
+func filterResourceProperties(m property.Map, debug bool, showSecrets bool) property.Map {
+	// Always return a non-nil map so downstream len/empty checks can distinguish
+	// "no properties recorded" (zero-value Map) from "properties were present but
+	// have all been filtered out".
+	out := property.NewMap(map[string]property.Value{})
+	for k, v := range m.All() {
+		out = out.Set(k, filterPropertyValue(v, debug, showSecrets))
+	}
+	return out
 }
 
-func filterPropertyValue(v resource.PropertyValue, debug bool, showSecrets bool) resource.PropertyValue {
+func filterPropertyValue(v property.Value, debug bool, showSecrets bool) property.Value {
+	if v.IsSecret() && !showSecrets {
+		return property.New("[secret]").WithSecret(true)
+	}
+	// When showSecrets is true, pass secret values through unchanged (including any
+	// nested content); this mirrors the previous behavior which did not recurse into
+	// the element of a secret.
+	if v.IsSecret() {
+		return v
+	}
 	switch {
-	case v.IsNull(), v.IsBool(), v.IsNumber():
+	case v.IsNull(), v.IsBool(), v.IsNumber(), v.IsComputed():
 		return v
 	case v.IsString():
-		// have to ensure we filter out secrets.
-		return resource.NewProperty(logging.FilterString(v.StringValue()))
+		return property.New(logging.FilterString(v.AsString()))
 	case v.IsAsset():
-		return resource.NewProperty(filterAsset(v.AssetValue(), debug))
+		return property.New(filterAsset(v.AsAsset(), debug))
 	case v.IsArchive():
-		return resource.NewProperty(filterArchive(v.ArchiveValue(), debug))
+		return property.New(filterArchive(v.AsArchive(), debug))
 	case v.IsArray():
-		arr := make([]resource.PropertyValue, len(v.ArrayValue()))
-		for i, v := range v.ArrayValue() {
-			arr[i] = filterPropertyValue(v, debug, showSecrets)
+		src := v.AsArray()
+		arr := make([]property.Value, src.Len())
+		for i, elem := range src.All() {
+			arr[i] = filterPropertyValue(elem, debug, showSecrets)
 		}
-		return resource.NewProperty(arr)
-	case v.IsObject():
-		obj := make(resource.PropertyMap, len(v.ObjectValue()))
-		for k, v := range v.ObjectValue() {
-			obj[k] = filterPropertyValue(v, debug, showSecrets)
-		}
-		return resource.NewProperty(obj)
-	case v.IsComputed():
-		return resource.MakeComputed(filterPropertyValue(v.Input().Element, debug, showSecrets))
-	case v.IsOutput():
-		return resource.MakeComputed(filterPropertyValue(v.OutputValue().Element, debug, showSecrets))
-	case v.IsSecret() && showSecrets:
-		return resource.NewProperty(v.SecretValue())
-	case v.IsSecret():
-		return resource.MakeSecret(resource.NewProperty("[secret]"))
+		return property.New(arr)
+	case v.IsMap():
+		return property.New(filterResourceProperties(v.AsMap(), debug, showSecrets))
 	case v.IsResourceReference():
-		ref := v.ResourceReferenceValue()
-		return resource.NewProperty(resource.ResourceReference{
-			URN:            resource.URN(logging.FilterString(string(ref.URN))),
+		ref := v.AsResourceReference()
+		return property.New(property.ResourceReference{
+			URN:            urn.URN(logging.FilterString(string(ref.URN))),
 			Name:           logging.FilterString(ref.Name),
 			Type:           logging.FilterString(ref.Type),
 			ID:             filterPropertyValue(ref.ID, debug, showSecrets),
 			PackageVersion: logging.FilterString(ref.PackageVersion),
 		})
 	default:
-		contract.Failf("unexpected property value type %T", v.V)
-		return resource.PropertyValue{}
+		contract.Failf("unexpected property value: %#v", v)
+		return property.Value{}
 	}
 }
 
@@ -956,4 +1025,16 @@ func tryCloseEventChan(ch chan<- Event) (closed bool) {
 	}()
 	close(ch)
 	return closed
+}
+
+func filterStackBoundarySecrets(boundary *apitype.StackTraceBoundaryV1) *apitype.StackTraceBoundaryV1 {
+	if boundary == nil {
+		return nil
+	}
+	return &apitype.StackTraceBoundaryV1{
+		Kind:         apitype.StackTraceBoundaryKind(logging.FilterString(string(boundary.Kind))),
+		CallSite:     logging.FilterString(boundary.CallSite),
+		ResourceType: logging.FilterString(boundary.ResourceType),
+		ResourceName: logging.FilterString(boundary.ResourceName),
+	}
 }

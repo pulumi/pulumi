@@ -62,7 +62,7 @@ func TestListStackWebhooks(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			gotPath = r.URL.Path
 			w.Header().Set("Content-Type", "application/json")
-			err := json.NewEncoder(w).Encode(want) //nolint:gosec // test data
+			err := json.NewEncoder(w).Encode(want)
 			require.NoError(t, err)
 		}))
 		defer srv.Close()
@@ -205,7 +205,7 @@ func TestPingStackWebhook(t *testing.T) {
 
 		c := newMockClient(srv)
 		_, err := c.PingStackWebhook(t.Context(), stackID, "no-such-hook")
-		assert.Error(t, err)
+		assert.Error(t, err) //nolint:forbidigo // pre-existing
 	})
 }
 
@@ -315,7 +315,7 @@ func TestDeleteStackWebhook(t *testing.T) {
 
 		c := newMockClient(srv)
 		err := c.DeleteStackWebhook(t.Context(), stackID, "no-such-hook")
-		assert.Error(t, err)
+		assert.Error(t, err) //nolint:forbidigo // pre-existing
 	})
 }
 
@@ -389,7 +389,7 @@ func TestListStackWebhookDeliveries(t *testing.T) {
 
 		c := newMockClient(srv)
 		_, err := c.ListStackWebhookDeliveries(t.Context(), stackID, "no-such")
-		assert.Error(t, err)
+		assert.Error(t, err) //nolint:forbidigo // pre-existing
 	})
 }
 
@@ -476,7 +476,7 @@ func TestUpdateStackWebhook(t *testing.T) {
 			err := json.NewDecoder(r.Body).Decode(&gotBody)
 			require.NoError(t, err)
 			w.Header().Set("Content-Type", "application/json")
-			err = json.NewEncoder(w).Encode(want) //nolint:gosec // test data
+			err = json.NewEncoder(w).Encode(want)
 			require.NoError(t, err)
 		}))
 		defer srv.Close()

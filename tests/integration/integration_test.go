@@ -20,7 +20,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -33,7 +32,6 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/testing/test"
-	"github.com/pulumi/pulumi/pkg/v3/engine"
 	"github.com/pulumi/pulumi/pkg/v3/testing/integration"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/providers"
@@ -70,9 +68,7 @@ func TestStackTagValidation(t *testing.T) {
 		t.Parallel()
 
 		// This test requires the service, as only the service supports stack tags.
-		if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-			t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-		}
+		ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 		if os.Getenv("PULUMI_TEST_OWNER") == "" {
 			t.Skipf("Skipping: PULUMI_TEST_OWNER is not set")
 		}
@@ -256,40 +252,10 @@ func TestDestroyStackRef_LocalProject(t *testing.T) {
 	testDestroyStackRef(e, "organization")
 }
 
-func TestDestroyStackRef_LocalNonProject_NewEnv(t *testing.T) {
-	t.Parallel()
-
-	e := ptesting.NewEnvironment(t)
-	defer e.DeleteIfNotFailed()
-
-	e.Env = []string{
-		"PULUMI_DIY_BACKEND_LEGACY_LAYOUT=true",
-		"PULUMI_DIY_BACKEND_IGNORE_DEPRECATION_ERROR=true",
-	}
-	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
-	testDestroyStackRef(e, "")
-}
-
-func TestDestroyStackRef_LocalNonProject_OldEnv(t *testing.T) {
-	t.Parallel()
-
-	e := ptesting.NewEnvironment(t)
-	defer e.DeleteIfNotFailed()
-
-	e.Env = []string{
-		"PULUMI_SELF_MANAGED_STATE_LEGACY_LAYOUT=true",
-		"PULUMI_DIY_BACKEND_IGNORE_DEPRECATION_ERROR=true",
-	}
-	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
-	testDestroyStackRef(e, "")
-}
-
 func TestDestroyStackRef_Cloud(t *testing.T) {
 	t.Parallel()
 
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -438,7 +404,7 @@ func TestUnprotect(t *testing.T) {
 	e.RunCommand("pulumi", "up", "--skip-preview", "--yes")
 
 	_, _, err := e.RunCommandReturnExpectedError("pulumi", "destroy", "--skip-preview", "--yes")
-	assert.Error(t, err, "expect error from pulumi destroy")
+	assert.Error(t, err, "expect error from pulumi destroy") //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, "exit status 1")
 
 	e.RunCommand("pulumi", "state", "unprotect", "--all", "--yes")
@@ -461,14 +427,14 @@ func TestUnprotectProtect(t *testing.T) {
 	e.RunCommand("pulumi", "up", "--skip-preview", "--yes")
 
 	_, _, err := e.RunCommandReturnExpectedError("pulumi", "destroy", "--skip-preview", "--yes")
-	assert.Error(t, err, "expect error from pulumi destroy")
+	assert.Error(t, err, "expect error from pulumi destroy") //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, "exit status 1")
 
 	e.RunCommand("pulumi", "state", "unprotect", "--all", "--yes")
 	e.RunCommand("pulumi", "state", "protect", "--all", "--yes")
 
 	_, _, err = e.RunCommandReturnExpectedError("pulumi", "destroy", "--skip-preview", "--yes")
-	assert.Error(t, err, "expect error from pulumi destroy")
+	assert.Error(t, err, "expect error from pulumi destroy") //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, "exit status 1")
 }
 
@@ -999,9 +965,7 @@ func TestProjectRename_LocalProject(t *testing.T) {
 //nolint:paralleltest // TODO: https://github.com/pulumi/pulumi-service/issues/31668
 func TestProjectRename_Cloud(t *testing.T) {
 	t.Skip("https://github.com/pulumi/pulumi/issues/20410")
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -1107,9 +1071,7 @@ func TestStackRmConfig_LocalProject(t *testing.T) {
 func TestStackRmConfig_Cloud(t *testing.T) {
 	t.Parallel()
 
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -1169,7 +1131,7 @@ func TestMandatoryPolicyPack(t *testing.T) {
 	stdout, _, err := e.GetCommandResults(
 		"pulumi", "up", "--skip-preview", "--yes", "--policy-pack", "mandatory_policy_pack",
 	)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, stdout, "error: update failed")
 	assert.Contains(t, stdout, "❌ typescript@v0.0.1 (local: mandatory_policy_pack)")
 }
@@ -1197,7 +1159,7 @@ func TestBunMandatoryPolicyPack(t *testing.T) {
 	stdout, _, err := e.GetCommandResults(
 		"pulumi", "up", "--skip-preview", "--yes", "--policy-pack", "bun_mandatory_policy_pack",
 	)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, stdout, "error: update failed")
 	assert.Contains(t, stdout, "❌ bun@v0.0.1 (local: bun_mandatory_policy_pack)")
 }
@@ -1227,7 +1189,7 @@ func TestMultiplePolicyPacks(t *testing.T) {
 	stdout, _, err := e.GetCommandResults("pulumi", "up", "--skip-preview", "--yes",
 		"--policy-pack", "advisory_policy_pack",
 		"--policy-pack", "mandatory_policy_pack")
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, stdout, "Failing advisory policy pack for testing\n          foobar")
 	assert.Contains(t, stdout, "error: update failed")
 	assert.Contains(t, stdout, "❌ typescript@v0.0.1 (local: advisory_policy_pack; mandatory_policy_pack)")
@@ -1302,9 +1264,7 @@ func TestPolicyPackNew(t *testing.T) {
 
 func TestPolicyPackPublish(t *testing.T) {
 	t.Parallel()
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 	testOrg := os.Getenv("PULUMI_TEST_ORG")
 	if testOrg == "" {
 		t.Skipf("Skipping: PULUMI_TEST_ORG is not set")
@@ -1344,6 +1304,21 @@ func TestPolicyPackInstallDependencies(t *testing.T) {
 	stdout, _ := e.RunCommand("pulumi", "install")
 	require.Contains(t, stdout, "Finished installing dependencies")
 	require.True(t, e.PathExists("venv"))
+}
+
+// Regression test for https://github.com/pulumi/pulumi/issues/24949
+//
+// A virtual environment that uv creates does not contain pip, so the install must not run pip.
+func TestPolicyPackInstallDependenciesUvBuildSystem(t *testing.T) {
+	t.Parallel()
+
+	e := ptesting.NewEnvironment(t)
+	defer e.DeleteIfNotFailed()
+	e.ImportDirectory("policy/python_policy_pack_build_system")
+	require.False(t, e.PathExists(".venv"))
+	// RunCommand fails the test if `pulumi install` exits with a non-zero status.
+	e.RunCommand("pulumi", "install")
+	require.True(t, e.PathExists(".venv"))
 }
 
 func TestProjectInstallDependencies(t *testing.T) {
@@ -1564,68 +1539,36 @@ func TestGetSchemaUsesCorrectVersion(t *testing.T) {
 
 // Regression test for https://github.com/pulumi/pulumi/issues/19905
 func TestComponentProviderErrorInResourceRegistration(t *testing.T) {
-	// We want to install the command provider
-	t.Setenv("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION", "false")
+	t.Parallel()
+
+	e := ptesting.NewEnvironment(t)
+	defer e.DeleteIfNotFailed()
+	// The component provider creates a command:local:Command resource, so the
+	// command plugin must be installable.
+	e.SetEnvVars("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false")
+
+	programPath := filepath.Join(e.RootPath, "program")
+	providerPath := filepath.Join(e.RootPath, "provider")
+
+	e.ImportDirectory("component-error-resource")
+	ptesting.InstallDependencies(t, providerPath)
+	e.CWD = programPath
+	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
+	e.RunCommand("pulumi", "stack", "init", "dev")
+	e.RunCommand("pulumi", "plugin", "install", "resource", "command", "1.0.4")
+	e.RunCommand("pulumi", "package", "add", providerPath)
 
 	// The regression caused a hang where a remote component construct would
-	// never return.
-	timeout := time.After(3 * time.Minute)
-	done := make(chan bool)
-	go func() {
-		pulumiHome := t.TempDir()
-		integration.ProgramTest(t, &integration.ProgramTestOptions{
-			NoParallel:      true, // We're modifying the env above
-			PulumiHomeDir:   pulumiHome,
-			Dir:             "component-error-resource",
-			RelativeWorkDir: "program",
-			PrepareProject: func(info *engine.Projinfo) error {
-				providerPath := filepath.Join(info.Root, "..", "provider")
+	// never return. Only the update is under the timeout, so slow dependency
+	// installs above cannot trip it.
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
+	defer cancel()
 
-				// Install command provider
-				t.Setenv("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION", "false")
-				cmd := exec.Command("pulumi", "plugin", "install", "resource", "command", "1.0.4")
-				cmd.Env = append(cmd.Environ(), "PULUMI_HOME="+pulumiHome)
-				out, err := cmd.CombinedOutput()
-				require.NoError(t, err, "%s failed with: %s", cmd.String(), string(out))
-
-				// Install the provider's dependencies
-				ptesting.InstallDependencies(t, providerPath)
-
-				// Add the provider to our project
-				cmd = exec.Command("pulumi", "package", "add", providerPath)
-				cmd.Dir = info.Root
-				cmd.Env = append(cmd.Environ(), "PULUMI_HOME="+pulumiHome)
-				out, err = cmd.CombinedOutput()
-				require.NoError(t, err, "%s failed with: %s", cmd.String(), string(out))
-
-				return nil
-			},
-			Quick:         true,
-			ExpectFailure: true,
-			ExtraRuntimeValidation: func(t *testing.T, stack integration.RuntimeValidationStackInfo) {
-				foundError := false
-				for _, event := range stack.Events {
-					if event.DiagnosticEvent != nil && event.DiagnosticEvent.Severity == "error" {
-						t.Logf("DiagnosticEvent.Message: %s", event.DiagnosticEvent.Message)
-						if strings.Contains(event.DiagnosticEvent.Message, "exiting with error") {
-							foundError = true
-						}
-					}
-				}
-				events, err := json.Marshal(stack.Events)
-				require.NoError(t, err, "failed to marshal stack events")
-				require.True(t, foundError, "expected to find an error in the stack events, got %s", events)
-			},
-		})
-
-		done <- true
-	}()
-
-	select {
-	case <-timeout:
-		t.Fatal("Test didn't finish in time")
-	case <-done:
-	}
+	cmd := e.SetupCommandIn(ctx, programPath, "pulumi", "up", "--skip-preview", "--yes", "--non-interactive")
+	out, err := cmd.CombinedOutput()
+	require.NoError(t, ctx.Err(), "pulumi up did not finish in time:\n%s", out)
+	require.ErrorContains(t, err, "exit status 1", "%s", out)
+	require.Contains(t, string(out), "exiting with error")
 }
 
 // Test that we correctly detect an error in from a resource during an

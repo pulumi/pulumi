@@ -19,6 +19,9 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
+
+	mapset "github.com/deckarep/golang-set/v2"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 
@@ -555,13 +558,88 @@ func (b *binder) bindAndCollectBaseResourceBlock(
 		}
 	}
 
+	inputs, expandDiags := expandQuotedProperties(inputs)
+	diagnostics = append(diagnostics, expandDiags...)
+
 	return block, inputs, options, logicalName, diagnostics
+}
+
+// expandQuotedProperties replaces the QuotedPropertiesKey attribute in attrs with one attribute for each of its
+// items, named by the item's key. A name set both directly and under QuotedPropertiesKey is an error.
+func expandQuotedProperties(attrs []*model.Attribute) ([]*model.Attribute, hcl.Diagnostics) {
+	var diagnostics hcl.Diagnostics
+	expanded := slice.Prealloc[*model.Attribute](len(attrs))
+	seen := map[string]bool{}
+	add := func(attr *model.Attribute) {
+		if seen[attr.Name] {
+			diagnostics = append(diagnostics, duplicateAttribute(attr.Name, attr.Syntax.NameRange))
+			return
+		}
+		seen[attr.Name] = true
+		expanded = append(expanded, attr)
+	}
+
+	var quoted []*model.Attribute
+	for _, attr := range attrs {
+		if attr.Name == QuotedPropertiesKey {
+			quoted = append(quoted, attr)
+			continue
+		}
+		add(attr)
+	}
+
+	for _, attr := range quoted {
+		object, ok := attr.Value.(*model.ObjectConsExpression)
+		if !ok {
+			diagnostics = append(diagnostics, errorf(attr.Value.SyntaxNode().Range(),
+				"attribute '%v' must be an object literal", QuotedPropertiesKey))
+			continue
+		}
+		for _, item := range object.Items {
+			keyRange := item.Key.SyntaxNode().Range()
+			name := LiteralValueString(item.Key)
+			if name == "" {
+				diagnostics = append(diagnostics, errorf(keyRange,
+					"the keys of attribute '%v' must be non-empty string literals", QuotedPropertiesKey))
+				continue
+			}
+			value, _ := item.Value.SyntaxNode().(hclsyntax.Expression)
+			add(&model.Attribute{
+				Syntax: &hclsyntax.Attribute{
+					Name:      name,
+					Expr:      value,
+					SrcRange:  hcl.RangeBetween(keyRange, item.Value.SyntaxNode().Range()),
+					NameRange: keyRange,
+				},
+				Name:  name,
+				Value: item.Value,
+			})
+		}
+	}
+
+	return expanded, diagnostics
+}
+
+// propertyValueHint names the values a property admits when its schema restricts them to a
+// constant or to the members of an enum.
+func propertyValueHint(property *schema.Property) string {
+	if property.ConstValue != nil {
+		return fmt.Sprintf("; the attribute must be the constant %#v", property.ConstValue)
+	}
+	if enum, ok := codegen.UnwrapType(property.Type).(*schema.EnumType); ok {
+		values := make([]string, len(enum.Elements))
+		for i, element := range enum.Elements {
+			values[i] = fmt.Sprintf("%#v", element.Value)
+		}
+		return "; the attribute must be one of " + strings.Join(values, ", ")
+	}
+	return ""
 }
 
 func (b *binder) typecheckBaseResourceAttributes(
 	inputType model.Type,
 	inputs []*model.Attribute,
-	resourceProperties map[string]schema.Type,
+	resourceProperties map[string]*schema.Property,
 	token string,
 	block *model.Block,
 ) hcl.Diagnostics {
@@ -578,22 +656,23 @@ func (b *binder) typecheckBaseResourceAttributes(
 		}
 		diagnostics = append(diagnostics, d)
 	}
-	attrNames := codegen.StringSet{}
+	attrNames := mapset.NewSet[string]()
 	for _, attr := range inputs {
 		attrNames.Add(attr.Name)
 
 		if typ, ok := objectType.Properties[attr.Name]; ok {
 			conversion := typ.ConversionFrom(attr.Value.Type())
 			if !conversion.Exists() {
-				if propertyType, ok := resourceProperties[attr.Name]; ok {
+				if property, ok := resourceProperties[attr.Name]; ok {
 					attributeRange := attr.Value.SyntaxNode().Range()
 					diag(&hcl.Diagnostic{
 						Severity: hcl.DiagError,
 						Subject:  &attributeRange,
-						Detail: fmt.Sprintf("Cannot assign value %s to attribute of type %q for resource %q",
+						Detail: fmt.Sprintf("Cannot assign value %s to attribute of type %q for resource %q%s",
 							attr.Value.Type().Pretty().String(),
-							propertyType.String(),
-							token),
+							property.Type.String(),
+							token,
+							propertyValueHint(property)),
 					})
 				}
 			}
@@ -604,7 +683,7 @@ func (b *binder) typecheckBaseResourceAttributes(
 
 	for _, k := range slices.Sorted(maps.Keys(objectType.Properties)) {
 		typ := objectType.Properties[k]
-		if model.IsOptionalType(typ) || attrNames.Has(k) {
+		if model.IsOptionalType(typ) || attrNames.Contains(k) {
 			// The type is present or optional. No error.
 			continue
 		}
@@ -714,17 +793,30 @@ func (s *optionsScopes) GetScopeForAttribute(attr *hclsyntax.Attribute) (*model.
 		if s.resource == nil {
 			return s.root, nil
 		}
-		obj, ok := model.ResolveOutputs(s.resource.GetInputType()).(*model.ObjectType)
-		if !ok {
-			return nil, nil
+		propertyTypes := []model.Type{s.resource.GetInputType()}
+		if attr.Name == "hideDiffs" {
+			// Diffs can be reported against inputs or outputs. Define outputs first so that they take precedence:
+			// Define does not overwrite an existing definition.
+			propertyTypes = []model.Type{s.resource.GetOutputType(), s.resource.GetInputType()}
 		}
 		scope := model.NewRootScope(syntax.None)
-		for k, t := range obj.Properties {
-			scope.Define(k, &ResourceProperty{
-				Path:         hcl.Traversal{hcl.TraverseRoot{Name: k}},
-				PropertyType: t,
-			})
+		quoted := map[string]model.Type{}
+		for _, propertyType := range propertyTypes {
+			obj, ok := model.ResolveOutputs(propertyType).(*model.ObjectType)
+			if !ok {
+				return nil, nil
+			}
+			for k, t := range obj.Properties {
+				scope.Define(k, &ResourceProperty{
+					Path:         hcl.Traversal{hcl.TraverseRoot{Name: k}},
+					PropertyType: t,
+				})
+				if _, ok := quoted[k]; !ok {
+					quoted[k] = t
+				}
+			}
 		}
+		scope.Define(QuotedPropertiesKey, &quotedResourceProperties{properties: model.NewObjectType(quoted)})
 		return scope, nil
 	default:
 		return s.root, nil
@@ -915,10 +1007,10 @@ func (b *binder) bindResourceBody(node *Resource) hcl.Diagnostics {
 		node.logicalName = logicalName
 	}
 
-	resourceProperties := make(map[string]schema.Type)
+	resourceProperties := make(map[string]*schema.Property)
 	if node.Schema != nil {
-		for _, property := range node.Schema.Properties {
-			resourceProperties[property.Name] = property.Type
+		for _, property := range node.Schema.InputProperties {
+			resourceProperties[property.Name] = property
 		}
 	}
 

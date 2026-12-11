@@ -24,7 +24,6 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 
 	"github.com/blang/semver"
-	"github.com/hashicorp/go-multierror"
 
 	"github.com/spf13/cobra"
 
@@ -50,9 +49,10 @@ func newPluginRemoveCmd(pluginContext pluginstorage.Context) *cobra.Command {
 			"NAME are specified, but not VERSION, all versions of the plugin with the\n" +
 			"given KIND and NAME will be removed.  VERSION may be a range.\n" +
 			"\n" +
-			"This removal cannot be undone.  If a deleted plugin is subsequently required\n" +
-			"in order to execute a Pulumi program, it must be re-downloaded and installed\n" +
-			"using the plugin install command.",
+			"Valid values for KIND are: resource, language, analyzer, converter, or tool.\n" +
+			"\n" +
+			"If a deleted plugin is subsequently required to execute a Pulumi program,\n" +
+			"the Pulumi CLI will attempt to download and install it automatically.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			yes = yes || env.SkipConfirmations.Value()
 			opts := display.Options{
@@ -122,16 +122,15 @@ func newPluginRemoveCmd(pluginContext pluginstorage.Context) *cobra.Command {
 			}
 
 			// Run the actual delete operations.
-			var result error
+			var errs []error
 			for _, plugin := range deletes {
 				if err := plugin.Delete(); err == nil {
 					fmt.Fprintf(out, "removed: %s %v\n", plugin.Kind, plugin)
 				} else {
-					result = multierror.Append(
-						result, fmt.Errorf("failed to delete %s plugin %s: %w", plugin.Kind, plugin, err))
+					errs = append(errs, fmt.Errorf("failed to delete %s plugin %s: %w", plugin.Kind, plugin, err))
 				}
 			}
-			return result
+			return errors.Join(errs...)
 		},
 	}
 

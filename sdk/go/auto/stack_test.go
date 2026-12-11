@@ -51,7 +51,6 @@ func TestGetPermalink(t *testing.T) {
 		"failed parsing":     {testee: testPermalink, err: ErrParsePermalinkFailed},
 	}
 
-	//nolint:paralleltest // false positive because range var isn't used directly in t.Run(name) arg
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -80,11 +79,12 @@ func TestUpdatePlans(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 
 	opts := []LocalWorkspaceOption{
 		SecretsProvider("passphrase"),
 		EnvVars(map[string]string{
+			"PULUMI_BACKEND_URL":       localBackendURL(t),
 			"PULUMI_CONFIG_PASSPHRASE": "password",
 		}),
 	}
@@ -255,13 +255,14 @@ func TestDestroyOptsConfigFile(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	// Copy the test project to a temp directory.
 	pDir := t.TempDir()
 	err := fsutil.CopyFile(pDir, filepath.Join(".", "test", "testproj"), nil)
 	require.NoError(t, err)
 
-	stack, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	stack, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	require.NoError(t, err)
 
 	defer func() {
@@ -288,13 +289,14 @@ func TestRefreshOptsConfigFile(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	// Copy the test project to a temp directory.
 	pDir := t.TempDir()
 	err := fsutil.CopyFile(pDir, filepath.Join(".", "test", "testproj"), nil)
 	require.NoError(t, err)
 
-	stack, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	stack, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	require.NoError(t, err)
 
 	defer func() {
@@ -322,13 +324,14 @@ func TestRefreshOptsDiff(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	// Copy the test project to a temp directory.
 	pDir := t.TempDir()
 	err := fsutil.CopyFile(pDir, filepath.Join(".", "test", "testproj"), nil)
 	require.NoError(t, err)
 
-	stack, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	stack, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	require.NoError(t, err)
 
 	defer func() {
@@ -350,13 +353,14 @@ func TestRefreshOptsClearPendingCreates(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	// Copy the test project to a temp directory.
 	pDir := t.TempDir()
 	err := fsutil.CopyFile(pDir, filepath.Join(".", "test", "testproj"), nil)
 	require.NoError(t, err)
 
-	stack, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	stack, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	require.NoError(t, err)
 
 	defer func() {
@@ -381,13 +385,14 @@ func TestRefreshOptsImportPendingCreates(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	// Copy the test project to a temp directory.
 	pDir := t.TempDir()
 	err := fsutil.CopyFile(pDir, filepath.Join(".", "test", "testproj"), nil)
 	require.NoError(t, err)
 
-	stack, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	stack, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	require.NoError(t, err)
 
 	defer func() {
@@ -429,13 +434,14 @@ func TestRename(t *testing.T) {
 
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 	// Copy the test project to a temp directory.
 	pDir := t.TempDir()
 	err := fsutil.CopyFile(pDir, filepath.Join(".", "test", "testproj"), nil)
 	require.NoError(t, err)
 
-	stack, err := NewStackLocalSource(ctx, stackName, pDir)
+	backend := localBackend(t)
+	stack, err := NewStackLocalSource(ctx, stackName, pDir, backend)
 	require.NoError(t, err)
 
 	defer func() {
@@ -459,12 +465,13 @@ func TestPreviewImportResources(t *testing.T) {
 	// Arrange
 	ctx := t.Context()
 	sName := ptesting.RandomStackName()
-	stackName := FullyQualifiedStackName(pulumiOrg, pName, sName)
+	stackName := FullyQualifiedStackName(localOrg, pName, sName)
 
+	backend := localBackend(t)
 	s, err := NewStackInlineSource(ctx, stackName, pName, func(ctx *pulumi.Context) error {
 		ctx.Export("exp_static", pulumi.String("foo"))
 		return nil
-	})
+	}, backend)
 	require.NoError(t, err, "failed to initialize stack")
 
 	defer func() {

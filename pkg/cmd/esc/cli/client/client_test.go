@@ -24,6 +24,7 @@ import (
 	"testing"
 	"time"
 
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/esc/schema"
@@ -67,14 +68,18 @@ func TestGetPulumiAccountDetails(t *testing.T) {
 	t.Parallel()
 	t.Run("OK", func(t *testing.T) {
 		t.Parallel()
-		expected := serviceUser{
+		expected := cloudapitype.User{
 			GitHubLogin: "test-user",
-			Organizations: []serviceUserInfo{{
-				Name:        "test-org",
-				GitHubLogin: "test-org",
+			Organizations: []cloudapitype.OrganizationSummaryWithRole{{
+				OrganizationSummary: cloudapitype.OrganizationSummary{
+					Name:        "Test Org",
+					GitHubLogin: "test-org",
+				},
 			}},
-			TokenInfo: &serviceTokenInfo{
-				Name: "my-token",
+			TokenInfo: &cloudapitype.TokenInfo{
+				Name:             "my-token",
+				Organization:     new("Test Org"),
+				ServicePrincipal: new("CI Bot"),
 			},
 		}
 
@@ -88,7 +93,11 @@ func TestGetPulumiAccountDetails(t *testing.T) {
 
 		assert.Equal(t, expected.GitHubLogin, user)
 		assert.Equal(t, []string{"test-org"}, orgs)
-		assert.Equal(t, &workspace.TokenInformation{Name: expected.TokenInfo.Name}, info)
+		assert.Equal(t, &workspace.TokenInformation{
+			Name:             "my-token",
+			Organization:     "Test Org",
+			ServicePrincipal: "CI Bot",
+		}, info)
 	})
 
 	t.Run("Unauthorized", func(t *testing.T) {
@@ -394,7 +403,7 @@ func TestUpdateEnvironment(t *testing.T) {
 			http.MethodPatch,
 			"/api/esc/environments/test-org/test-project/test-env",
 			func(w http.ResponseWriter, r *http.Request) {
-				assert.Equal(t, tag, r.Header.Get("ETag"))
+				assert.Equal(t, tag, r.Header.Get("If-Match"))
 
 				body, err := io.ReadAll(r.Body)
 				require.NoError(t, err)
@@ -422,18 +431,18 @@ func TestUpdateEnvironment(t *testing.T) {
 		t.Parallel()
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
@@ -472,18 +481,18 @@ func TestUpdateEnvironment(t *testing.T) {
 		t.Parallel()
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
@@ -587,18 +596,18 @@ func TestCreateEnvironmentDraft(t *testing.T) {
 		t.Parallel()
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
@@ -637,18 +646,18 @@ func TestCreateEnvironmentDraft(t *testing.T) {
 		t.Parallel()
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
@@ -706,6 +715,43 @@ func TestCreateEnvironmentDraft(t *testing.T) {
 		require.Equal(t, "", changeRequestID)
 		assert.ErrorContains(t, err, "conflict")
 	})
+}
+
+func TestListChangeRequests(t *testing.T) {
+	t.Parallel()
+	path := "/api/change-requests/test-org"
+	client := newTestClient(t, http.MethodGet, path, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "environment", r.URL.Query().Get("entityType"))
+		assert.Equal(t, "token", r.URL.Query().Get("continuationToken"))
+		err := json.NewEncoder(w).Encode(ListChangeRequestsResponse{
+			ChangeRequests: []ChangeRequest{{ID: "EXAMPLE"}},
+		})
+		require.NoError(t, err)
+	})
+
+	crs, next, err := client.ListChangeRequests(t.Context(), "test-org", "token")
+	require.NoError(t, err)
+	assert.Equal(t, []ChangeRequest{{ID: "EXAMPLE"}}, crs)
+	assert.Equal(t, "", next)
+}
+
+func TestListChangeRequestsForEntity(t *testing.T) {
+	t.Parallel()
+	path := "/api/change-requests/test-org"
+	client := newTestClient(t, http.MethodGet, path, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "policy_exceptions", r.URL.Query().Get("entityType"))
+		assert.False(t, r.URL.Query().Has("continuationToken"))
+		err := json.NewEncoder(w).Encode(ListChangeRequestsResponse{
+			ChangeRequests:    []ChangeRequest{{ID: "EXAMPLE"}},
+			ContinuationToken: "next",
+		})
+		require.NoError(t, err)
+	})
+
+	crs, next, err := client.ListChangeRequestsForEntity(t.Context(), "test-org", "policy_exceptions", "")
+	require.NoError(t, err)
+	assert.Equal(t, []ChangeRequest{{ID: "EXAMPLE"}}, crs)
+	assert.Equal(t, "next", next)
 }
 
 func TestSubmitChangeRequest(t *testing.T) {
@@ -899,18 +945,18 @@ func TestOpenEnvironment(t *testing.T) {
 		t.Parallel()
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
@@ -928,6 +974,27 @@ func TestOpenEnvironment(t *testing.T) {
 					Message:     "bad request",
 					Diagnostics: expected,
 				})
+				require.NoError(t, err)
+			},
+		)
+
+		_, diags, err := client.OpenEnvironment(t.Context(), "test-org", "test-project", "test-env", "", 2*time.Hour)
+		require.NoError(t, err)
+		assert.Equal(t, expected, diags)
+	})
+
+	t.Run("Diags only", func(t *testing.T) {
+		t.Parallel()
+		expected := []EnvironmentDiagnostic{{Summary: `unknown property "bar"`}}
+
+		client := newTestClient(
+			t,
+			http.MethodPost,
+			"/api/esc/environments/test-org/test-project/test-env/open",
+			func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusBadRequest)
+
+				err := json.NewEncoder(w).Encode(EnvironmentErrorResponse{Diagnostics: expected})
 				require.NoError(t, err)
 			},
 		)
@@ -989,18 +1056,18 @@ func TestRotateEnvironment(t *testing.T) {
 		t.Parallel()
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
@@ -1049,6 +1116,59 @@ func TestRotateEnvironment(t *testing.T) {
 	})
 }
 
+func TestEncryptSecrets(t *testing.T) {
+	t.Parallel()
+	const path = "/api/esc/environments/test-org/test-project/test-env/encrypt-secrets"
+
+	t.Run("OK", func(t *testing.T) {
+		t.Parallel()
+		client := newTestClient(t, http.MethodPost, path, func(w http.ResponseWriter, r *http.Request) {
+			var body struct {
+				Plaintexts []string `json:"plaintexts"`
+			}
+			require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			assert.Equal(t, []string{
+				base64.StdEncoding.EncodeToString([]byte("first")),
+				base64.StdEncoding.EncodeToString([]byte{0x00, 0xff, 0x10}),
+			}, body.Plaintexts)
+
+			require.NoError(t, json.NewEncoder(w).Encode(map[string]any{
+				"ciphertexts": []string{"ct-first", "ct-second"},
+			}))
+		})
+
+		ciphertexts, err := client.EncryptSecrets(
+			t.Context(), "test-org", "test-project", "test-env", [][]byte{[]byte("first"), {0x00, 0xff, 0x10}})
+		require.NoError(t, err)
+		assert.Equal(t, []string{"ct-first", "ct-second"}, ciphertexts)
+	})
+
+	t.Run("Count mismatch", func(t *testing.T) {
+		t.Parallel()
+		client := newTestClient(t, http.MethodPost, path, func(w http.ResponseWriter, r *http.Request) {
+			require.NoError(t, json.NewEncoder(w).Encode(map[string]any{"ciphertexts": []string{"ct"}}))
+		})
+
+		_, err := client.EncryptSecrets(
+			t.Context(), "test-org", "test-project", "test-env", [][]byte{[]byte("a"), []byte("b")})
+		assert.ErrorContains(t, err, "expected 2 ciphertexts, got 1")
+	})
+
+	t.Run("Too large", func(t *testing.T) {
+		t.Parallel()
+		client := newTestClient(t, http.MethodPost, path, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusRequestEntityTooLarge)
+			require.NoError(t, json.NewEncoder(w).Encode(apitype.ErrorResponse{
+				Code:    http.StatusRequestEntityTooLarge,
+				Message: "request too large",
+			}))
+		})
+
+		_, err := client.EncryptSecrets(t.Context(), "test-org", "test-project", "test-env", [][]byte{[]byte("a")})
+		assert.ErrorContains(t, err, "request too large")
+	})
+}
+
 func TestCheckYAMLEnvironment(t *testing.T) {
 	t.Parallel()
 	t.Run("OK", func(t *testing.T) {
@@ -1087,18 +1207,18 @@ func TestCheckYAMLEnvironment(t *testing.T) {
 
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
@@ -1225,18 +1345,18 @@ func TestOpenYAMLEnvironment(t *testing.T) {
 
 		expected := []EnvironmentDiagnostic{
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "test-env",
-					Begin:       esc.Pos{Line: 42, Column: 1},
-					End:         esc.Pos{Line: 42, Column: 42},
+					Begin:       cloudapitype.EscPos{Line: 42, Column: 1},
+					End:         cloudapitype.EscPos{Line: 42, Column: 42},
 				},
 				Summary: "diag 1",
 			},
 			{
-				Range: &esc.Range{
+				Range: &cloudapitype.EscRange{
 					Environment: "import-env",
-					Begin:       esc.Pos{Line: 1, Column: 2},
-					End:         esc.Pos{Line: 3, Column: 4},
+					Begin:       cloudapitype.EscPos{Line: 1, Column: 2},
+					End:         cloudapitype.EscPos{Line: 3, Column: 4},
 				},
 				Summary: "diag 2",
 			},
@@ -1948,4 +2068,71 @@ func TestGetDefaultOrg(t *testing.T) {
 		require.NoError(t, err)
 		assert.Empty(t, orgName)
 	})
+}
+
+func TestOpenEnvironmentDraftRevision(t *testing.T) {
+	t.Parallel()
+
+	zero := 0
+	cases := []struct {
+		name     string
+		revision *int
+		query    string
+	}{
+		{"nil sends no revision", nil, "duration=1h0m0s"},
+		{"zero is sent", &zero, "duration=1h0m0s&revision=0"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			client := newTestClient(
+				t,
+				http.MethodPost,
+				"/api/esc/environments/test-org/test-project/test-env/drafts/cr-1/open",
+				func(w http.ResponseWriter, r *http.Request) {
+					assert.Equal(t, tc.query, r.URL.RawQuery)
+					require.NoError(t, json.NewEncoder(w).Encode(map[string]string{"id": "open-1"}))
+				},
+			)
+
+			id, diags, err := client.OpenEnvironmentDraft(
+				t.Context(), "test-org", "test-project", "test-env", "cr-1", tc.revision, time.Hour)
+			require.NoError(t, err)
+			require.Empty(t, diags)
+			assert.Equal(t, "open-1", id)
+		})
+	}
+}
+
+func TestListEnvironmentChangeRequests(t *testing.T) {
+	t.Parallel()
+
+	path := "/api/change-requests/test-org"
+	client := newTestClient(t, http.MethodGet, path, func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "environment", r.URL.Query().Get("entityType"))
+		assert.Equal(t, "env-id", r.URL.Query().Get("entityId"))
+		var body string
+		switch token := r.URL.Query().Get("continuationToken"); token {
+		case "":
+			body = `{"changeRequests":[{"id":"cr-1","status":"draft","action":"update",` +
+				`"createdBy":{"githubLogin":"alice"}}],"continuationToken":"page-2"}`
+		case "page-2":
+			body = `{"changeRequests":[{"id":"cr-2","status":"pending","action":"update",` +
+				`"createdBy":{"githubLogin":"bob"}}],"continuationToken":null}`
+		default:
+			assert.Failf(t, "unexpected continuation token", "%q", token)
+		}
+		_, err := w.Write([]byte(body))
+		require.NoError(t, err)
+	})
+
+	crs, err := client.ListEnvironmentChangeRequests(t.Context(), "test-org", "env-id")
+	require.NoError(t, err)
+	require.Len(t, crs, 2)
+	assert.Equal(t, "cr-1", crs[0].ID)
+	assert.Equal(t, "draft", crs[0].Status)
+	assert.Equal(t, "update", crs[0].Action)
+	assert.Equal(t, "alice", crs[0].CreatedBy.GithubLogin)
+	assert.Equal(t, "cr-2", crs[1].ID)
+	assert.Equal(t, "bob", crs[1].CreatedBy.GithubLogin)
 }

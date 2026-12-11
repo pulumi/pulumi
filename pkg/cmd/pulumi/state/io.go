@@ -31,7 +31,6 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
-	"github.com/pulumi/pulumi/pkg/v3/backend/secrets"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
 	cmdStack "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/stack"
@@ -39,6 +38,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/edit"
 	"github.com/pulumi/pulumi/pkg/v3/resource/stack"
+	"github.com/pulumi/pulumi/pkg/v3/secrets"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
@@ -76,7 +76,7 @@ func runTotalStateEdit(
 	if err != nil {
 		return err
 	}
-	return TotalStateEdit(ctx, s, showPrompt, opts, operation, nil)
+	return TotalStateEdit(ctx, s, cmdBackend.SecretsProvider(lm), showPrompt, opts, operation, nil)
 }
 
 // runTotalStateEditWithPrompt is the same as runTotalStateEdit, but allows the caller to
@@ -107,18 +107,19 @@ func runTotalStateEditWithPrompt(
 	if err != nil {
 		return err
 	}
-	return TotalStateEdit(ctx, s, showPrompt, opts, operation, &overridePromptMessage)
+	return TotalStateEdit(ctx, s, cmdBackend.SecretsProvider(lm), showPrompt, opts, operation, &overridePromptMessage)
 }
 
 func TotalStateEdit(
 	ctx context.Context,
 	s backend.Stack,
+	secretsProvider secrets.Provider,
 	showPrompt bool,
 	opts display.Options,
 	operation func(opts display.Options, snap *deploy.Snapshot) error,
 	overridePromptMessage *string,
 ) error {
-	snap, err := s.Snapshot(ctx, secrets.DefaultProvider)
+	snap, err := s.Snapshot(ctx, secretsProvider)
 	if err != nil {
 		return err
 	} else if snap == nil {
@@ -134,7 +135,7 @@ func TotalStateEdit(
 		} else {
 			prompt += "This command will edit your stack's state directly. Confirm?"
 		}
-		if err = survey.AskOne(&survey.Confirm{
+		if err = ui.AskOne(&survey.Confirm{
 			Message: prompt,
 		}, &confirm, ui.SurveyIcons(opts.Color)); err != nil || !confirm {
 			// Shared helper; uses process stdout when not given a writer.
@@ -155,6 +156,7 @@ func TotalStateEdit(
 		contract.AssertNoErrorf(snap.VerifyIntegrity(), "state edit produced an invalid snapshot")
 	}
 
+	snap.Metadata.ManualEditMetadata = cmd.ManualEditMetadata(ctx)
 	dep, err := stack.SerializeUntypedDeployment(ctx, snap, nil /*opts*/)
 	if err != nil {
 		return fmt.Errorf("serializing deployment: %w", err)
@@ -281,7 +283,7 @@ func locateStackResource(opts display.Options, snap *deploy.Snapshot, urn resour
 	}
 
 	var option string
-	if err := survey.AskOne(&survey.Select{
+	if err := ui.AskOne(&survey.Select{
 		Message:  prompt,
 		Options:  options,
 		PageSize: cmd.OptimalPageSize(cmd.OptimalPageSizeOpts{Nopts: len(options)}),
@@ -336,7 +338,7 @@ func getURNFromState(
 		if err != nil {
 			return "", err
 		}
-		*snap, err = s.Snapshot(ctx, secrets.DefaultProvider)
+		*snap, err = s.Snapshot(ctx, cmdBackend.SecretsProvider(lm))
 		if err != nil {
 			return "", err
 		}
@@ -349,7 +351,7 @@ func getURNFromState(
 		urnList[i] = string(r.URN)
 	}
 	var urn string
-	err := survey.AskOne(&survey.Select{
+	err := ui.AskOne(&survey.Select{
 		Message: prompt,
 		Options: urnList,
 	}, &urn, survey.WithValidator(survey.Required), ui.SurveyIcons(cmdutil.GetGlobalColorization()))
@@ -365,7 +367,7 @@ func getURNFromState(
 // Ask the user for a resource name.
 func getNewResourceName() (string, error) {
 	var resourceName string
-	err := survey.AskOne(&survey.Input{
+	err := ui.AskOne(&survey.Input{
 		Message: "Choose a new resource name:",
 	}, &resourceName, ui.SurveyIcons(cmdutil.GetGlobalColorization()))
 	if err != nil {

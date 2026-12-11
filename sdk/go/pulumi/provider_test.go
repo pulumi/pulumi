@@ -580,10 +580,6 @@ func assertOutputEqual(t *testing.T, value any, known bool, secret bool, deps ma
 func TestConstructInputsCopyTo(t *testing.T) {
 	t.Parallel()
 
-	stringPtr := func(v string) *string {
-		return &v
-	}
-
 	tests := []struct {
 		name          string
 		input         resource.PropertyValue
@@ -657,7 +653,7 @@ func TestConstructInputsCopyTo(t *testing.T) {
 			input: resource.NewProperty("hello"),
 			args:  &StringPtrArgs{},
 			assert: func(t *testing.T, actual any) {
-				assert.Equal(t, stringPtr("hello"), actual)
+				assert.Equal(t, new("hello"), actual)
 			},
 		},
 		{
@@ -946,6 +942,22 @@ func TestConstructInputsCopyTo(t *testing.T) {
 					"foo": String("hello"),
 					"bar": String("world"),
 				}, actual)
+			},
+		},
+		{
+			name:  "StringMapInputArgs computed no deps",
+			input: resource.MakeComputed(resource.NewProperty("")),
+			args:  &StringMapInputArgs{},
+			assert: func(t *testing.T, actual any) {
+				assertOutputEqual(t, nil, false, false, map[URN]struct{}{}, actual)
+			},
+		},
+		{
+			name:  "StringMapInputArgs secret computed no deps",
+			input: resource.MakeSecret(resource.MakeComputed(resource.NewProperty(""))),
+			args:  &StringMapInputArgs{},
+			assert: func(t *testing.T, actual any) {
+				assertOutputEqual(t, nil, false, true, map[URN]struct{}{}, actual)
 			},
 		},
 		{

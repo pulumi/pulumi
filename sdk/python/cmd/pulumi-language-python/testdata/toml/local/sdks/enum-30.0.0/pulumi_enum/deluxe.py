@@ -106,7 +106,7 @@ class Deluxe(pulumi.CustomResource):
                  resource_name: str,
                  opts: Optional[pulumi.ResourceOptions] = None,
                  array_of_enum: pulumi.Input[Optional[Sequence[pulumi.Input['StringEnum']]]] = None,
-                 holder: pulumi.Input[Optional[Union['HolderArgs', 'HolderArgsDict']]] = None,
+                 holder: pulumi.Input[Optional[Union['HolderArgs', 'HolderArgsDict', 'outputs.Holder']]] = None,
                  map_of_enum: pulumi.Input[Optional[Mapping[str, pulumi.Input['IntEnum']]]] = None,
                  number_enum: pulumi.Input[Optional['NumberEnum']] = None,
                  union_enum: pulumi.Input[Optional[Union['WordyEnum', _builtins.str]]] = None,
@@ -143,7 +143,7 @@ class Deluxe(pulumi.CustomResource):
                  resource_name: str,
                  opts: Optional[pulumi.ResourceOptions] = None,
                  array_of_enum: pulumi.Input[Optional[Sequence[pulumi.Input['StringEnum']]]] = None,
-                 holder: pulumi.Input[Optional[Union['HolderArgs', 'HolderArgsDict']]] = None,
+                 holder: pulumi.Input[Optional[Union['HolderArgs', 'HolderArgsDict', 'outputs.Holder']]] = None,
                  map_of_enum: pulumi.Input[Optional[Mapping[str, pulumi.Input['IntEnum']]]] = None,
                  number_enum: pulumi.Input[Optional['NumberEnum']] = None,
                  union_enum: pulumi.Input[Optional[Union['WordyEnum', _builtins.str]]] = None,
@@ -192,6 +192,12 @@ class Deluxe(pulumi.CustomResource):
         __props__.__dict__["union_enum"] = None
         __props__.__dict__["wordy_enum"] = None
         return Deluxe(resource_name, opts=opts, __props__=__props__)
+
+    @staticmethod
+    def exists(id: pulumi.Input[str],
+            opts: Optional[pulumi.ResourceOptions] = None) -> pulumi.Output[bool]:
+        __props__: dict = {}
+        return pulumi.runtime.exists_resource(None, 'enum:index:Deluxe', id, __props__, opts or pulumi.ResourceOptions())
 
     @_builtins.property
     @pulumi.getter(name="arrayOfEnum")

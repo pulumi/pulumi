@@ -22,7 +22,7 @@ TESTS_PKGS      = $(shell cd ./tests && go list -tags all ./... | grep -v tests/
 VERSION         = $(if ${PULUMI_VERSION},${PULUMI_VERSION},$(shell ./scripts/pulumi-version.sh))
 
 # Relative paths to directories with go.mod files that should be linted.
-LINT_GOLANG_PKGS := sdk pkg tests sdk/go/pulumi-language-go sdk/nodejs/cmd/pulumi-language-nodejs sdk/python/cmd/pulumi-language-python sdk/pcl
+LINT_GOLANG_PKGS := sdk pkg tests sdk/go/pulumi-language-go sdk/nodejs/cmd/pulumi-language-nodejs sdk/nodejs/cmd/pulumi-language-bun sdk/python/cmd/pulumi-language-python sdk/pcl
 
 # Additional arguments to pass to golangci-lint.
 GOLANGCI_LINT_ARGS ?=
@@ -77,11 +77,12 @@ generate::
 
 .PHONY: generate-cli-spec
 generate-cli-spec::
-	go run -C pkg ./cmd/pulumi generate-cli-spec --overrides ../tools/automation/automation-overrides.json > tools/automation/specification.json
+	SHELL=sh go run -C pkg ./cmd/pulumi generate-cli-spec --overrides ../tools/automation/automation-overrides.json > tools/automation/specification.json
 
 .PHONY: generate-nodejs-automation-api
 generate-nodejs-automation-api:: generate-cli-spec
 	cd sdk/nodejs/tools/automation && npm ci && npm start ../../../../tools/automation/specification.json boilerplate/standard.ts ../../automation/interface
+	cd sdk/nodejs && make ensure && npx --no-install biome format --write automation/interface
 
 .PHONY: test-nodejs-automation-api
 test-nodejs-automation-api:: generate-cli-spec
@@ -113,7 +114,10 @@ generate-automation-apis:: generate-nodejs-automation-api generate-python-automa
 
 # For the `pulumi` CLI, building grpc with grpcnotrace has no effect since there other imports that end up disabling
 # dead code elimation due to the usage of certain reflection methods.
-bin/pulumi: GO_BUILD_TAGS =
+#
+# cloud.google.com/go/storage has a build tag `disable_grpc_modules` which builds the package without its gRPC
+# DirectPath support, which pulls in grpc's xDS client and all of Envoy's protobufs. We only use the HTTP client.
+bin/pulumi: GO_BUILD_TAGS = disable_grpc_modules
 bin/pulumi: .make/proto .make/ensure/go $(shell bin/helpmakego pkg/cmd/pulumi)
 	go build -C pkg -o ../$@ -tags="${GO_BUILD_TAGS}" -ldflags "-X github.com/pulumi/pulumi/sdk/v3/go/common/version.Version=${VERSION}" ${PROJECT}
 
@@ -159,6 +163,9 @@ lint_changelog::
 		echo "No pending changelog entries; skipping changie batch."; \
 	fi
 
+lint_changelog_style::
+	vale changelog/pending
+
 lint_pulumi_json::
 	# NOTE: github.com/santhosh-tekuri/jsonschema uses Go's regexp engine, but
 	# JSON schema says regexps should conform to ECMA 262.
@@ -178,9 +185,9 @@ lint_pulumi_json_fix::
 
 lint_fix:: lint_golang_fix lint_pulumi_json_fix
 
-# bin/custom-gcl is a golangci-lint binary with the requiredfield and noosexit
-# linters baked in as module plugins. Built from .custom-gcl.yml and the
-# wrappers under .golangci/plugins/.
+# bin/custom-gcl is a golangci-lint binary with the requiredfield, noosexit,
+# testifymsg and propertycopy linters baked in as module plugins. Built from
+# .custom-gcl.yml and the wrappers under .golangci/plugins/.
 #
 # It also depends on .make/go-version: golangci-lint's analysis loader rejects
 # source files that require a newer Go version than the linter binary itself,
@@ -193,7 +200,13 @@ CUSTOM_GCL_DEPS := .custom-gcl.yml \
 		   .golangci/plugins/requiredfield/plugin.go \
 		   .golangci/plugins/noosexit/go.mod \
 		   .golangci/plugins/noosexit/go.sum \
-		   .golangci/plugins/noosexit/plugin.go
+		   .golangci/plugins/noosexit/plugin.go \
+		   .golangci/plugins/testifymsg/go.mod \
+		   .golangci/plugins/testifymsg/go.sum \
+		   .golangci/plugins/testifymsg/plugin.go \
+		   .golangci/plugins/propertycopy/go.mod \
+		   .golangci/plugins/propertycopy/go.sum \
+		   .golangci/plugins/propertycopy/plugin.go
 
 $(CUSTOM_GCL): $(CUSTOM_GCL_DEPS) .make/ensure/golangci-lint
 	golangci-lint custom
@@ -234,8 +247,12 @@ lint_actions:
 format:: ensure
 	cd sdk/nodejs && npx biome format --write ../../pkg/codegen/schema/pulumi.json
 
-test_fast:: get_schemas
+test_fast:: get_schemas test_propertycopy
 	@cd pkg && $(GO_TEST_FAST) ${TEST_FAST_PKGS}
+
+.PHONY: test_propertycopy
+test_propertycopy:
+	cd .golangci/plugins/propertycopy && GOWORK=off go test ./...
 
 test_all:: test_pkg test_integration
 
@@ -246,8 +263,9 @@ test_lifecycle_fuzz: GO_TEST_RACE = false
 test_lifecycle_fuzz: export PULUMI_LIFECYCLE_TEST_FUZZ := 1
 test_lifecycle_fuzz:
 	@cd pkg && go test github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest \
-		-run '^TestFuzz$$' \
+		-run '^TestFuzz(UpdatePlans)?$$' \
 		-tags all \
+		-timeout 0 \
 		-rapid.checks=$(LIFECYCLE_TEST_FUZZ_CHECKS)
 
 test_lifecycle_fuzz_from_state_file: GO_TEST_RACE = false

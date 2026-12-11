@@ -537,7 +537,7 @@ func TestDynamicPythonDisableSerializationAsSecret(t *testing.T) {
 				}
 			},
 		}},
-		UseSharedVirtualEnv: ptr(false),
+		UseSharedVirtualEnv: new(false),
 	})
 }
 
@@ -1416,7 +1416,7 @@ func TestFailsOnImplicitDependencyCyclesPython(t *testing.T) {
 	t.Cleanup(pt.TestCleanUp)
 
 	require.NoError(t, pt.TestLifeCycleInitialize(), "initialize")
-	require.Error(t, pt.TestPreviewUpdateAndEdits(), "preview")
+	require.Error(t, pt.TestPreviewUpdateAndEdits(), "preview") //nolint:forbidigo // pre-existing
 }
 
 // Test a paramaterized provider with python.
@@ -1553,8 +1553,9 @@ func TestPackageAddPython(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest // mutates environment
 func TestConvertTerraformProviderPython(t *testing.T) {
+	t.Parallel()
+
 	e := ptesting.NewEnvironment(t)
 
 	var err error
@@ -1761,6 +1762,7 @@ func TestPluginDebuggerAttachPython(t *testing.T) {
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
+	e.RunCommand("pulumi", "plugin", "install", "language", "yaml")
 
 	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
 	e.ImportDirectory(filepath.Join("debug-plugin"))
@@ -1999,8 +2001,9 @@ func TestRegress18176(t *testing.T) {
 	})
 }
 
-//nolint:paralleltest // ProgramTest calls t.Parallel()
 func TestStuckEventLoop(t *testing.T) {
+	t.Parallel()
+
 	done := make(chan struct{})
 	stderr := &bytes.Buffer{}
 	go func() {
@@ -2014,13 +2017,14 @@ func TestStuckEventLoop(t *testing.T) {
 			},
 			Stderr:        stderr,
 			Quick:         true,
+			NoParallel:    true,
 			ExpectFailure: true, // We expect a failure, but the program shouldn't hang indefinitely.
 		})
 		done <- struct{}{}
 	}()
 	select {
 	case <-time.After(10 * time.Minute):
-		t.Fatal("Test timed out")
+		require.FailNow(t, "Test timed out")
 	case <-done:
 		require.Contains(t, stderr.String(), "delay failed", "stderr = %s", stderr.String())
 	}
@@ -2034,6 +2038,7 @@ func TestPythonComponentProviderRun(t *testing.T) {
 	for _, runtime := range []string{"yaml", "nodejs", "python"} {
 		t.Run(runtime, func(t *testing.T) {
 			integration.ProgramTest(t, &integration.ProgramTestOptions{
+				Env: []string{"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false"},
 				PrepareProject: func(info *engine.Projinfo) error {
 					providerPath := filepath.Join(info.Root, "..", "provider")
 					ptesting.InstallDependencies(t, providerPath)
@@ -2042,6 +2047,7 @@ func TestPythonComponentProviderRun(t *testing.T) {
 					}
 					cmd := exec.Command("pulumi", "package", "add", providerPath)
 					cmd.Dir = info.Root
+					cmd.Env = append(cmd.Environ(), "PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false")
 					out, err := cmd.CombinedOutput()
 					require.NoError(t, err, "%s failed with: %s", cmd.String(), string(out))
 					return nil
@@ -2064,17 +2070,9 @@ func TestPythonComponentProviderRun(t *testing.T) {
 					require.Equal(t, "HELLO", stack.Outputs["strOutput"].(string))
 					require.Equal(t, float64(84), stack.Outputs["optionalIntOutput"].(float64))
 					complexOutput := stack.Outputs["complexOutput"].(map[string]any)
-					if runtime == "python" {
-						// The output is stored in the stack as a plain object,
-						// but that means for Python the keys are snake_case.
-						require.Equal(t, "complex_str_output_value", complexOutput["str_value"].(string))
-						nested := complexOutput["nested_value"].(map[string]any)
-						require.Equal(t, "nested_str_plain_value", nested["value"].(string))
-					} else {
-						require.Equal(t, "complex_str_output_value", complexOutput["strValue"].(string))
-						nested := complexOutput["nestedValue"].(map[string]any)
-						require.Equal(t, "nested_str_plain_value", nested["value"].(string))
-					}
+					require.Equal(t, "complex_str_output_value", complexOutput["strValue"].(string))
+					nested := complexOutput["nestedValue"].(map[string]any)
+					require.Equal(t, "nested_str_plain_value", nested["value"].(string))
 					require.Equal(t, []any{"A", "B", "C"}, stack.Outputs["listOutput"].([]any))
 					require.Equal(t, map[string]any{
 						"a": float64(2),
@@ -2106,6 +2104,7 @@ func TestPythonComponentProviderRun(t *testing.T) {
 //nolint:paralleltest // ProgramTest calls t.Parallel()
 func TestPythonComponentProviderBootstraplessRun(t *testing.T) {
 	integration.ProgramTest(t, &integration.ProgramTestOptions{
+		Env:             []string{"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false"},
 		Dir:             filepath.Join("component_provider", "python", "bootstrap-less"),
 		RelativeWorkDir: "yaml",
 		PrepareProject: func(info *engine.Projinfo) error {
@@ -2125,6 +2124,7 @@ func TestPythonComponentProviderBootstraplessRun(t *testing.T) {
 //nolint:paralleltest // ProgramTest calls t.Parallel()
 func TestPythonComponentProviderPackageRun(t *testing.T) {
 	integration.ProgramTest(t, &integration.ProgramTestOptions{
+		Env:             []string{"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false"},
 		Dir:             filepath.Join("component_provider", "python", "package"),
 		RelativeWorkDir: "yaml",
 		PrepareProject: func(info *engine.Projinfo) error {
@@ -2144,6 +2144,7 @@ func TestPythonComponentProviderPackageRun(t *testing.T) {
 //nolint:paralleltest // ProgramTest calls t.Parallel()
 func TestPythonComponentProviderFeatures(t *testing.T) {
 	integration.ProgramTest(t, &integration.ProgramTestOptions{
+		Env:             []string{"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false"},
 		Dir:             filepath.Join("component_provider", "python", "features"),
 		RelativeWorkDir: "yaml",
 		Quick:           true,
@@ -2322,6 +2323,7 @@ func TestPythonComponentProviderRecursiveTypes(t *testing.T) {
 	testData, err := filepath.Abs(filepath.Join("component_provider", "python", "recursive-types"))
 	require.NoError(t, err)
 	integration.ProgramTest(t, &integration.ProgramTestOptions{
+		Env: []string{"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false"},
 		PrepareProject: func(info *engine.Projinfo) error {
 			ptesting.InstallDependencies(t, filepath.Join(testData, "provider"))
 			return nil
@@ -2354,6 +2356,7 @@ func TestPythonComponentProviderException(t *testing.T) {
 	stdout := &bytes.Buffer{}
 	stderr := &bytes.Buffer{}
 	integration.ProgramTest(t, &integration.ProgramTestOptions{
+		Env: []string{"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false"},
 		PrepareProject: func(info *engine.Projinfo) error {
 			ptesting.InstallDependencies(t, filepath.Join(testData, "provider"))
 			return nil
@@ -2402,6 +2405,7 @@ func TestPythonComponentProviderResourceReference(t *testing.T) {
 		t.Run(runtime, func(t *testing.T) {
 			pulumiHome := t.TempDir()
 			integration.ProgramTest(t, &integration.ProgramTestOptions{
+				Env:             []string{"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false"},
 				PulumiHomeDir:   pulumiHome,
 				Dir:             filepath.Join("component_provider", "python", "resource-ref"),
 				RelativeWorkDir: runtime,
@@ -2417,7 +2421,8 @@ func TestPythonComponentProviderResourceReference(t *testing.T) {
 					}
 					cmd = exec.Command("pulumi", "package", "add", providerPath)
 					cmd.Dir = info.Root
-					cmd.Env = append(cmd.Environ(), "PULUMI_HOME="+pulumiHome)
+					cmd.Env = append(cmd.Environ(), "PULUMI_HOME="+pulumiHome,
+						"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false")
 					out, err = cmd.CombinedOutput()
 					require.NoError(t, err, "%s failed with: %s", cmd.String(), string(out))
 					return nil

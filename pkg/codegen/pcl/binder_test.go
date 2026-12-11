@@ -16,6 +16,7 @@ package pcl_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"fmt"
 	"os"
@@ -23,6 +24,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/blang/semver"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/model"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 
@@ -46,16 +48,13 @@ func TestBindProgram(t *testing.T) {
 	t.Parallel()
 
 	testdata, err := os.ReadDir(testdataPath)
-	if err != nil {
-		t.Fatalf("could not read test data: %v", err)
-	}
+	require.NoError(t, err)
 
 	bindOptions := map[string][]pcl.BindOption{}
 	for _, r := range test.PulumiPulumiProgramTests {
 		bindOptions[r.Directory+"-pp"] = r.BindOptions
 	}
 
-	//nolint:paralleltest // false positive because range var isn't used directly in t.Run(name) arg
 	for _, v := range testdata {
 		if !v.IsDir() {
 			continue
@@ -68,9 +67,7 @@ func TestBindProgram(t *testing.T) {
 
 		folderPath := filepath.Join(testdataPath, v.Name())
 		files, err := os.ReadDir(folderPath)
-		if err != nil {
-			t.Fatalf("could not read test data: %v", err)
-		}
+		require.NoError(t, err)
 		for _, fileName := range files {
 			fileName := fileName.Name()
 			if filepath.Ext(fileName) != ".pp" {
@@ -93,9 +90,7 @@ func TestBindProgram(t *testing.T) {
 				var diags hcl.Diagnostics
 				loader := schema.NewPluginLoader(utils.NewContext(testdataPath))
 				absoluteFolderPath, err := filepath.Abs(folderPath)
-				if err != nil {
-					t.Fatalf("failed to bind program: unable to find the absolute path of %v", folderPath)
-				}
+				require.NoError(t, err)
 				options := append(
 					bindOptions[v.Name()],
 					pcl.DirPath(absoluteFolderPath),
@@ -104,9 +99,8 @@ func TestBindProgram(t *testing.T) {
 				program, diags, bindError := pcl.BindProgram(parser.Files, loader, options...)
 
 				require.NoError(t, bindError)
-				if diags.HasErrors() || program == nil {
-					t.Fatalf("failed to bind program %s: %v", v.Name(), diags)
-				}
+				require.False(t, diags.HasErrors(), "failed to bind program %s: %v", v.Name(), diags)
+				require.NotNil(t, program)
 			})
 		}
 	}
@@ -118,9 +112,7 @@ func TestWritingProgramSource(t *testing.T) {
 	componentsDir := "components-pp"
 	folderPath := filepath.Join(testdataPath, componentsDir)
 	files, err := os.ReadDir(folderPath)
-	if err != nil {
-		t.Fatalf("could not read test data: %v", err)
-	}
+	require.NoError(t, err)
 	parser := syntax.NewParser()
 	for _, fileName := range files {
 		fileName := fileName.Name()
@@ -140,9 +132,7 @@ func TestWritingProgramSource(t *testing.T) {
 	var bindError error
 	var diags hcl.Diagnostics
 	absoluteProgramPath, err := filepath.Abs(folderPath)
-	if err != nil {
-		t.Fatalf("failed to bind program: unable to find the absolute path of %v", folderPath)
-	}
+	require.NoError(t, err)
 
 	program, diags, bindError := pcl.BindProgram(parser.Files,
 		schema.NewPluginLoader(utils.NewContext(testdataPath)),
@@ -150,9 +140,8 @@ func TestWritingProgramSource(t *testing.T) {
 		pcl.ComponentBinder(pcl.ComponentProgramBinderFromFileSystem()))
 
 	require.NoError(t, bindError)
-	if diags.HasErrors() || program == nil {
-		t.Fatalf("failed to bind program: %v", diags)
-	}
+	require.False(t, diags.HasErrors(), "failed to bind program: %v", diags)
+	require.NotNil(t, program)
 
 	// STEP 2: assert the resulting files
 	fs := afero.NewMemMapFs()
@@ -187,9 +176,7 @@ func TestConfigNodeTypedString(t *testing.T) {
 	t.Parallel()
 	source := "config cidrBlock string { }"
 	program, diags, err := ParseAndBindProgram(t, source, "config.pp")
-	if err != nil {
-		t.Fatalf("could not bind program: %v", err)
-	}
+	require.NoError(t, err)
 	contract.Ignore(diags)
 	require.NotNil(t, program, "failed to parse and bind program")
 	assert.Equal(t, len(program.Nodes), 1, "there is one node")
@@ -446,7 +433,7 @@ read provider "pulumi:providers:random" {
 
 	program, diags, err := ParseAndBindProgram(t, source, "program.pp")
 	require.Nil(t, program)
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	require.True(t, diags.HasErrors())
 	assert.Equal(t, "provider resources cannot be read: 'pulumi:providers:random'", diags[0].Summary)
 }
@@ -1106,9 +1093,7 @@ func TestBindingSelfReferencingComponentFailsWithCircularReferenceError(t *testi
 	t.Parallel()
 	componentDir := filepath.Join(testdataPath, "self-referencing-components-pp")
 	files, err := os.ReadDir(componentDir)
-	if err != nil {
-		t.Fatalf("could not read test data: %v", err)
-	}
+	require.NoError(t, err)
 	parser := syntax.NewParser()
 	for _, fileName := range files {
 		fileName := fileName.Name()
@@ -1128,9 +1113,7 @@ func TestBindingSelfReferencingComponentFailsWithCircularReferenceError(t *testi
 	var bindError error
 	var diags hcl.Diagnostics
 	absoluteProgramPath, err := filepath.Abs(componentDir)
-	if err != nil {
-		t.Fatalf("failed to bind program: unable to find the absolute path of %v", componentDir)
-	}
+	require.NoError(t, err)
 
 	program, diags, bindError := pcl.BindProgram(parser.Files,
 		schema.NewPluginLoader(utils.NewContext(testdataPath)),
@@ -1147,9 +1130,7 @@ func TestBindingMutuallyDependantComponentsSucceeds(t *testing.T) {
 	t.Parallel()
 	componentDir := filepath.Join(testdataPath, "mutually-dependant-components-pp")
 	files, err := os.ReadDir(componentDir)
-	if err != nil {
-		t.Fatalf("could not read test data: %v", err)
-	}
+	require.NoError(t, err)
 	parser := syntax.NewParser()
 	for _, fileName := range files {
 		fileName := fileName.Name()
@@ -1169,9 +1150,7 @@ func TestBindingMutuallyDependantComponentsSucceeds(t *testing.T) {
 	var bindError error
 	var diags hcl.Diagnostics
 	absoluteProgramPath, err := filepath.Abs(componentDir)
-	if err != nil {
-		t.Fatalf("failed to bind program: unable to find the absolute path of %v", componentDir)
-	}
+	require.NoError(t, err)
 
 	program, diags, bindError := pcl.BindProgram(parser.Files,
 		schema.NewPluginLoader(utils.NewContext(testdataPath)),
@@ -1445,7 +1424,7 @@ output "result" {
 }
 `
 	program, diags, err := ParseAndBindProgram(t, source, "program.pp")
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	require.Equal(t, hcl.Diagnostics{{
 		Severity: hcl.DiagError,
 		Summary:  "cannot assign expression of type list(string) to location of type int | output(int): ",
@@ -1560,4 +1539,25 @@ resource stackRef "pulumi:pulumi:StackReference" {
 
 	token, _ := resource.GetToken()
 	assert.Equal(t, "pulumi:pulumi:StackReference", token)
+}
+
+type mockLoader struct{ spec schema.PackageSpec }
+
+func (m mockLoader) LoadPackage(pkg string, version *semver.Version) (*schema.Package, error) {
+	return m.LoadPackageV2(context.Background(), &schema.PackageDescriptor{Name: pkg, Version: version})
+}
+
+func (m mockLoader) LoadPackageV2(_ context.Context, d *schema.PackageDescriptor) (*schema.Package, error) {
+	if d.Name != m.spec.Name || (d.Version != nil && m.spec.Version != d.Version.String()) {
+		return nil, fmt.Errorf("%s does not match expected descriptor %s@%s", d, m.spec.Name, m.spec.Version)
+	}
+
+	pkg, diags, err := schema.BindSpec(m.spec, schema.NewNullLoader(), schema.ValidationOptions{})
+	if err != nil {
+		return nil, err
+	}
+	if diags.HasErrors() {
+		return nil, diags
+	}
+	return pkg, nil
 }

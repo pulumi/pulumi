@@ -112,6 +112,24 @@ func (g *generator) GetPrecedence(expr model.Expression) int {
 }
 
 func (g *generator) GenAnonymousFunctionExpression(w io.Writer, expr *model.AnonymousFunctionExpression) {
+	rangeCapture := ""
+	if g.rangeVariable != "" && referencesRange(expr.Body) {
+		rangeCapture = "_" + g.rangeVariable
+		for {
+			conflicts := false
+			for _, p := range expr.Signature.Parameters {
+				if PyName(p.Name) == rangeCapture {
+					conflicts = true
+					break
+				}
+			}
+			if !conflicts {
+				break
+			}
+			rangeCapture = "_" + rangeCapture
+		}
+	}
+
 	g.Fgen(w, "lambda")
 	for i, p := range expr.Signature.Parameters {
 		if i > 0 {
@@ -119,8 +137,37 @@ func (g *generator) GenAnonymousFunctionExpression(w io.Writer, expr *model.Anon
 		}
 		g.Fgenf(w, " %s", PyName(p.Name))
 	}
+	if rangeCapture != "" {
+		if len(expr.Signature.Parameters) > 0 {
+			g.Fgen(w, ",")
+		}
+		// Python closures capture loop variables by reference. A default argument
+		// snapshots the value for the current resource-range iteration.
+		g.Fgenf(w, " %s=%s", rangeCapture, g.rangeVariable)
+	}
 
-	g.Fgenf(w, ": %.v", expr.Body)
+	g.Fgen(w, ": ")
+	if rangeCapture == "" {
+		g.Fgenf(w, "%.v", expr.Body)
+		return
+	}
+
+	previousRangeVariable := g.rangeVariable
+	g.rangeVariable = rangeCapture
+	g.Fgenf(w, "%.v", expr.Body)
+	g.rangeVariable = previousRangeVariable
+}
+
+func referencesRange(expr model.Expression) bool {
+	found := false
+	_, _ = model.VisitExpression(expr, model.IdentityVisitor,
+		func(expr model.Expression) (model.Expression, hcl.Diagnostics) {
+			if traversal, ok := expr.(*model.ScopeTraversalExpression); ok && traversal.RootName == "range" {
+				found = true
+			}
+			return expr, nil
+		})
+	return found
 }
 
 // isNoneLiteral reports whether expr is the `null`/`None` literal, so equality
@@ -184,7 +231,7 @@ func (g *generator) GenBinaryOpExpression(w io.Writer, expr *model.BinaryOpExpre
 }
 
 func (g *generator) GenConditionalExpression(w io.Writer, expr *model.ConditionalExpression) {
-	g.Fgenf(w, "%.2v if %.2v else %.2v", expr.TrueResult, expr.Condition, expr.FalseResult)
+	g.Fgenf(w, "%.2o if %.2o else %.2v", expr.TrueResult, expr.Condition, expr.FalseResult)
 }
 
 func (g *generator) GenForExpression(w io.Writer, expr *model.ForExpression) {
@@ -610,6 +657,9 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 			if i > 0 {
 				g.Fgen(w, ", ")
 			}
+			if expr.ExpandFinal && i == len(expr.Args)-1 {
+				g.Fgen(w, "*")
+			}
 			g.Fgenf(w, "%v", arg)
 		}
 		g.Fgen(w, ")")
@@ -619,15 +669,24 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 			if i > 0 {
 				g.Fgen(w, ", ")
 			}
+			if expr.ExpandFinal && i == len(expr.Args)-1 {
+				g.Fgen(w, "*")
+			}
 			g.Fgenf(w, "%v", arg)
 		}
 		g.Fgen(w, ")")
 	case "length":
 		argType := pcl.UnwrapOption(model.ResolveOutputs(expr.Args[0].Type()))
+		functionName := "len"
 		if model.StringType.AssignableFrom(argType) {
-			g.Fgenf(w, "grapheme_length(%.v)", expr.Args[0])
+			functionName = "grapheme_length"
+		}
+		if _, isOutput := expr.Args[0].Type().(*model.OutputType); isOutput {
+			g.Fgenf(w, "%.16v.apply(lambda value: %s(value))", expr.Args[0], functionName)
+		} else if model.ContainsOutputs(expr.Args[0].Type()) {
+			g.Fgenf(w, "pulumi.Output.from_input(%.v).apply(lambda value: %s(value))", expr.Args[0], functionName)
 		} else {
-			g.Fgenf(w, "len(%.v)", expr.Args[0])
+			g.Fgenf(w, "%s(%.v)", functionName, expr.Args[0])
 		}
 	case "lookup":
 		g.Fgenf(w, "%.16v.get(%.v, %.v)",
@@ -647,6 +706,20 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 		g.Fgenf(w, "pulumi.Output.secret(%v)", expr.Args[0])
 	case "unsecret":
 		g.Fgenf(w, "pulumi.Output.unsecret(%v)", expr.Args[0])
+	case "resourceExists":
+		pkg, module, member, diags := functionName(expr.Args[0])
+		contract.Assertf(len(diags) == 0, "unexpected diagnostics: %v", diags)
+		g.Fgenf(w, "%s.exists(%v", tokenToQualifiedName(g.packageAlias(pkg), module, member), expr.Args[1])
+		if len(expr.Args) > 2 {
+			if state, ok := expr.Args[2].(*model.ObjectConsExpression); ok {
+				for _, item := range state.Items {
+					g.Fgenf(w, ", %s=%v", PyName(pcl.LiteralValueString(item.Key)), item.Value)
+				}
+			} else {
+				g.Fgenf(w, ", **%v", expr.Args[2])
+			}
+		}
+		g.Fgen(w, ")")
 	case "split":
 		g.Fgenf(w, "%.16v.split(%.v)", expr.Args[1], expr.Args[0])
 	case "toBase64":
@@ -1022,7 +1095,17 @@ func isHookArgsTraversal(expr *model.ScopeTraversalExpression) bool {
 }
 
 func (g *generator) GenSplatExpression(w io.Writer, expr *model.SplatExpression) {
+	// A splat over a null list is an error, so cast away the option of an optional list.
+	if splatsOptionalCollection(expr) {
+		g.Fgenf(w, "[%.v for __item in typing.cast(typing.Iterable, %.v)]", expr.Each, expr.Source)
+		return
+	}
 	g.Fgenf(w, "[%.v for __item in %.v]", expr.Each, expr.Source)
+}
+
+// splatsOptionalCollection returns true if the source of the splat is a collection that can be null.
+func splatsOptionalCollection(expr *model.SplatExpression) bool {
+	return model.IsOptionalType(model.ResolveOutputs(expr.Source.Type()))
 }
 
 func (g *generator) GenTemplateExpression(w io.Writer, expr *model.TemplateExpression) {

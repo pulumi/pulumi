@@ -22,13 +22,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	. "github.com/pulumi/pulumi/pkg/v3/engine" //nolint:revive
+	. "github.com/pulumi/pulumi/pkg/v3/engine"
 	lt "github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest/framework"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/deploytest"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 )
 
 func TestPreviewInvoke(t *testing.T) {
@@ -47,9 +48,9 @@ func TestPreviewInvoke(t *testing.T) {
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					assert.Equal(t, expectPreview, req.Preview)
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"result": resource.NewProperty("invoked"),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"result": property.New("invoked"),
+						}),
 					}, nil
 				},
 			}, nil
@@ -57,9 +58,9 @@ func TestPreviewInvoke(t *testing.T) {
 	}
 
 	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
-		resp, _, err := monitor.Invoke("pkgA:index:myFunc", nil, "", "", "")
+		resp, _, err := monitor.Invoke("pkgA:index:myFunc", property.Map{}, "", "", "")
 		require.NoError(t, err)
-		assert.Equal(t, resource.NewProperty("invoked"), resp["result"])
+		assert.Equal(t, property.New("invoked"), resp.Get("result"))
 		return nil
 	})
 	hostF := deploytest.NewPluginHostF(nil, nil, programF, nil, nil, loaders...)
@@ -76,8 +77,8 @@ func TestPreviewInvoke(t *testing.T) {
 }
 
 // TestInvokeParentResolvesComponentProviders verifies that an invoke sent with a parent URN is
-// served by the provider that parent's `providers` option names for the invoke's package, exactly
-// as a resource registered under that parent would be.
+// served by the explicit provider that the parent has for the invoke's package, exactly as a resource
+// registered under that parent would be.
 func TestInvokeParentResolvesComponentProviders(t *testing.T) {
 	t.Parallel()
 
@@ -86,16 +87,16 @@ func TestInvokeParentResolvesComponentProviders(t *testing.T) {
 			instance := "default"
 			return &deploytest.Provider{
 				ConfigureF: func(ctx context.Context, req plugin.ConfigureRequest) (plugin.ConfigureResponse, error) {
-					if v, ok := req.Inputs["instance"]; ok && v.IsString() {
-						instance = v.StringValue()
+					if v, ok := req.Inputs.GetOk("instance"); ok && v.IsString() {
+						instance = v.AsString()
 					}
 					return plugin.ConfigureResponse{}, nil
 				},
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"instance": resource.NewProperty(instance),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"instance": property.New(instance),
+						}),
 					}, nil
 				},
 			}, nil
@@ -106,7 +107,7 @@ func TestInvokeParentResolvesComponentProviders(t *testing.T) {
 		registerProvider := func(name string) string {
 			resp, err := monitor.RegisterResource(providers.MakeProviderType("pkgA"), name, true,
 				deploytest.ResourceOptions{
-					Inputs: resource.PropertyMap{"instance": resource.NewProperty(name)},
+					Inputs: property.NewMap(map[string]property.Value{"instance": property.New(name)}),
 				})
 			require.NoError(t, err)
 			ref, err := providers.NewReference(resp.URN, resp.ID)
@@ -128,12 +129,19 @@ func TestInvokeParentResolvesComponentProviders(t *testing.T) {
 			Parent: comp.URN,
 		})
 		require.NoError(t, err)
+		explicitCustom, err := monitor.RegisterResource("pkgA:m:typA", "explicitCustom", true,
+			deploytest.ResourceOptions{Provider: otherRef})
+		require.NoError(t, err)
+		defaultCustom, err := monitor.RegisterResource("pkgA:m:typA", "defaultCustom", true,
+			deploytest.ResourceOptions{})
+		require.NoError(t, err)
 
 		servedBy := func(provider string, options ...deploytest.InvokeOptions) string {
-			resp, _, err := monitor.Invoke("pkgA:index:echo", nil, provider, "", "", options...)
+			resp, _, err := monitor.Invoke(
+				"pkgA:index:echo", property.Map{}, provider, "", "", options...)
 			require.NoError(t, err)
-			require.True(t, resp["instance"].IsString())
-			return resp["instance"].StringValue()
+			require.True(t, resp.Get("instance").IsString())
+			return resp.Get("instance").AsString()
 		}
 
 		assert.Equal(t, "explicit", servedBy("", deploytest.InvokeOptions{Parent: comp.URN}),
@@ -142,8 +150,12 @@ func TestInvokeParentResolvesComponentProviders(t *testing.T) {
 			"the providers option is inherited through nested components")
 		assert.Equal(t, "other", servedBy(otherRef, deploytest.InvokeOptions{Parent: comp.URN}),
 			"an explicit provider wins over the parent's providers option")
-		assert.Equal(t, "default", servedBy("", deploytest.InvokeOptions{Parent: custom.URN}),
-			"a custom parent carries no providers option")
+		assert.Equal(t, "explicit", servedBy("", deploytest.InvokeOptions{Parent: custom.URN}),
+			"a custom parent passes on the provider that it inherited")
+		assert.Equal(t, "other", servedBy("", deploytest.InvokeOptions{Parent: explicitCustom.URN}),
+			"a custom parent passes on its explicit provider")
+		assert.Equal(t, "default", servedBy("", deploytest.InvokeOptions{Parent: defaultCustom.URN}),
+			"a custom parent does not pass on its default provider")
 		assert.Equal(t, "default", servedBy(""),
 			"an unparented invoke is served by the default provider")
 		return nil
@@ -185,9 +197,11 @@ func TestInvokeDependsOnRemoteComponent(t *testing.T) {
 				},
 				InvokeF: func(_ context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					invoked = true
-					return plugin.InvokeResponse{Properties: resource.PropertyMap{
-						"result": resource.NewProperty("read"),
-					}}, nil
+					return plugin.InvokeResponse{
+						Properties: property.NewMap(map[string]property.Value{
+							"result": property.New("read"),
+						}),
+					}, nil
 				},
 			}, nil
 		}),
@@ -204,9 +218,10 @@ func TestInvokeDependsOnRemoteComponent(t *testing.T) {
 		// An invoke that depends on the component. The caller cannot see the
 		// component's children, so it sends the component's URN and the engine
 		// expands it.
-		result, err := monitor.InvokeWithResult("pkgA:index:readChild", nil, "", "", "", deploytest.InvokeOptions{
-			DependsOn: []resource.URN{comp.URN},
-		})
+		result, err := monitor.InvokeWithResult(
+			"pkgA:index:readChild", property.Map{}, "", "", "", deploytest.InvokeOptions{
+				DependsOn: []resource.URN{comp.URN},
+			})
 		require.NoError(t, err)
 		require.Empty(t, result.Failures)
 		return nil
@@ -267,9 +282,11 @@ func TestInvokeDependsOnNestedRemoteComponent(t *testing.T) {
 				},
 				InvokeF: func(_ context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					invoked = true
-					return plugin.InvokeResponse{Properties: resource.PropertyMap{
-						"result": resource.NewProperty("read"),
-					}}, nil
+					return plugin.InvokeResponse{
+						Properties: property.NewMap(map[string]property.Value{
+							"result": property.New("read"),
+						}),
+					}, nil
 				},
 			}, nil
 		}),
@@ -287,9 +304,10 @@ func TestInvokeDependsOnNestedRemoteComponent(t *testing.T) {
 
 		// The dependency names the outer component, so reaching the pending child means descending outer ->
 		// remote component -> child.
-		result, err := monitor.InvokeWithResult("pkgA:index:readChild", nil, "", "", "", deploytest.InvokeOptions{
-			DependsOn: []resource.URN{outer.URN},
-		})
+		result, err := monitor.InvokeWithResult(
+			"pkgA:index:readChild", property.Map{}, "", "", "", deploytest.InvokeOptions{
+				DependsOn: []resource.URN{outer.URN},
+			})
 		require.NoError(t, err)
 		require.Empty(t, result.Failures)
 		return nil
@@ -328,9 +346,11 @@ func TestInvokeDependsOnPendingCustomResource(t *testing.T) {
 			return &deploytest.Provider{
 				InvokeF: func(_ context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					invoked = true
-					return plugin.InvokeResponse{Properties: resource.PropertyMap{
-						"result": resource.NewProperty("read"),
-					}}, nil
+					return plugin.InvokeResponse{
+						Properties: property.NewMap(map[string]property.Value{
+							"result": property.New("read"),
+						}),
+					}, nil
 				},
 			}, nil
 		}),
@@ -340,9 +360,10 @@ func TestInvokeDependsOnPendingCustomResource(t *testing.T) {
 		dep, err := monitor.RegisterResource("pkgA:m:typA", "dep", true)
 		require.NoError(t, err)
 
-		result, err := monitor.InvokeWithResult("pkgA:index:read", nil, "", "", "", deploytest.InvokeOptions{
-			DependsOn: []resource.URN{dep.URN},
-		})
+		result, err := monitor.InvokeWithResult(
+			"pkgA:index:read", property.Map{}, "", "", "", deploytest.InvokeOptions{
+				DependsOn: []resource.URN{dep.URN},
+			})
 		require.NoError(t, err)
 		require.Empty(t, result.Failures)
 		assert.Equal(t, expectUnknown, result.Unknown)
@@ -378,9 +399,11 @@ func TestInvokeDependsOnStopsAtCustomResources(t *testing.T) {
 			return &deploytest.Provider{
 				InvokeF: func(_ context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					invoked = true
-					return plugin.InvokeResponse{Properties: resource.PropertyMap{
-						"result": resource.NewProperty("read"),
-					}}, nil
+					return plugin.InvokeResponse{
+						Properties: property.NewMap(map[string]property.Value{
+							"result": property.New("read"),
+						}),
+					}, nil
 				},
 			}, nil
 		}),
@@ -398,9 +421,10 @@ func TestInvokeDependsOnStopsAtCustomResources(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		result, err := monitor.InvokeWithResult("pkgA:index:read", nil, "", "", "", deploytest.InvokeOptions{
-			DependsOn: []resource.URN{parent.URN},
-		})
+		result, err := monitor.InvokeWithResult(
+			"pkgA:index:read", property.Map{}, "", "", "", deploytest.InvokeOptions{
+				DependsOn: []resource.URN{parent.URN},
+			})
 		require.NoError(t, err)
 		require.Empty(t, result.Failures)
 		assert.False(t, result.Unknown, "a custom dependency's pending children must not defer the invoke")
@@ -433,9 +457,11 @@ func TestInvokeDependsOnTargetedUp(t *testing.T) {
 			return &deploytest.Provider{
 				InvokeF: func(_ context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					invoked = true
-					return plugin.InvokeResponse{Properties: resource.PropertyMap{
-						"result": resource.NewProperty("read"),
-					}}, nil
+					return plugin.InvokeResponse{
+						Properties: property.NewMap(map[string]property.Value{
+							"result": property.New("read"),
+						}),
+					}, nil
 				},
 			}, nil
 		}),
@@ -447,9 +473,10 @@ func TestInvokeDependsOnTargetedUp(t *testing.T) {
 		dep, err := monitor.RegisterResource("pkgA:m:typA", "dep", true)
 		require.NoError(t, err)
 
-		result, err := monitor.InvokeWithResult("pkgA:index:read", nil, "", "", "", deploytest.InvokeOptions{
-			DependsOn: []resource.URN{dep.URN},
-		})
+		result, err := monitor.InvokeWithResult(
+			"pkgA:index:read", property.Map{}, "", "", "", deploytest.InvokeOptions{
+				DependsOn: []resource.URN{dep.URN},
+			})
 		require.NoError(t, err)
 		require.Empty(t, result.Failures)
 		assert.True(t, result.Unknown, "invoke must be unknown: its dependency's creation was skipped by --target")
@@ -486,9 +513,11 @@ func TestInvokeDependsOnDestroyRunProgram(t *testing.T) {
 				},
 				InvokeF: func(_ context.Context, _ plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					invoked++
-					return plugin.InvokeResponse{Properties: resource.PropertyMap{
-						"result": resource.NewProperty("read"),
-					}}, nil
+					return plugin.InvokeResponse{
+						Properties: property.NewMap(map[string]property.Value{
+							"result": property.New("read"),
+						}),
+					}, nil
 				},
 			}, nil
 		}),
@@ -515,9 +544,10 @@ func TestInvokeDependsOnDestroyRunProgram(t *testing.T) {
 		require.NoError(t, err)
 
 		invokeOn := func(urns ...resource.URN) bool {
-			result, err := monitor.InvokeWithResult("pkgA:index:read", nil, "", "", "", deploytest.InvokeOptions{
-				DependsOn: urns,
-			})
+			result, err := monitor.InvokeWithResult(
+				"pkgA:index:read", property.Map{}, "", "", "", deploytest.InvokeOptions{
+					DependsOn: urns,
+				})
 			require.NoError(t, err)
 			require.Empty(t, result.Failures)
 			return result.Unknown
@@ -567,9 +597,9 @@ func TestSecretsInvoke(t *testing.T) {
 				InvokeF: func(ctx context.Context, req plugin.InvokeRequest) (plugin.InvokeResponse, error) {
 					assert.Equal(t, expectPreview, req.Preview)
 					return plugin.InvokeResponse{
-						Properties: resource.PropertyMap{
-							"result": resource.NewProperty("invoked"),
-						},
+						Properties: property.NewMap(map[string]property.Value{
+							"result": property.New("invoked"),
+						}),
 					}, nil
 				},
 			}, nil
@@ -577,11 +607,13 @@ func TestSecretsInvoke(t *testing.T) {
 	}
 
 	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
-		resp, _, err := monitor.Invoke("pkgA:index:myFunc", resource.PropertyMap{
-			"secret": resource.MakeSecret(resource.NewProperty("my-secret")),
-		}, "", "", "")
+		resp, _, err := monitor.Invoke("pkgA:index:myFunc", property.NewMap(map[string]property.Value{
+			"secret": property.New("my-secret").WithSecret(true),
+		}), "", "", "")
 		require.NoError(t, err)
-		assert.Equalf(t, resource.MakeSecret(resource.NewProperty("invoked")), resp["result"], "Returned: %#v", resp)
+		assert.Equalf(t,
+			property.New("invoked").WithSecret(true),
+			resp.Get("result"), "Returned: %#v", resp)
 		return nil
 	})
 	hostF := deploytest.NewPluginHostF(nil, nil, programF, nil, nil, loaders...)

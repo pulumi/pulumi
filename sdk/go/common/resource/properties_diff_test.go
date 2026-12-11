@@ -390,8 +390,8 @@ func TestSecretVsNonSecretWholeObjectDiff(t *testing.T) {
 	t.Parallel()
 
 	inner := PropertyMap{"k": NewProperty("v")}
-	plain := NewObjectProperty(inner)
-	secret := MakeSecret(NewObjectProperty(inner))
+	plain := NewProperty(inner)
+	secret := MakeSecret(NewProperty(inner))
 
 	assert.False(t, plain.DeepEquals(secret))
 	assert.False(t, secret.DeepEquals(plain))
@@ -410,8 +410,8 @@ func TestSecretVsNonSecretWholeArrayDiff(t *testing.T) {
 	t.Parallel()
 
 	inner := []PropertyValue{NewProperty("a"), NewProperty("b")}
-	plain := NewArrayProperty(inner)
-	secret := MakeSecret(NewArrayProperty(inner))
+	plain := NewProperty(inner)
+	secret := MakeSecret(NewProperty(inner))
 
 	assert.False(t, plain.DeepEquals(secret))
 	assert.False(t, secret.DeepEquals(plain))

@@ -28,6 +28,7 @@ import (
 	"github.com/AlecAivazis/survey/v2/terminal"
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
+	"github.com/pulumi/pulumi/pkg/v3/util/terminalstatus"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
@@ -106,16 +107,15 @@ func PromptForValue(
 
 			// Read the value.
 			var err error
+			finishPrompt := terminalstatus.NeedsInput(opts.Stderr)
 			if secret {
 				value, err = cmdutil.ReadConsoleNoEcho(prompt)
-				if err != nil {
-					return "", err
-				}
 			} else {
 				value, err = cmdutil.ReadConsole(prompt)
-				if err != nil {
-					return "", err
-				}
+			}
+			finishPrompt()
+			if err != nil {
+				return "", err
 			}
 			value = strings.TrimSpace(value)
 
@@ -133,7 +133,8 @@ func PromptForValue(
 				continue
 			} else if validationError != nil {
 				// Authentication errors should not be treated as validation failures.
-				if errors.Is(validationError, backenderr.LoginRequiredError{}) {
+				if errors.Is(validationError, backenderr.LoginRequiredError{}) ||
+					errors.Is(validationError, backenderr.ErrForbidden) {
 					return "", validationError
 				}
 				// If validation failed, let the user know. If interactive, we will print the error and
@@ -208,6 +209,36 @@ func PromptUserErr(
 	colorization colors.Colorization,
 	surveyAskOpts ...survey.AskOpt,
 ) (string, error) {
+	var response string
+	if err := askSelect(msg, options, defaultOption, colorization, &response, surveyAskOpts...); err != nil {
+		return "", err
+	}
+	return response, nil
+}
+
+// PromptUserIndexErr is like PromptUserErr but identifies the selection by index rather than by
+// value, so callers need not map display labels back to what they represent.
+func PromptUserIndexErr(
+	msg string,
+	options []string,
+	colorization colors.Colorization,
+	surveyAskOpts ...survey.AskOpt,
+) (int, error) {
+	var response surveycore.OptionAnswer
+	if err := askSelect(msg, options, "", colorization, &response, surveyAskOpts...); err != nil {
+		return 0, err
+	}
+	return response.Index, nil
+}
+
+func askSelect(
+	msg string,
+	options []string,
+	defaultOption string,
+	colorization colors.Colorization,
+	response any,
+	surveyAskOpts ...survey.AskOpt,
+) error {
 	prompt := "\b" + colorization.Colorize(colors.SpecPrompt+msg+colors.Reset)
 	disableSurveyColorOnce()
 
@@ -219,15 +250,26 @@ func PromptUserErr(
 		}),
 	)
 
-	var response string
-	if err := survey.AskOne(&survey.Select{
+	sel := &survey.Select{
 		Message: prompt,
 		Options: options,
-		Default: defaultOption,
-	}, &response, allSurveyAskOpts...); err != nil {
-		return "", err
 	}
-	return response, nil
+	// survey rejects any non-nil default that is not one of the options, including "".
+	if defaultOption != "" {
+		sel.Default = defaultOption
+	}
+	return AskOne(sel, response, allSurveyAskOpts...)
+}
+
+// AskOne runs a Survey prompt while reporting that the terminal is waiting for user input.
+func AskOne(prompt survey.Prompt, response any, opts ...survey.AskOpt) error {
+	finishPrompt := func() {}
+	defer func() { finishPrompt() }()
+	opts = append(opts, func(options *survey.AskOptions) error {
+		finishPrompt = terminalstatus.NeedsInput(options.Stdio.Err)
+		return nil
+	})
+	return survey.AskOne(prompt, response, opts...)
 }
 
 // PromptUserMultiSkippable wraps over promptUserMulti making it skippable through the "yes" parameter
@@ -256,7 +298,7 @@ func PromptUserMulti(msg string, options []string, defaultOptions []string, colo
 	})
 
 	var response []string
-	if err := survey.AskOne(&survey.MultiSelect{
+	if err := AskOne(&survey.MultiSelect{
 		Message: prompt,
 		Options: options,
 		Default: defaultOptions,
@@ -276,6 +318,8 @@ func ConfirmPrompt(prompt string, name string, opts display.Options) bool {
 	if in == nil {
 		in = os.Stdin
 	}
+	clearStatus := terminalstatus.NeedsInput(opts.Stderr)
+	defer clearStatus()
 
 	if prompt != "" {
 		fmt.Fprint(out,

@@ -25,6 +25,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 )
 
 // A small provider that uses documentation references for various properties. The correctness of documentation can't
@@ -63,14 +64,43 @@ func (p *DocsProvider) GetSchema(
 		Dependencies: []schema.PackageDescriptor{
 			{Name: "enum", Version: &enumVersion},
 		},
+		Provider: &schema.ResourceSpec{
+			ObjectTypeSpec: schema.ObjectTypeSpec{
+				Type: "object",
+				Description: "{{% ref #/provider %}} is the provider for docs, configured via " +
+					"{{% ref #/provider/properties/someConfig %}}.",
+				Properties: map[string]schema.PropertySpec{
+					"someConfig": {
+						TypeSpec: schema.TypeSpec{
+							Type: "string",
+						},
+						Description: "A configuration value for {{% ref #/provider %}}.",
+					},
+				},
+			},
+			InputProperties: map[string]schema.PropertySpec{
+				"someConfig": {
+					TypeSpec: schema.TypeSpec{
+						Type: "string",
+					},
+					Description: "A configuration value for {{% ref #/provider %}}.",
+				},
+			},
+		},
 		Resources: map[string]schema.ResourceSpec{
 			"docs:index:Resource": {
 				ObjectTypeSpec: schema.ObjectTypeSpec{
 					Type: "object",
-					Description: "{{% ref #/resources/docs:index:Resource %}} is a basic resource." +
-						" Use {{% ref #/functions/docs:index:fun %}} to set {{% ref" +
+					Description: "{{% ref #/resources/docs:index:Resource %}} is a basic resource" +
+						" configured by {{% ref #/provider %}} using {{% ref " +
+						"#/provider/properties/someConfig %}}." +
+						" See also the external {{% ref /enum/v" + enumVersionString + "/schema.json#/provider %}}." +
+						" Use {{% ref #/functions/docs:index:fun %}} to set {{% ref " +
 						"#/resources/docs:index:Resource/inputProperties/in %}} using {{% ref " +
-						"#/functions/docs:index:fun/outputs/properties/out %}}.",
+						"#/functions/docs:index:fun/outputs/properties/out %}}." +
+						" Pass {{% ref #/functions/docs:index:multiWord/inputs/properties/in %}} to {{% ref " +
+						"#/functions/docs:index:multiWord %}} to read {{% ref " +
+						"#/functions/docs:index:multiWord/outputs/properties/out %}}.",
 					Properties: map[string]schema.PropertySpec{
 						"in": {
 							TypeSpec: schema.TypeSpec{
@@ -152,6 +182,33 @@ func (p *DocsProvider) GetSchema(
 					Required: []string{"out"},
 				},
 			},
+			"docs:index:multiWord": {
+				Description: "{{% ref #/functions/docs:index:multiWord %}} has a name with more than one word.",
+				Inputs: &schema.ObjectTypeSpec{
+					Type: "object",
+					Properties: map[string]schema.PropertySpec{
+						"in": {
+							TypeSpec: schema.TypeSpec{
+								Type: "boolean",
+							},
+							Description: "Will be used to set {{% ref #/functions/docs:index:multiWord/outputs/properties/out %}}.",
+						},
+					},
+					Required: []string{"in"},
+				},
+				Outputs: &schema.ObjectTypeSpec{
+					Type: "object",
+					Properties: map[string]schema.PropertySpec{
+						"out": {
+							TypeSpec: schema.TypeSpec{
+								Type: "boolean",
+							},
+							Description: "Will be the opposite of {{% ref #/functions/docs:index:multiWord/inputs/properties/in %}}.",
+						},
+					},
+					Required: []string{"out"},
+				},
+			},
 		},
 		Types: map[string]schema.ComplexTypeSpec{
 			"docs:index:ResourceData": {
@@ -181,26 +238,26 @@ func (p *DocsProvider) CheckConfig(
 	_ context.Context, req plugin.CheckConfigRequest,
 ) (plugin.CheckConfigResponse, error) {
 	// Expect just the version
-	version, ok := req.News["version"]
+	version, ok := req.News.GetOk("version")
 	if !ok {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "missing version"),
+			Failures: makeCheckConfigFailure("version", "missing version"),
 		}, nil
 	}
 	if !version.IsString() {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "version is not a string"),
+			Failures: makeCheckConfigFailure("version", "version is not a string"),
 		}, nil
 	}
-	if version.StringValue() != "28.0.0" {
+	if version.AsString() != "28.0.0" {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "version is not 28.0.0"),
+			Failures: makeCheckConfigFailure("version", "version is not 28.0.0"),
 		}, nil
 	}
 
-	if len(req.News) != 1 {
+	if req.News.Len() != 1 {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("", fmt.Sprintf("too many properties: %v", req.News)),
+			Failures: makeCheckConfigFailure("", fmt.Sprintf("too many properties: %v", req.News)),
 		}, nil
 	}
 
@@ -210,6 +267,7 @@ func (p *DocsProvider) CheckConfig(
 func (p *DocsProvider) Check(
 	_ context.Context, req plugin.CheckRequest,
 ) (plugin.CheckResponse, error) {
+	news := resource.ToResourcePropertyMap(req.NewInputs)
 	// URN should be of the form "docs:index:Resource"
 	if req.URN.Type() != "docs:index:Resource" {
 		return plugin.CheckResponse{
@@ -220,7 +278,7 @@ func (p *DocsProvider) Check(
 	assertField := func(key resource.PropertyKey, typ string,
 		assertType func(resource.PropertyValue) bool,
 	) *plugin.CheckResponse {
-		v, ok := req.News[key]
+		v, ok := news[key]
 		if !ok {
 			return &plugin.CheckResponse{
 				Failures: makeCheckFailure(key, "missing value"),
@@ -241,24 +299,25 @@ func (p *DocsProvider) Check(
 		return *check, nil
 	}
 
-	if v, ok := req.News["externalEnum"]; ok && !v.IsString() {
+	if v, ok := news["externalEnum"]; ok && !v.IsString() {
 		return plugin.CheckResponse{
 			Failures: makeCheckFailure("externalEnum", "value is not a string"),
 		}, nil
 	}
 
-	if len(req.News) != 1 && len(req.News) != 2 {
+	if len(news) != 1 && len(news) != 2 {
 		return plugin.CheckResponse{
-			Failures: makeCheckFailure("", fmt.Sprintf("too many properties: %v", req.News)),
+			Failures: makeCheckFailure("", fmt.Sprintf("too many properties: %v", news)),
 		}, nil
 	}
 
-	return plugin.CheckResponse{Properties: req.News}, nil
+	return plugin.CheckResponse{Properties: resource.FromResourcePropertyMap(news)}, nil
 }
 
 func (p *DocsProvider) Create(
 	_ context.Context, req plugin.CreateRequest,
 ) (plugin.CreateResponse, error) {
+	inputs := resource.ToResourcePropertyMap(req.Properties)
 	// URN should be of the form "docs:index:Resource"
 	if req.URN.Type() != "docs:index:Resource" {
 		return plugin.CreateResponse{
@@ -272,19 +331,19 @@ func (p *DocsProvider) Create(
 	}
 
 	properties := resource.NewPropertyMapFromMap(map[string]any{
-		"in":  req.Properties["in"],
-		"out": !req.Properties["in"].BoolValue(),
+		"in":  inputs["in"],
+		"out": !inputs["in"].BoolValue(),
 		"data": map[string]any{
 			"state": "internal data",
 		},
 	})
-	if externalEnum, ok := req.Properties["externalEnum"]; ok {
+	if externalEnum, ok := inputs["externalEnum"]; ok {
 		properties["externalEnum"] = externalEnum
 	}
 
 	return plugin.CreateResponse{
 		ID:         resource.ID(id),
-		Properties: properties,
+		Properties: resource.FromResourcePropertyMap(properties),
 		Status:     resource.StatusOK,
 	}, nil
 }
@@ -297,18 +356,18 @@ func (p *DocsProvider) Invoke(
 		return plugin.InvokeResponse{}, fmt.Errorf("invalid function token: %s", req.Tok)
 	}
 
-	in := req.Args["in"]
+	in := req.Args.Get("in")
 	if !in.IsBool() {
 		return plugin.InvokeResponse{
 			Failures: makeCheckFailure("in", fmt.Sprintf("invalid argument 'in': %v", in)),
 		}, nil
 	}
 
-	out := !in.BoolValue()
+	out := !in.AsBool()
 
 	return plugin.InvokeResponse{
-		Properties: resource.NewPropertyMapFromMap(map[string]any{
-			"out": out,
+		Properties: property.NewMap(map[string]property.Value{
+			"out": property.New(out),
 		}),
 	}, nil
 }

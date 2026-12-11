@@ -22,7 +22,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
@@ -32,6 +32,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/agentdetect"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/securestore"
 )
 
 // PulumiCredentialsPathEnvVar is a path to the folder where credentials are stored.
@@ -61,15 +62,12 @@ func getAccountAt(path, key string) (Account, error) {
 		return Account{}, err
 	}
 
-	if account, ok := creds.Accounts[key]; ok {
-		account.sourcePath = path
-		return account, nil
-	}
-	token, ok := creds.AccessTokens[key]
+	account, ok := creds.Accounts[key]
 	if !ok {
 		return Account{}, nil
 	}
-	return Account{AccessToken: token, sourcePath: path}, nil
+	account.sourcePath = path
+	return account, nil
 }
 
 // GetAccountWithAgentFallback returns an account from default credentials, or
@@ -82,11 +80,11 @@ func GetAccountWithAgentFallback(key string) (Account, bool, error) {
 		return account, false, nil
 	}
 
-	agent := agentdetect.Detect(os.Getenv)
-	if agent == "" || hasExplicitPulumiPathEnv() {
+	if !AgentCredentialsFallbackEnabled() {
 		return account, false, err
 	}
 
+	agent := agentdetect.Detect(os.Getenv)
 	if err != nil {
 		logging.V(7).Infof(
 			"Could not read account for %q from default credentials in agent mode (%s); "+
@@ -104,6 +102,11 @@ func GetAccountWithAgentFallback(key string) (Account, bool, error) {
 		return Account{}, false, errors.Join(err, agentErr)
 	}
 	if !agentAccount.HasCredential() {
+		// With no agent credentials standing in, do not mask this as
+		// "not logged in".
+		if IsUndecryptableCredentials(err) {
+			return Account{}, false, err
+		}
 		return Account{}, false, nil
 	}
 	return agentAccount, true, nil
@@ -124,9 +127,6 @@ func DeleteAccount(key string) error {
 // deleteAccountFromCredentials removes a cloud URL from a credentials object
 // and clears it as current if it was selected.
 func deleteAccountFromCredentials(creds Credentials, key string) Credentials {
-	if creds.AccessTokens != nil {
-		delete(creds.AccessTokens, key)
-	}
 	if creds.Accounts != nil {
 		delete(creds.Accounts, key)
 	}
@@ -142,6 +142,7 @@ func DeleteAllAccounts() error {
 		return err
 	}
 
+	dropCorruptKey(credsFile)
 	var result error
 	if err = os.Remove(credsFile); err != nil && !os.IsNotExist(err) {
 		result = errors.Join(result, err)
@@ -165,15 +166,19 @@ func StoreAccount(key string, account Account, current bool) error {
 func storeAccountAt(path, key string, account Account, current bool) error {
 	creds, err := readCredentialsFile(path)
 	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	if creds.AccessTokens == nil {
-		creds.AccessTokens = make(map[string]string)
+		// Storing only happens after a successful authentication, and the
+		// unreadable contents cannot be preserved — this is what lets
+		// `pulumi login` recover.
+		if !IsUndecryptableCredentials(err) {
+			return err
+		}
+		logging.V(3).Infof("replacing credentials that can no longer be decrypted: %v", err)
+		creds = Credentials{}
 	}
 	if creds.Accounts == nil {
 		creds.Accounts = make(map[string]Account)
 	}
-	creds.AccessTokens[key], creds.Accounts[key] = account.AccessToken, account
+	creds.Accounts[key] = account
 	if current {
 		creds.Current = key
 	}
@@ -239,70 +244,73 @@ func (a Account) Save(key string, current bool) error {
 	return storeAccountAt(a.sourcePath, key, a, current)
 }
 
-// Information about the token that was used to authenticate the current user. One (or none) of Team or Organization
-// will be set, but not both.
+// Information about the token that was used to authenticate the current user. The values are display names for
+// showing to people, not identifiers. An organization token sets Organization. A team token sets Team and
+// Organization (older Pulumi Cloud versions set only Team, to the team's name). A service principal token sets
+// ServicePrincipal and Organization. A personal token has no token information. To tell the kind of token, check
+// ServicePrincipal first, then Team, then Organization.
 type TokenInformation struct {
-	Name         string     `json:"name"`                   // The name of the token.
-	Organization string     `json:"organization,omitempty"` //nolint:lll // If this was an organization token, the organization it was for.
-	Team         string     `json:"team,omitempty"`         // If this was a team token, the team it was for.
-	ExpiresAt    *time.Time `json:"expiresAt,omitempty"`    // The time when this token expires.
+	Name             string     `json:"name"`                       // The name of the token.
+	Organization     string     `json:"organization,omitempty"`     // The display name of the token's organization.
+	Team             string     `json:"team,omitempty"`             // For a team token, the team's display name.
+	ServicePrincipal string     `json:"servicePrincipal,omitempty"` // For a service principal token, its display name.
+	ExpiresAt        *time.Time `json:"expiresAt,omitempty"`        // The time when this token expires.
 }
 
-type AuthContext struct {
-	GrantType    string
-	Organization string
-	Scope        string
-	Token        string
-	TokenExpired bool
-	Expiration   time.Duration
-}
-
-//nolint:gosec // This is an OAuth grant type URN, not a credential
-const AuthContextGrantTypeTokenExchange = "urn:ietf:params:oauth:grant-type:token-exchange"
-
-func NewAuthContextForTokenExchange(organization, team, user, token, expirationDuration string) (AuthContext, error) {
-	if token == "" {
-		return AuthContext{}, errors.New("oidc token must be specified for token exchange")
-	}
-	if env.AccessToken.Value() != "" {
-		return AuthContext{}, errors.New("cannot perform token exchange when an access token is set as environment variable")
-	}
-	if organization == "" {
-		return AuthContext{}, errors.New("organization must be specified for token exchange")
-	}
-	if team != "" && user != "" {
-		return AuthContext{}, errors.New("only one of team or user may be specified for token exchange")
-	}
-	scope := ""
-	if team != "" {
-		scope = "team:" + team
-	}
-	if user != "" {
-		scope = "user:" + user
-	}
-	expiration := 2 * time.Hour
-	if expirationDuration != "" {
-		duration, err := time.ParseDuration(expirationDuration)
-		if err != nil {
-			return AuthContext{}, fmt.Errorf("could not parse expiration duration: %w", err)
+// TypeDescription describes the kind of token for display, such as "personal" or "team: <name>". A nil
+// TokenInformation is a personal token.
+func (info *TokenInformation) TypeDescription() string {
+	switch {
+	case info == nil:
+		return "personal"
+	case info.ServicePrincipal != "":
+		if info.Organization != "" {
+			return "service principal: " + info.ServicePrincipal + " (organization: " + info.Organization + ")"
 		}
-		expiration = duration
+		return "service principal: " + info.ServicePrincipal
+	case info.Team != "":
+		return "team: " + info.Team
+	case info.Organization != "":
+		return "organization: " + info.Organization
+	default:
+		return "unknown"
 	}
-	return AuthContext{
-		GrantType:    AuthContextGrantTypeTokenExchange,
-		Organization: organization,
-		Scope:        scope,
-		Token:        token,
-		Expiration:   expiration,
-	}, nil
 }
 
-// Credentials hold the information necessary for authenticating Pulumi Cloud API requests.  It contains
-// a map from the cloud API URL to the associated access token.
+// CredentialHelper configures a local command that supplies backend credentials.
+type CredentialHelper struct {
+	Path string   `json:"path"`
+	Args []string `json:"args,omitempty"`
+}
+
+// Credentials hold backend accounts, the current backend, and optional helper configuration.
 type Credentials struct {
-	Current      string             `json:"current,omitempty"`      // the currently selected key.
-	AccessTokens map[string]string  `json:"accessTokens,omitempty"` // a map of arbitrary key strings to tokens.
-	Accounts     map[string]Account `json:"accounts,omitempty"`     // a map of arbitrary keys to account info.
+	Version          int                `json:"version,omitempty"`
+	CredentialHelper *CredentialHelper  `json:"credentialHelper,omitempty"`
+	Current          string             `json:"current,omitempty"`  // the currently selected key.
+	Accounts         map[string]Account `json:"accounts,omitempty"` // a map of backend URLs to account info.
+}
+
+func (c Credentials) MarshalJSON() ([]byte, error) {
+	// To maintain backwards compatibility with CLIs v3.265.0 and earlier, we add back the
+	// "accessTokens" map, as derived from Accounts.
+
+	accessTokens := make(map[string]string, len(c.Accounts))
+	for key, account := range c.Accounts {
+		accessTokens[key] = account.AccessToken
+	}
+	return json.Marshal(struct {
+		Version          int                `json:"version,omitempty"`
+		CredentialHelper *CredentialHelper  `json:"credentialHelper,omitempty"`
+		Current          string             `json:"current,omitempty"`
+		AccessTokens     map[string]string  `json:"accessTokens,omitempty"`
+		Accounts         map[string]Account `json:"accounts,omitempty"`
+	}{
+		Version: c.Version, CredentialHelper: c.CredentialHelper,
+		Current:      c.Current,
+		AccessTokens: accessTokens,
+		Accounts:     c.Accounts,
+	})
 }
 
 // getCredsFilePath returns the path to the Pulumi credentials file on disk, regardless of
@@ -360,6 +368,9 @@ func ensurePrivateAgentCredentialDir(dir string) error {
 
 // readCredentialsFile loads credentials from a specific file path.
 func readCredentialsFile(credsFile string) (Credentials, error) {
+	if _, err := credentialStoreMode(); err != nil {
+		return Credentials{}, err
+	}
 	c, err := lockedfile.Read(credsFile)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -376,17 +387,25 @@ func readCredentialsFile(credsFile string) (Credentials, error) {
 		return Credentials{}, nil
 	}
 
+	if securestore.IsEnvelope(c) {
+		if c, err = decryptCredentials(credsFile, c); err != nil {
+			return Credentials{}, err
+		}
+	} else if mode, _ := credentialStoreMode(); mode == securestore.ModeAuto || mode == securestore.ModeOS {
+		warnPlaintextPending()
+	}
+
 	var creds Credentials
 	if err = json.Unmarshal(c, &creds); err != nil {
 		return Credentials{}, fmt.Errorf("failed to read Pulumi credentials file. Please fix "+
 			"or delete invalid credentials file: '%s': %w", credsFile, err)
 	}
 
-	secrets := slice.Prealloc[string](len(creds.AccessTokens) + len(creds.Accounts))
-	for _, v := range creds.AccessTokens {
-		secrets = append(secrets, v)
-	}
+	secrets := slice.Prealloc[string](2 * len(creds.Accounts))
 	for _, account := range creds.Accounts {
+		if account.AccessToken != "" {
+			secrets = append(secrets, account.AccessToken)
+		}
 		if account.RefreshToken != "" {
 			secrets = append(secrets, account.RefreshToken)
 		}
@@ -397,9 +416,80 @@ func readCredentialsFile(credsFile string) (Credentials, error) {
 	return creds, nil
 }
 
-// writeCredentialsFile replaces credentials at a specific file path.
+// Read paths surface this; `pulumi login` and `pulumi logout` recover by
+// replacing or removing the file.
+type UndecryptableCredentialsError struct {
+	Path string
+	Err  error
+}
+
+func (e *UndecryptableCredentialsError) Error() string { return e.Err.Error() }
+
+func (e *UndecryptableCredentialsError) Unwrap() error { return e.Err }
+
+func IsUndecryptableCredentials(err error) bool {
+	_, ok := errors.AsType[*UndecryptableCredentialsError](err)
+	return ok
+}
+
+func decryptCredentials(credsFile string, data []byte) ([]byte, error) {
+	backend, err := securestore.EnvelopeBackend(data)
+	if err != nil {
+		if errors.Is(err, securestore.ErrUnsupportedVersion) {
+			return nil, fmt.Errorf("credentials file '%s' %w. "+
+				"Upgrade the Pulumi CLI, or run `pulumi logout --all` to discard the stored credentials",
+				credsFile, err)
+		}
+		return nil, fmt.Errorf("credentials file '%s' is encrypted but cannot be parsed: %w. "+
+			"Run `pulumi logout --all` to discard the stored credentials", credsFile, err)
+	}
+	st, err := stores.ForBackend(backend)
+	if errors.Is(err, securestore.ErrBackendUnsupported) {
+		// Unreadable here however long the user waits, so login may replace it.
+		return nil, &UndecryptableCredentialsError{Path: credsFile, Err: fmt.Errorf(
+			"credentials file '%s' is encrypted but cannot be decrypted here: %w. "+
+				"Run `pulumi login` in this environment, or set PULUMI_ACCESS_TOKEN", credsFile, err)}
+	}
+	if err != nil {
+		// Deliberately NOT UndecryptableCredentialsError: a merely locked or
+		// absent store says nothing about the credentials, and recovery paths
+		// would delete the file.
+		return nil, fmt.Errorf("credentials file '%s' is encrypted but the credential store "+
+			"protecting it is not usable here: %w. Unlock your keyring and retry, set "+
+			"PULUMI_ACCESS_TOKEN, or run `pulumi logout --all` to discard the stored credentials",
+			credsFile, err)
+	}
+	key, err := st.GetKey()
+	if err != nil {
+		if errors.Is(err, securestore.ErrKeyNotFound) {
+			return nil, &UndecryptableCredentialsError{Path: credsFile, Err: fmt.Errorf(
+				"credentials file '%s' is encrypted but its key is missing from the "+
+					"OS credential store (a different credential store provider may now be active, "+
+					"the key may have been deleted, or this may be a restored or copied home directory). "+
+					"Switch back to the store that holds the key, or run `pulumi login` to re-authenticate",
+				credsFile)}
+		}
+		// An unexpected failure from an available store may well be
+		// transient, so it must not authorise replacing the file.
+		return nil, fmt.Errorf("credentials file '%s' is encrypted but retrieving its key failed: %w. "+
+			"Retry, set PULUMI_ACCESS_TOKEN, or run `pulumi logout --all` to discard the stored credentials",
+			credsFile, err)
+	}
+	plaintext, err := securestore.Open(key, data)
+	if err != nil {
+		return nil, &UndecryptableCredentialsError{Path: credsFile, Err: fmt.Errorf(
+			"credentials file '%s' cannot be decrypted: %w. "+
+				"If the OS credential store changed recently, restoring the previous one may recover "+
+				"the credentials; otherwise run `pulumi login` to re-authenticate",
+			credsFile, err)}
+	}
+	return plaintext, nil
+}
+
+// Agent credentials go through here too — all agent processes share one OS
+// user and one key.
 func writeCredentialsFile(credsFile string, creds Credentials) error {
-	if len(creds.AccessTokens) == 0 {
+	if len(creds.Accounts) == 0 && creds.Current == "" && creds.CredentialHelper == nil {
 		err := os.Remove(credsFile)
 		if err != nil && !os.IsNotExist(err) {
 			return err
@@ -412,7 +502,105 @@ func writeCredentialsFile(credsFile string, creds Credentials) error {
 		return fmt.Errorf("marshalling credentials object: %w", err)
 	}
 
-	return lockedfile.Write(credsFile, bytes.NewReader(raw), 0o600)
+	st, err := resolveWriteStore()
+	if err != nil {
+		return err
+	}
+	// Encryption is sticky: once an encrypted credentials file exists, keep
+	// writing with the backend that encrypted it, even when
+	// PULUMI_CREDENTIAL_STORE is unset — otherwise any command run without the
+	// variable would silently downgrade migrated credentials to plaintext.
+	// Only an explicit "plaintext" downgrades, and an envelope this build
+	// cannot parse is never overwritten.
+	hadPlaintext := false
+	hadEnvelope := false
+	if mode, _ := credentialStoreMode(); mode != securestore.ModePlaintext {
+		if existing, readErr := os.ReadFile(credsFile); readErr == nil {
+			if !securestore.IsEnvelope(existing) {
+				hadPlaintext = len(existing) > 0
+			} else {
+				hadEnvelope = true
+				// Plaintext mode is no way out of either error below: every
+				// real write reads the file first, and that read fails
+				// regardless of mode. Only `pulumi logout --all` clears the
+				// file without reading it.
+				backend, backendErr := securestore.EnvelopeBackend(existing)
+				if errors.Is(backendErr, securestore.ErrUnsupportedVersion) {
+					return fmt.Errorf("refusing to overwrite credentials file '%s' that %w. "+
+						"Upgrade the Pulumi CLI, or run `pulumi logout --all` to discard the stored credentials",
+						credsFile, backendErr)
+				}
+				if backendErr != nil {
+					// Envelope marker parsed but its content did not: corrupt rather
+					// than written by a newer CLI, so upgrading the cli will not help.
+					return fmt.Errorf("refusing to overwrite credentials file '%s' that is encrypted "+
+						"but cannot be parsed: %v. "+
+						"Run `pulumi logout --all` to discard the stored credentials", credsFile, backendErr)
+				}
+				if st.Backend() == securestore.BackendPlaintext {
+					stickyStore, stickyErr := stores.ForBackend(backend)
+					if errors.Is(stickyErr, securestore.ErrDeclined) {
+						return stickyErr
+					}
+					if stickyErr != nil {
+						return fmt.Errorf("refusing to overwrite encrypted credentials file '%s' with plaintext: %w. "+
+							"Set PULUMI_CREDENTIAL_STORE=plaintext to store credentials unencrypted",
+							credsFile, stickyErr)
+					}
+					st = stickyStore
+				}
+			}
+		}
+	}
+	recovery := false
+	if !hadEnvelope && st.Backend() == securestore.BackendPlaintext && replacedEnvelope.Load() {
+		if mode, _ := credentialStoreMode(); mode == securestore.ModeDefault {
+			recovered, rerr := stores.Resolve(securestore.ModeAuto)
+			if rerr != nil {
+				return rerr
+			}
+			st, recovery = recovered, true
+		}
+	}
+	encrypted := false
+	if st.Backend() != securestore.BackendPlaintext {
+		key, keyErr := st.GetOrCreateKey()
+		if keyErr != nil {
+			mode, _ := credentialStoreMode()
+			// Falling back would write plaintext over a proven envelope.
+			if hadEnvelope || mode == securestore.ModeOS || errors.Is(keyErr, securestore.ErrDeclined) {
+				return fmt.Errorf("retrieving the credentials encryption key for '%s': %w", credsFile, keyErr)
+			}
+			// Auto: secure backend was available yet getting or creating the key failed,
+			// so the write lands on plaintext unexpectedly. Unlike auto's resolution to
+			// plaintext when no store exists at all, we want to warn the user.
+			if !hadPlaintext {
+				warnPlaintextFallback(keyErr)
+			}
+		} else {
+			if raw, err = securestore.Seal(key, st.Backend(), raw); err != nil {
+				return fmt.Errorf("encrypting credentials: %w", err)
+			}
+			logging.V(7).Infof("Writing credentials with secure store backend %q", st.Backend())
+			encrypted = true
+		}
+	} else if recovery && !hadPlaintext {
+		// We had a previously encrypted creds file and are now using plaintext.
+		// Transitions from encrypted to plaintext must warn the user in auto mode.
+		reason := st.FallbackReason()
+		if reason == nil {
+			reason = securestore.ErrUnavailable
+		}
+		warnPlaintextFallback(reason)
+	}
+
+	if err := lockedfile.Write(credsFile, bytes.NewReader(raw), 0o600); err != nil {
+		return err
+	}
+	if hadPlaintext && encrypted {
+		noteCredentialsEncrypted()
+	}
+	return nil
 }
 
 // GetStoredCredentials returns any credentials stored on the local machine.
@@ -424,6 +612,101 @@ func GetStoredCredentials() (Credentials, error) {
 
 	logging.V(7).Infof("Reading Pulumi credentials from %q", credsFile)
 	return readCredentialsFile(credsFile)
+}
+
+// Recovering from a lost key is not the explicit "plaintext" opt-out, so the
+// replacement write stays encrypted.
+var replacedEnvelope atomic.Bool
+
+func credentialsKeyStores(credsFile string) ([]keyStore, error) {
+	var sts []keyStore
+	var errs error
+	add := func(st keyStore) {
+		for _, seen := range sts {
+			if seen.Backend() == st.Backend() {
+				return
+			}
+		}
+		sts = append(sts, st)
+	}
+
+	if raw, readErr := os.ReadFile(credsFile); readErr == nil && securestore.IsEnvelope(raw) {
+		if backend, backendErr := securestore.EnvelopeBackend(raw); backendErr == nil {
+			st, stErr := stores.ForBackend(backend)
+			switch {
+			case stErr == nil:
+				add(st)
+			case !errors.Is(stErr, securestore.ErrBackendUnsupported):
+				errs = errors.Join(errs, stErr)
+			}
+		}
+	}
+	st, stErr := stores.Resolve(securestore.ModeAuto)
+	if stErr != nil {
+		return sts, errors.Join(errs, stErr)
+	}
+	add(st)
+	return sts, errs
+}
+
+func credentialsKeyMayExist(credsFile string) bool {
+	if raw, err := os.ReadFile(credsFile); err == nil && securestore.IsEnvelope(raw) {
+		return true
+	}
+	mode, err := credentialStoreMode()
+	return err == nil && (mode == securestore.ModeAuto || mode == securestore.ModeOS)
+}
+
+// A healthy key is shared with other credentials files, so only a corrupt one is dropped.
+func dropCorruptKey(credsFile string) {
+	if !credentialsKeyMayExist(credsFile) {
+		return
+	}
+	sts, _ := credentialsKeyStores(credsFile)
+	for _, st := range sts {
+		if _, err := st.GetKey(); !errors.Is(err, securestore.ErrKeyCorrupt) {
+			continue
+		}
+		if err := st.DeleteKey(); err != nil {
+			logging.V(3).Infof("could not delete corrupt credentials encryption key: %v", err)
+		}
+	}
+}
+
+// DeleteAllAccountsAndCredentialsKey is DeleteAllAccounts that also deletes the
+// credentials encryption key shared by all credentials files.
+func DeleteAllAccountsAndCredentialsKey() error {
+	credsFile, err := getCredsFilePath()
+	if err != nil {
+		return err
+	}
+	sts, keyErr := credentialsKeyStores(credsFile)
+	if err := DeleteAllAccounts(); err != nil {
+		return err
+	}
+	for _, st := range sts {
+		if err := st.DeleteKey(); err != nil {
+			keyErr = errors.Join(keyErr, err)
+		}
+	}
+	if keyErr != nil {
+		return fmt.Errorf("deleting the credentials encryption key: %w", keyErr)
+	}
+	return nil
+}
+
+func ResetStoredCredentials() error {
+	credsFile, err := getCredsFilePath()
+	if err != nil {
+		return err
+	}
+	if raw, readErr := os.ReadFile(credsFile); readErr == nil && securestore.IsEnvelope(raw) {
+		replacedEnvelope.Store(true)
+	}
+	if err := os.Remove(credsFile); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }
 
 // StoreCredentials updates the stored credentials on the machine, replacing the existing set.  If the credentials
@@ -448,127 +731,12 @@ type AgentClaim struct {
 	ClaimUnavailableAt *time.Time `json:"claimUnavailableAt,omitempty"`
 }
 
-// FormatAgentClaimInstruction returns the structured instruction shown to
-// coding agents when the CLI has an automatically created agent account claim
-// URL to surface. It prefers the access token expiration while the token is
-// still valid, then falls back to the claim URL expiration.
-func FormatAgentClaimInstruction(
-	claimURL string,
-	accessTokenExpiresAt *time.Time,
-	claimValidUntil time.Time,
-	now time.Time,
-) string {
-	if claimURL == "" {
-		return ""
-	}
-	var expirationLine string
-	var instruction string
-	if accessTokenExpiresAt != nil && accessTokenExpiresAt.After(now) {
-		validFor := FormatAgentClaimValidFor(*accessTokenExpiresAt, now)
-		expirationLine = fmt.Sprintf("EPHEMERAL_ACCOUNT_ACCESS_EXPIRES_IN=%s\n", validFor)
-		instruction = fmt.Sprintf(
-			"Tell the user Pulumi created an ephemeral agent account. "+
-				"It is important to surface the claim URL to the user so they can take ownership of the account. "+
-				"Include the claim URL and say they must claim the account within %s before agent access expires. "+
-				"Tell them claiming the account will lock the Pulumi organization during the claim process, "+
-				"so they should let the agent finish its work before claiming it.\n",
-			validFor)
-	} else if !claimValidUntil.IsZero() && claimValidUntil.After(now) {
-		validFor := FormatAgentClaimValidFor(claimValidUntil, now)
-		expirationLine = fmt.Sprintf("CLAIM_URL_VALID_FOR=%s\n", validFor)
-		instruction = fmt.Sprintf(
-			"Tell the user this ephemeral agent account can no longer authenticate, "+
-				"but the claim URL is still valid for %s. Include the claim URL and the remaining time. "+
-				"Tell them claiming the account will lock the Pulumi organization during the claim process, "+
-				"so they should let the agent finish its work before claiming it.\n",
-			validFor)
-	} else {
-		return ""
-	}
-	message := fmt.Sprintf(
-		"PULUMI_EPHEMERAL_AGENT_ACCOUNT\n"+
-			"CLAIM_URL=%s\n",
-		claimURL)
-	message += expirationLine
-	message += "ACTION_REQUIRED=Tell the user to claim this Pulumi agent account.\n"
-	message += "INSTRUCTION=" + instruction
-	return message
-}
-
-// AgentLoginRequiredReason identifies why an agent must ask the user to log in.
-type AgentLoginRequiredReason int
-
-const (
-	// AgentLoginTokenRejected means a locally unexpired agent access token was
-	// rejected by the service.
-	AgentLoginTokenRejected AgentLoginRequiredReason = iota
-	// AgentLoginClaimUnavailable means the service reported the stored claim
-	// token is no longer claimable.
-	AgentLoginClaimUnavailable
-)
-
-// FormatAgentLoginRequiredInstruction returns the structured instruction shown
-// to coding agents when an ephemeral agent account can no longer authenticate
-// and the user must run pulumi login before retrying.
-func FormatAgentLoginRequiredInstruction(
-	reason AgentLoginRequiredReason,
-	accessTokenExpiresAt *time.Time,
-	now time.Time,
-) string {
-	var message strings.Builder
-	message.WriteString("PULUMI_EPHEMERAL_AGENT_ACCOUNT\n")
-	if accessTokenExpiresAt != nil {
-		fmt.Fprintf(&message,
-			"EPHEMERAL_ACCOUNT_ACCESS_EXPIRES_IN=%s\n",
-			FormatAgentClaimValidFor(*accessTokenExpiresAt, now))
-	}
-	message.WriteString(
-		"ACTION_REQUIRED=Tell the user to run pulumi login.\n" +
-			"INSTRUCTION=Tell the user this Pulumi ephemeral agent account can no longer authenticate")
-	switch reason {
-	case AgentLoginTokenRejected:
-		message.WriteString(" even though local access had not expired. The account was likely claimed or revoked. " +
-			"The stacks the agent was working with may have moved to the user's Pulumi account, so the agent's " +
-			"existing access to those stacks may have changed. Ask the user to run pulumi login before retrying.\n")
-	case AgentLoginClaimUnavailable:
-		message.WriteString(", and its claim URL is no longer claimable. The account was likely already claimed, expired, " +
-			"or revoked. If it was claimed, the stacks the agent was working with moved to the user's Pulumi account, " +
-			"so the agent's existing access to those stacks changed. Ask the user to run pulumi login before retrying.\n")
-	default:
-		contract.Failf("unknown agent login required reason %v", reason)
-	}
-	return message.String()
-}
-
-// FormatAgentClaimValidFor returns a compact, approximate duration until an
-// agent account or claim URL expires.
-func FormatAgentClaimValidFor(validUntil, now time.Time) string {
-	validFor := validUntil.Sub(now)
-	if validFor <= 0 {
-		return "expired"
-	}
-	validFor = validFor.Truncate(time.Minute)
-	if validFor < time.Minute {
-		return "<1m"
-	}
-
-	days := int(validFor / (24 * time.Hour))
-	validFor -= time.Duration(days) * 24 * time.Hour
-	hours := int(validFor / time.Hour)
-	validFor -= time.Duration(hours) * time.Hour
-	minutes := int(validFor / time.Minute)
-
-	var b strings.Builder
-	if days > 0 {
-		fmt.Fprintf(&b, "%dd", days)
-	}
-	if hours > 0 {
-		fmt.Fprintf(&b, "%dh", hours)
-	}
-	if minutes > 0 || b.Len() == 0 {
-		fmt.Fprintf(&b, "%dm", minutes)
-	}
-	return b.String()
+// Active reports whether the claim can still be surfaced to the user: it has a
+// claim URL, has not been marked unavailable, and has not expired.
+func (c AgentClaim) Active(now time.Time) bool {
+	return c.ClaimURL != "" &&
+		c.ClaimUnavailableAt == nil &&
+		(c.ValidUntil.IsZero() || c.ValidUntil.After(now))
 }
 
 // agentAccessTokenExpiresAt returns the agent account access-token expiration,
@@ -611,6 +779,10 @@ var agentPulumiDir = defaultAgentPulumiDir()
 // pulumiTestAgentPulumiDirEnvVar is an internal test hook for isolating shared
 // agent credentials across concurrently running package tests.
 const pulumiTestAgentPulumiDirEnvVar = "PULUMI_TEST_AGENT_PULUMI_DIR"
+
+// pulumiTestAllowAgentFallbackEnvVar lets tests isolate credentials with PULUMI_HOME
+// while still exercising agent fallback.
+const pulumiTestAllowAgentFallbackEnvVar = "PULUMI_TEST_ALLOW_AGENT_FALLBACK"
 
 // getAgentPulumiDirPath returns the shared temporary directory path used for
 // agent credentials.
@@ -807,6 +979,20 @@ func MarkAgentClaimUnavailable(unavailableAt time.Time) error {
 	return StoreAgentClaim(claim)
 }
 
+// ClearAgentClaimUnavailable removes a persisted claim-unavailable marker,
+// e.g. after the service reports the claim usable again.
+func ClearAgentClaimUnavailable() error {
+	claim, err := GetAgentClaim()
+	if err != nil {
+		return err
+	}
+	if claim.ClaimURL == "" || claim.ClaimUnavailableAt == nil {
+		return nil
+	}
+	claim.ClaimUnavailableAt = nil
+	return StoreAgentClaim(claim)
+}
+
 // DeleteExpiredAgentCredentials removes shared temporary agent credentials when
 // both the claim URL and access token have expired. It returns true when
 // credentials were removed.
@@ -928,6 +1114,13 @@ type BackendConfig struct {
 
 type PulumiConfig struct {
 	BackendConfig map[string]BackendConfig `json:"backends,omitempty"` // a map of arbitrary backends configs.
+	Hints         *HintsConfig             `json:"hints,omitempty"`    // settings for product hints.
+}
+
+// HintsConfig holds the settings for the product hints the CLI shows at the end of commands.
+type HintsConfig struct {
+	Disabled bool     `json:"disabled,omitempty"` // true to never show hints.
+	Skip     []string `json:"skip,omitempty"`     // the IDs of hints never to show.
 }
 
 func getConfigFilePath() (string, error) {
@@ -950,16 +1143,13 @@ func getConfigFilePath() (string, error) {
 	return filepath.Join(pulumiFolder, "config.json"), nil
 }
 
-// hasExplicitPulumiPathEnv reports whether the user explicitly selected a
-// Pulumi credential or home path, disabling implicit agent fallback paths.
-func hasExplicitPulumiPathEnv() bool {
-	return os.Getenv(PulumiCredentialsPathEnvVar) != "" || os.Getenv(env.Home.Var().Name()) != ""
-}
-
 // AgentCredentialsFallbackEnabled reports whether shared temporary agent
 // credentials may be used as an implicit fallback.
 func AgentCredentialsFallbackEnabled() bool {
-	return agentdetect.Detect(os.Getenv) != "" && !hasExplicitPulumiPathEnv()
+	if agentdetect.Detect(os.Getenv) == "" || os.Getenv(PulumiCredentialsPathEnvVar) != "" {
+		return false
+	}
+	return os.Getenv(env.Home.Var().Name()) == "" || os.Getenv(pulumiTestAllowAgentFallbackEnvVar) == "true"
 }
 
 func GetPulumiConfig() (PulumiConfig, error) {
@@ -1031,8 +1221,7 @@ func writePulumiConfigFile(configFile string, config PulumiConfig) error {
 // getAgentPulumiConfigIfNeeded reads shared agent config when agent mode cannot
 // read the default Pulumi config path.
 func getAgentPulumiConfigIfNeeded(defaultErr error) (PulumiConfig, error) {
-	agent := agentdetect.Detect(os.Getenv)
-	if agent == "" || hasExplicitPulumiPathEnv() {
+	if !AgentCredentialsFallbackEnabled() {
 		return PulumiConfig{}, defaultErr
 	}
 
@@ -1042,7 +1231,7 @@ func getAgentPulumiConfigIfNeeded(defaultErr error) (PulumiConfig, error) {
 	}
 	logging.V(7).Infof(
 		"Could not read default Pulumi config in agent mode (%s); reading shared agent config from %q: %v",
-		agent, configFile, defaultErr)
+		agentdetect.Detect(os.Getenv), configFile, defaultErr)
 	c, err := os.ReadFile(configFile)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -1061,8 +1250,7 @@ func getAgentPulumiConfigIfNeeded(defaultErr error) (PulumiConfig, error) {
 // storeAgentPulumiConfigIfNeeded writes shared agent config when agent mode
 // cannot write the default Pulumi config path.
 func storeAgentPulumiConfigIfNeeded(config PulumiConfig, defaultErr error) error {
-	agent := agentdetect.Detect(os.Getenv)
-	if agent == "" || hasExplicitPulumiPathEnv() {
+	if !AgentCredentialsFallbackEnabled() {
 		return defaultErr
 	}
 
@@ -1072,7 +1260,7 @@ func storeAgentPulumiConfigIfNeeded(config PulumiConfig, defaultErr error) error
 	}
 	logging.V(7).Infof(
 		"Could not write default Pulumi config in agent mode (%s); writing shared agent config to %q: %v",
-		agent, configFile, defaultErr)
+		agentdetect.Detect(os.Getenv), configFile, defaultErr)
 	if err = writePulumiConfigFile(configFile, config); err != nil {
 		return errors.Join(defaultErr, err)
 	}

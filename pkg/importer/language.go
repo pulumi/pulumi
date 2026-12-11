@@ -19,6 +19,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
@@ -111,7 +112,7 @@ func createPathedValue(
 		}
 	}
 
-	if property.Secret() {
+	if property.IsSecret() {
 		// unwrap the secret
 		secret := property.WithSecret(false)
 		return createPathedValue(root, secret, currentPath)
@@ -120,8 +121,10 @@ func createPathedValue(
 	return nil
 }
 
+var invalidNameCharacters = regexp.MustCompile(`[^\p{L}\p{N}_-]`)
+
 func sanitizeName(name string) string {
-	return strings.ReplaceAll(name, ".", "_")
+	return invalidNameCharacters.ReplaceAllString(name, "_")
 }
 
 func createImportState(states []*pkgresource.State, snapshot []*pkgresource.State, names NameTable) ImportState {
@@ -154,11 +157,10 @@ func createImportState(states []*pkgresource.State, snapshot []*pkgresource.Stat
 
 		initialPath := hcl.Traversal{hcl.TraverseRoot{Name: name}}
 
-		for key, value := range state.Outputs {
-			if string(key) == "name" || string(key) == "arn" {
-				nextPath := nextPropertyPath(initialPath, hcl.TraverseAttr{Name: string(key)})
-				valueV := resource.FromResourcePropertyValue(value)
-				if output := createPathedValue(name, valueV, nextPath); output != nil {
+		for key, value := range resource.FromResourcePropertyMap(state.Outputs).All() {
+			if key == "name" || key == "arn" {
+				nextPath := nextPropertyPath(initialPath, hcl.TraverseAttr{Name: key})
+				if output := createPathedValue(name, value, nextPath); output != nil {
 					pathedLiteralValues = append(pathedLiteralValues, *output)
 				}
 			}
@@ -188,21 +190,25 @@ func GenerateLanguageDefinitions(
 		// Keep track of packages we've seen, we assume package names are unique.
 		seenPkgs := mapset.NewSet[string]()
 
-		for i, state := range states {
+		for _, state := range states {
 			hcl2Def, pkgDesc, err := GenerateHCL2Definition(loader, state, importState)
 			if err != nil {
 				return nil, nil, err
 			}
 			pre := ""
-			if i > 0 {
+			if hcl2Text.Len() > 0 {
 				pre = "\n"
 			}
 
-			pkgName := pkgDesc.Name
-			if pkgDesc.Parameterization != nil {
-				pkgName = pkgDesc.Parameterization.Name
+			// Local component resources have no package behind them, so there is no package block to emit.
+			pkgName := ""
+			if pkgDesc != nil {
+				pkgName = pkgDesc.Name
+				if pkgDesc.Parameterization != nil {
+					pkgName = pkgDesc.Parameterization.Name
+				}
 			}
-			if !seenPkgs.Contains(pkgName) {
+			if pkgDesc != nil && !seenPkgs.Contains(pkgName) {
 				seenPkgs.Add(pkgName)
 
 				items := make([]model.BodyItem, 0)

@@ -101,16 +101,18 @@ func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
 
 // Add test names here that are expected to fail and the reason why they are failing
 var expectedFailures = map[string]string{
-	"l2-config-default-from-invoke":      "config default from an invoke is Output[Any], not str | None; fails mypy",
+	"l2-quoted-names":                    "program generation does not support property names that are not identifiers",
 	"l1-builtin-try":                     "Temporarily disabled until pr #18915 is submitted",
-	"l1-expand-final":                    "Python program generation does not support `...` argument expansion",
 	"l1-builtin-can":                     "Temporarily disabled until pr #18916 is submitted",
 	"l3-deferred-outputs":                "does not type-check",
 	"l3-component-primitive-conversions": "primitive conversions accepted by PCL bind, but not lowered correctly by SDK generators", //nolint:lll
-	"l3-component-nested":                "syntax error",
 	"l2-resource-schema-secret":          "does not preserve schema-secret unknown outputs",
-	"l3-range-invoke-output-traversal":   "len()/apply on an Output: generated program fails mypy",
 	"l2-raw-string-bytes":                "the Python SDK does not set accepts_byte_string: strings containing non-UTF8 bytes cannot be received from the engine", //nolint:lll
+	"l2-invoke-per-value-deps":           "output aware invokes not yet implemented",
+	"l2-call-per-value-deps":             "output aware calls not yet implemented",
+	"policy-info":                        "pulumi-policy does not yet support policy IDs",
+
+	"l2-component-output-value-input-deps": "SDK does not yet set uses_output_values on RegisterResource",
 }
 
 type languageTestConfig struct {
@@ -131,6 +133,14 @@ func testLanguageWithConfig(t *testing.T, config languageTestConfig) {
 	dist, err := filepath.Abs(filepath.Join("..", "..", "dist"))
 	require.NoError(t, err)
 	t.Setenv("PATH", fmt.Sprintf("%s%c%s", dist, os.PathListSeparator, os.Getenv("PATH")))
+
+	if config.typechecker == "mypy" {
+		t.Setenv("MYPY_CACHE_DIR", t.TempDir())
+		cmd := exec.Command("uv", "run", "--no-project", "--with", "mypy", "--", "python", "-m", "mypy", "-c", "pass")
+		cmd.Dir = t.TempDir()
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "warming mypy cache: %s", output)
+	}
 
 	engineAddress, engine := runTestingHost(t)
 
@@ -205,6 +215,16 @@ func testLanguageWithConfig(t *testing.T, config languageTestConfig) {
 			})
 			require.NoError(t, err)
 
+			if config.typechecker == "pyrefly" {
+				// Generated projects inherit this config so Pyrefly runs more than its basic checks.
+				// The fallback search path lets each project import its own generated modules.
+				configPath := filepath.Join(rootDir, "pyrefly.toml")
+				pyreflyConfig := `preset = "default"
+enable-fallback-search-path = true
+`
+				require.NoError(t, os.WriteFile(configPath, []byte(pyreflyConfig), 0o600))
+			}
+
 			for _, tt := range tests.Tests {
 				t.Run(tt, func(t *testing.T) {
 					t.Parallel()
@@ -217,25 +237,6 @@ func testLanguageWithConfig(t *testing.T, config languageTestConfig) {
 					// Only bother testing the provider plugin tests once.
 					if strings.HasPrefix(tt, "provider-") && config.name != "default" {
 						t.Skip("Skipping non-default provider tests")
-					}
-
-					if (config.name == "default" || config.name == "toml") &&
-						(tt == "l2-discriminated-union" || tt == "l2-discriminated-union-many") {
-						t.Skip("pulumi#21830: Expected to fail")
-					}
-
-					if config.typechecker == "pyright" &&
-						(tt == "l3-component-simple" ||
-							tt == "l3-rewrite-conversions" ||
-							tt == "l3-component-provider" ||
-							tt == "l3-component-config-primitives" ||
-							tt == "l3-component-config-objects" ||
-							tt == "l3-resource-keyword-overlap") {
-						t.Skipf("Skipping %s test with pyright due to issues with optional properties", tt)
-					}
-
-					if config.name == "classes" && tt == "l2-snake-names" {
-						t.Skip(`"EntryArgs" is not a known attribute of module "pulumi_snake_names.cool_module"`)
 					}
 
 					if expected, ok := expectedFailures[tt]; ok {
@@ -269,7 +270,7 @@ func testLanguageWithConfig(t *testing.T, config languageTestConfig) {
 // test that explicitly setting the input types works as expected, as well as the default. This shouldn't interact
 // with the project type so we vary both at once. We also want to test that the typechecker works, that doesn't vary
 // by project type but it will vary over classes-vs-dicts. We could run all combinations but we take some time/risk
-// tradeoff here only testing the old classes style with pyright.
+// tradeoff here by running each typechecker in a single variant.
 //
 // Python tests are split at the top level so that get-job-matrix.py can split them across multiple runners
 
@@ -304,7 +305,7 @@ func TestLanguageClasses(t *testing.T) {
 		snapshotDir: "classes",
 		useTOML:     false,
 		inputTypes:  "classes",
-		typechecker: "pyright",
+		typechecker: "pyrefly",
 		toolchain:   "uv",
 	})
 }

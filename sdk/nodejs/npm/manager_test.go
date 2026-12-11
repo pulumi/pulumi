@@ -184,7 +184,7 @@ func TestResolvePackageManager(t *testing.T) {
 			}
 			pm, err := ResolvePackageManager(tt.pm, dir)
 			if tt.expectedErr != "" {
-				require.Error(t, err)
+				require.Error(t, err) //nolint:forbidigo // pre-existing
 				require.Contains(t, err.Error(), tt.expectedErr)
 				return
 			}
@@ -247,7 +247,7 @@ func TestResolvePackageManager_SearchesUp(t *testing.T) {
 		require.NoError(t, os.MkdirAll(project, 0o755))
 
 		_, err := ResolvePackageManager(NpmPackageManager, project)
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		require.Contains(t, err.Error(), "package.yaml")
 	})
 }
@@ -299,7 +299,7 @@ func TestPack(t *testing.T) {
 
 			require.NoError(t, err)
 			// check that the artifact contains a package.json
-			b, err := gzip.NewReader(bytes.NewReader((artifact)))
+			b, err := gzip.NewReader(bytes.NewReader(artifact))
 			require.NoError(t, err)
 			tr := tar.NewReader(b)
 			for {
@@ -348,8 +348,9 @@ func TestPackInvalidPackageJSON(t *testing.T) {
 	}
 }
 
-//nolint:paralleltest
 func TestBunPackNonExistentPackageJSON(t *testing.T) {
+	t.Parallel()
+
 	dir := t.TempDir()
 	stderr := new(bytes.Buffer)
 	errorMessage := "error: No package.json was found for directory"
@@ -408,7 +409,7 @@ func writeManifest(t *testing.T, dir string, filename string) {
 	case "package.yaml":
 		writeFile(t, filepath.Join(dir, filename), "name: test\nversion: 1.0.0\n")
 	default:
-		t.Fatalf("unknown manifest filename: %s", filename)
+		require.FailNowf(t, "unknown manifest filename", "filename: %s", filename)
 	}
 }
 

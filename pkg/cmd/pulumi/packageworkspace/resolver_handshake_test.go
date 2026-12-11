@@ -37,6 +37,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/diagtest"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 )
 
 // TestResolverServerFromContext_RealProvider verifies the full package-resolver handshake loop against a
@@ -70,7 +71,7 @@ func TestResolverServerFromContext_RealProvider(t *testing.T) {
 		schema.NewLoaderServerFromContext, nil, packageworkspace.NewResolverServer(reg))
 	require.NoError(t, err)
 	defer func() { require.NoError(t, pluginHost.Close()) }()
-	pctx, err := plugin.NewContext(t.Context(), sink, sink, pluginHost, nil, t.TempDir(), nil, false, nil)
+	pctx, err := plugin.NewContext(t.Context(), sink, sink, pluginHost, nil, t.TempDir(), nil, false, nil, nil)
 	require.NoError(t, err)
 	defer pctx.Close()
 
@@ -87,21 +88,21 @@ func TestResolverServerFromContext_RealProvider(t *testing.T) {
 	binaryPath := filepath.Join(pluginDir, providerBinName("resolvetest"))
 	res, err := p.Create(t.Context(), plugin.CreateRequest{
 		URN: resource.NewURN("test", "test", "", "resolvetest:index:Res", "res"),
-		Properties: resource.PropertyMap{
-			"source": resource.NewProperty(binaryPath),
-		},
+		Properties: property.NewMap(map[string]property.Value{
+			"source": property.New(binaryPath),
+		}),
 	})
 	require.NoError(t, err)
 	// The resolver ran the local plugin path through the real package-installation machinery and read its
 	// schema, so the dependency names the plugin's own package. The provider then loaded that dependency
 	// back through the loader, which returns the same plugin's schema.
-	assert.Equal(t, resource.PropertyMap{
-		"name":    resource.NewProperty("resolvetest"),
-		"kind":    resource.NewProperty("resource"),
-		"version": resource.NewProperty("1.0.0"),
-		"server":  resource.NewProperty(""),
-		"schema":  resource.NewProperty(`{"name":"resolvetest","version":"1.0.0"}`),
-	}, res.Properties)
+	assert.Equal(t, property.NewMap(map[string]property.Value{
+		"name":    property.New("resolvetest"),
+		"kind":    property.New("resource"),
+		"version": property.New("1.0.0"),
+		"server":  property.New(""),
+		"schema":  property.New(`{"name":"resolvetest","version":"1.0.0"}`),
+	}), res.Properties)
 }
 
 // TestResolverServerFromContext_ParameterizedProvider verifies that the resolver surfaces a
@@ -137,7 +138,7 @@ func TestResolverServerFromContext_ParameterizedProvider(t *testing.T) {
 		schema.NewLoaderServerFromContext, nil, packageworkspace.NewResolverServer(reg))
 	require.NoError(t, err)
 	defer func() { require.NoError(t, pluginHost.Close()) }()
-	pctx, err := plugin.NewContext(t.Context(), sink, sink, pluginHost, nil, t.TempDir(), nil, false, nil)
+	pctx, err := plugin.NewContext(t.Context(), sink, sink, pluginHost, nil, t.TempDir(), nil, false, nil, nil)
 	require.NoError(t, err)
 	defer pctx.Close()
 
@@ -153,19 +154,20 @@ func TestResolverServerFromContext_ParameterizedProvider(t *testing.T) {
 
 	res, err := p.Create(t.Context(), plugin.CreateRequest{
 		URN: resource.NewURN("test", "test", "", "resolvetest:index:Res", "res"),
-		Properties: resource.PropertyMap{
-			"source":     resource.NewProperty("paramtest"),
-			"parameters": resource.NewProperty([]resource.PropertyValue{resource.NewProperty("hashicorp/random")}),
-		},
+		Properties: property.NewMap(map[string]property.Value{
+			"source":     property.New("paramtest"),
+			"parameters": property.New([]property.Value{property.New("hashicorp/random")}),
+		}),
 	})
 	require.NoError(t, err)
 
 	// The loaded schema is fetched by feeding the resolved dependency back into the loader, which runs
 	// and parameterizes paramtest. Assert it separately, then check the resolve-level coordinates.
-	loaded := res.Properties["schema"]
-	delete(res.Properties, "schema")
+	resProps := res.Properties
+	loaded := resProps.Get("schema")
+	resProps = resProps.Delete("schema")
 	var loadedSpec schema.PackageSpec
-	require.NoError(t, json.Unmarshal([]byte(loaded.StringValue()), &loadedSpec))
+	require.NoError(t, json.Unmarshal([]byte(loaded.AsString()), &loadedSpec))
 	assert.Equal(t, schema.PackageSpec{
 		Name:    "random",
 		Version: "3.0.0",
@@ -177,15 +179,15 @@ func TestResolverServerFromContext_ParameterizedProvider(t *testing.T) {
 
 	// The base dependency names the providing plugin, and the parameterization names the package that
 	// plugin produces (its name, version, and parameter value, read from the schema).
-	assert.Equal(t, resource.PropertyMap{
-		"name":          resource.NewProperty("paramtest"),
-		"kind":          resource.NewProperty("resource"),
-		"version":       resource.NewProperty("1.0.0"),
-		"server":        resource.NewProperty(""),
-		"param_name":    resource.NewProperty("random"),
-		"param_version": resource.NewProperty("3.0.0"),
-		"param_value":   resource.NewProperty("random-param-value"),
-	}, res.Properties)
+	assert.Equal(t, property.NewMap(map[string]property.Value{
+		"name":          property.New("paramtest"),
+		"kind":          property.New("resource"),
+		"version":       property.New("1.0.0"),
+		"server":        property.New(""),
+		"param_name":    property.New("random"),
+		"param_version": property.New("3.0.0"),
+		"param_value":   property.New("random-param-value"),
+	}), resProps)
 }
 
 // providerBinName returns the resource-plugin binary name for a provider, accounting for the Windows

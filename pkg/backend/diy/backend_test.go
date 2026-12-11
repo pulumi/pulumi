@@ -38,7 +38,6 @@ import (
 	"gocloud.dev/blob/fileblob"
 
 	"github.com/pulumi/pulumi/pkg/v3/backend"
-	"github.com/pulumi/pulumi/pkg/v3/operations"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/stack"
 	"github.com/pulumi/pulumi/pkg/v3/secrets/b64"
@@ -49,9 +48,8 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/encoding"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
+	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/diagtest"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/iotest"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
@@ -150,9 +148,7 @@ func TestMassageBlobPath(t *testing.T) {
 		t.Parallel()
 
 		usr, err := user.Current()
-		if err != nil {
-			t.Fatalf("Unable to get current user: %v", err)
-		}
+		require.NoError(t, err, "Unable to get current user")
 
 		homeDir := usr.HomeDir
 
@@ -191,6 +187,12 @@ func TestMassageBlobPath(t *testing.T) {
 		testMassagePath(t, FilePathPrefix+"/1/2/3/../4/..", FilePathPrefix+expected+noTmpDirSuffix)
 	})
 
+	t.Run("DriveLetterURI", func(t *testing.T) {
+		t.Parallel()
+
+		testMassagePath(t, FilePathPrefix+"/C:/Users/steve", FilePathPrefix+"/C:/Users/steve"+noTmpDirSuffix)
+	})
+
 	t.Run("AlreadySuffixedWithNoTmpDir", func(t *testing.T) {
 		t.Parallel()
 
@@ -211,21 +213,6 @@ func TestMassageBlobPath(t *testing.T) {
 	})
 }
 
-func TestGetLogsForTargetWithNoSnapshot(t *testing.T) {
-	t.Parallel()
-
-	target := &deploy.Target{
-		Name:      tokens.MustParseStackName("test"),
-		Config:    config.Map{},
-		Decrypter: config.NopDecrypter,
-		Snapshot:  nil,
-	}
-	query := operations.LogQuery{}
-	res, err := GetLogsForTarget(t.Context(), target, query)
-	require.NoError(t, err)
-	assert.Nil(t, res)
-}
-
 func makeUntypedDeployment(t *testing.T, name string, phrase, state string) (*apitype.UntypedDeployment, error) {
 	return makeUntypedDeploymentTimestamp(t, name, phrase, state, nil, nil)
 }
@@ -236,7 +223,7 @@ func makeUntypedDeploymentTimestamp(
 	phrase, state string,
 	created, modified *time.Time,
 ) (*apitype.UntypedDeployment, error) {
-	sm, err := passphrase.GetPassphraseSecretsManager(phrase, state)
+	sm, err := passphrase.GetPassphraseSecretsManager(t.Context(), phrase, state)
 	if err != nil {
 		return nil, err
 	}
@@ -307,8 +294,7 @@ func TestListStacksWithMultiplePassphrases(t *testing.T) {
 	require.NoError(t, err)
 
 	// Remove the config passphrase so that we can no longer deserialize the checkpoints
-	err = os.Unsetenv("PULUMI_CONFIG_PASSPHRASE")
-	require.NoError(t, err)
+	ptesting.Unsetenv(t, "PULUMI_CONFIG_PASSPHRASE")
 
 	// Ensure that we can list the stacks we created even without a passphrase
 	stacks, outContToken, err := b.ListStacks(ctx, backend.ListStacksFilter{}, nil /* inContToken */)
@@ -332,9 +318,7 @@ func TestDrillError(t *testing.T) {
 
 	// Get a non-existent stack and expect a nil error because it won't be found.
 	stackRef, err := b.ParseStackReference("organization/project/dev")
-	if err != nil {
-		t.Fatalf("unexpected error %v when parsing stack reference", err)
-	}
+	require.NoError(t, err, "parsing stack reference")
 	_, err = b.GetStack(ctx, stackRef)
 	require.NoError(t, err)
 }
@@ -392,7 +376,7 @@ func TestCancel(t *testing.T) {
 	err = otherBackend.Lock(ctx, aStackRef)
 	require.NoError(t, err)
 	err = lb.checkForLock(ctx, aStackRef)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	// Now call CancelCurrentUpdate and check that checkForLocks no longer errors
 	err = lb.CancelCurrentUpdate(ctx, aStackRef)
 	require.NoError(t, err)
@@ -756,7 +740,7 @@ func TestLoginToNonExistingFolderFails(t *testing.T) {
 	fakeDir := "file://" + filepath.ToSlash(os.TempDir()) + "/non-existing"
 	ctx := t.Context()
 	b, err := New(ctx, diagtest.LogSink(t), fakeDir, nil)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Nil(t, b)
 }
 
@@ -770,7 +754,7 @@ func TestParseEmptyStackFails(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = b.ParseStackReference("")
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 }
 
 // Regression test for https://github.com/pulumi/pulumi/issues/10439
@@ -847,43 +831,12 @@ func TestDIYBackendRejectsStackInitOptions(t *testing.T) {
 	require.NoError(t, err)
 	_, err = diy.CreateStack(ctx, fakeStackRef, "", nil, illegalOptions)
 	assert.ErrorIs(t, err, backend.ErrTeamsNotSupported)
-}
 
-func TestLegacyFolderStructure(t *testing.T) {
-	t.Setenv("PULUMI_DIY_BACKEND_IGNORE_DEPRECATION_ERROR", "true")
-
-	// Make a dummy stack file in the legacy location
-	tmpDir := t.TempDir()
-	err := os.MkdirAll(path.Join(tmpDir, ".pulumi", "stacks"), os.ModePerm)
+	_, err = diy.CreateStack(ctx, fakeStackRef, "", nil, &backend.CreateStackOptions{ManagedEnvironment: true})
+	assert.ErrorIs(t, err, backend.ErrManagedEnvironmentNotSupported)
+	s, err := diy.GetStack(ctx, fakeStackRef)
 	require.NoError(t, err)
-	err = os.WriteFile(path.Join(tmpDir, ".pulumi", "stacks", "a.json"), []byte("{}"), 0o600)
-	require.NoError(t, err)
-
-	// Login to a temp dir diy backend
-	ctx := t.Context()
-	b, err := New(ctx, diagtest.LogSink(t), "file://"+filepath.ToSlash(tmpDir), nil)
-	require.NoError(t, err)
-	// Check the backend says it's NOT in project mode
-	lb, ok := b.(*diyBackend)
-	assert.True(t, ok)
-	require.NotNil(t, lb)
-	assert.IsType(t, &legacyReferenceStore{}, lb.store)
-
-	// Check that list stack shows that stack
-	stacks, token, err := b.ListStacks(ctx, backend.ListStacksFilter{}, nil /* inContToken */)
-	require.NoError(t, err)
-	assert.Nil(t, token)
-	require.Len(t, stacks, 1)
-	assert.Equal(t, "a", stacks[0].Name().String())
-
-	// Create a new non-project stack
-	bRef, err := b.ParseStackReference("b")
-	require.NoError(t, err)
-	assert.Equal(t, "b", bRef.String())
-	bStack, err := b.CreateStack(ctx, bRef, "", nil, nil)
-	require.NoError(t, err)
-	assert.Equal(t, "b", bStack.Ref().String())
-	assert.FileExists(t, path.Join(tmpDir, ".pulumi", "stacks", "b.json"))
+	assert.Nil(t, s)
 }
 
 func TestListStacksFilter(t *testing.T) {
@@ -915,28 +868,6 @@ func TestListStacksFilter(t *testing.T) {
 	assert.Nil(t, token)
 	require.Len(t, stacks, 1)
 	assert.Equal(t, "organization/proj1/a", stacks[0].Name().String())
-}
-
-func TestOptIntoLegacyFolderStructure(t *testing.T) {
-	t.Parallel()
-
-	tmpDir := t.TempDir()
-	ctx := t.Context()
-	s := make(env.MapStore)
-	s[env.DIYBackendLegacyLayout.Var().Name()] = "true"
-	s[env.DIYBackendIgnoreDeprecationError.Var().Name()] = "true"
-	b, err := newDIYBackend(ctx, diagtest.LogSink(t), "file://"+filepath.ToSlash(tmpDir), nil,
-		&diyBackendOptions{Env: env.NewEnv(s)},
-	)
-	require.NoError(t, err)
-
-	// Verify that a new stack is created in the legacy location.
-	foo, err := b.ParseStackReference("foo")
-	require.NoError(t, err)
-
-	_, err = b.CreateStack(ctx, foo, "", nil, nil)
-	require.NoError(t, err)
-	assert.FileExists(t, filepath.Join(tmpDir, ".pulumi", "stacks", "foo.json"))
 }
 
 // Verifies that the StackReference.String method
@@ -1102,7 +1033,7 @@ func TestProjectNameMustMatch(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "organization/not-my-project/b", bRef.String())
 	bStack, err := b.CreateStack(ctx, bRef, "", nil, nil)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Nil(t, bStack)
 
 	// Create a new project stack with the right project name
@@ -1189,284 +1120,6 @@ func TestNew_legacyFileWarning(t *testing.T) {
 	}
 }
 
-func TestLegacyUpgrade(t *testing.T) {
-	t.Setenv("PULUMI_DIY_BACKEND_IGNORE_DEPRECATION_ERROR", "true")
-
-	// Make a dummy stack file in the legacy location
-	tmpDir := t.TempDir()
-	err := os.MkdirAll(path.Join(tmpDir, ".pulumi", "stacks"), os.ModePerm)
-	require.NoError(t, err)
-	err = os.WriteFile(path.Join(tmpDir, ".pulumi", "stacks", "a.json"), []byte(`{
-		"latest": {
-			"resources": [
-				{
-					"type": "package:module:resource",
-					"urn": "urn:pulumi:stack::project::package:module:resource::name"
-				}
-			]
-		}
-	}`), 0o600)
-	require.NoError(t, err)
-
-	var output bytes.Buffer
-	sink := diag.DefaultSink(&output, &output, diag.FormatOptions{Color: colors.Never})
-
-	// Login to a temp dir diy backend
-	ctx := t.Context()
-	b, err := New(ctx, sink, "file://"+filepath.ToSlash(tmpDir), nil)
-	require.NoError(t, err)
-	// Check the backend says it's NOT in project mode
-	lb, ok := b.(*diyBackend)
-	assert.True(t, ok)
-	require.NotNil(t, lb)
-	assert.IsType(t, &legacyReferenceStore{}, lb.store)
-
-	err = lb.Upgrade(ctx, nil /* opts */)
-	require.NoError(t, err)
-	assert.IsType(t, &projectReferenceStore{}, lb.store)
-
-	assert.Contains(t, output.String(), "Upgraded 1 stack(s) to project mode")
-
-	// Check that a has been moved
-	aStackRef, err := lb.parseStackReference("organization/project/a")
-	require.NoError(t, err)
-	stackFileExists, err := lb.bucket.Exists(ctx, lb.stackPath(ctx, aStackRef))
-	require.NoError(t, err)
-	assert.True(t, stackFileExists)
-
-	// Write b.json and upgrade again
-	err = os.WriteFile(path.Join(tmpDir, ".pulumi", "stacks", "b.json"), []byte(`{
-		"latest": {
-			"resources": [
-				{
-					"type": "package:module:resource",
-					"urn": "urn:pulumi:stack::other-project::package:module:resource::name"
-				}
-			]
-		}
-	}`), 0o600)
-	require.NoError(t, err)
-
-	err = lb.Upgrade(ctx, nil /* opts */)
-	require.NoError(t, err)
-
-	// Check that b has been moved
-	bStackRef, err := lb.parseStackReference("organization/other-project/b")
-	require.NoError(t, err)
-	stackFileExists, err = lb.bucket.Exists(ctx, lb.stackPath(ctx, bStackRef))
-	require.NoError(t, err)
-	assert.True(t, stackFileExists)
-}
-
-func TestLegacyUpgrade_partial(t *testing.T) {
-	t.Setenv("PULUMI_DIY_BACKEND_IGNORE_DEPRECATION_ERROR", "true")
-
-	// Verifies that we can upgrade a subset of stacks.
-
-	stateDir := t.TempDir()
-	bucket, err := fileblob.OpenBucket(stateDir, nil)
-	require.NoError(t, err)
-
-	ctx := t.Context()
-	require.NoError(t,
-		bucket.WriteAll(ctx, ".pulumi/stacks/foo.json", []byte(`{
-		"latest": {
-			"resources": [
-				{
-					"type": "package:module:resource",
-					"urn": "urn:pulumi:stack::project::package:module:resource::name"
-				}
-			]
-		}
-	}`), nil))
-	require.NoError(t,
-		// no resources, can't guess project name
-		bucket.WriteAll(ctx, ".pulumi/stacks/bar.json",
-			[]byte(`{"latest": {"resources": []}}`), nil))
-
-	var buff bytes.Buffer
-	sink := diag.DefaultSink(io.Discard, &buff, diag.FormatOptions{Color: colors.Never})
-	b, err := New(ctx, sink, "file://"+filepath.ToSlash(stateDir), nil)
-	require.NoError(t, err)
-
-	require.NoError(t, b.Upgrade(ctx, nil /* opts */))
-	assert.Contains(t, buff.String(), `Skipping stack "bar": no project name found`)
-
-	exists, err := bucket.Exists(ctx, ".pulumi/stacks/project/foo.json")
-	require.NoError(t, err)
-	assert.True(t, exists, "foo was not migrated")
-
-	ref, err := b.ParseStackReference("organization/project/foo")
-	require.NoError(t, err)
-	assert.Equal(t, tokens.QName("organization/project/foo"), ref.FullyQualifiedName())
-}
-
-// When a stack project could not be determined,
-// we should fill it in with ProjectsForDetachedStacks.
-func TestLegacyUpgrade_ProjectsForDetachedStacks(t *testing.T) {
-	t.Setenv("PULUMI_DIY_BACKEND_IGNORE_DEPRECATION_ERROR", "true")
-
-	stateDir := t.TempDir()
-	bucket, err := fileblob.OpenBucket(stateDir, nil)
-	require.NoError(t, err)
-
-	// Write a few empty stacks.
-	// These stacks have no resources, so we can't guess the project name.
-	ctx := t.Context()
-	for _, stack := range []string{"foo", "bar", "baz"} {
-		statePath := path.Join(".pulumi", "stacks", stack+".json")
-		require.NoError(t,
-			bucket.WriteAll(ctx, statePath,
-				[]byte(`{"latest": {"resources": []}}`), nil),
-			"write stack %s", stack)
-	}
-
-	var stderr bytes.Buffer
-	sink := diag.DefaultSink(io.Discard, &stderr, diag.FormatOptions{Color: colors.Never})
-	b, err := New(ctx, sink, "file://"+filepath.ToSlash(stateDir), nil)
-	require.NoError(t, err)
-
-	// For the first two stacks, we'll return project names to upgrade them.
-	// For the third stack, we will not set a project name, and it should be skipped.
-	err = b.Upgrade(ctx, &UpgradeOptions{
-		ProjectsForDetachedStacks: func(stacks []tokens.StackName) (projects []tokens.Name, err error) {
-			assert.ElementsMatch(t, []tokens.StackName{
-				tokens.MustParseStackName("foo"),
-				tokens.MustParseStackName("bar"),
-				tokens.MustParseStackName("baz"),
-			}, stacks)
-
-			projects = make([]tokens.Name, len(stacks))
-			for idx, stack := range stacks {
-				switch stack.String() {
-				case "foo":
-					projects[idx] = "proj1"
-				case "bar":
-					projects[idx] = "proj2"
-				case "baz":
-					// Leave baz detached.
-				}
-			}
-			return projects, nil
-		},
-	})
-	require.NoError(t, err)
-
-	for _, stack := range []string{"foo", "bar"} {
-		assert.NotContains(t, stderr.String(), fmt.Sprintf("Skipping stack %q", stack))
-	}
-	assert.Contains(t, stderr.String(), fmt.Sprintf("Skipping stack %q", "baz"))
-
-	wantFiles := []string{
-		".pulumi/stacks/proj1/foo.json",
-		".pulumi/stacks/proj2/bar.json",
-		".pulumi/stacks/baz.json",
-	}
-	for _, file := range wantFiles {
-		exists, err := bucket.Exists(ctx, file)
-		require.NoError(t, err, "exists(%q)", file)
-		assert.True(t, exists, "file %q must exist", file)
-	}
-}
-
-// When a stack project could not be determined
-// and ProjectsForDetachedStacks returns an error,
-// the upgrade should fail.
-func TestLegacyUpgrade_ProjectsForDetachedStacks_error(t *testing.T) {
-	t.Setenv("PULUMI_DIY_BACKEND_IGNORE_DEPRECATION_ERROR", "true")
-
-	stateDir := t.TempDir()
-	bucket, err := fileblob.OpenBucket(stateDir, nil)
-	require.NoError(t, err)
-
-	ctx := t.Context()
-
-	// We have one stack with a guessable project name, and one without.
-	// If ProjectsForDetachedStacks returns an error, the upgrade should
-	// fail for both because the user likely cancelled the upgrade.
-	require.NoError(t,
-		bucket.WriteAll(ctx, ".pulumi/stacks/foo.json", []byte(`{
-		"latest": {
-			"resources": [
-				{
-					"type": "package:module:resource",
-					"urn": "urn:pulumi:stack::project::package:module:resource::name"
-				}
-			]
-		}
-	}`), nil))
-	require.NoError(t,
-		bucket.WriteAll(ctx, ".pulumi/stacks/bar.json",
-			[]byte(`{"latest": {"resources": []}}`), nil))
-
-	sink := diag.DefaultSink(io.Discard, iotest.LogWriter(t), diag.FormatOptions{Color: colors.Never})
-	b, err := New(ctx, sink, "file://"+filepath.ToSlash(stateDir), nil)
-	require.NoError(t, err)
-
-	giveErr := errors.New("canceled operation")
-	err = b.Upgrade(ctx, &UpgradeOptions{
-		ProjectsForDetachedStacks: func(stacks []tokens.StackName) (projects []tokens.Name, err error) {
-			assert.Equal(t, []tokens.StackName{
-				tokens.MustParseStackName("bar"),
-			}, stacks)
-			return nil, giveErr
-		},
-	})
-	require.Error(t, err)
-	assert.ErrorIs(t, err, giveErr)
-
-	wantFiles := []string{
-		".pulumi/stacks/foo.json",
-		".pulumi/stacks/bar.json",
-	}
-	for _, file := range wantFiles {
-		exists, err := bucket.Exists(ctx, file)
-		require.NoError(t, err, "exists(%q)", file)
-		assert.True(t, exists, "file %q must exist", file)
-	}
-}
-
-// If an upgrade failed because we couldn't write the meta.yaml,
-// the stacks should be left in legacy mode.
-func TestLegacyUpgrade_writeMetaError(t *testing.T) {
-	t.Setenv("PULUMI_DIY_BACKEND_IGNORE_DEPRECATION_ERROR", "true")
-
-	stateDir := t.TempDir()
-	bucket, err := fileblob.OpenBucket(stateDir, nil)
-	require.NoError(t, err)
-
-	ctx := t.Context()
-	require.NoError(t,
-		bucket.WriteAll(ctx, ".pulumi/stacks/foo.json", []byte(`{
-		"latest": {
-			"resources": [
-				{
-					"type": "package:module:resource",
-					"urn": "urn:pulumi:stack::project::package:module:resource::name"
-				}
-			]
-		}
-	}`), nil))
-
-	// To prevent a write to meta.yaml, we'll create a directory with that name.
-	// The system will reject creating a file with the same name.
-	require.NoError(t, os.MkdirAll(filepath.Join(stateDir, ".pulumi", "meta.yaml"), 0o755))
-
-	var buff bytes.Buffer
-	sink := diag.DefaultSink(io.Discard, &buff, diag.FormatOptions{Color: colors.Never})
-	b, err := New(ctx, sink, "file://"+filepath.ToSlash(stateDir), nil)
-	require.NoError(t, err)
-
-	require.Error(t, b.Upgrade(ctx, nil /* opts */))
-
-	stderr := buff.String()
-	assert.Contains(t, stderr, "error: Could not write new state metadata file")
-	assert.Contains(t, stderr, "Please verify that the storage is writable")
-
-	assert.FileExists(t, filepath.Join(stateDir, ".pulumi", "stacks", "foo.json"),
-		"foo.json should not have been upgraded")
-}
-
 func TestNew_unsupportedStoreVersion(t *testing.T) {
 	t.Parallel()
 
@@ -1503,38 +1156,6 @@ func TestSerializeTimestampRFC3339(t *testing.T) {
 	modifiedStr := modified.Format(time.RFC3339Nano)
 	assert.Contains(t, string(deployment.Deployment), createdStr)
 	assert.Contains(t, string(deployment.Deployment), modifiedStr)
-}
-
-func TestUpgrade_manyFailures(t *testing.T) {
-	t.Setenv("PULUMI_DIY_BACKEND_IGNORE_DEPRECATION_ERROR", "true")
-
-	const (
-		numStacks    = 100
-		badStackBody = `{"latest": {"resources": []}}`
-	)
-
-	tmpDir := t.TempDir()
-
-	bucket, err := fileblob.OpenBucket(tmpDir, nil)
-	require.NoError(t, err)
-	ctx := t.Context()
-	for i := range numStacks {
-		stackPath := path.Join(".pulumi", "stacks", fmt.Sprintf("stack-%d.json", i))
-		require.NoError(t, bucket.WriteAll(ctx, stackPath, []byte(badStackBody), nil))
-	}
-
-	var output bytes.Buffer
-	sink := diag.DefaultSink(io.Discard, &output, diag.FormatOptions{Color: colors.Never})
-
-	// Login to a temp dir diy backend
-	b, err := New(ctx, sink, "file://"+filepath.ToSlash(tmpDir), nil)
-	require.NoError(t, err)
-
-	require.NoError(t, b.Upgrade(ctx, nil /* opts */))
-	out := output.String()
-	for i := range numStacks {
-		assert.Contains(t, out, fmt.Sprintf(`Skipping stack "stack-%d"`, i))
-	}
 }
 
 func TestCreateStack_gzip(t *testing.T) {
@@ -1705,7 +1326,7 @@ func TestResolveCompression(t *testing.T) {
 
 			got, err := resolveCompression(env.NewEnv(tt.store))
 			if tt.expectError {
-				assert.Error(t, err)
+				assert.Error(t, err) //nolint:forbidigo // pre-existing
 				return
 			}
 
@@ -2141,4 +1762,120 @@ func TestJSONCheckpointIsCompact(t *testing.T) {
 	var compact bytes.Buffer
 	require.NoError(t, json.Compact(&compact, data))
 	assert.Equal(t, compact.String(), string(data))
+}
+
+// TestDescribeBackendURL checks that a failed bucket open names the URL the user configured,
+// and adds the normalized form only when normalization changed something they did not write.
+func TestDescribeBackendURL(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		original   string
+		normalized string
+		cause      error
+		expected   string
+	}{
+		{
+			name:       "injected no_tmp_dir is not worth reporting",
+			original:   "file:///tmp/state",
+			normalized: "file:///tmp/state?no_tmp_dir=true",
+			expected:   `"file:///tmp/state"`,
+		},
+		{
+			name:       "a resolved tilde path is new information",
+			original:   "file://~/state",
+			normalized: "file:///home/someone/state?no_tmp_dir=true",
+			expected:   `"file://~/state" (resolved to "file:///home/someone/state")`,
+		},
+		{
+			name:       "no_tmp_dir set by the user is theirs to see",
+			original:   "file:///tmp/state?no_tmp_dir=yes",
+			normalized: "file:///tmp/state?no_tmp_dir=yes",
+			expected:   `"file:///tmp/state?no_tmp_dir=yes"`,
+		},
+		{
+			name:       "no_tmp_dir on another scheme is not ours to strip",
+			original:   "s3://bucket?endpoint=127.0.0.1:9000",
+			normalized: "s3://bucket?endpoint=http%3A%2F%2F127.0.0.1%3A9000&no_tmp_dir=true",
+			expected: `"s3://bucket?endpoint=127.0.0.1:9000"` +
+				` (resolved to "s3://bucket?endpoint=http%3A%2F%2F127.0.0.1%3A9000&no_tmp_dir=true")`,
+		},
+		{
+			name:       "translated S3 parameters are new information",
+			original:   "s3://bucket?endpoint=127.0.0.1:9000&disableSSL=true",
+			normalized: "s3://bucket?disable_https=true&endpoint=http%3A%2F%2F127.0.0.1%3A9000",
+			expected: `"s3://bucket?endpoint=127.0.0.1:9000&disableSSL=true"` +
+				` (resolved to "s3://bucket?disable_https=true&endpoint=http%3A%2F%2F127.0.0.1%3A9000")`,
+		},
+		{
+			name:       "a cause that already names the resolved URL is not repeated",
+			original:   "s3://bucket?endpoint=127.0.0.1:9000&disableSSL=true",
+			normalized: "s3://bucket?disable_https=true&endpoint=http%3A%2F%2F127.0.0.1%3A9000",
+			cause: errors.New(
+				"open bucket s3://bucket?disable_https=true&endpoint=http%3A%2F%2F127.0.0.1%3A9000: no credentials"),
+			expected: `"s3://bucket?endpoint=127.0.0.1:9000&disableSSL=true"`,
+		},
+		{
+			name:       "an untouched cloud URL is reported once",
+			original:   "azblob://container",
+			normalized: "azblob://container",
+			expected:   `"azblob://container"`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			cause := tt.cause
+			if cause == nil {
+				cause = errors.New("some failure")
+			}
+			assert.Equal(t, tt.expected, describeBackendURL(tt.original, tt.normalized, cause))
+		})
+	}
+}
+
+// TestStateStoreNoun checks that errors do not call a local directory or a database a
+// "bucket", which is go-cloud's vocabulary rather than the user's.
+func TestStateStoreNoun(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		url      string
+		expected string
+	}{
+		{"file:///tmp/state", "state directory"},
+		{"file://~", "state directory"},
+		{"postgres://user:pw@localhost:5432/pulumi", "state database"},
+		{"s3://my-state", "bucket"},
+		{"gs://my-state", "bucket"},
+		{"azblob://my-state", "bucket"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.url, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.expected, stateStoreNoun(tt.url))
+		})
+	}
+}
+
+func TestDIYRejectsCoherenceWindows(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	b, err := New(ctx, diagtest.LogSink(t), "file://"+filepath.ToSlash(t.TempDir()), nil)
+	require.NoError(t, err)
+	ref, err := b.ParseStackReference("organization/project/stack")
+	require.NoError(t, err)
+	s, err := b.CreateStack(ctx, ref, "", nil, nil)
+	require.NoError(t, err)
+
+	_, _, err = b.Preview(ctx, s, backend.UpdateOperation{
+		CoherenceWindow: "d333a711-4aa0-402f-be6d-72af9665fc37",
+	}, nil)
+	require.EqualError(t, err, "coherence windows are only supported by the Pulumi Cloud backend")
 }

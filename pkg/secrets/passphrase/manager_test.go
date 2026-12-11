@@ -23,6 +23,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 )
 
 const (
@@ -47,13 +49,9 @@ func TestPassphraseManagerIncorrectPassphraseReturnsErrorCrypter(t *testing.T) {
 
 	t.Setenv("PULUMI_CONFIG_PASSPHRASE", "password123")
 
-	// There is no t.Unsetenv, so for variables we want to genuinely unset (and not just set to ""), we set the
-	// environment variables to empty strings using t.Setenv and then unset them using os.Unsetenv. In doing do, the
-	// cleanup of t.Setenv takes care of resetting the environment variables when the test has completed.
-	t.Setenv("PULUMI_CONFIG_PASSPHRASE_FILE", "")
-	os.Unsetenv("PULUMI_CONFIG_PASSPHRASE_FILE")
+	ptesting.Unsetenv(t, "PULUMI_CONFIG_PASSPHRASE_FILE")
 
-	manager, err := NewPromptingPassphraseSecretsManagerFromState([]byte(state))
+	manager, err := NewPromptingPassphraseSecretsManagerFromState(t.Context(), []byte(state))
 	require.NoError(t, err) // even if we pass the wrong provider, we should get a lockedPassphraseProvider
 
 	state, err := json.Marshal(localSecretsManagerState{
@@ -72,14 +70,10 @@ func TestPassphraseManagerIncorrectStateReturnsError(t *testing.T) {
 
 	t.Setenv("PULUMI_CONFIG_PASSPHRASE", "password")
 
-	// There is no t.Unsetenv, so for variables we want to genuinely unset (and not just set to ""), we set the
-	// environment variables to empty strings using t.Setenv and then unset them using os.Unsetenv. In doing do, the
-	// cleanup of t.Setenv takes care of resetting the environment variables when the test has completed.
-	t.Setenv("PULUMI_CONFIG_PASSPHRASE_FILE", "")
-	os.Unsetenv("PULUMI_CONFIG_PASSPHRASE_FILE")
+	ptesting.Unsetenv(t, "PULUMI_CONFIG_PASSPHRASE_FILE")
 
-	_, err := NewPromptingPassphraseSecretsManagerFromState([]byte(brokenState))
-	assert.Error(t, err)
+	_, err := NewPromptingPassphraseSecretsManagerFromState(t.Context(), []byte(brokenState))
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 }
 
 func TestPassphraseManagerCorrectPassphraseReturnsSecretsManager(t *testing.T) {
@@ -87,29 +81,21 @@ func TestPassphraseManagerCorrectPassphraseReturnsSecretsManager(t *testing.T) {
 
 	t.Setenv("PULUMI_CONFIG_PASSPHRASE", "password")
 
-	// There is no t.Unsetenv, so for variables we want to genuinely unset (and not just set to ""), we set the
-	// environment variables to empty strings using t.Setenv and then unset them using os.Unsetenv. In doing do, the
-	// cleanup of t.Setenv takes care of resetting the environment variables when the test has completed.
-	t.Setenv("PULUMI_CONFIG_PASSPHRASE_FILE", "")
-	os.Unsetenv("PULUMI_CONFIG_PASSPHRASE_FILE")
+	ptesting.Unsetenv(t, "PULUMI_CONFIG_PASSPHRASE_FILE")
 
-	sm, err := NewPromptingPassphraseSecretsManagerFromState([]byte(state))
+	sm, err := NewPromptingPassphraseSecretsManagerFromState(t.Context(), []byte(state))
 	require.NoError(t, err)
 	require.NotNil(t, sm)
 }
 
+//nolint:paralleltest // sets env vars
 func TestPassphraseManagerNoEnvironmentVariablesReturnsError(t *testing.T) {
 	clearCachedSecretsManagers()
 
-	// There is no t.Unsetenv, so for variables we want to genuinely unset (and not just set to ""), we set the
-	// environment variables to empty strings using t.Setenv and then unset them using os.Unsetenv. In doing do, the
-	// cleanup of t.Setenv takes care of resetting the environment variables when the test has completed.
-	t.Setenv("PULUMI_CONFIG_PASSPHRASE", "")
-	os.Unsetenv("PULUMI_CONFIG_PASSPHRASE")
-	t.Setenv("PULUMI_CONFIG_PASSPHRASE_FILE", "")
-	os.Unsetenv("PULUMI_CONFIG_PASSPHRASE_FILE")
+	ptesting.Unsetenv(t, "PULUMI_CONFIG_PASSPHRASE")
+	ptesting.Unsetenv(t, "PULUMI_CONFIG_PASSPHRASE_FILE")
 
-	_, err := NewPromptingPassphraseSecretsManagerFromState([]byte(state))
+	_, err := NewPromptingPassphraseSecretsManagerFromState(t.Context(), []byte(state))
 	assert.ErrorContains(t, err, "passphrase must be set with "+
 		"PULUMI_CONFIG_PASSPHRASE or PULUMI_CONFIG_PASSPHRASE_FILE environment variables")
 }
@@ -119,13 +105,9 @@ func TestPassphraseManagerEmptyPassphraseIsValid(t *testing.T) {
 
 	t.Setenv("PULUMI_CONFIG_PASSPHRASE", "")
 
-	// There is no t.Unsetenv, so for variables we want to genuinely unset (and not just set to ""), we set the
-	// environment variables to empty strings using t.Setenv and then unset them using os.Unsetenv. In doing do, the
-	// cleanup of t.Setenv takes care of resetting the environment variables when the test has completed.
-	t.Setenv("PULUMI_CONFIG_PASSPHRASE_FILE", "")
-	os.Unsetenv("PULUMI_CONFIG_PASSPHRASE_FILE")
+	ptesting.Unsetenv(t, "PULUMI_CONFIG_PASSPHRASE_FILE")
 
-	sm, err := NewPromptingPassphraseSecretsManagerFromState([]byte(state))
+	sm, err := NewPromptingPassphraseSecretsManagerFromState(t.Context(), []byte(state))
 	require.NoError(t, err)
 	require.NotNil(t, sm)
 }
@@ -139,15 +121,11 @@ func TestPassphraseManagerCorrectPassfileReturnsSecretsManager(t *testing.T) {
 	_, err = tmpFile.WriteString("password")
 	require.NoError(t, err)
 
-	// There is no t.Unsetenv, so for variables we want to genuinely unset (and not just set to ""), we set the
-	// environment variables to empty strings using t.Setenv and then unset them using os.Unsetenv. In doing do, the
-	// cleanup of t.Setenv takes care of resetting the environment variables when the test has completed.
-	t.Setenv("PULUMI_CONFIG_PASSPHRASE", "")
-	os.Unsetenv("PULUMI_CONFIG_PASSPHRASE")
+	ptesting.Unsetenv(t, "PULUMI_CONFIG_PASSPHRASE")
 
 	t.Setenv("PULUMI_CONFIG_PASSPHRASE_FILE", tmpFile.Name())
 
-	sm, err := NewPromptingPassphraseSecretsManagerFromState([]byte(state))
+	sm, err := NewPromptingPassphraseSecretsManagerFromState(t.Context(), []byte(state))
 	require.NoError(t, err)
 	require.NotNil(t, sm)
 }
@@ -155,15 +133,11 @@ func TestPassphraseManagerCorrectPassfileReturnsSecretsManager(t *testing.T) {
 func TestPassphraseManagerEmptyPassfileReturnsError(t *testing.T) {
 	clearCachedSecretsManagers()
 
-	// There is no t.Unsetenv, so for variables we want to genuinely unset (and not just set to ""), we set the
-	// environment variables to empty strings using t.Setenv and then unset them using os.Unsetenv. In doing do, the
-	// cleanup of t.Setenv takes care of resetting the environment variables when the test has completed.
-	t.Setenv("PULUMI_CONFIG_PASSPHRASE", "")
-	os.Unsetenv("PULUMI_CONFIG_PASSPHRASE")
+	ptesting.Unsetenv(t, "PULUMI_CONFIG_PASSPHRASE")
 
 	t.Setenv("PULUMI_CONFIG_PASSPHRASE_FILE", "")
 
-	_, err := NewPromptingPassphraseSecretsManagerFromState([]byte(state))
+	_, err := NewPromptingPassphraseSecretsManagerFromState(t.Context(), []byte(state))
 	assert.ErrorContains(t, err, "passphrase must be set with "+
 		"PULUMI_CONFIG_PASSPHRASE or PULUMI_CONFIG_PASSPHRASE_FILE environment variables")
 }

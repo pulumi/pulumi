@@ -25,7 +25,6 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/display"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
-	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/stretchr/testify/assert"
@@ -108,7 +107,7 @@ func TestTapSummaryJSON_EmitsOnSummaryEvent(t *testing.T) {
 	out := tapSummaryJSON(in, Options{Stdout: &buf})
 
 	// Drain the output channel so the goroutine completes.
-	for range out { //nolint:revive // intentional drain
+	for range out {
 	}
 
 	var summary SummaryJSON
@@ -134,7 +133,7 @@ func TestResourceJSONFromEvent_SkipsSameByDefault(t *testing.T) {
 	urn := resource.NewURN("dev", "myapp", "", "aws:s3/bucket:Bucket", "mybucket")
 	payload := makePreEvent(deploy.OpSame, urn, "parent-urn", "", false)
 
-	got := resourceJSONFromEvent(payload, false)
+	got := resourceJSONFromEvent(payload, false /* showSames */)
 	assert.Nil(t, got, "same resources are filtered out unless --show-sames is set")
 }
 
@@ -144,7 +143,7 @@ func TestResourceJSONFromEvent_IncludesSameWhenShowSames(t *testing.T) {
 	urn := resource.NewURN("dev", "myapp", "", "aws:s3/bucket:Bucket", "mybucket")
 	payload := makePreEvent(deploy.OpSame, urn, "parent-urn", "", false)
 
-	got := resourceJSONFromEvent(payload, true)
+	got := resourceJSONFromEvent(payload, true /* showSames */)
 	require.NotNil(t, got)
 	assert.Equal(t, apitype.OpType("same"), got.Op)
 }
@@ -212,7 +211,7 @@ func TestTapSummaryJSON_AccumulatesResources(t *testing.T) {
 
 	var buf bytes.Buffer
 	out := tapSummaryJSON(in, Options{Stdout: &buf})
-	for range out { //nolint:revive // intentional drain
+	for range out {
 	}
 
 	var summary SummaryJSON
@@ -243,235 +242,10 @@ func TestTapSummaryJSON_OmitsResourcesFieldWhenEmpty(t *testing.T) {
 
 	var buf bytes.Buffer
 	out := tapSummaryJSON(in, Options{Stdout: &buf})
-	for range out { //nolint:revive // intentional drain
+	for range out {
 	}
 
 	assert.NotContains(t, buf.String(), `"resources"`)
-}
-
-func TestDiffJSONFromStep_UpdateWithoutDetailedDiff(t *testing.T) {
-	t.Parallel()
-
-	urn := resource.NewURN("dev", "myapp", "", "aws:s3/bucket:Bucket", "mybucket")
-	meta := engine.StepEventMetadata{
-		Op:  deploy.OpUpdate,
-		URN: urn,
-		Old: &engine.StepEventStateMetadata{URN: urn, Inputs: resource.PropertyMap{
-			"acl":    resource.NewProperty("private"),
-			"tags":   resource.NewProperty(resource.PropertyMap{"env": resource.NewProperty("dev")}),
-			"secret": resource.MakeSecret(resource.NewProperty("hunter2")),
-		}},
-		New: &engine.StepEventStateMetadata{URN: urn, Inputs: resource.PropertyMap{
-			"acl": resource.NewProperty("public-read"),
-			"tags": resource.NewProperty(resource.PropertyMap{
-				"env":  resource.NewProperty("dev"),
-				"team": resource.NewProperty("infra"),
-			}),
-		}},
-	}
-
-	got := diffJSONFromStep(&meta, false, false)
-	require.NotNil(t, got)
-
-	assert.Equal(t, PropertyDiffJSON{Kind: "update", Old: "private", New: "public-read"}, got["acl"])
-	assert.Equal(t, PropertyDiffJSON{Kind: "add", New: "infra"}, got["tags.team"])
-	assert.Equal(t, PropertyDiffJSON{Kind: "delete", Old: "[secret]"}, got["secret"])
-	assert.NotContains(t, got, "tags.env", "unchanged nested properties must not appear")
-}
-
-func TestDiffJSONFromStep_DetailedDiff(t *testing.T) {
-	t.Parallel()
-
-	urn := resource.NewURN("dev", "myapp", "", "aws:s3/bucket:Bucket", "mybucket")
-	meta := engine.StepEventMetadata{
-		Op:  deploy.OpUpdate,
-		URN: urn,
-		Old: &engine.StepEventStateMetadata{URN: urn, Outputs: resource.PropertyMap{
-			"acl": resource.NewProperty("private"),
-		}},
-		New: &engine.StepEventStateMetadata{URN: urn, Inputs: resource.PropertyMap{
-			"acl": resource.NewProperty("public-read"),
-		}},
-		DetailedDiff: map[string]plugin.PropertyDiff{
-			"acl": {Kind: plugin.DiffUpdate},
-		},
-	}
-
-	got := diffJSONFromStep(&meta, false, false)
-	require.NotNil(t, got)
-	assert.Equal(t, PropertyDiffJSON{Kind: "update", Old: "private", New: "public-read"}, got["acl"])
-}
-
-func TestDiffJSONFromStep_CreateAndDelete(t *testing.T) {
-	t.Parallel()
-
-	urn := resource.NewURN("dev", "myapp", "", "aws:s3/bucket:Bucket", "mybucket")
-	inputs := resource.PropertyMap{"acl": resource.NewProperty("private")}
-
-	create := engine.StepEventMetadata{
-		Op: deploy.OpCreate, URN: urn,
-		New: &engine.StepEventStateMetadata{URN: urn, Inputs: inputs},
-	}
-	got := diffJSONFromStep(&create, false, false)
-	assert.Equal(t, map[string]PropertyDiffJSON{"acl": {Kind: "add", New: "private"}}, got)
-
-	del := engine.StepEventMetadata{
-		Op: deploy.OpDelete, URN: urn,
-		Old: &engine.StepEventStateMetadata{URN: urn, Inputs: inputs},
-	}
-	got = diffJSONFromStep(&del, false, false)
-	assert.Equal(t, map[string]PropertyDiffJSON{"acl": {Kind: "delete", Old: "private"}}, got)
-}
-
-func TestDiffJSONFromStep_OutputsPreferredWhenPresent(t *testing.T) {
-	t.Parallel()
-
-	// Mirrors getResourcePropertiesDetails: once new outputs exist (e.g. a
-	// refresh-discovered update), the diff compares outputs, not inputs.
-	urn := resource.NewURN("dev", "myapp", "", "aws:s3/bucket:Bucket", "mybucket")
-	meta := engine.StepEventMetadata{
-		Op:  deploy.OpUpdate,
-		URN: urn,
-		Old: &engine.StepEventStateMetadata{URN: urn, Outputs: resource.PropertyMap{
-			"acl": resource.NewProperty("private"),
-		}},
-		New: &engine.StepEventStateMetadata{URN: urn, Outputs: resource.PropertyMap{
-			"acl": resource.NewProperty("public-read"),
-		}},
-	}
-
-	got := diffJSONFromStep(&meta, true, false)
-	assert.Equal(t, map[string]PropertyDiffJSON{"acl": {Kind: "update", Old: "private", New: "public-read"}}, got)
-}
-
-func TestDiffJSONFromStep_RespectsChangedKeys(t *testing.T) {
-	t.Parallel()
-
-	// Mirrors the human display: when the provider reports which keys changed
-	// (step.Diffs), other textual differences are not part of the diff.
-	urn := resource.NewURN("dev", "myapp", "", "aws:s3/bucket:Bucket", "mybucket")
-	meta := engine.StepEventMetadata{
-		Op:    deploy.OpUpdate,
-		URN:   urn,
-		Diffs: []resource.PropertyKey{"acl"},
-		Old: &engine.StepEventStateMetadata{URN: urn, Inputs: resource.PropertyMap{
-			"acl":  resource.NewProperty("private"),
-			"etag": resource.NewProperty("abc"),
-		}},
-		New: &engine.StepEventStateMetadata{URN: urn, Inputs: resource.PropertyMap{
-			"acl":  resource.NewProperty("public-read"),
-			"etag": resource.NewProperty("def"),
-		}},
-	}
-
-	got := diffJSONFromStep(&meta, false, false)
-	assert.Equal(t, map[string]PropertyDiffJSON{"acl": {Kind: "update", Old: "private", New: "public-read"}}, got)
-}
-
-func TestDiffJSONFromStep_SameNeverReportsDiff(t *testing.T) {
-	t.Parallel()
-
-	urn := resource.NewURN("dev", "myapp", "", "aws:s3/bucket:Bucket", "mybucket")
-	meta := engine.StepEventMetadata{
-		Op:  deploy.OpSame,
-		URN: urn,
-		Old: &engine.StepEventStateMetadata{URN: urn, Inputs: resource.PropertyMap{
-			"acl": resource.NewProperty("private"),
-		}},
-		New: &engine.StepEventStateMetadata{URN: urn, Inputs: resource.PropertyMap{
-			"acl": resource.NewProperty("public-read"),
-		}},
-	}
-
-	assert.Nil(t, diffJSONFromStep(&meta, false, false))
-}
-
-func TestTapSummaryJSON_DiffOnlyInDiffMode(t *testing.T) {
-	t.Parallel()
-
-	urn := resource.NewURN("dev", "myapp", "", "aws:s3/bucket:Bucket", "mybucket")
-	pre := engine.ResourcePreEventPayload{
-		Metadata: engine.StepEventMetadata{
-			Op:  deploy.OpUpdate,
-			URN: urn,
-			Old: &engine.StepEventStateMetadata{URN: urn, Inputs: resource.PropertyMap{
-				"acl": resource.NewProperty("private"),
-			}},
-			New: &engine.StepEventStateMetadata{URN: urn, Inputs: resource.PropertyMap{
-				"acl": resource.NewProperty("public-read"),
-			}},
-		},
-	}
-
-	run := func(opts Options) SummaryJSON {
-		in := make(chan engine.Event, 2)
-		in <- engine.NewEvent(pre)
-		in <- engine.NewEvent(engine.SummaryEventPayload{Result: apitype.OperationResultSucceeded})
-		close(in)
-
-		var buf bytes.Buffer
-		opts.Stdout = &buf
-		for range tapSummaryJSON(in, opts) { //nolint:revive // intentional drain
-		}
-		var summary SummaryJSON
-		require.NoError(t, json.Unmarshal(buf.Bytes(), &summary))
-		require.Len(t, summary.Resources, 1)
-		return summary
-	}
-
-	assert.Nil(t, run(Options{}).Resources[0].Diff, "diff must not be populated without --diff")
-	assert.Equal(t,
-		PropertyDiffJSON{Kind: "update", Old: "private", New: "public-read"},
-		run(Options{Type: DisplayDiff}).Resources[0].Diff["acl"])
-}
-
-func TestTapSummaryJSON_RefreshDiffFromOutputsEvent(t *testing.T) {
-	t.Parallel()
-
-	urn := resource.NewURN("dev", "myapp", "", "aws:s3/bucket:Bucket", "mybucket")
-	pre := engine.ResourcePreEventPayload{
-		Metadata: engine.StepEventMetadata{
-			Op:  deploy.OpRefresh,
-			URN: urn,
-			Old: &engine.StepEventStateMetadata{URN: urn},
-			New: &engine.StepEventStateMetadata{URN: urn},
-		},
-	}
-	outputs := engine.ResourceOutputsEventPayload{
-		Metadata: engine.StepEventMetadata{
-			Op:  deploy.OpUpdate,
-			URN: urn,
-			Old: &engine.StepEventStateMetadata{URN: urn, Outputs: resource.PropertyMap{
-				"acl": resource.NewProperty("private"),
-			}},
-			New: &engine.StepEventStateMetadata{URN: urn, Outputs: resource.PropertyMap{
-				"acl": resource.NewProperty("public-read"),
-			}},
-			DetailedDiff: map[string]plugin.PropertyDiff{
-				"acl": {Kind: plugin.DiffUpdate},
-			},
-		},
-	}
-
-	in := make(chan engine.Event, 3)
-	in <- engine.NewEvent(pre)
-	in <- engine.NewEvent(outputs)
-	in <- engine.NewEvent(engine.SummaryEventPayload{
-		Result:          apitype.OperationResultSucceeded,
-		ResourceChanges: display.ResourceChanges{"update": 1},
-	})
-	close(in)
-
-	var buf bytes.Buffer
-	out := tapSummaryJSON(in, Options{Stdout: &buf, Type: DisplayDiff})
-	for range out { //nolint:revive // intentional drain
-	}
-
-	var summary SummaryJSON
-	require.NoError(t, json.Unmarshal(buf.Bytes(), &summary))
-	require.Len(t, summary.Resources, 1)
-	assert.Equal(t, apitype.OpType("refresh"), summary.Resources[0].Op)
-	assert.Equal(t, PropertyDiffJSON{Kind: "update", Old: "private", New: "public-read"}, summary.Resources[0].Diff["acl"])
 }
 
 func TestTapSummaryJSON_ReturnsOnCancelEvent(t *testing.T) {
@@ -487,7 +261,7 @@ func TestTapSummaryJSON_ReturnsOnCancelEvent(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		for range out { //nolint:revive // intentional drain
+		for range out {
 		}
 		close(done)
 	}()
@@ -495,6 +269,6 @@ func TestTapSummaryJSON_ReturnsOnCancelEvent(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
-		t.Fatal("tap did not return after CancelEvent")
+		require.FailNow(t, "tap did not return after CancelEvent")
 	}
 }

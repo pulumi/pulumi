@@ -179,6 +179,10 @@ func NewDoCmd(
 		loading := startSpinner(fmt.Sprintf("Loading provider '%s'", pkgargs[0]))
 		defer loading()
 
+		cloudCredentialEnv, err := cmdBackend.PluginCloudCredentialEnv(ctx, ws, lm, proj)
+		if err != nil {
+			return nil, nil, err
+		}
 		host, err := newHost(ctx, diagFwd, statusFwd)
 		if err != nil {
 			return nil, nil, fmt.Errorf("create plugin host: %w", err)
@@ -186,7 +190,7 @@ func NewDoCmd(
 
 		pctx, err := plugin.NewContext(
 			ctx, diagFwd, statusFwd, host, nil, wd, nil, false,
-			nil)
+			nil, cloudCredentialEnv)
 		if err != nil {
 			contract.IgnoreClose(host)
 			return nil, nil, fmt.Errorf("create plugin context: %w", err)
@@ -484,9 +488,7 @@ expression in the input format (e.g. YAML interpolations or fn:: invocations).`,
 	cmd.Flags().StringVar(&output, "output", "",
 		"Output format for resource operation results (supported: default, json)")
 	cmd.Flags().BoolVar(&stateless, "stateless", false,
-		"Run create/patch/delete directly against the provider without persisting state. "+
-			"Required for now: the stateful (engine-driven) implementation is still in development, "+
-			"so patch/delete error out unless --stateless is set.")
+		"Run create/patch/delete directly against the provider without persisting state.")
 	cmd.Flags().StringVar(
 		&pkg, "package", "", "The package to load, in the form 'name@version' or "+
 			"a path to a plugin binary or folder. If the package supports "+

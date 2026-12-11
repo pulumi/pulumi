@@ -302,8 +302,7 @@ func (i arrayLenInput) ToIntPtrOutput() IntPtrOutput {
 
 func (i arrayLenInput) ToIntPtrOutputWithContext(ctx context.Context) IntPtrOutput {
 	return ToOutput(i).ApplyT(func(arr []any) *int {
-		v := len(arr)
-		return &v
+		return new(len(arr))
 	}).(IntPtrOutput)
 }
 
@@ -523,13 +522,10 @@ func TestUnsecret(t *testing.T) {
 		select {
 		case err := <-errChan:
 			require.NoError(t, err)
-			break
 		case r := <-resultChan:
 			assert.Equal(t, "foo", r)
-			break
 		case isSecret := <-secretChan:
 			assert.False(t, isSecret)
-			break
 		}
 	}
 }
@@ -563,13 +559,10 @@ func TestSecrets(t *testing.T) {
 		select {
 		case err := <-errChan:
 			require.NoError(t, err)
-			break
 		case r := <-resultChan:
 			assert.Equal(t, "foo", r)
-			break
 		case isSecret := <-secretChan:
 			assert.True(t, isSecret)
-			break
 		}
 	}
 }
@@ -608,13 +601,10 @@ func TestSecretApply(t *testing.T) {
 		select {
 		case err := <-errChan:
 			require.NoError(t, err)
-			break
 		case r := <-resultChan:
 			assert.Equal(t, "foobar", r)
-			break
 		case isSecret := <-secretChan:
 			assert.True(t, isSecret)
-			break
 		}
 	}
 }
@@ -1114,11 +1104,53 @@ func TestJSONMarshalNested(t *testing.T) {
 	}()
 	json := JSONMarshal(out)
 	v, known, secret, deps, err := await(json)
-	assert.EqualError(t, err, "json: error calling MarshalJSON for type pulumi.AnyOutput: outputs can not be marshaled to JSON")
+	assert.EqualError(t, err, "json: error calling MarshalJSON for type *pulumi.AnyOutput: outputs can not be marshaled to JSON")
 	assert.True(t, known)
 	assert.False(t, secret)
 	assert.Nil(t, deps)
 	assert.Nil(t, v)
+}
+
+type jsonMarshalerWithUnexportedField struct {
+	field string
+}
+
+func (m jsonMarshalerWithUnexportedField) MarshalJSON() ([]byte, error) {
+	return []byte(`"` + m.field + `"`), nil
+}
+
+// Regression test for https://github.com/pulumi/pulumi/issues/17880.
+func TestJSONMarshalCustomMarshalerWithUnexportedField(t *testing.T) {
+	t.Parallel()
+
+	json := JSONMarshal(jsonMarshalerWithUnexportedField{field: "example"})
+	v, known, secret, deps, err := await(json)
+	require.NoError(t, err)
+	assert.True(t, known)
+	assert.False(t, secret)
+	assert.Nil(t, deps)
+	assert.Equal(t, `"example"`, v)
+}
+
+func TestToOutputKeepsUnexportedStructFields(t *testing.T) {
+	t.Parallel()
+
+	type withUnexportedField struct {
+		Exported   any
+		unexported string
+	}
+
+	out := ToOutput(withUnexportedField{
+		Exported:   String("exported").ToStringOutput(),
+		unexported: "unexported",
+	})
+	v, known, _, _, err := await(out)
+	require.NoError(t, err)
+	assert.True(t, known)
+	assert.Equal(t, withUnexportedField{
+		Exported:   "exported",
+		unexported: "unexported",
+	}, v)
 }
 
 func TestJSONUnmarshalBasic(t *testing.T) {

@@ -15,13 +15,56 @@
 package plugin
 
 import (
+	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 
 	"github.com/opentracing/opentracing-go/mocktracer"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/diagtest"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestCloudCredentialEnvArgument(t *testing.T) {
+	t.Setenv("PULUMI_BACKEND_URL", "https://ambient.example.com")
+	t.Setenv("PULUMI_ACCESS_TOKEN", "ambient-token")
+	constructors := []struct {
+		name       string
+		newContext func(map[string]string) (*Context, error)
+	}{
+		{"NewContext", func(credentials map[string]string) (*Context, error) {
+			return NewContext(t.Context(), nil, nil, &MockHost{}, nil, "", nil, false, nil, credentials)
+		}},
+		{"NewContextWithRoot", func(credentials map[string]string) (*Context, error) {
+			return NewContextWithRoot(t.Context(), nil, nil, &MockHost{}, "", "", nil, false, nil, nil, nil, nil, credentials)
+		}},
+		{"NewContextWithHost", func(credentials map[string]string) (*Context, error) {
+			return NewContextWithHost(t.Context(), nil, nil, &MockHost{}, "", "", nil, credentials)
+		}},
+	}
+	//nolint:paralleltest // Subtests share process credentials configured by the parent.
+	for _, constructor := range constructors {
+		t.Run(constructor.name, func(t *testing.T) {
+			for _, test := range []struct {
+				name        string
+				credentials map[string]string
+			}{
+				{"nil", nil},
+				{"token", map[string]string{"PULUMI_API": "https://helper.example.com", "PULUMI_ACCESS_TOKEN": "helper-token"}},
+				{"header only", map[string]string{"PULUMI_API": "https://helper.example.com", "PULUMI_ACCESS_TOKEN": ""}},
+				{"empty", map[string]string{}},
+			} {
+				t.Run(test.name, func(t *testing.T) {
+					ctx, err := constructor.newContext(test.credentials)
+					require.NoError(t, err)
+					defer ctx.Close()
+					assert.Equal(t, test.credentials, ctx.CloudCredentialEnv)
+				})
+			}
+		})
+	}
+}
 
 func TestContextRequest_race(t *testing.T) {
 	t.Parallel()
@@ -36,6 +79,7 @@ func TestContextRequest_race(t *testing.T) {
 		nil,                 // runtimeOptions
 		false,               // disableProviderPreview
 		mocktracer.New().StartSpan("root"),
+		nil,
 	)
 	require.NoError(t, err)
 
@@ -63,6 +107,7 @@ func TestWithoutProviderDebugging(t *testing.T) {
 		nil,
 		false,
 		mocktracer.New().StartSpan("root"),
+		nil,
 	)
 	require.NoError(t, err)
 
@@ -79,4 +124,35 @@ func TestWithoutProviderDebugging(t *testing.T) {
 	require.Equal(t, ctx.Host, view.Host)
 
 	require.Same(t, view, view.WithoutProviderDebugging())
+}
+
+// A project's package paths are relative to the project directory. A plugin
+// that starts in a subdirectory of the project must resolve them from there,
+// not from its own working directory.
+func TestNewContextRootsAtDetectedProject(t *testing.T) { //nolint:paralleltest // t.Chdir forbids t.Parallel
+	projectDir, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	componentDir := filepath.Join(projectDir, "component")
+	require.NoError(t, os.Mkdir(componentDir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(projectDir, "Pulumi.yaml"),
+		[]byte("name: project\nruntime: yaml\npackages:\n  component: ./component\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(componentDir, "PulumiPlugin.yaml"),
+		[]byte("name: component\nruntime: yaml\n"), 0o600))
+	t.Chdir(componentDir)
+
+	ctx, err := NewContext(
+		t.Context(),
+		diagtest.LogSink(t),
+		diagtest.LogSink(t),
+		&MockHost{},
+		nil,
+		componentDir,
+		nil,
+		false,
+		mocktracer.New().StartSpan("root"),
+		nil,
+	)
+	require.NoError(t, err)
+	require.Equal(t, projectDir, ctx.Root)
+	require.Equal(t, componentDir, ctx.Pwd)
 }

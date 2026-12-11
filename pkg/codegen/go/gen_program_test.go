@@ -21,6 +21,8 @@ import (
 	"strings"
 	"testing"
 
+	mapset "github.com/deckarep/golang-set/v2"
+
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 
@@ -28,7 +30,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/pulumi/pulumi/pkg/v3/codegen"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/model"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/model/format"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/syntax"
@@ -427,20 +428,12 @@ func newTestGenerator(t *testing.T, testFile string) *generator {
 
 	parser := syntax.NewParser()
 	err = parser.ParseFile(bytes.NewReader(contents), filepath.Base(path))
-	if err != nil {
-		t.Fatalf("could not read %v: %v", path, err)
-	}
-	if parser.Diagnostics.HasErrors() {
-		t.Fatalf("failed to parse files: %v", parser.Diagnostics)
-	}
+	require.NoError(t, err, "could not read %v", path)
+	require.False(t, parser.Diagnostics.HasErrors(), "failed to parse files: %v", parser.Diagnostics)
 
 	program, diags, err := pcl.BindProgram(parser.Files, schema.NewPluginLoader(utils.NewContext(testdataPath)))
-	if err != nil {
-		t.Fatalf("could not bind program: %v", err)
-	}
-	if diags.HasErrors() {
-		t.Fatalf("failed to bind program: %v", diags)
-	}
+	require.NoError(t, err)
+	require.False(t, diags.HasErrors(), "failed to bind program: %v", diags)
 
 	g := &generator{
 		program:             program,
@@ -451,7 +444,7 @@ func newTestGenerator(t *testing.T, testFile string) *generator {
 		optionalSpiller:     &optionalSpiller{},
 		inlineInvokeSpiller: &inlineInvokeSpiller{},
 		callSpiller:         &callSpiller{},
-		scopeTraversalRoots: codegen.NewStringSet(),
+		scopeTraversalRoots: mapset.NewSet[string](),
 		arrayHelpers:        make(map[string]*promptToInputArrayHelper),
 		importer:            newFileImporter(),
 	}
@@ -466,12 +459,8 @@ func parseAndBindProgram(t *testing.T,
 ) (*pcl.Program, hcl.Diagnostics, error) {
 	parser := syntax.NewParser()
 	err := parser.ParseFile(strings.NewReader(text), name)
-	if err != nil {
-		t.Fatalf("could not read %v: %v", name, err)
-	}
-	if parser.Diagnostics.HasErrors() {
-		t.Fatalf("failed to parse files: %v", parser.Diagnostics)
-	}
+	require.NoError(t, err, "could not read %v", name)
+	require.False(t, parser.Diagnostics.HasErrors(), "failed to parse files: %v", parser.Diagnostics)
 
 	return pcl.BindProgram(parser.Files, schema.NewPluginLoader(utils.NewContext(testdataPath)), options...)
 }
@@ -513,6 +502,63 @@ func main() {
 		if err != nil {
 			return err
 		}
+		return nil
+	})
+}
+`, string(files["main.go"]))
+}
+
+// A local object literal whose values are outputs must use the SDK's named map, which holds
+// outputs and is itself an Input, the same way list literals use the named array.
+func TestObjectLiteralOfOutputsUsesNamedMap(t *testing.T) {
+	t.Parallel()
+
+	source := `
+resource "src" "random:index/randomString:RandomString" {
+	length = 2
+}
+strMap = {
+	a = src.result
+}
+strList = [src.result]
+output "strs" {
+	value = strMap
+}
+output "strl" {
+	value = strList
+}`
+
+	program, diags, err := parseAndBindProgram(t, source, "object_literal_of_outputs.pp")
+	require.NoError(t, err)
+	require.False(t, diags.HasErrors())
+
+	files, diags, err := GenerateProgram(program)
+	require.NoError(t, err)
+	require.False(t, diags.HasErrors())
+
+	assert.Equal(t, `package main
+
+import (
+	"github.com/pulumi/pulumi-random/sdk/v4/go/random"
+	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+)
+
+func main() {
+	pulumi.Run(func(ctx *pulumi.Context) error {
+		src, err := random.NewRandomString(ctx, "src", &random.RandomStringArgs{
+			Length: pulumi.Int(2),
+		})
+		if err != nil {
+			return err
+		}
+		strMap := pulumi.StringMap{
+			"a": src.Result,
+		}
+		strList := pulumi.StringArray{
+			src.Result,
+		}
+		ctx.Export("strs", strMap)
+		ctx.Export("strl", strList)
 		return nil
 	})
 }
@@ -587,7 +633,7 @@ func TestReplacementTriggerInputConversion(t *testing.T) {
 		optionalSpiller:     &optionalSpiller{},
 		inlineInvokeSpiller: &inlineInvokeSpiller{},
 		callSpiller:         &callSpiller{},
-		scopeTraversalRoots: codegen.NewStringSet(),
+		scopeTraversalRoots: mapset.NewSet[string](),
 		arrayHelpers:        make(map[string]*promptToInputArrayHelper),
 		importer:            newFileImporter(),
 	}

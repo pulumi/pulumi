@@ -15,6 +15,7 @@
 package policy
 
 import (
+	"bytes"
 	"context"
 	"testing"
 
@@ -30,7 +31,6 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
-//nolint:paralleltest // uses t.Setenv
 func TestPolicyLsCmd_QueriesPolicyPacksByOrgNameNotUserName(t *testing.T) {
 	t.Setenv("PULUMI_HOME", t.TempDir())
 
@@ -40,7 +40,7 @@ func TestPolicyLsCmd_QueriesPolicyPacksByOrgNameNotUserName(t *testing.T) {
 			return "default-org", nil
 		},
 		CurrentUserF: func() (string, []string, *workspace.TokenInformation, error) {
-			t.Fatal("CurrentUser should not be called when resolving org for policy ls")
+			require.FailNow(t, "CurrentUser should not be called when resolving org for policy ls")
 			return "", nil, nil, nil
 		},
 		ListPolicyPacksF: func(
@@ -59,7 +59,7 @@ func TestPolicyLsCmd_QueriesPolicyPacksByOrgNameNotUserName(t *testing.T) {
 	lm := &cmdBackend.MockLoginManager{
 		LoginF: func(
 			context.Context, pkgWorkspace.Context, diag.Sink,
-			string, *workspace.Project, bool, bool, colors.Colorization,
+			string, *workspace.Project, bool, bool, colors.Colorization, ...cmdBackend.LoginOption,
 		) (backend.Backend, error) {
 			return be, nil
 		},
@@ -72,4 +72,42 @@ func TestPolicyLsCmd_QueriesPolicyPacksByOrgNameNotUserName(t *testing.T) {
 	err := cmd.ExecuteContext(t.Context())
 	require.NoError(t, err)
 	assert.Equal(t, "default-org", queriedOrgName)
+}
+
+func samplePolicyPacks() []apitype.PolicyPackWithVersions {
+	return []apitype.PolicyPackWithVersions{
+		{
+			Name:        "aws-guardrails",
+			DisplayName: "AWS Guardrails",
+			Versions:    []int{1, 2, 3},
+			VersionTags: []string{"1.0.0", "2.0.0", "3.1.0"},
+		},
+		{Name: "tagging", DisplayName: "Tagging", Versions: []int{7}, VersionTags: []string{"7.0.0"}},
+	}
+}
+
+func TestPolicyList_DefaultOutput(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	require.NoError(t, formatPolicyPacksConsole(&buf, samplePolicyPacks()))
+	out := buf.String()
+
+	assert.Contains(t, out, "NAME")
+	assert.Contains(t, out, "VERSIONS")
+	assert.Contains(t, out, "aws-guardrails")
+	assert.Contains(t, out, "1.0.0, 2.0.0, 3.1.0")
+	assert.Contains(t, out, "tagging")
+	assert.Contains(t, out, "7.0.0")
+}
+
+func TestPolicyList_JSONOutput(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	require.NoError(t, formatPolicyPacksJSON(&buf, samplePolicyPacks()))
+	assert.JSONEq(t, `[
+		{"name": "aws-guardrails", "versions": ["1.0.0", "2.0.0", "3.1.0"]},
+		{"name": "tagging", "versions": ["7.0.0"]}
+	]`, buf.String())
 }

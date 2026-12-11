@@ -58,7 +58,7 @@ func valueKey(v property.Value) string {
 }
 
 func writeValueKey(b *strings.Builder, v property.Value) {
-	if v.Secret() {
+	if v.IsSecret() {
 		b.WriteString("secret:")
 	}
 	if deps := v.Dependencies(); len(deps) > 0 {
@@ -71,7 +71,7 @@ func writeValueKey(b *strings.Builder, v property.Value) {
 		fmt.Fprintf(b, "archive:%s", v.AsArchive().Hash)
 	case v.IsArray():
 		b.WriteString("[")
-		for _, e := range v.AsArray().AsSlice() {
+		for _, e := range v.AsArray().All() {
 			writeValueKey(b, e)
 			b.WriteString(",")
 		}

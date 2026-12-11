@@ -60,8 +60,7 @@ func parseTemplateURL(templateName string) (*registry.URLInfo, error) {
 	if registry.IsRegistryURL(templateName) {
 		urlInfo, err := registry.ParseRegistryURL(templateName)
 		if err != nil {
-			var invalidRegistryURL *registry.InvalidRegistryURLError
-			if errors.As(err, &invalidRegistryURL) {
+			if invalidRegistryURL, ok := errors.AsType[*registry.InvalidRegistryURLError](err); ok {
 				// Wrap this particular error reason because formats other than the
 				// full registry:// URL format are supported by `pulumi new`.
 				if strings.Contains(invalidRegistryURL.Reason, "expected format") {
@@ -80,8 +79,7 @@ func parseTemplateURL(templateName string) (*registry.URLInfo, error) {
 	// 2. Try parsing as a partial registry URL
 	urlInfo, err := registry.ParsePartialRegistryURL(templateName, "templates")
 	if err != nil {
-		var missingVersion *registry.MissingVersionAfterAtSignError
-		if errors.As(err, &missingVersion) {
+		if _, ok := errors.AsType[*registry.MissingVersionAfterAtSignError](err); ok {
 			return nil, err
 		}
 
@@ -119,8 +117,10 @@ func NewTemplateMatcher(urlInfo *registry.URLInfo, templateName string) func(Tem
 }
 
 // Sharing one registry across fetches costs one backend lookup, not one per fetch.
-func defaultRegistry(ctx context.Context, e env.Env) registry.Registry {
-	return cmdCmd.NewDefaultRegistry(ctx, cmdBackend.DefaultLoginManager, pkgWorkspace.Instance, nil, cmdutil.Diag(), e)
+func defaultRegistry(
+	ctx context.Context, ws pkgWorkspace.Context, lm cmdBackend.LoginManager, e env.Env,
+) registry.Registry {
+	return cmdCmd.NewDefaultRegistry(ctx, lm, ws, nil, cmdutil.Diag(), e)
 }
 
 func (f *fetch) listRegistry(
@@ -307,14 +307,16 @@ func (r registryTemplate) GetTemplateName() string { return r.Name() }
 func (r registryTemplate) GetSource() string       { return r.t.Source }
 func (r registryTemplate) GetPublisher() string    { return r.t.Publisher }
 
-func (f *fetch) listOrgTemplates(ctx context.Context, templateName string, e env.Env, c *cleanup) {
+func (f *fetch) listOrgTemplates(
+	ctx context.Context, ws pkgWorkspace.Context, lm cmdBackend.LoginManager,
+	templateName string, e env.Env, c *cleanup,
+) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		f.addError(fmt.Errorf("getting current working directory: %w", err))
 		return
 	}
 
-	ws := pkgWorkspace.Instance
 	project, _, err := ws.ReadProject(cwd)
 	if err != nil && !errors.Is(err, workspace.ErrProjectNotFound) {
 		f.addError(fmt.Errorf("could not read the current project: %w", err))
@@ -327,7 +329,7 @@ func (f *fetch) listOrgTemplates(ctx context.Context, templateName string, e env
 		return
 	}
 
-	b, err := cmdBackend.DefaultLoginManager.Current(ctx, ws, cmdutil.Diag(), url, project, false)
+	b, err := lm.Current(ctx, ws, cmdutil.Diag(), url, project, false)
 	if err != nil {
 		if !errors.Is(err, backenderr.MissingEnvVarForNonInteractiveError{}) {
 			f.addError(fmt.Errorf("could not get the current backend: %w", err))
@@ -368,7 +370,7 @@ func (f *fetch) listOrgTemplates(ctx context.Context, templateName string, e env
 	handleOrg := func(org string) {
 		slog.InfoContext(ctx, "Checking for templates", "org", org)
 		orgTemplates, err := b.ListTemplates(ctx, org)
-		if apiError := new(apitype.ErrorResponse); errors.As(err, &apiError) {
+		if apiError, ok := errors.AsType[*apitype.ErrorResponse](err); ok {
 			// This is what happens when we try to access org templates for an org that hasn't enabled org templates.
 			if apiError.Code == 402 {
 				slog.InfoContext(ctx, "does not have access to org templates", "org", org, "code", apiError.Code)
@@ -535,7 +537,7 @@ func writeTar(ctx context.Context, reader *tar.Reader, dst string) error {
 				return fmt.Errorf("invalid file mode for %q: %02x", header.Name, header.Mode)
 			}
 
-			fileMode := os.FileMode(header.Mode) //nolint:gosec // We checked the overflow
+			fileMode := os.FileMode(header.Mode)
 			err := os.Mkdir(target, fileMode)
 			if err != nil && !errors.Is(err, fs.ErrExist) {
 				return err
@@ -546,7 +548,7 @@ func writeTar(ctx context.Context, reader *tar.Reader, dst string) error {
 				return fmt.Errorf("invalid file mode for %q: %02x", header.Name, header.Mode)
 			}
 
-			fileMode := os.FileMode(header.Mode) //nolint:gosec // We checked the overflow
+			fileMode := os.FileMode(header.Mode)
 			f, err := os.OpenFile(target, os.O_CREATE|os.O_RDWR, fileMode)
 			if err != nil {
 				return err

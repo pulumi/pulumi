@@ -35,9 +35,11 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/pkg/v3/util"
 	"github.com/pulumi/pulumi/pkg/v3/util/cmdutil"
+	"github.com/pulumi/pulumi/pkg/v3/util/progress"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	diagutils "github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
@@ -67,6 +69,7 @@ func New(
 		pkgworkspace,
 		pctx, stdout, stderr,
 		options, parentSpan,
+		progress.NewGroup(stderr),
 		new(sync.Mutex),
 		map[string][]schema.PackageReference{},
 	}
@@ -84,6 +87,7 @@ type Workspace struct {
 	stdout, stderr io.Writer
 	options        Options
 	parentSpan     opentracing.Span
+	bars           *progress.Group
 
 	unlinkedProjectsM *sync.Mutex
 	unlinkedProjects  map[string][]schema.PackageReference
@@ -160,7 +164,7 @@ func (Workspace) IsExecutable(ctx context.Context, binaryPath string) (bool, err
 // Download a plugin onto disk, returning the path the plugin was downloaded to.
 func (w Workspace) DownloadPlugin(
 	ctx context.Context, pluginSpec workspace.PluginDescriptor,
-) (string, func(done bool), error) {
+) (string, func(done bool) error, error) {
 	tracer := otel.Tracer("pulumi-cli")
 	ctx, span := diagutils.StartSpan(ctx, tracer, "download-plugin",
 		trace.WithAttributes(attribute.String("plugin", pluginSpec.Name)))
@@ -177,8 +181,8 @@ func (w Workspace) DownloadPlugin(
 
 	wrapper := func(stream io.ReadCloser, size int64) io.ReadCloser {
 		// Renders a progress bar to stderr in interactive terminals and prints a plain message otherwise.
-		return workspace.ReadCloserProgressBar(
-			stream, w.stderr, size, "Downloading provider "+pluginSpec.Name, diagutils.GetGlobalColorization())
+		return w.bars.Wrap(
+			stream, size, "Downloading provider "+pluginSpec.Name, diagutils.GetGlobalColorization())
 	}
 
 	retry := func(err error, attempt int, limit int, delay time.Duration) {
@@ -198,8 +202,8 @@ func (w Workspace) DownloadPlugin(
 	// is what finishes the bar.
 	var unpackStream io.ReadCloser = downloadedFile
 	if fi, statErr := downloadedFile.Stat(); statErr == nil {
-		unpackStream = workspace.ReadCloserProgressBar(
-			downloadedFile, w.stderr, fi.Size(),
+		unpackStream = w.bars.Wrap(
+			downloadedFile, fi.Size(),
 			"Unpacking provider "+pluginSpec.Name, diagutils.GetGlobalColorization())
 	}
 	cleanup, err := pluginstorage.UnpackContents(
@@ -210,7 +214,7 @@ func (w Workspace) DownloadPlugin(
 	}
 	outDir, err := pluginSpec.DirPath()
 	if err != nil {
-		cleanup(false)
+		contract.IgnoreError(cleanup(false))
 		return "", nil, err
 	}
 	return filepath.Join(outDir, pluginSpec.SubDir()), cleanup, nil
@@ -238,6 +242,19 @@ func (w Workspace) GenerateLocalSDK(
 	var schemaSpec schema.PackageSpec
 	if err := json.Unmarshal(schemaResponse.Schema, &schemaSpec); err != nil {
 		return workspace.LinkablePackageDescriptor{}, err
+	}
+
+	// Mirror the plugin-version fallback in [schema.pluginLoader.LoadPackageReferenceV2]: if the provider
+	// didn't embed a version in its schema, use the resolved plugin version so SupportPack binding has
+	// something to validate against. Parameterized schemas have their own decoupled version.
+	if schemaSpec.Version == "" && schemaSpec.Parameterization == nil {
+		info, err := provider.GetPluginInfo(ctx)
+		if err != nil {
+			return workspace.LinkablePackageDescriptor{}, err
+		}
+		if info.Version != nil {
+			schemaSpec.Version = info.Version.String()
+		}
 	}
 
 	boundSchema, err := bindSpec(schemaSpec, schema.NewPluginLoader(w.pctx))
@@ -381,7 +398,7 @@ func (w Workspace) servers(
 	}
 
 	host := cachedLoaderHost{Host: w.pctx.Host, refs: refs}
-	pctx, err := plugin.NewContextWithHost(ctx, d, d, host, dir, dir, w.parentSpan)
+	pctx, err := plugin.NewContextWithHost(ctx, d, d, host, dir, dir, w.parentSpan, w.pctx.CloudCredentialEnv)
 	if err != nil {
 		return servers{}, err
 	}
@@ -457,12 +474,17 @@ func (w Workspace) RunPackage(
 		Color: diagutils.GetGlobalColorization(),
 	})
 
-	pctx, err := plugin.NewContextWithHost(ctx, d, d, w.pctx.Host, rootDir, rootDir, w.parentSpan)
-	pctx.CloudCredentialEnv = w.pctx.CloudCredentialEnv
+	// The host owns the provider and stops it when the host closes, so the provider must not be tied to ctx. Callers
+	// such as `pulumi install` cancel ctx once the install walk finishes, which would otherwise kill a provider run by
+	// a language host before the host can shut it down, and the host would report it as having exited prematurely.
+	pctx, err := plugin.NewContextWithHost(
+		context.WithoutCancel(ctx), d, d, w.pctx.Host, rootDir, rootDir, w.parentSpan, w.pctx.CloudCredentialEnv)
 	if err != nil {
 		return nil, fmt.Errorf("could not start context for plugin at %q: %w", pluginPath, err)
 	}
-	p, err := plugin.NewProviderFromPath(w.pctx.Host, pctx, pluginPath)
+	pctx.DialOptions = w.pctx.DialOptions
+	pctx.DebugTraceMutex = w.pctx.DebugTraceMutex
+	p, err := w.pctx.Host.ProviderFromPath(pctx, pluginPath, env.Global())
 	if err != nil {
 		return nil, fmt.Errorf("could not run plugin at %q: %w", pluginPath, err)
 	}
@@ -487,7 +509,7 @@ func bindSpec(spec schema.PackageSpec, loader schema.Loader) (*schema.Package, e
 		return nil, err
 	}
 	if diags.HasErrors() {
-		return nil, diags
+		return nil, errors.Join(diags.Errs()...)
 	}
 	return pkg, nil
 }
@@ -517,9 +539,10 @@ func (p pluginProvider) GetSchema(
 		return plugin.GetSchemaResponse{}, err
 	}
 
-	// Git based plugins are allowed to not be self-referential: know their version
-	// and pluginDownloadURL. That requires the launching infrastructure to inject
-	// that information into the returned schema.
+	// Git based plugins and plugins with an explicit pluginDownloadURL are allowed to
+	// not be self-referential: know their version and pluginDownloadURL. That requires
+	// the launching infrastructure to inject that information into the returned
+	// schema, mirroring what [packages.SchemaFromSchemaSource] does for `package add`.
 	//
 	// TODO[https://github.com/pulumi/pulumi/issues/21258]: Download lock files would
 	// allow us to push this deeper through the plugin loading process.
@@ -527,8 +550,9 @@ func (p pluginProvider) GetSchema(
 	if p.originalSpec.Version != "" {
 		source += "@" + p.originalSpec.Version
 	}
-	pd, err := workspace.NewPluginDescriptor(ctx, source, apitype.ResourcePlugin, nil, "", nil)
-	if err != nil || !pd.IsGitPlugin() {
+	pd, err := workspace.NewPluginDescriptor(ctx, source, apitype.ResourcePlugin, nil,
+		p.originalSpec.PluginDownloadURL, nil)
+	if err != nil || pd.PluginDownloadURL == "" {
 		return resp, nil
 	}
 
@@ -546,7 +570,9 @@ func (p pluginProvider) GetSchema(
 	}
 
 	pkgSpec.PluginDownloadURL = pd.PluginDownloadURL
-	if pd.Version != nil {
+	// Git based plugins don't know their own version, so inject it. Other plugins
+	// self-report their version in their schema, which we leave alone.
+	if pd.IsGitPlugin() && pd.Version != nil {
 		pkgSpec.Version = pd.Version.String()
 	}
 	if pkgSpec.Namespace == "" {

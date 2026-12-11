@@ -16,6 +16,8 @@ package ui
 
 import (
 	"bytes"
+	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -63,10 +65,34 @@ func TestConfirmDeletion(t *testing.T) {
 		var w, out bytes.Buffer
 		err := ConfirmDeletion(false /*yes*/, true /*interactive*/, "prompt", "my-thing", &w,
 			display.Options{Color: colors.Never, Stdin: strings.NewReader("nope\n"), Stdout: &out})
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.True(t, result.IsBail(err), "declining must return a bail error")
 		assert.Contains(t, w.String(), "confirmation declined")
 	})
+}
+
+//nolint:paralleltest // replaces os.Stdin and os.Stdout
+func TestPromptForValueBailsOnForbiddenError(t *testing.T) {
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	_, err = w.WriteString("some-project\n")
+	require.NoError(t, err)
+	require.NoError(t, w.Close())
+	outR, outW, err := os.Pipe()
+	require.NoError(t, err)
+	oldStdin, oldStdout := os.Stdin, os.Stdout
+	os.Stdin, os.Stdout = r, outW
+	t.Cleanup(func() {
+		os.Stdin, os.Stdout = oldStdin, oldStdout
+		require.NoError(t, outW.Close())
+		require.NoError(t, outR.Close())
+	})
+
+	forbidden := backenderr.ForbiddenError{Err: errors.New("access to org denied")}
+	_, err = PromptForValue(false /*yes*/, "Project name", "default-name", false, /*secret*/
+		func(value string) error { return forbidden },
+		display.Options{Color: colors.Never})
+	require.ErrorIs(t, err, backenderr.ErrForbidden)
 }
 
 // failingReader fails the test if anything tries to read from it
@@ -74,6 +100,6 @@ type failingReader struct{ t *testing.T }
 
 func (r failingReader) Read([]byte) (int, error) {
 	r.t.Helper()
-	r.t.Fatal("stdin should not be read")
+	require.FailNow(r.t, "stdin should not be read")
 	return 0, nil
 }

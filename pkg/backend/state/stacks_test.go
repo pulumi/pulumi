@@ -169,7 +169,7 @@ func TestCurrentStack(t *testing.T) {
 	t.Run("legacy cloud selection is ignored on local backend", func(t *testing.T) {
 		t.Parallel()
 		settings := &pkgWorkspace.Settings{
-			Stack: "cloud-org/my-project/my-stack",
+			Stack: "cloud-org/my-project/my-stack", //nolint:staticcheck
 		}
 		ws := &pkgWorkspace.MockContext{
 			NewF: func(string) (pkgWorkspace.W, error) {
@@ -188,7 +188,7 @@ func TestCurrentStack(t *testing.T) {
 				return nil, errors.New("organization name must be 'organization'")
 			},
 			GetStackF: func(context.Context, backend.StackReference) (backend.Stack, error) {
-				t.Fatal("GetStack should not be called for a legacy selection from another backend")
+				require.FailNow(t, "GetStack should not be called for a legacy selection from another backend")
 				return nil, nil
 			},
 		}
@@ -269,7 +269,7 @@ func TestCurrentStack(t *testing.T) {
 		}
 
 		_, err := CurrentStack(ctx, ws, be)
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Contains(t, err.Error(), "organization name must be 'organization'")
 	})
 

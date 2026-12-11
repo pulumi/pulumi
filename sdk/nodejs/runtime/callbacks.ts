@@ -34,6 +34,7 @@ import {
     Resource,
     ResourceHook,
     ResourceOptions,
+    StateMigration,
     ResourceTransform,
     ResourceTransformArgs,
     URN,
@@ -53,12 +54,14 @@ import {
 } from "./rpc";
 import { debuggablePromise } from "./debuggable";
 import { grpcChannelOptions, rpcKeepAlive } from "./settings";
+import { runStateMigration } from "./stateMigration";
 import { Http2Server, Http2Session } from "http2";
 
 type CallbackFunction = (args: Uint8Array) => Promise<jspb.Message>;
 
 export interface ICallbackServer {
     registerTransform(callback: ResourceTransform): Promise<callproto.Callback>;
+    registerStateMigration(callback: StateMigration): Promise<callproto.Callback>;
     registerStackTransform(callback: ResourceTransform): void;
     registerStackInvokeTransform(callback: InvokeTransform): void;
     registerStackInvokeTransformAsync(callback: InvokeTransform): Promise<callproto.Callback>;
@@ -271,6 +274,7 @@ export class CallbackServer implements ICallbackServer {
             ropts.replaceWith = opts.getReplaceWithList().map((dep) => new DependencyResource(dep));
             ropts.dependsOn = opts.getDependsOnList().map((dep) => new DependencyResource(dep));
             ropts.ignoreChanges = opts.getIgnoreChangesList();
+            ropts.hideDiffs = opts.getHideDiffList();
             ropts.parent = request.getParent() !== "" ? new DependencyResource(request.getParent()) : undefined;
             ropts.pluginDownloadURL = opts.getPluginDownloadUrl() !== "" ? opts.getPluginDownloadUrl() : undefined;
             ropts.protect = opts.getProtect();
@@ -300,7 +304,7 @@ export class CallbackServer implements ICallbackServer {
                 response.setProperties(request.getProperties());
                 response.setOptions(request.getOptions());
             } else {
-                const mprops = await serializeProperties("props", result.props);
+                const mprops = await serializeProperties("props", result.props, { keepOutputValues: true });
                 response.setProperties(gstruct.Struct.fromJavaScript(mprops));
 
                 // Copy the options over.
@@ -358,6 +362,9 @@ export class CallbackServer implements ICallbackServer {
                     }
                     if (result.opts.ignoreChanges !== undefined) {
                         opts.setIgnoreChangesList(result.opts.ignoreChanges);
+                    }
+                    if (result.opts.hideDiffs !== undefined) {
+                        opts.setHideDiffList(result.opts.hideDiffs);
                     }
                     if (result.opts.pluginDownloadURL !== undefined) {
                         opts.setPluginDownloadUrl(result.opts.pluginDownloadURL);
@@ -442,10 +449,50 @@ export class CallbackServer implements ICallbackServer {
         };
         const uuid = randomUUID();
         this._callbacks.set(uuid, tryCb);
+        const monitor = this._monitor as any;
+        if (typeof monitor.recordTransformCallback === "function") {
+            monitor.recordTransformCallback(uuid, transform);
+        }
         const req = new Callback();
         req.setToken(uuid);
         req.setTarget(await this._target);
         return req;
+    }
+
+    async registerStateMigration(migration: StateMigration): Promise<callproto.Callback> {
+        const cb = async (bytes: Uint8Array): Promise<jspb.Message> => {
+            const request = resproto.StateMigrationRequest.deserializeBinary(bytes);
+            const oldState = JSON.parse(Buffer.from(request.getOldState_asU8()).toString("utf8")) as Record<
+                string,
+                any
+            >[];
+
+            const result = await runStateMigration(request.getUrn(), () =>
+                migration({
+                    urn: request.getUrn(),
+                    oldState,
+                }),
+            );
+
+            const response = new resproto.StateMigrationResponse();
+            if (result === undefined) {
+                return response;
+            }
+
+            response.setNewState(Buffer.from(JSON.stringify(result.newState), "utf8"));
+            const successors = response.getSuccessorsMap();
+            for (const [oldUrn, newUrn] of Object.entries(result.successors ?? {})) {
+                successors.set(oldUrn, newUrn);
+            }
+            return response;
+        };
+
+        const token = randomUUID();
+        this._callbacks.set(token, cb);
+        const callback = new Callback();
+        callback.setToken(token);
+        callback.setTarget(await this._target);
+        return callback;
     }
 
     registerStackTransform(transform: ResourceTransform): void {
@@ -539,6 +586,10 @@ export class CallbackServer implements ICallbackServer {
         };
         const uuid = randomUUID();
         this._callbacks.set(uuid, tryCb);
+        const monitor = this._monitor as any;
+        if (typeof monitor.recordTransformCallback === "function") {
+            monitor.recordTransformCallback(uuid, transform);
+        }
         const req = new Callback();
         req.setToken(uuid);
         req.setTarget(await this._target);

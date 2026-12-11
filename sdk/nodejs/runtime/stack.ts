@@ -13,13 +13,15 @@
 // limitations under the License.
 
 import * as asset from "../asset";
+import { isErrorAlreadyReported } from "../cmd/run/error";
 import { warn } from "../log";
 import { getProject, getStack } from "../metadata";
 import { Inputs, Output, output } from "../output";
 import { ComponentResource, Resource, ResourceTransform, ResourceTransformation } from "../resource";
 import { InvokeTransform } from "../invoke";
-import { getCallbacks, isDryRun, setRootResource } from "./settings";
+import { getCallbacks, setRootResource } from "./settings";
 import { getStore, setStackResource, getStackResource as stateGetStackResource } from "./state";
+import { ensureNotInStateMigration } from "./stateMigration";
 
 /**
  * The type name that should be used to construct the root component in the tree
@@ -73,19 +75,24 @@ export class Stack extends ComponentResource<Inputs> {
         // Set the global reference to the stack resource before invoking this init() function
         setStackResource(this);
 
-        let outputs: Inputs | undefined;
+        let outputs: Inputs;
         try {
             const inputs = await args.init();
-            outputs = await massage(undefined, inputs, []);
-        } finally {
             // We want to expose stack outputs as simple pojo objects (including Resources).  This
             // helps ensure that outputs can point to resources, and that that is stored and
             // presented as something reasonable, and not as just an id/urn in the case of
             // Resources.
-            super.registerOutputs(outputs);
+            outputs = await massage(undefined, inputs, []);
+        } catch (err) {
+            if (!isErrorAlreadyReported(err)) {
+                // If we caught an error here, outputs is undefined.
+                super.registerOutputs();
+            }
+            throw err;
         }
 
-        return outputs!;
+        super.registerOutputs(outputs);
+        return outputs;
     }
 }
 
@@ -161,12 +168,9 @@ async function massageComplex(prop: any, objectStack: any[]): Promise<any> {
         // Emit a resource as a normal pojo.  But filter out all our internal properties so that
         // they don't clutter the display/checkpoint with values not relevant to the application.
         //
-        // In preview only, we mark the POJO with "@isPulumiResource" to indicate that it is derived
-        // from a resource. This allows the engine to perform resource-specific filtering of unknowns
-        // from output diffs during a preview. This filtering is not necessary during an update because
-        // all property values are known.
-        const pojo = await serializeAllKeys((n) => !n.startsWith("__"));
-        return !isDryRun() ? pojo : { ...pojo, "@isPulumiResource": true };
+        // The POJO must be the same shape in previews and updates, otherwise the stack outputs recorded
+        // in an update plan will never match the outputs of the update that executes it.
+        return await serializeAllKeys((n) => !n.startsWith("__"));
     }
 
     if (prop instanceof Array) {
@@ -197,6 +201,8 @@ async function massageComplex(prop: any, objectStack: any[]): Promise<any> {
  * stack.
  */
 export function registerStackTransformation(t: ResourceTransformation) {
+    ensureNotInStateMigration("register stack transformation");
+
     const stackResource = getStackResource();
     if (!stackResource) {
         throw new Error("The root stack resource was referenced before it was initialized.");
@@ -209,6 +215,8 @@ export function registerStackTransformation(t: ResourceTransformation) {
  * stack.
  */
 export function registerResourceTransform(t: ResourceTransform): void {
+    ensureNotInStateMigration("register resource transform");
+
     if (!getStore().supportsTransforms) {
         throw new Error("The Pulumi CLI does not support transforms. Please update the Pulumi CLI");
     }
@@ -234,6 +242,8 @@ export function registerStackTransform(t: ResourceTransform) {
  * Add a transformation to all future invoke calls in this Pulumi stack.
  */
 export function registerInvokeTransform(t: InvokeTransform): void {
+    ensureNotInStateMigration("register invoke transform");
+
     if (!getStore().supportsInvokeTransforms) {
         throw new Error("The Pulumi CLI does not support transforms. Please update the Pulumi CLI");
     }

@@ -28,8 +28,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+	"unsafe"
 
-	fxs "github.com/pgavlin/fx/v2/slices"
 	"go.opentelemetry.io/otel"
 
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
@@ -304,6 +304,12 @@ func SerializeDeploymentWithMetadata(
 			Error:   snap.Metadata.IntegrityErrorMetadata.Error,
 		}
 	}
+	if snap.Metadata.ManualEditMetadata != nil {
+		metadata.ManualEditMetadata = &apitype.SnapshotManualEditMetadataV1{
+			Command: snap.Metadata.ManualEditMetadata.Command,
+			Flags:   snap.Metadata.ManualEditMetadata.Flags,
+		}
+	}
 
 	var snippets []apitype.SnippetV1
 	if len(snap.Snippets) > 0 {
@@ -538,18 +544,34 @@ func DeserializeStackOutputs(
 		return nil, nil
 	}
 
-	secretsManager, err := initializeSecretsManager(ctx, deployment, secretsProv)
+	return DecryptStackOutputs(ctx, stackResource.Outputs, deployment.SecretsProviders, secretsProv)
+}
+
+// DecryptStackOutputs deserializes the serialized outputs of a root stack resource. It resolves
+// secret values with the secrets manager that secretsProviders describes.
+func DecryptStackOutputs(
+	ctx context.Context,
+	outputs map[string]any,
+	secretsProviders *apitype.SecretsProvidersV1,
+	secretsProv secrets.Provider,
+) (resource.PropertyMap, error) {
+	secretsManager, err := initializeSecretsManager(ctx, secretsProviders, secretsProv)
 	if err != nil {
 		return nil, err
 	}
 
-	return BatchDecrypt(
-		ctx,
-		secretsManager,
-		func(ctx context.Context, dec config.Decrypter) (resource.PropertyMap, error) {
-			return DeserializeProperties(stackResource.Outputs, dec)
-		},
-	)
+	dec, err := primeDecrypter(ctx, secretsManager, func(ctx context.Context, dec BatchDecrypter) error {
+		for _, prop := range outputs {
+			if err := enqueueCiphertexts(ctx, dec, prop); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return DeserializeProperties(outputs, dec)
 }
 
 // DeserializeDeploymentV3 deserializes a typed DeploymentV3 into a `deploy.Snapshot`.
@@ -568,44 +590,60 @@ func DeserializeDeploymentV3(
 		return nil, err
 	}
 
-	secretsManager, err := initializeSecretsManager(ctx, deployment, secretsProv)
+	secretsManager, err := initializeSecretsManager(ctx, deployment.SecretsProviders, secretsProv)
 	if err != nil {
 		return nil, err
 	}
 
-	type deserializedData struct {
-		resources []*pkgresource.State
-		ops       []pkgresource.Operation
+	// Pre-pass: walk the serialised deployment and prime the batch decrypter with every encrypted
+	// ciphertext in one round-trip. The subsequent per-value DecryptValue calls inside the normal
+	// deserialize walk are then served from the batch's local cache for free.
+	enqueueResource := func(ctx context.Context, dec BatchDecrypter, res apitype.ResourceV3) error {
+		for _, prop := range res.Inputs {
+			if err := enqueueCiphertexts(ctx, dec, prop); err != nil {
+				return err
+			}
+		}
+		for _, prop := range res.Outputs {
+			if err := enqueueCiphertexts(ctx, dec, prop); err != nil {
+				return err
+			}
+		}
+		return enqueueCiphertexts(ctx, dec, res.ReplacementTrigger)
 	}
-
-	data, err := BatchDecrypt(
-		ctx,
-		secretsManager,
-		func(ctx context.Context, dec config.Decrypter) (deserializedData, error) {
-			// For every serialized resource vertex, create a ResourceDeployment out of it.
-			resources := slice.Prealloc[*pkgresource.State](len(deployment.Resources))
-			for _, res := range deployment.Resources {
-				desres, err := DeserializeResource(res, dec)
-				if err != nil {
-					return deserializedData{}, err
-				}
-				resources = append(resources, desres)
+	dec, err := primeDecrypter(ctx, secretsManager, func(ctx context.Context, dec BatchDecrypter) error {
+		for _, res := range deployment.Resources {
+			if err := enqueueResource(ctx, dec, res); err != nil {
+				return err
 			}
-
-			ops := slice.Prealloc[pkgresource.Operation](len(deployment.PendingOperations))
-			for _, op := range deployment.PendingOperations {
-				desop, err := DeserializeOperation(op, dec)
-				if err != nil {
-					return deserializedData{}, err
-				}
-				ops = append(ops, desop)
+		}
+		for _, op := range deployment.PendingOperations {
+			if err := enqueueResource(ctx, dec, op.Resource); err != nil {
+				return err
 			}
-
-			return deserializedData{resources: resources, ops: ops}, nil
-		},
-	)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
+	}
+
+	resources := slice.Prealloc[*pkgresource.State](len(deployment.Resources))
+	for _, res := range deployment.Resources {
+		desres, err := DeserializeResource(res, dec)
+		if err != nil {
+			return nil, err
+		}
+		resources = append(resources, desres)
+	}
+
+	ops := slice.Prealloc[pkgresource.Operation](len(deployment.PendingOperations))
+	for _, op := range deployment.PendingOperations {
+		desop, err := DeserializeOperation(op, dec)
+		if err != nil {
+			return nil, err
+		}
+		ops = append(ops, desop)
 	}
 
 	metadata := deploy.SnapshotMetadata{}
@@ -614,6 +652,12 @@ func DeserializeDeploymentV3(
 			Version: deployment.Metadata.IntegrityErrorMetadata.Version,
 			Command: deployment.Metadata.IntegrityErrorMetadata.Command,
 			Error:   deployment.Metadata.IntegrityErrorMetadata.Error,
+		}
+	}
+	if deployment.Metadata.ManualEditMetadata != nil {
+		metadata.ManualEditMetadata = &deploy.SnapshotManualEditMetadata{
+			Command: deployment.Metadata.ManualEditMetadata.Command,
+			Flags:   deployment.Metadata.ManualEditMetadata.Flags,
 		}
 	}
 
@@ -625,23 +669,23 @@ func DeserializeDeploymentV3(
 		}
 	}
 	return deploy.NewSnapshot(
-		*manifest, secretsManager, data.resources, data.ops, metadata, snippets, deployment.Extensions,
+		*manifest, secretsManager, resources, ops, metadata, snippets, deployment.Extensions,
 	), nil
 }
 
 // initializeSecretsManager initializes the secrets manager for a deployment.
 func initializeSecretsManager(
 	ctx context.Context,
-	deployment apitype.DeploymentV3,
+	secretsProviders *apitype.SecretsProvidersV1,
 	secretsProv secrets.Provider,
 ) (secrets.Manager, error) {
 	var secretsManager secrets.Manager
-	if deployment.SecretsProviders != nil && deployment.SecretsProviders.Type != "" {
+	if secretsProviders != nil && secretsProviders.Type != "" {
 		if secretsProv == nil {
 			return nil, errors.New("deployment uses a SecretsProvider but no SecretsProvider was provided")
 		}
 
-		sm, err := secretsProv.OfType(ctx, deployment.SecretsProviders.Type, deployment.SecretsProviders.State)
+		sm, err := secretsProv.OfType(ctx, secretsProviders.Type, secretsProviders.State)
 		if err != nil {
 			return nil, err
 		}
@@ -692,10 +736,6 @@ func SerializeResource(
 		return apitype.ResourceV3{}, false, err
 	}
 
-	stackTrace := slices.Collect(fxs.Map(res.StackTrace, func(frame pkgresource.StackFrame) apitype.StackFrameV1 {
-		return apitype.StackFrameV1{SourcePosition: frame.SourcePosition}
-	}))
-
 	v3Resource := apitype.ResourceV3{
 		URN:                     res.URN,
 		Custom:                  res.Custom,
@@ -724,7 +764,7 @@ func SerializeResource(
 		Created:                 res.Created,
 		Modified:                res.Modified,
 		SourcePosition:          res.SourcePosition,
-		StackTrace:              stackTrace,
+		StackTrace:              append([]apitype.StackFrameV1(nil), res.StackTrace...),
 		HideDiff:                res.HideDiff,
 		IgnoreChanges:           res.IgnoreChanges,
 		ReplaceOnChanges:        res.ReplaceOnChanges,
@@ -864,7 +904,8 @@ func SerializePropertyValue(ctx context.Context, prop resource.PropertyValue, en
 		} else {
 			// If the encrypter is a batchEncrypter, use the Enqueue method to asynchronously encrypt the secret value.
 			if batchEncrypter, ok := enc.(BatchEncrypter); ok {
-				err = batchEncrypter.Enqueue(ctx, prop.SecretValue(), plaintext, &secret)
+				id := SecretID(uintptr(unsafe.Pointer(prop.SecretValue())))
+				err = batchEncrypter.Enqueue(ctx, id, plaintext, &secret)
 				if err != nil {
 					return nil, fmt.Errorf("enqueuing secret value for encryption: %w", err)
 				}
@@ -933,10 +974,6 @@ func DeserializeResource(res apitype.ResourceV3, dec config.Decrypter) (*pkgreso
 		return nil, fmt.Errorf("resource '%s' has 'custom' false but non-empty ID", res.URN)
 	}
 
-	stackTrace := slices.Collect(fxs.Map(res.StackTrace, func(frame apitype.StackFrameV1) pkgresource.StackFrame {
-		return pkgresource.StackFrame{SourcePosition: frame.SourcePosition}
-	}))
-
 	return pkgresource.NewState{
 			Type:                    res.Type,
 			URN:                     res.URN,
@@ -965,7 +1002,7 @@ func DeserializeResource(res apitype.ResourceV3, dec config.Decrypter) (*pkgreso
 			Created:                 res.Created,
 			Modified:                res.Modified,
 			SourcePosition:          res.SourcePosition,
-			StackTrace:              stackTrace,
+			StackTrace:              append([]pkgresource.StackFrame(nil), res.StackTrace...),
 			IgnoreChanges:           res.IgnoreChanges,
 			HideDiff:                res.HideDiff,
 			ReplaceOnChanges:        res.ReplaceOnChanges,
@@ -1002,6 +1039,70 @@ func DeserializeProperties(props map[string]any, dec config.Decrypter,
 	return result, nil
 }
 
+// enqueueCiphertexts walks the untyped serialised property tree v and enqueues every encrypted
+// SecretV1 ciphertext it finds on dec. Shaped to mirror the secret-recognition logic in
+// deserializePropertyValue (which must stay in sync).
+func enqueueCiphertexts(ctx context.Context, dec BatchDecrypter, v any) error {
+	switch w := v.(type) {
+	case []any:
+		for _, elem := range w {
+			if err := enqueueCiphertexts(ctx, dec, elem); err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		if sig, hasSig := w[resource.SigKey]; hasSig {
+			if sig == resource.SecretSig {
+				if ct, ok := w["ciphertext"].(string); ok && ct != "" {
+					return dec.Enqueue(ctx, ct)
+				}
+			}
+			// Other signed shapes (assets, archives, resource references, byte strings, floats)
+			// don't carry nested secrets, so there's no need to recurse into them.
+			return nil
+		}
+		for _, elem := range w {
+			if err := enqueueCiphertexts(ctx, dec, elem); err != nil {
+				return err
+			}
+		}
+	case *apitype.SecretV1:
+		if w != nil && w.Ciphertext != "" {
+			return dec.Enqueue(ctx, w.Ciphertext)
+		}
+	}
+	return nil
+}
+
+// primeDecrypter prepares a config.Decrypter for a batched deserialize. When secretsManager
+// supports batching it begins a batch, invokes enqueue to register every ciphertext in the
+// serialised deployment, flushes the batch, and returns the batch decrypter - subsequent calls to
+// decrypter.DecryptValue serve those ciphertexts from the batch's local cache without issuing
+// another decrypt. If secretsManager is nil or does not support batching the enqueue callback is
+// skipped and the plain Decrypter is returned.
+func primeDecrypter(
+	ctx context.Context,
+	secretsManager secrets.Manager,
+	enqueue func(ctx context.Context, dec BatchDecrypter) error,
+) (config.Decrypter, error) {
+	if secretsManager == nil {
+		return config.NewErrorCrypter(
+			"snapshot contains encrypted secrets but no secrets manager could be found"), nil
+	}
+	bsm, ok := secretsManager.(BatchingSecretsManager)
+	if !ok {
+		return secretsManager.Decrypter(), nil
+	}
+	dec, completeBatch := bsm.BeginBatchDecryption()
+	if err := enqueue(ctx, dec); err != nil {
+		return nil, errors.Join(fmt.Errorf("enqueuing secret for decryption: %w", err), completeBatch(ctx))
+	}
+	if err := completeBatch(ctx); err != nil {
+		return nil, err
+	}
+	return dec, nil
+}
+
 // deserializeSecret deserializes a secret value from its SecretV1 representation.
 func deserializeSecret(
 	ctx context.Context, secret *apitype.SecretV1, dec config.Decrypter,
@@ -1016,31 +1117,23 @@ func deserializeSecret(
 		)
 	}
 
-	if secret.Plaintext != "" {
-		propertyValue, err := secretPropertyValueFromPlaintext(secret.Plaintext)
+	plaintext := secret.Plaintext
+	if plaintext == "" {
+		// Decrypt eagerly. When dec is a BatchDecrypter whose batch has been primed by a prior pass
+		// over the serialised deployment (see collectCiphertexts / primeBatchDecrypter), this call
+		// is served from the batch's local cache without issuing another decrypt.
+		pt, err := dec.DecryptValue(ctx, secret.Ciphertext)
 		if err != nil {
-			return resource.PropertyValue{}, err
+			return resource.PropertyValue{}, fmt.Errorf("decrypting secret value: %w", err)
 		}
-		propSecret.Element = propertyValue
-	} else {
-		// If the decrypter supports batching, use the Enqueue method to asynchronously decrypt the secret value.
-		if batchDecrypter, ok := dec.(BatchDecrypter); ok {
-			err := batchDecrypter.Enqueue(ctx, secret.Ciphertext, propSecret)
-			if err != nil {
-				return resource.PropertyValue{}, fmt.Errorf("enqueuing secret value for decryption: %w", err)
-			}
-		} else {
-			unencryptedText, err := dec.DecryptValue(ctx, secret.Ciphertext)
-			if err != nil {
-				return resource.PropertyValue{}, fmt.Errorf("decrypting secret value: %w", err)
-			}
-			ev, err := secretPropertyValueFromPlaintext(unencryptedText)
-			if err != nil {
-				return resource.PropertyValue{}, err
-			}
-			propSecret.Element = ev
-		}
+		plaintext = pt
 	}
+
+	propertyValue, err := secretPropertyValueFromPlaintext(plaintext)
+	if err != nil {
+		return resource.PropertyValue{}, err
+	}
+	propSecret.Element = propertyValue
 
 	return prop, nil
 }
@@ -1214,15 +1307,15 @@ func secretPropertyValueFromPlaintext(plaintext string) (resource.PropertyValue,
 // FormatDeploymentDeserializationError formats deployment-related errors into user-friendly messages.
 // It handles version compatibility errors and unsupported feature errors.
 func FormatDeploymentDeserializationError(err error, stackName string) error {
-	var unsupportedErr *ErrDeploymentUnsupportedFeatures
-
-	switch {
-	case errors.As(err, &unsupportedErr):
+	if unsupportedErr, ok := errors.AsType[*ErrDeploymentUnsupportedFeatures](err); ok {
 		return fmt.Errorf(
 			"the stack '%s' uses features that are not supported by this version of the Pulumi CLI: %s. "+
 				"Please update your version of the Pulumi CLI",
 			stackName, strings.Join(unsupportedErr.Features, ", "),
 		)
+	}
+
+	switch {
 	case errors.Is(err, ErrDeploymentSchemaVersionTooOld):
 		return fmt.Errorf("the stack '%s' is too old to be used by this version of the Pulumi CLI",
 			stackName)

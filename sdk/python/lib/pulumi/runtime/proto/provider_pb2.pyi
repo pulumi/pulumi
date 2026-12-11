@@ -51,6 +51,10 @@ class ProviderHandshakeRequest(google.protobuf.message.Message):
     LOADER_TARGET_FIELD_NUMBER: builtins.int
     RESOLVER_TARGET_FIELD_NUMBER: builtins.int
     ACCEPTS_BYTE_STRING_FIELD_NUMBER: builtins.int
+    SENDS_OLD_OUTPUTS_TO_CHECK_FIELD_NUMBER: builtins.int
+    ACCEPTS_OUTPUTS_IN_INVOKE_FIELD_NUMBER: builtins.int
+    ACCEPTS_OUTPUTS_IN_CALL_FIELD_NUMBER: builtins.int
+    ACCEPTS_OUTPUTS_IN_CHECK_FIELD_NUMBER: builtins.int
     engine_address: builtins.str
     """The gRPC address of the engine handshaking with the provider. At a minimum, this address will expose an instance
     of the [](pulumirpc.Engine) service.
@@ -93,6 +97,27 @@ class ProviderHandshakeRequest(google.protobuf.message.Message):
     carrying the byte string signature and a base64 encoding of the string's bytes. If true, the provider may
     return such values to the engine.
     """
+    sends_old_outputs_to_check: builtins.bool
+    """If true the engine populates `old_outputs` on `CheckRequest` for update-path Check calls. Older engines never
+    set this field, so providers should treat an absent value as false and fall back to legacy behavior that does
+    not rely on previously persisted outputs during Check.
+    """
+    accepts_outputs_in_invoke: builtins.bool
+    """If true the engine can send OutputValues nested in `InvokeRequest.args` and will accept OutputValues in
+    `InvokeResponse.return`. Providers that opt in should set `accepts_outputs_in_invoke` on
+    `ProviderHandshakeResponse`. Older engines never set this field.
+    """
+    accepts_outputs_in_call: builtins.bool
+    """If true the engine can send OutputValues nested in `ResourceCallRequest.args` and will accept OutputValues in
+    `CallResponse.return`. Providers that opt in should set `accepts_outputs_in_call` on
+    `ProviderHandshakeResponse`. Older engines never set this field.
+    """
+    accepts_outputs_in_check: builtins.bool
+    """If true the engine can send OutputValues nested in `CheckRequest.olds`, `CheckRequest.news`, and
+    `CheckRequest.old_outputs`, and will accept OutputValues in `CheckResponse.inputs`. Providers that opt
+    in should set `accepts_outputs_in_check` on `ProviderHandshakeResponse`. Older engines never set this
+    field.
+    """
     def __init__(
         self,
         *,
@@ -107,9 +132,13 @@ class ProviderHandshakeRequest(google.protobuf.message.Message):
         loader_target: builtins.str | None = ...,
         resolver_target: builtins.str | None = ...,
         accepts_byte_string: builtins.bool = ...,
+        sends_old_outputs_to_check: builtins.bool = ...,
+        accepts_outputs_in_invoke: builtins.bool = ...,
+        accepts_outputs_in_call: builtins.bool = ...,
+        accepts_outputs_in_check: builtins.bool = ...,
     ) -> None: ...
     def HasField(self, field_name: typing.Literal["_loader_target", b"_loader_target", "_mapper_target", b"_mapper_target", "_program_directory", b"_program_directory", "_resolver_target", b"_resolver_target", "_root_directory", b"_root_directory", "loader_target", b"loader_target", "mapper_target", b"mapper_target", "program_directory", b"program_directory", "resolver_target", b"resolver_target", "root_directory", b"root_directory"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["_loader_target", b"_loader_target", "_mapper_target", b"_mapper_target", "_program_directory", b"_program_directory", "_resolver_target", b"_resolver_target", "_root_directory", b"_root_directory", "accepts_byte_string", b"accepts_byte_string", "configure_with_urn", b"configure_with_urn", "engine_address", b"engine_address", "invoke_with_preview", b"invoke_with_preview", "loader_target", b"loader_target", "mapper_target", b"mapper_target", "program_directory", b"program_directory", "resolver_target", b"resolver_target", "root_directory", b"root_directory", "supports_refresh_before_update", b"supports_refresh_before_update", "supports_views", b"supports_views"]) -> None: ...
+    def ClearField(self, field_name: typing.Literal["_loader_target", b"_loader_target", "_mapper_target", b"_mapper_target", "_program_directory", b"_program_directory", "_resolver_target", b"_resolver_target", "_root_directory", b"_root_directory", "accepts_byte_string", b"accepts_byte_string", "accepts_outputs_in_call", b"accepts_outputs_in_call", "accepts_outputs_in_check", b"accepts_outputs_in_check", "accepts_outputs_in_invoke", b"accepts_outputs_in_invoke", "configure_with_urn", b"configure_with_urn", "engine_address", b"engine_address", "invoke_with_preview", b"invoke_with_preview", "loader_target", b"loader_target", "mapper_target", b"mapper_target", "program_directory", b"program_directory", "resolver_target", b"resolver_target", "root_directory", b"root_directory", "sends_old_outputs_to_check", b"sends_old_outputs_to_check", "supports_refresh_before_update", b"supports_refresh_before_update", "supports_views", b"supports_views"]) -> None: ...
     @typing.overload
     def WhichOneof(self, oneof_group: typing.Literal["_loader_target", b"_loader_target"]) -> typing.Literal["loader_target"] | None: ...
     @typing.overload
@@ -134,6 +163,9 @@ class ProviderHandshakeResponse(google.protobuf.message.Message):
     ACCEPT_OUTPUTS_FIELD_NUMBER: builtins.int
     SUPPORTS_AUTONAMING_CONFIGURATION_FIELD_NUMBER: builtins.int
     ACCEPTS_BYTE_STRING_FIELD_NUMBER: builtins.int
+    ACCEPTS_OUTPUTS_IN_INVOKE_FIELD_NUMBER: builtins.int
+    ACCEPTS_OUTPUTS_IN_CALL_FIELD_NUMBER: builtins.int
+    ACCEPTS_OUTPUTS_IN_CHECK_FIELD_NUMBER: builtins.int
     accept_secrets: builtins.bool
     """True if and only if the provider supports secrets. If true, the caller should pass secrets as strongly typed
     values to the provider. *Must* match the value returned in response to [](pulumirpc.ResourceProvider.Configure).
@@ -157,6 +189,21 @@ class ProviderHandshakeResponse(google.protobuf.message.Message):
     objects carrying the byte string signature and a base64 encoding of the string's bytes. If true, the
     caller may pass such values to the provider.
     """
+    accepts_outputs_in_invoke: builtins.bool
+    """True if and only if the provider accepts OutputValues nested in `InvokeRequest.args` and may return
+    OutputValues in `InvokeResponse.return`. Only meaningful when the engine advertised
+    `accepts_outputs_in_invoke` on the handshake request.
+    """
+    accepts_outputs_in_call: builtins.bool
+    """True if and only if the provider accepts OutputValues nested in `ResourceCallRequest.args` and may return
+    OutputValues in `CallResponse.return`. Only meaningful when the engine advertised
+    `accepts_outputs_in_call` on the handshake request.
+    """
+    accepts_outputs_in_check: builtins.bool
+    """True if and only if the provider accepts OutputValues nested in `CheckRequest.olds`, `CheckRequest.news`,
+    and `CheckRequest.old_outputs`, and may return OutputValues in `CheckResponse.inputs`. Only meaningful
+    when the engine advertised `accepts_outputs_in_check` on the handshake request.
+    """
     def __init__(
         self,
         *,
@@ -165,8 +212,11 @@ class ProviderHandshakeResponse(google.protobuf.message.Message):
         accept_outputs: builtins.bool = ...,
         supports_autonaming_configuration: builtins.bool = ...,
         accepts_byte_string: builtins.bool = ...,
+        accepts_outputs_in_invoke: builtins.bool = ...,
+        accepts_outputs_in_call: builtins.bool = ...,
+        accepts_outputs_in_check: builtins.bool = ...,
     ) -> None: ...
-    def ClearField(self, field_name: typing.Literal["accept_outputs", b"accept_outputs", "accept_resources", b"accept_resources", "accept_secrets", b"accept_secrets", "accepts_byte_string", b"accepts_byte_string", "supports_autonaming_configuration", b"supports_autonaming_configuration"]) -> None: ...
+    def ClearField(self, field_name: typing.Literal["accept_outputs", b"accept_outputs", "accept_resources", b"accept_resources", "accept_secrets", b"accept_secrets", "accepts_byte_string", b"accepts_byte_string", "accepts_outputs_in_call", b"accepts_outputs_in_call", "accepts_outputs_in_check", b"accepts_outputs_in_check", "accepts_outputs_in_invoke", b"accepts_outputs_in_invoke", "supports_autonaming_configuration", b"supports_autonaming_configuration"]) -> None: ...
 
 global___ProviderHandshakeResponse = ProviderHandshakeResponse
 
@@ -867,6 +917,7 @@ class CheckRequest(google.protobuf.message.Message):
     NAME_FIELD_NUMBER: builtins.int
     TYPE_FIELD_NUMBER: builtins.int
     AUTONAMING_FIELD_NUMBER: builtins.int
+    OLD_OUTPUTS_FIELD_NUMBER: builtins.int
     urn: builtins.str
     """The URN of the resource whose inputs are being checked. In the case of
     [](pulumirpc.ResourceProvider.CheckConfig), this will be the URN of the provider resource being constructed,
@@ -901,6 +952,13 @@ class CheckRequest(google.protobuf.message.Message):
 
     @property
     def autonaming(self) -> global___CheckRequest.AutonamingOptions: ...
+    @property
+    def old_outputs(self) -> google.protobuf.struct_pb2.Struct:
+        """The previously persisted output properties of the resource, if any. Only populated by engines that advertise
+        `sends_old_outputs_to_check` on the provider handshake, and only for Check calls that follow an existing
+        resource state (i.e. not create or replace). Providers must not assume this is populated.
+        """
+
     def __init__(
         self,
         *,
@@ -911,9 +969,10 @@ class CheckRequest(google.protobuf.message.Message):
         name: builtins.str = ...,
         type: builtins.str = ...,
         autonaming: global___CheckRequest.AutonamingOptions | None = ...,
+        old_outputs: google.protobuf.struct_pb2.Struct | None = ...,
     ) -> None: ...
-    def HasField(self, field_name: typing.Literal["autonaming", b"autonaming", "news", b"news", "olds", b"olds"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["autonaming", b"autonaming", "name", b"name", "news", b"news", "olds", b"olds", "randomSeed", b"randomSeed", "type", b"type", "urn", b"urn"]) -> None: ...
+    def HasField(self, field_name: typing.Literal["autonaming", b"autonaming", "news", b"news", "old_outputs", b"old_outputs", "olds", b"olds"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing.Literal["autonaming", b"autonaming", "name", b"name", "news", b"news", "old_outputs", b"old_outputs", "olds", b"olds", "randomSeed", b"randomSeed", "type", b"type", "urn", b"urn"]) -> None: ...
 
 global___CheckRequest = CheckRequest
 
@@ -978,6 +1037,236 @@ class CheckFailure(google.protobuf.message.Message):
     def ClearField(self, field_name: typing.Literal["property", b"property", "reason", b"reason"]) -> None: ...
 
 global___CheckFailure = CheckFailure
+
+@typing.final
+class CheckConfigRequest(google.protobuf.message.Message):
+    """`CheckConfigRequest` is the type of requests sent as part of [](pulumirpc.ResourceProvider.CheckConfig2) calls."""
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    URN_FIELD_NUMBER: builtins.int
+    NAME_FIELD_NUMBER: builtins.int
+    TYPE_FIELD_NUMBER: builtins.int
+    OLD_INPUTS_FIELD_NUMBER: builtins.int
+    NEW_INPUTS_FIELD_NUMBER: builtins.int
+    OLD_OUTPUTS_FIELD_NUMBER: builtins.int
+    RANDOM_SEED_FIELD_NUMBER: builtins.int
+    urn: builtins.str
+    """The URN of the provider resource whose configuration is being checked, which may or may not be a [default
+    provider](default-providers).
+    """
+    name: builtins.str
+    """The name of the provider resource being checked. This must match the name specified by the `urn` field, and is
+    passed so that providers do not have to implement URN parsing in order to extract the name of the resource.
+    """
+    type: builtins.str
+    """The type of the provider resource being checked. This must match the type specified by the `urn` field, and is
+    passed so that providers do not have to implement URN parsing in order to extract the type of the resource.
+    """
+    random_seed: builtins.bytes
+    """A random but deterministically computed hash, intended to be used for generating globally unique names."""
+    @property
+    def old_inputs(self) -> google.protobuf.struct_pb2.Struct:
+        """The old input configuration for the provider, if any."""
+
+    @property
+    def new_inputs(self) -> google.protobuf.struct_pb2.Struct:
+        """The new input configuration for the provider."""
+
+    @property
+    def old_outputs(self) -> google.protobuf.struct_pb2.Struct:
+        """The previously persisted output properties of the provider resource, if any. Providers must not assume this is
+        populated.
+        """
+
+    def __init__(
+        self,
+        *,
+        urn: builtins.str = ...,
+        name: builtins.str = ...,
+        type: builtins.str = ...,
+        old_inputs: google.protobuf.struct_pb2.Struct | None = ...,
+        new_inputs: google.protobuf.struct_pb2.Struct | None = ...,
+        old_outputs: google.protobuf.struct_pb2.Struct | None = ...,
+        random_seed: builtins.bytes = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing.Literal["new_inputs", b"new_inputs", "old_inputs", b"old_inputs", "old_outputs", b"old_outputs"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing.Literal["name", b"name", "new_inputs", b"new_inputs", "old_inputs", b"old_inputs", "old_outputs", b"old_outputs", "random_seed", b"random_seed", "type", b"type", "urn", b"urn"]) -> None: ...
+
+global___CheckConfigRequest = CheckConfigRequest
+
+@typing.final
+class CheckConfigResponse(google.protobuf.message.Message):
+    """`CheckConfigResponse` is the type of responses sent by a [](pulumirpc.ResourceProvider.CheckConfig2) call. It
+    contains either checked `inputs`, which may subsequently be passed to [](pulumirpc.ResourceProvider.DiffConfig)
+    and [](pulumirpc.ResourceProvider.Configure), or a set of `failures` detailing invalid inputs.
+    """
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    INPUTS_FIELD_NUMBER: builtins.int
+    FAILURES_FIELD_NUMBER: builtins.int
+    @property
+    def inputs(self) -> google.protobuf.struct_pb2.Struct:
+        """A valid, checked set of inputs. May contain defaults."""
+
+    @property
+    def failures(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___CheckConfigFailure]:
+        """Any validation failures that occurred."""
+
+    def __init__(
+        self,
+        *,
+        inputs: google.protobuf.struct_pb2.Struct | None = ...,
+        failures: collections.abc.Iterable[global___CheckConfigFailure] | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing.Literal["inputs", b"inputs"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing.Literal["failures", b"failures", "inputs", b"inputs"]) -> None: ...
+
+global___CheckConfigResponse = CheckConfigResponse
+
+@typing.final
+class CheckConfigFailure(google.protobuf.message.Message):
+    """A `CheckConfigFailure` describes a single validation error that arose as part of a
+    [](pulumirpc.ResourceProvider.CheckConfig2) call.
+    """
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    PROPERTY_FIELD_NUMBER: builtins.int
+    REASON_FIELD_NUMBER: builtins.int
+    REMEDIATIONS_FIELD_NUMBER: builtins.int
+    HINT_FIELD_NUMBER: builtins.int
+    property: builtins.str
+    """The provider configuration property that failed validation."""
+    reason: builtins.str
+    """The reason that the named property failed validation."""
+    @property
+    def remediations(self) -> google.protobuf.internal.containers.RepeatedCompositeFieldContainer[global___CommandRemediation]:
+        """Commands the user can run to resolve the failure."""
+
+    @property
+    def hint(self) -> global___Hint:
+        """A product hint relevant to this failure, if any."""
+
+    def __init__(
+        self,
+        *,
+        property: builtins.str = ...,
+        reason: builtins.str = ...,
+        remediations: collections.abc.Iterable[global___CommandRemediation] | None = ...,
+        hint: global___Hint | None = ...,
+    ) -> None: ...
+    def HasField(self, field_name: typing.Literal["hint", b"hint"]) -> builtins.bool: ...
+    def ClearField(self, field_name: typing.Literal["hint", b"hint", "property", b"property", "reason", b"reason", "remediations", b"remediations"]) -> None: ...
+
+global___CheckConfigFailure = CheckConfigFailure
+
+@typing.final
+class CommandRemediation(google.protobuf.message.Message):
+    """A `CommandRemediation` describes a command that the user can run to resolve a problem a provider reported, such as
+    missing or expired credentials. Providers return it in a [](pulumirpc.CheckConfigFailure) from
+    [](pulumirpc.ResourceProvider.CheckConfig2).
+
+    The engine must not run a remediation without showing its command to the user and getting their consent. Providers
+    should only offer a remediation that can run on the current machine, and should keep describing the fix in the
+    failure or error message itself for engines that do not support remediations.
+    """
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    @typing.final
+    class EnvEntry(google.protobuf.message.Message):
+        DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+        KEY_FIELD_NUMBER: builtins.int
+        VALUE_FIELD_NUMBER: builtins.int
+        key: builtins.str
+        value: builtins.str
+        def __init__(
+            self,
+            *,
+            key: builtins.str = ...,
+            value: builtins.str = ...,
+        ) -> None: ...
+        def ClearField(self, field_name: typing.Literal["key", b"key", "value", b"value"]) -> None: ...
+
+    DESCRIPTION_FIELD_NUMBER: builtins.int
+    COMMAND_FIELD_NUMBER: builtins.int
+    ENV_FIELD_NUMBER: builtins.int
+    description: builtins.str
+    """A short, imperative summary of what the command does, such as "Sign in to AWS"."""
+    @property
+    def command(self) -> google.protobuf.internal.containers.RepeatedScalarFieldContainer[builtins.str]:
+        """The command to run, as an argument vector. The first element is the program, which is looked up on `PATH`. The
+        command is run directly, without a shell, attached to the user's terminal so that it can prompt.
+        """
+
+    @property
+    def env(self) -> google.protobuf.internal.containers.ScalarMap[builtins.str, builtins.str]:
+        """Environment variables to set for the command, in addition to the engine's own environment."""
+
+    def __init__(
+        self,
+        *,
+        description: builtins.str = ...,
+        command: collections.abc.Iterable[builtins.str] | None = ...,
+        env: collections.abc.Mapping[builtins.str, builtins.str] | None = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing.Literal["command", b"command", "description", b"description", "env", b"env"]) -> None: ...
+
+global___CommandRemediation = CommandRemediation
+
+@typing.final
+class Hint(google.protobuf.message.Message):
+    """A `Hint` points the user to a Pulumi feature that helps with a failure. A provider sets it on a
+    [](pulumirpc.CheckConfigFailure), and the engine decides whether to show it.
+    """
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    class _Kind:
+        ValueType = typing.NewType("ValueType", builtins.int)
+        V: typing_extensions.TypeAlias = ValueType
+
+    class _KindEnumTypeWrapper(google.protobuf.internal.enum_type_wrapper._EnumTypeWrapper[Hint._Kind.ValueType], builtins.type):
+        DESCRIPTOR: google.protobuf.descriptor.EnumDescriptor
+        UNSPECIFIED: Hint._Kind.ValueType  # 0
+        """No product hint is relevant."""
+        DYNAMIC_CREDENTIALS: Hint._Kind.ValueType  # 1
+        """The failure comes from missing, rejected or expired credentials, so short-lived credentials from an identity
+        provider, for example through OIDC, may help. Don't use it for configuration mistakes such as an unknown
+        profile.
+        """
+
+    class Kind(_Kind, metaclass=_KindEnumTypeWrapper):
+        """The kinds of product hint."""
+
+    UNSPECIFIED: Hint.Kind.ValueType  # 0
+    """No product hint is relevant."""
+    DYNAMIC_CREDENTIALS: Hint.Kind.ValueType  # 1
+    """The failure comes from missing, rejected or expired credentials, so short-lived credentials from an identity
+    provider, for example through OIDC, may help. Don't use it for configuration mistakes such as an unknown
+    profile.
+    """
+
+    KIND_FIELD_NUMBER: builtins.int
+    MESSAGE_FIELD_NUMBER: builtins.int
+    kind: global___Hint.Kind.ValueType
+    """Which product hint this is."""
+    message: builtins.str
+    """The text that the engine shows if it decides to show the hint. It may span several lines, for example to put a
+    "Learn more" link on a line of its own.
+    """
+    def __init__(
+        self,
+        *,
+        kind: global___Hint.Kind.ValueType = ...,
+        message: builtins.str = ...,
+    ) -> None: ...
+    def ClearField(self, field_name: typing.Literal["kind", b"kind", "message", b"message"]) -> None: ...
+
+global___Hint = Hint
 
 @typing.final
 class DiffRequest(google.protobuf.message.Message):
@@ -2223,6 +2512,22 @@ class ErrorResourceInitFailed(google.protobuf.message.Message):
     def ClearField(self, field_name: typing.Literal["id", b"id", "inputs", b"inputs", "properties", b"properties", "reasons", b"reasons", "refresh_before_update", b"refresh_before_update"]) -> None: ...
 
 global___ErrorResourceInitFailed = ErrorResourceInitFailed
+
+@typing.final
+class ErrorResourceAwaitFailed(google.protobuf.message.Message):
+    """ErrorResourceAwaitFailed is sent as a Detail when `ResourceProvider.{Create, Update}` fail because the provider had
+    to await the operation. Unlike [](pulumirpc.ErrorResourceInitFailed), no resource state was written (Create) or the
+    prior state is preserved unchanged (Update). The engine reports the resource as failed to the SDK and continues the
+    deployment, but the CLI exits with a dedicated non-zero code.
+    """
+
+    DESCRIPTOR: google.protobuf.descriptor.Descriptor
+
+    def __init__(
+        self,
+    ) -> None: ...
+
+global___ErrorResourceAwaitFailed = ErrorResourceAwaitFailed
 
 @typing.final
 class GetMappingRequest(google.protobuf.message.Message):

@@ -22,7 +22,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -36,10 +35,12 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
+	esc_client "github.com/pulumi/pulumi/pkg/v3/cmd/esc/cli/client"
 	displaytypes "github.com/pulumi/pulumi/pkg/v3/display"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
+	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
@@ -72,7 +73,7 @@ func TestNeoDebugFlags(t *testing.T) {
 	cmd.SetArgs([]string{"--debug-update", "--debug-preview"})
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
-	assert.Error(t, cmd.Execute())
+	assert.Error(t, cmd.Execute()) //nolint:forbidigo // pre-existing
 }
 
 // fakeHTTPBackend embeds a generic MockBackend and adds the few extra methods the
@@ -91,6 +92,7 @@ type fakeHTTPBackend struct {
 func (f *fakeHTTPBackend) CloudURL() string                                       { return "" }
 func (f *fakeHTTPBackend) StackConsoleURL(backend.StackReference) (string, error) { return "", nil }
 func (f *fakeHTTPBackend) Client() *client.Client                                 { return f.ClientV }
+func (f *fakeHTTPBackend) ESCClient() esc_client.Client                           { return nil }
 
 func (f *fakeHTTPBackend) GetLatestStackPreview(
 	ctx context.Context, stackRef backend.StackReference,
@@ -175,7 +177,7 @@ func TestResolveTaskTarget_OrgFlagOverridesDefault(t *testing.T) {
 	// backend's GetDefaultOrg hook must not be consulted at all.
 	be := newFakeBackend()
 	be.GetDefaultOrgF = func(context.Context) (string, error) {
-		t.Fatal("GetDefaultOrg should not be called when --org is provided")
+		require.FailNow(t, "GetDefaultOrg should not be called when --org is provided")
 		return "", nil
 	}
 
@@ -210,7 +212,7 @@ func TestResolveTaskTarget_ErrorsWhenOrgUnresolvable(t *testing.T) {
 
 	ws := &pkgWorkspace.MockContext{}
 	_, err := resolveTaskTarget(t.Context(), ws, be, nil, taskTargetOpts{})
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "pass --org")
 }
 
@@ -225,7 +227,7 @@ func TestResolveTaskTarget_DefaultOrgLookupErrorIsWrapped(t *testing.T) {
 
 	ws := &pkgWorkspace.MockContext{}
 	_, err := resolveTaskTarget(t.Context(), ws, be, nil, taskTargetOpts{})
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "determining default organization")
 	assert.Contains(t, err.Error(), "boom")
 }
@@ -241,7 +243,7 @@ func TestResolveTaskTarget_InvalidStackReferenceErrors(t *testing.T) {
 
 	ws := &pkgWorkspace.MockContext{}
 	_, err := resolveTaskTarget(t.Context(), ws, be, nil, taskTargetOpts{stackName: "bad/stack/name/here"})
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "invalid stack")
 }
 
@@ -289,7 +291,7 @@ func TestResolveTaskTarget_StackFlagOwnerWinsOverDefaultOrg(t *testing.T) {
 	be := newFakeBackend()
 	be.ParseStackReferenceF = parseQualifiedStackRefF
 	be.GetDefaultOrgF = func(context.Context) (string, error) {
-		t.Fatal("GetDefaultOrg must not be consulted when the stack reference has an owner")
+		require.FailNow(t, "GetDefaultOrg must not be consulted when the stack reference has an owner")
 		return "", nil
 	}
 
@@ -307,7 +309,7 @@ func TestResolveTaskTarget_WorkspaceStackOwnerWinsOverDefaultOrg(t *testing.T) {
 	// mocked workspace. For this test we need the workspace path to run, so
 	// fully unset PULUMI_STACK; isolateWorkspace's t.Setenv cleanup still
 	// restores the original after the test.
-	require.NoError(t, os.Unsetenv("PULUMI_STACK"))
+	ptesting.Unsetenv(t, "PULUMI_STACK")
 
 	// Regression: same bug as the --stack path but via the workspace-selected
 	// stack. If `.pulumi/workspace.json` selects `otherorg/proj/dev`, Neo must
@@ -318,7 +320,7 @@ func TestResolveTaskTarget_WorkspaceStackOwnerWinsOverDefaultOrg(t *testing.T) {
 		return &backend.MockStack{RefF: func() backend.StackReference { return ref }}, nil
 	}
 	be.GetDefaultOrgF = func(context.Context) (string, error) {
-		t.Fatal("GetDefaultOrg must not be consulted when the workspace stack has an owner")
+		require.FailNow(t, "GetDefaultOrg must not be consulted when the workspace stack has an owner")
 		return "", nil
 	}
 
@@ -326,7 +328,9 @@ func TestResolveTaskTarget_WorkspaceStackOwnerWinsOverDefaultOrg(t *testing.T) {
 		NewF: func(_ string) (pkgWorkspace.W, error) {
 			return &pkgWorkspace.MockW{
 				SettingsF: func() *pkgWorkspace.Settings {
-					return &pkgWorkspace.Settings{Stack: "otherorg/proj/dev"}
+					return &pkgWorkspace.Settings{
+						Stack: "otherorg/proj/dev", //nolint:staticcheck
+					}
 				},
 			}, nil
 		},
@@ -389,6 +393,7 @@ func TestNewNeoCmd_RegistersFlags(t *testing.T) {
 	// cobra.MaximumNArgs(1): 0 or 1 prompt args OK, 2+ rejected.
 	require.NoError(t, cmd.Args(cmd, []string{}))
 	require.NoError(t, cmd.Args(cmd, []string{"hello"}))
+	//nolint:forbidigo // pre-existing
 	require.Error(t, cmd.Args(cmd, []string{"a", "b"}), "more than one positional arg must be rejected")
 }
 
@@ -403,7 +408,7 @@ func TestNewNeoCmd_PrintRejectsManualApproval(t *testing.T) {
 	require.NoError(t, cmd.Flags().Set("approval-mode", "manual"))
 
 	err := cmd.RunE(cmd, []string{"hello"})
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "--approval-mode=manual is incompatible with --print")
 }
 
@@ -534,7 +539,7 @@ func awaitClose(t *testing.T, ch <-chan struct{}, msg string) {
 	select {
 	case <-ch:
 	case <-time.After(2 * time.Second):
-		t.Fatalf("timed out waiting: %s", msg)
+		require.FailNowf(t, "timed out", "timed out waiting: %s", msg)
 	}
 }
 
@@ -751,7 +756,7 @@ func TestDispatchUserEvents_ContextCancelExits(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err, "ctx-cancel exit must return nil, not ctx.Err()")
 	case <-time.After(time.Second):
-		t.Fatal("dispatcher did not exit after ctx cancel")
+		require.FailNow(t, "dispatcher did not exit after ctx cancel")
 	}
 }
 
@@ -771,7 +776,7 @@ func TestDispatchUserEvents_ChannelCloseExits(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(time.Second):
-		t.Fatal("dispatcher did not exit after outCh close")
+		require.FailNow(t, "dispatcher did not exit after outCh close")
 	}
 }
 
@@ -844,10 +849,10 @@ func TestDispatchUserEvents_WarnsWhenTaskNotReady(t *testing.T) {
 	err := dispatchUserEvents(t.Context(), out, uiCh, false,
 		func() string { return "" }, // no task yet
 		func(string, client.NeoApprovalMode, client.NeoPermissionMode, bool) {
-			t.Fatal("spawn must not fire for non-user_message")
+			require.FailNow(t, "spawn must not fire for non-user_message")
 		},
 		func(context.Context, string, any) error {
-			t.Fatal("post must not fire when taskID is empty")
+			require.FailNow(t, "post must not fire when taskID is empty")
 			return nil
 		},
 		noopUpdateTask)
@@ -900,10 +905,16 @@ func TestDispatchUserEvents_WarnsOnPostFailure(t *testing.T) {
 
 	// A backend error during PostNeoTaskUserEvent must surface as a UIWarning
 	// — losing a single user event shouldn't tear down the dispatcher loop.
+	// (Cancels are the exception: they get queued and retried, see
+	// TestDispatchUserEvents_RetriesCancelOnPostFailure.)
 	uiCh := make(chan UIEvent, 4)
 
 	out := make(chan outboundEvent, 1)
-	out <- outboundEvent{event: apitype.AgentUserEventCancel{Type: userEventUserCancel}}
+	out <- outboundEvent{event: apitype.AgentUserEventUserConfirmation{
+		Type:       userEventUserConfirmation,
+		ApprovalID: "approval-1",
+		Approved:   true,
+	}}
 	close(out)
 
 	err := dispatchUserEvents(t.Context(), out, uiCh, true,
@@ -925,6 +936,292 @@ func TestDispatchUserEvents_WarnsOnPostFailure(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Contains(t, got[0].Message, "failed to send event")
 	assert.Contains(t, got[0].Message, "network down")
+}
+
+// TestDispatchUserEvents_RetriesCancelOnPostFailure — a failed user_cancel
+// post must be retried with backoff rather than dropped: the service rejects
+// cancels while the task is parked on a local tool call, and the retry is
+// what lands the cancel once the task resumes (pulumi/pulumi-service#44059).
+func TestDispatchUserEvents_RetriesCancelOnPostFailure(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	uiCh := make(chan UIEvent, 8)
+	out := make(chan outboundEvent, 1)
+	var attempts atomic.Int32
+
+	done := make(chan error, 1)
+	go func() {
+		done <- dispatchUserEvents(ctx, out, uiCh, true,
+			func() string { return "task-1" },
+			noopSpawn,
+			func(context.Context, string, any) error {
+				if attempts.Add(1) == 1 {
+					return errors.New("[409] Conflict: cannot respond while a request is still ongoing")
+				}
+				return nil
+			},
+			noopUpdateTask)
+	}()
+
+	out <- outboundEvent{event: apitype.AgentUserEventCancel{Type: userEventUserCancel}}
+
+	require.Eventually(t, func() bool { return attempts.Load() >= 2 },
+		3*time.Second, 20*time.Millisecond, "cancel must be retried after a failed post")
+
+	cancel()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		require.FailNow(t, "dispatcher did not exit after ctx cancel")
+	}
+}
+
+// TestDispatchUserEvents_CancelRetriesExhaustedEmitsUICancelFailed — when
+// every retry fails, the dispatcher must give up and emit UICancelFailed so
+// the TUI can unlock ESC for a manual retry.
+//
+//nolint:paralleltest // mutates the package backoff and retry-cap vars
+func TestDispatchUserEvents_CancelRetriesExhaustedEmitsUICancelFailed(t *testing.T) {
+	prevInitial := userMessageRetryInitialBackoff
+	prevMax := userMessageRetryMaxBackoff
+	prevAttempts := cancelMaxPostAttempts
+	userMessageRetryInitialBackoff = time.Millisecond
+	userMessageRetryMaxBackoff = 2 * time.Millisecond
+	cancelMaxPostAttempts = 3
+	t.Cleanup(func() {
+		userMessageRetryInitialBackoff = prevInitial
+		userMessageRetryMaxBackoff = prevMax
+		cancelMaxPostAttempts = prevAttempts
+	})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	uiCh := make(chan UIEvent, 8)
+	out := make(chan outboundEvent, 1)
+	var attempts atomic.Int32
+
+	done := make(chan error, 1)
+	go func() {
+		done <- dispatchUserEvents(ctx, out, uiCh, true,
+			func() string { return "task-1" },
+			noopSpawn,
+			func(context.Context, string, any) error {
+				attempts.Add(1)
+				return errors.New("still parked")
+			},
+			noopUpdateTask)
+	}()
+
+	out <- outboundEvent{event: apitype.AgentUserEventCancel{Type: userEventUserCancel}}
+
+	var failed *UICancelFailed
+	deadline := time.After(3 * time.Second)
+	for failed == nil {
+		select {
+		case evt := <-uiCh:
+			if f, ok := evt.(UICancelFailed); ok {
+				failed = &f
+			}
+		case <-deadline:
+			require.FailNowf(t, "timed out waiting for UICancelFailed",
+				"timed out waiting for UICancelFailed; attempts=%d", attempts.Load())
+		}
+	}
+	assert.Contains(t, failed.Message, "still parked")
+	assert.Equal(t, int32(3), attempts.Load(), "give-up must happen after cancelMaxPostAttempts posts")
+
+	cancel()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		require.FailNow(t, "dispatcher did not exit after ctx cancel")
+	}
+}
+
+// TestDispatchUserEvents_AbandonCancelStopsRetries — an abandonCancel envelope
+// (sent by the TUI when the turn ends) must disarm a pending cancel retry so a
+// stale cancel can't fire into a later turn.
+//
+//nolint:paralleltest // mutates the package backoff vars
+func TestDispatchUserEvents_AbandonCancelStopsRetries(t *testing.T) {
+	prevInitial := userMessageRetryInitialBackoff
+	prevMax := userMessageRetryMaxBackoff
+	userMessageRetryInitialBackoff = 10 * time.Millisecond
+	userMessageRetryMaxBackoff = 20 * time.Millisecond
+	t.Cleanup(func() {
+		userMessageRetryInitialBackoff = prevInitial
+		userMessageRetryMaxBackoff = prevMax
+	})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	uiCh := make(chan UIEvent, 16)
+	out := make(chan outboundEvent, 2)
+	var attempts atomic.Int32
+
+	done := make(chan error, 1)
+	go func() {
+		done <- dispatchUserEvents(ctx, out, uiCh, true,
+			func() string { return "task-1" },
+			noopSpawn,
+			func(context.Context, string, any) error {
+				attempts.Add(1)
+				return errors.New("still parked")
+			},
+			noopUpdateTask)
+	}()
+
+	out <- outboundEvent{event: apitype.AgentUserEventCancel{Type: userEventUserCancel}}
+	require.Eventually(t, func() bool { return attempts.Load() >= 1 },
+		3*time.Second, 5*time.Millisecond, "cancel was never posted")
+
+	out <- outboundEvent{abandonCancel: true}
+
+	// Long enough that an un-disarmed retry loop would exhaust all
+	// cancelMaxPostAttempts posts (~150ms at the shrunk backoff) and emit
+	// UICancelFailed.
+	time.Sleep(500 * time.Millisecond)
+	assert.Less(t, int(attempts.Load()), cancelMaxPostAttempts,
+		"abandonCancel must stop the retry loop before exhaustion")
+	for {
+		select {
+		case evt := <-uiCh:
+			_, isFailed := evt.(UICancelFailed)
+			require.False(t, isFailed, "abandoned cancel must not surface UICancelFailed")
+			continue
+		default:
+		}
+		break
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		require.FailNow(t, "dispatcher did not exit after ctx cancel")
+	}
+}
+
+// TestDispatchUserEvents_AbandonCancelBeforeTaskReadyIsSilent — the abandon
+// envelope carries a nil event, so it must be handled before the empty-taskID
+// gate or it would surface a spurious "task not ready" warning (reachable when
+// a lazily-created task errors out and UIError ends the turn).
+func TestDispatchUserEvents_AbandonCancelBeforeTaskReadyIsSilent(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	uiCh := make(chan UIEvent, 4)
+	out := make(chan outboundEvent, 1)
+
+	done := make(chan error, 1)
+	go func() {
+		done <- dispatchUserEvents(ctx, out, uiCh, true,
+			func() string { return "" },
+			noopSpawn,
+			func(context.Context, string, any) error { return nil },
+			noopUpdateTask)
+	}()
+
+	out <- outboundEvent{abandonCancel: true}
+
+	select {
+	case evt := <-uiCh:
+		require.FailNowf(t, "unexpected UI event", "abandonCancel with no task must be silent, got %T", evt)
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		require.FailNow(t, "dispatcher did not exit after ctx cancel")
+	}
+}
+
+// TestDispatchUserEvents_UserMessageAbandonsStaleCancel — backstop for a
+// dropped abandon envelope: the TUI can only emit a non-cancel user event
+// after the turn ended, so its arrival must also disarm a pending cancel.
+//
+//nolint:paralleltest // mutates the package backoff vars
+func TestDispatchUserEvents_UserMessageAbandonsStaleCancel(t *testing.T) {
+	prevInitial := userMessageRetryInitialBackoff
+	prevMax := userMessageRetryMaxBackoff
+	userMessageRetryInitialBackoff = 10 * time.Millisecond
+	userMessageRetryMaxBackoff = 20 * time.Millisecond
+	t.Cleanup(func() {
+		userMessageRetryInitialBackoff = prevInitial
+		userMessageRetryMaxBackoff = prevMax
+	})
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
+	uiCh := make(chan UIEvent, 16)
+	out := make(chan outboundEvent, 2)
+	var cancelAttempts, messagePosts atomic.Int32
+
+	done := make(chan error, 1)
+	go func() {
+		done <- dispatchUserEvents(ctx, out, uiCh, true,
+			func() string { return "task-1" },
+			noopSpawn,
+			func(_ context.Context, _ string, body any) error {
+				switch body.(type) {
+				case apitype.AgentUserEventCancel:
+					cancelAttempts.Add(1)
+					return errors.New("still parked")
+				case apitype.AgentUserEventUserMessage:
+					messagePosts.Add(1)
+				}
+				return nil
+			},
+			noopUpdateTask)
+	}()
+
+	out <- outboundEvent{event: apitype.AgentUserEventCancel{Type: userEventUserCancel}}
+	require.Eventually(t, func() bool { return cancelAttempts.Load() >= 1 },
+		3*time.Second, 5*time.Millisecond, "cancel was never posted")
+
+	out <- outboundEvent{event: apitype.AgentUserEventUserMessage{
+		Type:    userEventUserMessage,
+		Content: "next turn",
+	}}
+	require.Eventually(t, func() bool { return messagePosts.Load() == 1 },
+		3*time.Second, 5*time.Millisecond, "user message was never posted")
+
+	// See TestDispatchUserEvents_AbandonCancelStopsRetries for the window.
+	time.Sleep(500 * time.Millisecond)
+	assert.Less(t, int(cancelAttempts.Load()), cancelMaxPostAttempts,
+		"a user message must disarm the stale cancel retry loop")
+	for {
+		select {
+		case evt := <-uiCh:
+			_, isFailed := evt.(UICancelFailed)
+			require.False(t, isFailed, "disarmed cancel must not surface UICancelFailed")
+			continue
+		default:
+		}
+		break
+	}
+
+	cancel()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(time.Second):
+		require.FailNow(t, "dispatcher did not exit after ctx cancel")
+	}
 }
 
 func TestDispatchUserEvents_RetriesUserMessageOnTransientPostFailure(t *testing.T) {
@@ -968,7 +1265,8 @@ func TestDispatchUserEvents_RetriesUserMessageOnTransientPostFailure(t *testing.
 				sawReconnected = true
 			}
 		case <-deadline:
-			t.Fatalf("timed out waiting for reconnect events; attempts=%d", attempts.Load())
+			require.FailNowf(t, "timed out waiting for reconnect events",
+				"timed out waiting for reconnect events; attempts=%d", attempts.Load())
 		}
 	}
 	assert.Equal(t, int32(2), attempts.Load(), "message must be retried after transient post failure")
@@ -978,7 +1276,7 @@ func TestDispatchUserEvents_RetriesUserMessageOnTransientPostFailure(t *testing.
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(time.Second):
-		t.Fatal("dispatcher did not exit after ctx cancel")
+		require.FailNow(t, "dispatcher did not exit after ctx cancel")
 	}
 }
 
@@ -1158,8 +1456,8 @@ func TestCreateNeoTaskWithEntityRetry(t *testing.T) {
 		_, err := createNeoTaskWithEntityRetry(
 			t.Context(), pc, "my-org", "hello", "my-stack", "my-project",
 			client.CreateNeoTaskOptions{},
-			func(error) { t.Fatal("onEntityDropped should not fire on unrelated errors") })
-		require.Error(t, err)
+			func(error) { require.FailNow(t, "onEntityDropped should not fire on unrelated errors") })
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Equal(t, 1, calls)
 	})
 
@@ -1179,8 +1477,8 @@ func TestCreateNeoTaskWithEntityRetry(t *testing.T) {
 		pc := client.NewClient(server.URL, "", false, nil)
 		_, err := createNeoTaskWithEntityRetry(
 			t.Context(), pc, "my-org", "hello", "", "", client.CreateNeoTaskOptions{},
-			func(error) { t.Fatal("onEntityDropped should not fire when no stack is attached") })
-		require.Error(t, err)
+			func(error) { require.FailNow(t, "onEntityDropped should not fire when no stack is attached") })
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Equal(t, 1, calls)
 	})
 }
@@ -1206,7 +1504,7 @@ func TestDispatchUserEvents_RoutesUpdateToUpdateTask(t *testing.T) {
 		func() string { return "task-1" },
 		noopSpawn,
 		func(context.Context, string, any) error {
-			t.Fatal("postEvent must not fire for an update-only outboundEvent")
+			require.FailNow(t, "postEvent must not fire for an update-only outboundEvent")
 			return nil
 		},
 		func(_ context.Context, taskID string, opts client.UpdateNeoTaskOptions) error {
@@ -1240,7 +1538,7 @@ func TestDispatchUserEvents_DropsUpdateSilentlyWhenTaskNotReady(t *testing.T) {
 		noopSpawn,
 		noopPostEvent,
 		func(context.Context, string, client.UpdateNeoTaskOptions) error {
-			t.Fatal("updateTask must not fire when taskID is empty")
+			require.FailNow(t, "updateTask must not fire when taskID is empty")
 			return nil
 		})
 	require.NoError(t, err)
@@ -1248,7 +1546,8 @@ func TestDispatchUserEvents_DropsUpdateSilentlyWhenTaskNotReady(t *testing.T) {
 	close(uiCh)
 	for evt := range uiCh {
 		if w, ok := evt.(UIWarning); ok {
-			t.Fatalf("pre-task update must drop silently, got UIWarning: %s", w.Message)
+			require.FailNowf(t, "unexpected UIWarning",
+				"pre-task update must drop silently, got UIWarning: %s", w.Message)
 		}
 	}
 }
@@ -1302,7 +1601,7 @@ func TestParseApprovalMode(t *testing.T) {
 	t.Run("RejectsUnknown", func(t *testing.T) {
 		t.Parallel()
 		_, err := parseApprovalMode("yolo")
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Contains(t, err.Error(), "manual, balanced, auto")
 	})
 }
@@ -1322,7 +1621,7 @@ func TestParsePermissionMode(t *testing.T) {
 	t.Run("RejectsUnknown", func(t *testing.T) {
 		t.Parallel()
 		_, err := parsePermissionMode("admin")
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Contains(t, err.Error(), "default, read-only")
 	})
 }

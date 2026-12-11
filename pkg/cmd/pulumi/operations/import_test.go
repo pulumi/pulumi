@@ -26,6 +26,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/importer"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
+	resourcestack "github.com/pulumi/pulumi/pkg/v3/resource/stack"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	sdkconfig "github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
@@ -47,7 +48,6 @@ func TestParseImportFile_errors(t *testing.T) {
 			desc: "missing everything",
 			give: importFile{Resources: []importSpec{{}}},
 			wantErrs: []string{
-				"3 errors occurred",
 				"resource 0 has no type",
 				"resource 0 has no name",
 				"resource 0 has no ID",
@@ -61,7 +61,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"2 errors occurred",
 				"resource 'thing' has no type",
 				"resource 'thing' has no name",
 			},
@@ -74,7 +73,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"2 errors occurred",
 				"resource 'foo' has no type",
 				"resource 'foo' has no ID",
 			},
@@ -90,7 +88,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"resource 'foo' has no type",
 			},
 		},
@@ -105,7 +102,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"resource 'bar' of type 'foo:bar:baz' has no name",
 			},
 		},
@@ -120,7 +116,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"resource 'foo' of type 'foo:bar:baz' has no ID",
 			},
 		},
@@ -137,7 +132,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"the parent 'unknown' for resource 'thing' of type 'foo:bar:baz' has no entry in 'nameTable'",
 			},
 		},
@@ -154,7 +148,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"the provider 'unknown' for resource 'thing' of type 'foo:bar:baz' has no entry in 'nameTable' or 'resources'",
 			},
 		},
@@ -170,7 +163,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"resource 'prov' of type 'pulumi:providers:aws' has an ID, but is a provider, which is created rather than read",
 			},
 		},
@@ -192,7 +184,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"the provider 'bucket' for resource 'thing' of type 'aws:s3/bucket:Bucket' is not a provider",
 			},
 		},
@@ -209,7 +200,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"could not parse version 'not-a-semver' for resource 'thing' of type 'foo:bar:baz'",
 			},
 		},
@@ -229,7 +219,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"could not parse parameterization version 'not-a-semver' for resource 'thing' of type 'foo:bar:baz'",
 			},
 		},
@@ -253,7 +242,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				},
 			},
 			wantErrs: []string{
-				"1 error occurred",
 				"resource 'thing' of type 'foo:bar:baz' has both a parameterization and an extension",
 			},
 		},
@@ -326,7 +314,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				Outputs: map[string]any{"foo": "bar"},
 			}}},
 			wantErrs: []string{
-				"1 error occurred",
 				"resource 'prov' of type 'pulumi:providers:aws' is a provider and may not have outputs",
 			},
 		},
@@ -339,7 +326,6 @@ func TestParseImportFile_errors(t *testing.T) {
 				Component: true,
 			}}},
 			wantErrs: []string{
-				"1 error occurred",
 				"resource 'comp' of type 'foo:bar:baz' has an ID, but is marked as a component",
 			},
 		},
@@ -352,7 +338,7 @@ func TestParseImportFile_errors(t *testing.T) {
 			require.NotEmpty(t, tt.wantErrs, "invalid test: wantErrs must not be empty")
 
 			_, _, err := parseImportFile(tt.give, tokens.MustParseStackName("stack"), "proj", false, sdkconfig.NopDecrypter)
-			require.Error(t, err)
+			require.Error(t, err) //nolint:forbidigo // pre-existing
 			for _, wantErr := range tt.wantErrs {
 				assert.ErrorContains(t, err, wantErr)
 			}
@@ -614,13 +600,70 @@ func TestParseImportFileProviderInputs(t *testing.T) {
 
 	// Verify the provider inputs were deserialized and attached to the import.
 	assert.Equal(t, providerURN, imports[0].Provider)
-	require.NotNil(t, imports[0].ProviderInputs)
-	assert.Equal(t, resource.NewProperty("eu-west-1"), imports[0].ProviderInputs["region"])
-	assert.Equal(t, resource.NewProperty("6.0.0"), imports[0].ProviderInputs["version"])
+	require.NotZero(t, imports[0].ProviderInputs)
+	assert.Equal(t, property.New("eu-west-1"), imports[0].ProviderInputs.Get("region"))
+	assert.Equal(t, property.New("6.0.0"), imports[0].ProviderInputs.Get("version"))
 }
 
-func ptr[T any](v T) *T {
-	return &v
+func TestParseImportFileUnknownValues(t *testing.T) {
+	t.Parallel()
+
+	// The marker the stack serialisation uses to stand in for an unknown value.
+	unknown, err := resourcestack.SerializePropertyValue(
+		t.Context(), resource.MakeComputed(resource.NewProperty("")), sdkconfig.NopEncrypter, false)
+	require.NoError(t, err)
+
+	providerURN := resource.URN("urn:pulumi:stack::proj::pulumi:providers:aws::my-prov")
+	spec := importSpec{
+		Name:     "thing",
+		ID:       "thing-id",
+		Type:     "aws:s3:Bucket",
+		Provider: "my-prov",
+	}
+
+	tests := []struct {
+		field string
+		give  func(importSpec) importFile
+	}{
+		{
+			field: "providerInputs",
+			give: func(spec importSpec) importFile {
+				return importFile{
+					Resources: []importSpec{spec},
+					ProviderInputs: map[string]map[string]any{
+						"my-prov": {"region": unknown, "version": "6.0.0"},
+					},
+				}
+			},
+		},
+		{
+			field: "inputs",
+			give: func(spec importSpec) importFile {
+				spec.Inputs = map[string]any{"bucket": unknown}
+				return importFile{Resources: []importSpec{spec}}
+			},
+		},
+		{
+			field: "outputs",
+			give: func(spec importSpec) importFile {
+				spec.Outputs = map[string]any{"arn": []any{unknown}}
+				return importFile{Resources: []importSpec{spec}}
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.field, func(t *testing.T) {
+			t.Parallel()
+
+			f := tt.give(spec)
+			f.NameTable = map[string]resource.URN{"my-prov": providerURN}
+
+			_, _, err := parseImportFile(f, tokens.MustParseStackName("stack"), "proj", false, sdkconfig.NopDecrypter)
+			assert.ErrorContains(t, err,
+				"the "+tt.field+" for resource 'thing' of type 'aws:s3:Bucket' contain unknown values")
+		})
+	}
 }
 
 func TestMakeImportFileFromResourceListInputsOutputs(t *testing.T) {
@@ -631,10 +674,11 @@ func TestMakeImportFileFromResourceListInputsOutputs(t *testing.T) {
 			Type: "aws:s3/bucket:Bucket",
 			Name: "thing",
 			ID:   "thing-id",
-			Inputs: ptr(property.NewMap(map[string]property.Value{
+			Inputs: new(property.NewMap(map[string]property.Value{
 				"password": property.New("shh").WithSecret(true),
 			})),
-			Outputs: ptr(property.NewMap(map[string]property.Value{
+
+			Outputs: new(property.NewMap(map[string]property.Value{
 				"arn": property.New("some:arn"),
 			})),
 		},
@@ -646,8 +690,8 @@ func TestMakeImportFileFromResourceListInputsOutputs(t *testing.T) {
 	require.Len(t, imports, 1)
 
 	// Secret values survive the round trip through the import file's serialized form.
-	assert.Equal(t, resource.MakeSecret(resource.NewProperty("shh")), imports[0].Inputs["password"])
-	assert.Equal(t, resource.NewProperty("some:arn"), imports[0].Outputs["arn"])
+	assert.Equal(t, property.New("shh").WithSecret(true), imports[0].Inputs.Get("password"))
+	assert.Equal(t, property.New("some:arn"), imports[0].Outputs.Get("arn"))
 }
 
 func TestParseImportFileInputsOutputs(t *testing.T) {
@@ -682,11 +726,11 @@ func TestParseImportFileInputsOutputs(t *testing.T) {
 	require.Len(t, imports, 2)
 
 	// A provider spec's inputs become its configuration.
-	assert.Equal(t, resource.NewProperty("eu-west-1"), imports[0].Inputs["region"])
-	require.Nil(t, imports[0].ProviderInputs)
+	assert.Equal(t, property.New("eu-west-1"), imports[0].Inputs.Get("region"))
+	require.Zero(t, imports[0].ProviderInputs.Len())
 
-	assert.Equal(t, resource.NewProperty("my-bucket"), imports[1].Inputs["bucket"])
-	assert.Equal(t, resource.NewProperty("arn:aws:s3:::my-bucket"), imports[1].Outputs["arn"])
+	assert.Equal(t, property.New("my-bucket"), imports[1].Inputs.Get("bucket"))
+	assert.Equal(t, property.New("arn:aws:s3:::my-bucket"), imports[1].Outputs.Get("arn"))
 }
 
 func TestParseImportFileDeclaredProvider(t *testing.T) {
@@ -716,8 +760,8 @@ func TestParseImportFileDeclaredProvider(t *testing.T) {
 	require.Len(t, imports, 2)
 
 	providerURN := resource.URN("urn:pulumi:stack::proj::pulumi:providers:aws::my-prov")
-	require.NotNil(t, imports[0].Inputs)
-	assert.Equal(t, resource.NewProperty("eu-west-1"), imports[0].Inputs["region"])
+	require.NotZero(t, imports[0].Inputs.Len())
+	assert.Equal(t, property.New("eu-west-1"), imports[0].Inputs.Get("region"))
 	assert.Equal(t, providerURN, imports[1].Provider)
 }
 
@@ -750,7 +794,7 @@ func TestParseImportFileProviderWithParent(t *testing.T) {
 	require.Len(t, imports, 3)
 
 	assert.Equal(t, resource.URN("urn:pulumi:stack::proj::my:index:Comp::comp"), imports[1].Parent)
-	assert.Equal(t, resource.NewProperty("eu-west-1"), imports[1].Inputs["region"])
+	assert.Equal(t, property.New("eu-west-1"), imports[1].Inputs.Get("region"))
 	assert.Equal(t,
 		resource.URN("urn:pulumi:stack::proj::my:index:Comp$pulumi:providers:aws::my-prov"),
 		imports[2].Provider)
@@ -779,7 +823,7 @@ func TestParseImportFileProviderInputsWithoutEntry(t *testing.T) {
 	require.Len(t, imports, 1)
 
 	assert.Equal(t, providerURN, imports[0].Provider)
-	assert.Nil(t, imports[0].ProviderInputs)
+	assert.Zero(t, imports[0].ProviderInputs)
 }
 
 // Small test to ensure that importFile is marshalled to JSON sensibly, mostly checking that optional fields
@@ -917,7 +961,7 @@ func TestImportFileMarshal(t *testing.T) {
 // just check the flag is plumbed.
 func TestImportCmd_OutputFlagRegistered(t *testing.T) {
 	t.Parallel()
-	cmd := NewImportCmd()
+	cmd := NewImportCmd(nil)
 	flag := cmd.Flags().Lookup("output")
 	require.NotNil(t, flag, "expected --output flag on `pulumi import`")
 	assert.Equal(t, "default", flag.DefValue, "--output default value")
@@ -929,13 +973,13 @@ func TestImportCmd_OutputFlagRegistered(t *testing.T) {
 // RunE is invoked, so the command never starts a real import.
 func TestImportCmd_OutputAndJSONMutuallyExclusive(t *testing.T) {
 	t.Parallel()
-	cmd := NewImportCmd()
+	cmd := NewImportCmd(nil)
 	cmd.SetArgs([]string{"--json", "--output", "json"})
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 
 	err := cmd.Execute()
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "none of the others can be",
 		"expected cobra's mutually-exclusive error, got: %v", err)
 }
@@ -953,12 +997,54 @@ func TestImportCmd_TerraformConverterRejectedInHclProject(t *testing.T) {
 	require.NoError(t, err)
 	t.Chdir(dir)
 
-	cmd := NewImportCmd()
+	cmd := NewImportCmd(nil)
 	cmd.SetArgs([]string{"--from", "terraform", "--yes"})
 	cmd.SetOut(io.Discard)
 	cmd.SetErr(io.Discard)
 
 	err = cmd.Execute()
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "pulumi import --from hcl")
+}
+
+func TestWriteGeneratedProgram(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		files map[string][]byte
+		want  string
+	}{
+		{"single file", map[string][]byte{"index.ts": []byte("code\n")}, "code\n"},
+		{
+			"skips local SDK metadata",
+			map[string][]byte{"main.tf": []byte("code\n"), "sdks/random/hcl.sdk.json": []byte("{}")},
+			"code\n",
+		},
+		{
+			"keeps a nested program file",
+			map[string][]byte{"src/main/java/myproject/App.java": []byte("code\n")},
+			"code\n",
+		},
+		{
+			"joins files in a stable order",
+			map[string][]byte{"b.tf": []byte("b\n"), "a.tf": []byte("a\n")},
+			"a\nb\n",
+		},
+		{
+			"ends each file with a newline",
+			map[string][]byte{"b.tf": []byte("b"), "a.tf": []byte("a")},
+			"a\nb\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var buf bytes.Buffer
+			require.NoError(t, writeGeneratedProgram(&buf, tt.files))
+			assert.Equal(t, tt.want, buf.String())
+		})
+	}
 }

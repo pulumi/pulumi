@@ -161,7 +161,8 @@ type IgnorePathFunc func(path Path) bool
 // The passed in property path will be mutated via append.
 type InitialPropertyPath Path
 
-func (opt IgnoreKeyFunc) apply(o *diffOptions)       { o.ignoreKeyFuncs = append(o.ignoreKeyFuncs, opt) }
+func (opt IgnoreKeyFunc) apply(o *diffOptions) { o.ignoreKeyFuncs = append(o.ignoreKeyFuncs, opt) }
+
 func (opt IgnorePathFunc) apply(o *diffOptions)      { o.ignorePathFunc = append(o.ignorePathFunc, opt) }
 func (opt InitialPropertyPath) apply(o *diffOptions) { o.initialPath = Path(opt) }
 
@@ -197,7 +198,7 @@ func (props Map) diff(other Map, opts diffOptions, path Path) *ObjectDiff {
 	}
 
 	// First find any updates or deletes.
-	for k, old := range props.All {
+	for k, old := range props.All() {
 		if ignore(k) {
 			continue
 		}
@@ -223,7 +224,7 @@ func (props Map) diff(other Map, opts diffOptions, path Path) *ObjectDiff {
 	}
 
 	// Next find any additions not in the old map.
-	for k, new := range other.All {
+	for k, new := range other.All() {
 		if ignore(k) {
 			continue
 		}
@@ -256,7 +257,7 @@ func (props Value) Diff(other Value, options ...DiffOption) *ValueDiff {
 // Diff returns a diff by comparing a single property value to another; it returns nil if there are no diffs.
 func (v Value) diff(other Value, opts diffOptions, path Path) *ValueDiff {
 	// If secretness differs, then the values are different.
-	if v.Secret() != other.Secret() {
+	if v.IsSecret() != other.IsSecret() {
 		return &ValueDiff{Old: v, New: other}
 	}
 	// If the dependencies differ, then the values are different.
@@ -264,7 +265,7 @@ func (v Value) diff(other Value, opts diffOptions, path Path) *ValueDiff {
 		return &ValueDiff{Old: v, New: other}
 	}
 
-	opaque := v.Secret() || len(v.Dependencies()) > 0
+	opaque := v.IsSecret() || len(v.Dependencies()) > 0
 
 	if v.IsArray() && other.IsArray() {
 		old := v.AsArray()

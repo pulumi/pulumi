@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -34,6 +35,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/urn"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 	"github.com/stretchr/testify/require"
 )
@@ -63,7 +65,7 @@ func TestComponentResourceTypeAliasWithReadResource(t *testing.T) {
 			"AWSBackupServiceRolePolicyForBackup",
 			"arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup",
 			componentURN, // parent
-			resource.PropertyMap{},
+			property.Map{},
 			"",
 			"",
 			"",
@@ -73,7 +75,7 @@ func TestComponentResourceTypeAliasWithReadResource(t *testing.T) {
 		)
 		require.NoError(t, err)
 
-		err = monitor.RegisterResourceOutputs(componentURN, resource.PropertyMap{})
+		err = monitor.RegisterResourceOutputs(componentURN, property.Map{})
 		require.NoError(t, err)
 
 		return nil
@@ -111,7 +113,7 @@ func TestComponentResourceTypeAliasWithReadResource(t *testing.T) {
 			"AWSBackupServiceRolePolicyForBackup",
 			"arn:aws:iam::aws:policy/service-role/AWSBackupServiceRolePolicyForBackup",
 			componentURN, // parent
-			resource.PropertyMap{},
+			property.Map{},
 			"",
 			"",
 			"",
@@ -121,7 +123,7 @@ func TestComponentResourceTypeAliasWithReadResource(t *testing.T) {
 		)
 		require.NoError(t, err)
 
-		err = monitor.RegisterResourceOutputs(componentURN, resource.PropertyMap{})
+		err = monitor.RegisterResourceOutputs(componentURN, property.Map{})
 		require.NoError(t, err)
 
 		return nil
@@ -412,7 +414,7 @@ func TestTargetedUpdateWithProviderDependencyOnAliasedResource(t *testing.T) {
 	}
 
 	_, err := lt.TestOp(engine.Update).RunStep(project, p.GetTarget(t, setupSnap), opts, false, p.BackendClient, nil, "1")
-	require.Error(t, err) // TODO: Change this to require.ErrorContains with the correct error message
+	require.Error(t, err) //nolint:forbidigo // TODO: Change this to require.ErrorContains with the correct error message
 }
 
 func TestUpdateDeletedWithResourceDependedsOnDeleteResource(t *testing.T) {
@@ -590,7 +592,7 @@ func TestUntargetedComponentResource(t *testing.T) {
 					// This call to RegisterResourceOutputs triggers the panic when the component
 					// is filtered out by targeting. The panic occurs because findResourceInNewOrOld()
 					// cannot locate the resource in either the base snapshot or the new resources map.
-					outs := resource.PropertyMap{}
+					outs := property.Map{}
 					err = monitor.RegisterResourceOutputs(resp.URN, outs)
 					require.NoError(t, err)
 
@@ -838,7 +840,7 @@ func TestTargetedUpdateRefreshWithDeletedParent(t *testing.T) {
 
 		_, err = monitor.RegisterResource("pkgA:m:TypeA", "res-shared", true, deploytest.ResourceOptions{
 			Provider:       provRef.String(),
-			RetainOnDelete: ptr(true),
+			RetainOnDelete: new(true),
 		})
 		require.NoError(t, err)
 
@@ -847,7 +849,7 @@ func TestTargetedUpdateRefreshWithDeletedParent(t *testing.T) {
 		// and so will be marked for deletion during the targeted update.
 		_, err = monitor.RegisterResource("pkgA:m:TypeB", "res-target", false, deploytest.ResourceOptions{
 			Provider:       provRef.String(),
-			RetainOnDelete: ptr(true),
+			RetainOnDelete: new(true),
 		})
 		require.NoError(t, err)
 
@@ -868,5 +870,150 @@ func TestTargetedUpdateRefreshWithDeletedParent(t *testing.T) {
 
 	_, err := lt.TestOp(engine.Update).RunStep(
 		p.GetProject(), p.GetTarget(t, snap), opts, false, p.BackendClient, nil, "1")
+	require.NoError(t, err)
+}
+
+// TestRefreshProgramUpdateReplacedComponentProvider covers an update with
+// Refresh and RefreshProgram set, run against a snapshot with a component
+// resource that refers to a provider. The program replaces the provider, and
+// the engine replaces the component with it. The delete-replaced steps for the
+// old provider and the old component are not ordered: in refresh-program mode
+// the delete scheduler compares refreshed state copies against the original
+// states in the dependency graph, so it finds no dependency between them and
+// runs both deletes in parallel. When the old provider is deleted first, the
+// old component still refers to it, which violates snapshot integrity. The
+// order is random, so the update runs repeatedly.
+func TestRefreshProgramUpdateReplacedComponentProvider(t *testing.T) {
+	t.Parallel()
+
+	// TODO[https://github.com/pulumi/pulumi/issues/24680]: Fix the underlying issue and re-enable this test.
+	t.Skip("Skipping: refresh-program update deletes a replaced provider before the replaced component that refers to it")
+
+	p := &lt.TestPlan{
+		Project: "test-project",
+		Stack:   "test-stack",
+	}
+
+	newSnap := func() *deploy.Snapshot {
+		prov := &pkgresource.State{
+			Type:   "pulumi:providers:pkgA",
+			URN:    "urn:pulumi:test-stack::test-project::pulumi:providers:pkgA::prov",
+			Custom: true,
+			ID:     "id-prov",
+		}
+		provRef, err := providers.NewReference(prov.URN, prov.ID)
+		require.NoError(t, err)
+		comp := &pkgresource.State{
+			Type:     "pkgA:m:TypeA",
+			URN:      "urn:pulumi:test-stack::test-project::pkgA:m:TypeA::comp",
+			Custom:   false,
+			Provider: provRef.String(),
+		}
+		snap := &deploy.Snapshot{Resources: []*pkgresource.State{prov, comp}}
+		require.NoError(t, snap.VerifyIntegrity())
+		return snap
+	}
+
+	loaders := []*deploytest.ProviderLoader{
+		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
+			return &deploytest.Provider{
+				DiffConfigF: func(_ context.Context, _ plugin.DiffConfigRequest) (plugin.DiffConfigResponse, error) {
+					return plugin.DiffResult{Changes: plugin.DiffSome, ReplaceKeys: []resource.PropertyKey{"foo"}}, nil
+				},
+			}, nil
+		}),
+	}
+	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
+		resp, err := monitor.RegisterResource("pulumi:providers:pkgA", "prov", true, deploytest.ResourceOptions{
+			Inputs: property.NewMap(map[string]property.Value{"foo": property.New("bar")}),
+		})
+		require.NoError(t, err)
+		ref, err := providers.NewReference(resp.URN, resp.ID)
+		require.NoError(t, err)
+		_, err = monitor.RegisterResource("pkgA:m:TypeA", "comp", false, deploytest.ResourceOptions{
+			Provider: ref.String(),
+		})
+		require.NoError(t, err)
+		return nil
+	})
+	for i := range 30 {
+		hostF := deploytest.NewPluginHostF(nil, nil, programF, nil, nil, loaders...)
+		_, err := lt.TestOp(engine.Update).RunStep(
+			p.GetProject(), p.GetTarget(t, newSnap()), lt.TestUpdateOptions{
+				T:                t,
+				HostF:            hostF,
+				SkipDisplayTests: true,
+				UpdateOptions:    engine.UpdateOptions{Refresh: true, RefreshProgram: true},
+			},
+			false, p.BackendClient, nil, strconv.Itoa(i))
+		require.NoError(t, err)
+	}
+}
+
+// TestUpdateDeleteBeforeReplaceProviderOfComponent covers an update that
+// delete-before-replaces a provider that a component resource refers to. The
+// engine removes the old provider from the state as soon as the replacement is
+// created, while the component still refers to the old provider by ID. Custom
+// resources are not affected: the engine deletes and re-creates them as
+// dependent replacements of the provider, but it never does that for components.
+func TestUpdateDeleteBeforeReplaceProviderOfComponent(t *testing.T) {
+	t.Parallel()
+
+	// TODO[https://github.com/pulumi/pulumi/issues/24788]: Fix the underlying issue and re-enable this test.
+	t.Skip("Skipping: delete-before-replace of a provider removes it from the state while a component still refers to it")
+
+	p := &lt.TestPlan{
+		Project: "test-project",
+		Stack:   "test-stack",
+	}
+
+	prov := &pkgresource.State{
+		Type:   "pulumi:providers:pkgA",
+		URN:    "urn:pulumi:test-stack::test-project::pulumi:providers:pkgA::prov",
+		Custom: true,
+		ID:     "id-prov",
+	}
+	provRef, err := providers.NewReference(prov.URN, prov.ID)
+	require.NoError(t, err)
+	comp := &pkgresource.State{
+		Type:     "pkgA:m:TypeA",
+		URN:      "urn:pulumi:test-stack::test-project::pkgA:m:TypeA::comp",
+		Custom:   false,
+		Provider: provRef.String(),
+	}
+	snap := &deploy.Snapshot{Resources: []*pkgresource.State{prov, comp}}
+	require.NoError(t, snap.VerifyIntegrity())
+
+	loaders := []*deploytest.ProviderLoader{
+		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
+			return &deploytest.Provider{
+				DiffConfigF: func(_ context.Context, _ plugin.DiffConfigRequest) (plugin.DiffConfigResponse, error) {
+					return plugin.DiffResult{Changes: plugin.DiffSome, ReplaceKeys: []resource.PropertyKey{"foo"}}, nil
+				},
+			}, nil
+		}),
+	}
+	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
+		resp, err := monitor.RegisterResource("pulumi:providers:pkgA", "prov", true, deploytest.ResourceOptions{
+			Inputs:              property.NewMap(map[string]property.Value{"foo": property.New("bar")}),
+			DeleteBeforeReplace: new(true),
+		})
+		require.NoError(t, err)
+		ref, err := providers.NewReference(resp.URN, resp.ID)
+		require.NoError(t, err)
+		_, err = monitor.RegisterResource("pkgA:m:TypeA", "comp", false, deploytest.ResourceOptions{
+			Provider: ref.String(),
+		})
+		require.NoError(t, err)
+		return nil
+	})
+	hostF := deploytest.NewPluginHostF(nil, nil, programF, nil, nil, loaders...)
+	_, err = lt.TestOp(engine.Update).RunStep(
+		p.GetProject(), p.GetTarget(t, snap), lt.TestUpdateOptions{
+			T:                t,
+			HostF:            hostF,
+			SkipDisplayTests: true,
+		},
+		false, p.BackendClient, nil, "1")
 	require.NoError(t, err)
 }

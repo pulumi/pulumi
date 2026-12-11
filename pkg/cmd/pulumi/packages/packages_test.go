@@ -16,6 +16,7 @@ package packages
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"runtime"
 	"testing"
@@ -24,6 +25,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/packageinstallation"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 	pkghost "github.com/pulumi/pulumi/pkg/v3/host"
+	"github.com/pulumi/pulumi/pkg/v3/pluginstorage"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
@@ -51,7 +53,11 @@ type mockInstallContext struct {
 
 const mockPluginDir = "/fake/plugins/resource-test-provider-v1.0.0"
 
-func (mockInstallContext) HasPlugin(context.Context, workspace.PluginDescriptor) bool { return true }
+func (mockInstallContext) HasPlugin(
+	context.Context, workspace.PluginDescriptor,
+) pluginstorage.InstallState {
+	return pluginstorage.PluginInstalled
+}
 
 func (mockInstallContext) HasPluginGTE(
 	context.Context, workspace.PluginDescriptor,
@@ -179,6 +185,7 @@ func TestProviderFromSource(t *testing.T) {
 		defer func() { require.NoError(t, pluginHost.Close()) }()
 		pctx, err := plugin.NewContext(
 			t.Context(), nil, nil, pluginHost, nil, t.TempDir(), nil, false, nil,
+			nil,
 		)
 		require.NoError(t, err)
 		defer func() { require.NoError(t, pctx.Close()) }()
@@ -294,4 +301,29 @@ func TestSetSpecNamespace(t *testing.T) {
 			assert.Equal(t, tt.wantNamespace, schemaSpec.Namespace)
 		})
 	}
+}
+
+// TestBindSpecReportsAllDiagnostics checks that an invalid schema surfaces every validation
+// diagnostic, rather than the first one plus "and N other diagnostic(s)".
+// Regression test for https://github.com/pulumi/pulumi/issues/21609.
+func TestBindSpecReportsAllDiagnostics(t *testing.T) {
+	t.Parallel()
+
+	const invalid = `{
+	  "name": "bad",
+	  "version": "1.0.0",
+	  "resources": {
+	    "bad:index:One": { "type": "object", "properties": { "a": { "type": "bogus" } } },
+	    "bad:index:Two": { "type": "object", "properties": { "b": { "type": "alsoBogus" } } }
+	  }
+	}`
+
+	var spec schema.PackageSpec
+	require.NoError(t, json.Unmarshal([]byte(invalid), &spec))
+
+	_, err := BindSpec(spec, schema.NewNullLoader())
+	require.Error(t, err) //nolint:forbidigo // pre-existing
+	assert.NotContains(t, err.Error(), "other diagnostic(s)")
+	assert.Contains(t, err.Error(), "#/resources/bad:index:One/properties/a/type: unknown type kind bogus")
+	assert.Contains(t, err.Error(), "#/resources/bad:index:Two/properties/b/type: unknown type kind alsoBogus")
 }

@@ -17,6 +17,16 @@ export class Resource extends pulumi.CustomResource {
         return new Resource(name, undefined as any, { ...opts, id: id });
     }
 
+    /**
+     * Check whether an existing Resource resource with the given ID exists.
+     *
+     * @param id The _unique_ provider ID of the resource to check.
+     * @param opts Optional settings to control the behavior of the CustomResource.
+     */
+    public static exists(id: pulumi.Input<string>, opts?: pulumi.CustomResourceOptions): pulumi.Output<boolean> {
+        return pulumi.runtime.existsResource("constant:index:Resource", id, {}, { ...opts }, undefined);
+    }
+
     /** @internal */
     public static readonly __pulumiType = 'constant:index:Resource';
 
@@ -31,7 +41,10 @@ export class Resource extends pulumi.CustomResource {
         return obj['__pulumiType'] === Resource.__pulumiType;
     }
 
+    declare public readonly count: pulumi.Output<number | undefined>;
+    declare public readonly flag: pulumi.Output<boolean | undefined>;
     declare public readonly kind: pulumi.Output<"Constant" | undefined>;
+    declare public readonly ratio: pulumi.Output<number | undefined>;
 
     /**
      * Create a Resource resource with the given unique name, arguments, and options.
@@ -44,12 +57,27 @@ export class Resource extends pulumi.CustomResource {
         let resourceInputs: pulumi.Inputs = {};
         opts = opts || {};
         if (!opts.id) {
+            if (args?.count === undefined && !opts.urn) {
+                throw new Error("Missing required property 'count'");
+            }
+            if (args?.flag === undefined && !opts.urn) {
+                throw new Error("Missing required property 'flag'");
+            }
             if (args?.kind === undefined && !opts.urn) {
                 throw new Error("Missing required property 'kind'");
             }
+            if (args?.ratio === undefined && !opts.urn) {
+                throw new Error("Missing required property 'ratio'");
+            }
+            resourceInputs["count"] = 3;
+            resourceInputs["flag"] = true;
             resourceInputs["kind"] = "Constant";
+            resourceInputs["ratio"] = 1.5;
         } else {
+            resourceInputs["count"] = undefined /*out*/;
+            resourceInputs["flag"] = undefined /*out*/;
             resourceInputs["kind"] = undefined /*out*/;
+            resourceInputs["ratio"] = undefined /*out*/;
         }
         opts = pulumi.mergeOptions(utilities.resourceOptsDefaults(), opts);
         super(Resource.__pulumiType, name, resourceInputs, opts);
@@ -60,5 +88,8 @@ export class Resource extends pulumi.CustomResource {
  * The set of arguments for constructing a Resource resource.
  */
 export interface ResourceArgs {
+    count: pulumi.Input<number>;
+    flag: pulumi.Input<boolean>;
     kind: pulumi.Input<"Constant">;
+    ratio: pulumi.Input<number>;
 }

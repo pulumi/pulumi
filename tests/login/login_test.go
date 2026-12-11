@@ -73,6 +73,8 @@ func TestInsecureLogin(t *testing.T) {
 	// Login to the mock server using an insecure connection.
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
+	// The mock server accepts any token, but the CLI needs one to log in non-interactively.
+	e.SetEnvVars("PULUMI_ACCESS_TOKEN=mock-token")
 
 	// First check that without "--insecure" we get tls err
 	_, stderr := e.RunCommandExpectError("pulumi", "login", "--cloud-url", server.URL)
