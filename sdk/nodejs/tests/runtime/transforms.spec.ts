@@ -18,7 +18,7 @@ import * as gstruct from "google-protobuf/google/protobuf/struct_pb";
 
 import * as runtime from "../../runtime";
 import { CallbackServer } from "../../runtime/callbacks";
-import { specialOutputValueSig, specialSigKey } from "../../runtime/rpc";
+import { specialOutputValueSig, specialResourceSig, specialSigKey } from "../../runtime/rpc";
 import * as state from "../../runtime/state";
 import * as callrpc from "../../proto/callback_grpc_pb";
 import { Callback, CallbackInvokeRequest } from "../../proto/callback_pb";
@@ -58,6 +58,33 @@ describe("transforms", () => {
         const props = {
             unknown: { [specialSigKey]: specialOutputValueSig, dependencies: [dep] },
             known: { [specialSigKey]: specialOutputValueSig, value: "value", dependencies: [dep] },
+        };
+
+        const request = new resproto.TransformRequest();
+        request.setType("test:index:Component");
+        request.setName("component");
+        request.setProperties(gstruct.Struct.fromJavaScript(props));
+        request.setOptions(new resproto.TransformResourceOptions());
+
+        const server = new CallbackServer({} as any);
+        try {
+            const callback = await server.registerTransform(async (args) => ({ props: args.props, opts: args.opts }));
+            const response = await invokeTransform(callback, request);
+            assert.deepStrictEqual(response.getProperties()?.toJavaScript(), props);
+        } finally {
+            server.shutdown();
+        }
+    });
+
+    // TODO[pulumi/pulumi#25934]: Replace this test with a conformance test when PCL supports transforms.
+    it("keeps unregistered resource references", async () => {
+        state.getStore().supportsResourceReferences = true;
+
+        const componentURN = "urn:pulumi:stack::project::my:index:Component::comp";
+        const customURN = "urn:pulumi:stack::project::my:index:Custom::res";
+        const props = {
+            component: { [specialSigKey]: specialResourceSig, urn: componentURN },
+            custom: { [specialSigKey]: specialResourceSig, urn: customURN, id: "res-id" },
         };
 
         const request = new resproto.TransformRequest();
