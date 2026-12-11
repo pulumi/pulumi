@@ -542,6 +542,11 @@ func newResourceMonitor(
 		return oteltrace.SpanFromContext(src.plugctx.Base())
 	}
 
+	authOpts, err := src.plugctx.AuthServerOptions()
+	if err != nil {
+		return nil, err
+	}
+
 	// Fire up a gRPC server and start listening for incomings.
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: resmon.cancel,
@@ -549,7 +554,7 @@ func newResourceMonitor(
 			pulumirpc.RegisterResourceMonitorServer(srv, resmon)
 			return nil
 		},
-		Options: sourceEvalServeOptions(src.plugctx, tracingSpan, otelParent, env.DebugGRPC.Value()),
+		Options: append(sourceEvalServeOptions(src.plugctx, tracingSpan, otelParent, env.DebugGRPC.Value()), authOpts...),
 	})
 	if err != nil {
 		return nil, err

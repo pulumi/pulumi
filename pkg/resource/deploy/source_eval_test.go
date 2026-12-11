@@ -57,6 +57,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/diagtest"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/pulumi/pulumi/sdk/v3/go/propertyrpc"
@@ -4395,4 +4396,38 @@ func TestRegistrationTraceBoundaries(t *testing.T) {
 	_, again := positions.getFromRequest(innerRequest)
 	assert.Equal(t, "outer", again[0].Boundary.ResourceName)
 	assert.Equal(t, apitype.StackTraceBoundaryKindProgram, again[2].Boundary.Kind)
+}
+
+func TestResourceMonitorRequiresRunToken(t *testing.T) {
+	t.Setenv("PULUMI_GRPC_AUTH", "require")
+
+	plugctx, err := plugin.NewContext(t.Context(),
+		&deploytest.NoopSink{}, &deploytest.NoopSink{},
+		deploytest.NewPluginHostF(nil, nil, nil, nil, nil)(),
+		nil, "", nil, false, nil, nil)
+	require.NoError(t, err)
+
+	programComplete := &promise.CompletionSource[struct{}]{}
+	programComplete.Fulfill(struct{}{})
+	mon, err := newResourceMonitor(&evalSource{
+		plugctx: plugctx,
+		runinfo: &EvalRunInfo{
+			Proj:   &workspace.Project{Name: "proj"},
+			Target: &Target{Name: tokens.MustParseStackName("dev")},
+		},
+	}, &providerSourceMock{}, nil, nil, nil, nil, programComplete.Promise(), nil, nil,
+		opentracing.SpanFromContext(t.Context()))
+	require.NoError(t, err)
+
+	call := func(dialOpts ...grpc.DialOption) error {
+		conn, err := grpc.NewClient(mon.Address(),
+			append(dialOpts, grpc.WithTransportCredentials(insecure.NewCredentials()))...)
+		require.NoError(t, err)
+		defer func() { require.NoError(t, conn.Close()) }()
+		_, err = pulumirpc.NewResourceMonitorClient(conn).GetDeploymentInfo(t.Context(), &emptypb.Empty{})
+		return err
+	}
+
+	require.Equal(t, codes.Unauthenticated, status.Code(call()))
+	require.NoError(t, call(rpcutil.AuthDialOptions(plugctx.RunToken())...))
 }

@@ -17,9 +17,11 @@ package rpcutil
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"net"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -185,6 +187,39 @@ func TestNewRunToken(t *testing.T) {
 	raw, err := base64.RawURLEncoding.DecodeString(a)
 	require.NoError(t, err)
 	require.Len(t, raw, 32)
+}
+
+func TestHealthcheckSendsRunToken(t *testing.T) {
+	cancel := make(chan bool)
+	handle, err := ServeWithOptions(ServeOptions{
+		Cancel:  cancel,
+		Options: AuthServerInterceptors("run-token", AuthModeRequire),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { close(cancel); <-handle.Done })
+	addr := fmt.Sprintf("127.0.0.1:%d", handle.Port)
+
+	healthcheck := func() <-chan struct{} {
+		ctx, stop := context.WithCancel(t.Context())
+		t.Cleanup(stop)
+		unhealthy := make(chan struct{})
+		require.NoError(t, Healthcheck(ctx, addr, 10*time.Millisecond, func() { close(unhealthy) }))
+		return unhealthy
+	}
+
+	t.Setenv("PULUMI_RPC_TOKEN", "run-token")
+	select {
+	case <-healthcheck():
+		require.FailNow(t, "healthcheck with the run token reported the server as unhealthy")
+	case <-time.After(200 * time.Millisecond):
+	}
+
+	t.Setenv("PULUMI_RPC_TOKEN", "")
+	select {
+	case <-healthcheck():
+	case <-time.After(5 * time.Second):
+		require.FailNow(t, "healthcheck without the run token did not report the server as unhealthy")
+	}
 }
 
 func TestInheritedOrNewRunToken(t *testing.T) {

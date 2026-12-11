@@ -24,6 +24,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
@@ -272,4 +274,32 @@ func TestHasTopLevelVersion(t *testing.T) {
 	for _, c := range cases {
 		assert.Equal(t, c.expected, hasTopLevelVersion([]byte(c.schema)), "schema: %s", c.schema)
 	}
+}
+
+func TestLoaderClientSendsRunToken(t *testing.T) {
+	cancel := make(chan bool)
+	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
+		Cancel: cancel,
+		Init: func(srv *grpc.Server) error {
+			codegenrpc.RegisterLoaderServer(srv, codegenrpc.UnimplementedLoaderServer{})
+			return nil
+		},
+		Options: rpcutil.AuthServerInterceptors("run-token", rpcutil.AuthModeRequire),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { close(cancel); <-handle.Done })
+	addr := fmt.Sprintf("127.0.0.1:%d", handle.Port)
+
+	call := func() error {
+		client, err := NewLoaderClient(addr)
+		require.NoError(t, err)
+		defer func() { require.NoError(t, client.Close()) }()
+		_, err = client.clientRaw.GetSchema(t.Context(), &codegenrpc.GetSchemaRequest{})
+		return err
+	}
+
+	t.Setenv("PULUMI_RPC_TOKEN", "run-token")
+	require.Equal(t, codes.Unimplemented, status.Code(call()))
+	t.Setenv("PULUMI_RPC_TOKEN", "")
+	require.Equal(t, codes.Unauthenticated, status.Code(call()))
 }
