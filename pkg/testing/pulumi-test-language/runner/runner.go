@@ -577,7 +577,11 @@ func (eng *languageTestServer) PrepareLanguageTests(
 	defer contract.IgnoreClose(pctx)
 
 	// Connect to the language host
-	conn, err := grpc.NewClient(req.LanguagePluginTarget, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(
+		req.LanguagePluginTarget,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		rpcutil.GrpcChannelOptions(),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("dial language plugin: %w", err)
 	}
@@ -793,7 +797,11 @@ func (eng *languageTestServer) RunLanguageTest(
 	}
 
 	// Connect to the language host
-	conn, err := grpc.NewClient(token.LanguagePluginTarget, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(
+		token.LanguagePluginTarget,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		rpcutil.GrpcChannelOptions(),
+	)
 	if err != nil {
 		return nil, fmt.Errorf("dial language plugin: %w", err)
 	}

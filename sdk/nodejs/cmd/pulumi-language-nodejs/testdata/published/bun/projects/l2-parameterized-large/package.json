@@ -1,0 +1,15 @@
+{
+	"name": "l2-parameterized-large",
+	"main": "index.ts",
+	"type": "module",
+	"devDependencies": {
+		"@types/bun": "latest"
+	},
+	"peerDependencies": {
+		"typescript": "^5"
+	},
+	"dependencies": {
+		"@pulumi/pulumi": "ROOT/artifacts/pulumi-pulumi-CORE.VERSION.tgz",
+		"@pulumi/largeparam": "ROOT/artifacts/pulumi-largeparam-1.0.0.tgz"
+	}
+}
