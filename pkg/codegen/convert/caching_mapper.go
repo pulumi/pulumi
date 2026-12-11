@@ -20,17 +20,15 @@ import (
 )
 
 // cacheKey identifies a cached mapping by the ecosystem it was requested for, the source provider name and the hint.
-// All three matter: the same provider name can resolve to different mappings under different ecosystems, and two
-// packages can map the same provider name. For example, the "google" and "google-beta" parameterizations of the
-// "terraform-provider" plugin both map the "google" Terraform provider, each to its own Pulumi package.
+// All three matter: the same provider name can resolve to different mappings under different ecosystems, and
+// different packages can map the same provider name.
 type cacheKey struct {
 	ecosystem string
 	provider  string
 	hint      hintKey
 }
 
-// hintKey is the comparable form of a *MapperPackageHint. The zero value stands for a nil hint. A non-nil
-// parameterization always has a non-empty paramVersion, so it never collides with a nil parameterization.
+// hintKey is the comparable form of a *MapperPackageHint.
 type hintKey struct {
 	pluginName   string
 	paramName    string

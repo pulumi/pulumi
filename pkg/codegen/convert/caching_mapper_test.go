@@ -155,7 +155,7 @@ func (m *hintEchoMapper) GetMapping(
 }
 
 // Tests that the caching mapper keeps the mappings of two parameterizations of one plugin apart when both map the
-// same source provider, as the "google" and "google-beta" parameterizations of "terraform-provider" do.
+// same source provider.
 func TestCachingPluginMapper_KeysByHint(t *testing.T) {
 	t.Parallel()
 
@@ -164,7 +164,7 @@ func TestCachingPluginMapper_KeysByHint(t *testing.T) {
 
 	hint := func(name string) *MapperPackageHint {
 		return &MapperPackageHint{
-			PluginName: "terraform-provider",
+			PluginName: "plugin",
 			Parameterization: &workspace.Parameterization{
 				Name:    name,
 				Version: semver.MustParse("1.0.0"),
@@ -173,10 +173,10 @@ func TestCachingPluginMapper_KeysByHint(t *testing.T) {
 		}
 	}
 
-	names := []string{"google", "google-beta", "google", "google-beta"}
+	names := []string{"pkg", "pkg-beta", "pkg", "pkg-beta"}
 	got := make([]string, 0, len(names))
 	for _, name := range names {
-		data, err := mapper.GetMapping(t.Context(), "google", hint(name), "terraform")
+		data, err := mapper.GetMapping(t.Context(), "prov", hint(name), "terraform")
 		require.NoError(t, err)
 		got = append(got, string(data))
 	}
