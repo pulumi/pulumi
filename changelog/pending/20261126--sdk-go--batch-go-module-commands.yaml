@@ -1,0 +1,4 @@
+component: sdk/go
+kind: fix
+body: Split the module paths passed to `go list -m` and `go mod download` into batches, so programs with many dependencies stay under the command line length limit on Windows
+time: 2026-11-26T12:00:00Z

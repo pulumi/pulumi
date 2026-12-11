@@ -497,9 +497,53 @@ func findModuleSources(ctx context.Context, gobin, rootModuleDir string, moduleP
 	return newModules, nil
 }
 
+// maxModulePathsLength caps the combined length of the module paths passed to a single 'go list -m' or
+// 'go mod download' command. A program with many dependencies would otherwise exceed the operating system's
+// limit on the length of a command line: 32,767 characters on Windows.
+const maxModulePathsLength = 24 * 1024
+
+// batchModulePaths splits modulePaths into batches whose combined length, counting a separator after each
+// path, is at most maxModulePathsLength. A path longer than that gets a batch of its own.
+func batchModulePaths(modulePaths []string) [][]string {
+	var batches [][]string
+	start, length := 0, 0
+	for i, modulePath := range modulePaths {
+		if i > start && length+len(modulePath)+1 > maxModulePathsLength {
+			batches = append(batches, modulePaths[start:i])
+			start, length = i, 0
+		}
+		length += len(modulePath) + 1
+	}
+	if start < len(modulePaths) {
+		batches = append(batches, modulePaths[start:])
+	}
+	return batches
+}
+
+// inModuleBatches runs run on successive batches of modulePaths (see batchModulePaths)
+// and returns the modules reported by all of them, in order.
+func inModuleBatches(modulePaths []string, run func(batch []string) ([]modInfo, error)) ([]modInfo, error) {
+	var modules []modInfo
+	for _, batch := range batchModulePaths(modulePaths) {
+		batchModules, err := run(batch)
+		if err != nil {
+			return nil, err
+		}
+		modules = append(modules, batchModules...)
+	}
+	return modules, nil
+}
+
 // Runs 'go list -m' on the given list of modules
 // and reports information about them.
 func goListModules(ctx context.Context, gobin, dir string, modulePaths []string) ([]modInfo, error) {
+	return inModuleBatches(modulePaths, func(batch []string) ([]modInfo, error) {
+		return goListModulesBatch(ctx, gobin, dir, batch)
+	})
+}
+
+// goListModulesBatch runs a single 'go list -m' command for the given modules.
+func goListModulesBatch(ctx context.Context, gobin, dir string, modulePaths []string) ([]modInfo, error) {
 	args := slice.Prealloc[string](len(modulePaths) + 3)
 	args = append(args, "list", "-m", "-json")
 	args = append(args, modulePaths...)
@@ -552,6 +596,13 @@ func goListModules(ctx context.Context, gobin, dir string, modulePaths []string)
 // goModDownload downloads the given modules to the module cache,
 // reporting information about them in the returned modInfo.
 func goModDownload(ctx context.Context, gobin, dir string, modulePaths []string) ([]modInfo, error) {
+	return inModuleBatches(modulePaths, func(batch []string) ([]modInfo, error) {
+		return goModDownloadBatch(ctx, gobin, dir, batch)
+	})
+}
+
+// goModDownloadBatch runs a single 'go mod download' command for the given modules.
+func goModDownloadBatch(ctx context.Context, gobin, dir string, modulePaths []string) ([]modInfo, error) {
 	args := slice.Prealloc[string](len(modulePaths) + 3)
 	args = append(args, "mod", "download", "-json")
 	args = append(args, modulePaths...)
