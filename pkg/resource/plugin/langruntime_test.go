@@ -279,7 +279,7 @@ func TestInstallDependenciesStreamCompletion(t *testing.T) {
 			if tt.err == io.EOF {
 				require.NoError(t, err)
 			} else {
-				require.EqualError(t, err, "Could not find uv executable")
+				require.EqualError(t, err, status.Convert(tt.err).Message())
 			}
 		})
 	}
