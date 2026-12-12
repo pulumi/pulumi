@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/blang/semver"
 	"github.com/spf13/cobra"
@@ -110,6 +111,7 @@ If a folder either the plugin binary must match the folder name (e.g. 'aws' and 
 				}
 				pkg.Version = &pkgVersion
 			}
+			warnGenSdkUnpinnedGitVersion(sink, pkg, local)
 			language = cmdCmd.NormalizeRuntimeName(language)
 
 			if language == "all" {
@@ -161,4 +163,14 @@ If a folder either the plugin binary must match the folder name (e.g. 'aws' and 
 	packages.AddExtensionFlag(cmd, &parameterArgs, &asExtension)
 	contract.AssertNoErrorf(cmd.Flags().MarkHidden("overlays"), `Could not mark "overlay" as hidden`)
 	return cmd
+}
+
+func warnGenSdkUnpinnedGitVersion(sink diag.Sink, pkg *schema.Package, local bool) {
+	if local || pkg.Version == nil || !pkg.Version.EQ(semver.Version{}) ||
+		!strings.HasPrefix(pkg.PluginDownloadURL, "git://") {
+		return
+	}
+
+	sink.Warningf(diag.Message("", "package version 0.0.0 with download URL %s installs the latest commit "+
+		"on the default branch; pass --version to pin a tag or commit"), pkg.PluginDownloadURL)
 }

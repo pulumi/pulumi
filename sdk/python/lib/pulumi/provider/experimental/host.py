@@ -37,7 +37,7 @@ def component_provider_host(
     See `analyzer.py` for more details.
 
     :param metadata: The metadata for the provider. If not provided, the name
-    defaults to the plugin's directory name, and version defaults to "0.0.1".
+    defaults to the plugin's directory name, and version defaults to "0.0.0".
     """
     global is_hosting  # noqa
     if is_hosting:
