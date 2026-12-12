@@ -1,0 +1,4 @@
+component: engine
+kind: fix
+body: Suppress secondary cancellation tracebacks after default provider failures
+time: 2026-12-11T09:33:39.478329+01:00
