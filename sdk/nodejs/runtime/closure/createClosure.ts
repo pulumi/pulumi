@@ -383,7 +383,12 @@ export async function createClosureInfoAsync(
         return;
 
         async function addEntriesAsync(val: any, emitExpr: string, recurse = false) {
-            if (val === undefined || val === null) {
+            // Only objects, functions and symbols have an identity. A primitive such as `true`
+            // would otherwise match every captured value equal to it.
+            if (typeof val !== "object" && typeof val !== "function" && typeof val !== "symbol") {
+                return;
+            }
+            if (val === null) {
                 return;
             }
 

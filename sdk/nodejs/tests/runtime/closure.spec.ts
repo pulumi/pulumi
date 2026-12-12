@@ -41,5 +41,21 @@ describe("closure", () => {
                 (process.versions as any).bun = undefined;
             }
         });
+
+        it("does not replace captured primitives with globals holding the same value", async () => {
+            (global as any).__PULUMI_TEST_BOOLEAN__ = true;
+            (global as any).__PULUMI_TEST_STRING__ = "label";
+            try {
+                const options = { ssl: true, label: "label" };
+                const serialized = await runtime.serializeFunction(() => options);
+                assert.ok(
+                    serialized.text.includes(`{ssl: true, label: "label"}`),
+                    `Expected the captured values to be serialized as literals, got:\n${serialized.text}`,
+                );
+            } finally {
+                (global as any).__PULUMI_TEST_BOOLEAN__ = undefined;
+                (global as any).__PULUMI_TEST_STRING__ = undefined;
+            }
+        });
     });
 });

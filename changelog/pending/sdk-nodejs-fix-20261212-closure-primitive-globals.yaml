@@ -1,0 +1,4 @@
+component: sdk/nodejs
+kind: fix
+body: Fix function serialization replacing captured booleans and strings with unrelated globals
+time: 2026-12-12T13:45:00.000000+00:00
