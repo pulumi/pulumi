@@ -116,7 +116,7 @@ func TestImporter(t *testing.T) {
 							assert.Equal(t, "1.0.0", descriptor.Version.String())
 							return nil, expectedErr
 						},
-					}), true, nil),
+					}), "", true, nil),
 					imports: []Import{
 						{
 							Version:           &version,
@@ -161,7 +161,7 @@ func TestImporter(t *testing.T) {
 								},
 							}, nil
 						},
-					}), true, nil),
+					}), "", true, nil),
 					imports: []Import{
 						{
 							Type:              "foo:bar:Bar",
@@ -208,7 +208,7 @@ func TestImporter(t *testing.T) {
 								},
 							}, nil
 						},
-					}), true, nil),
+					}), "", true, nil),
 					imports: []Import{
 						{
 							Type:     "foo:bar:Bar",
@@ -253,7 +253,7 @@ func TestImporter(t *testing.T) {
 								},
 							}, nil
 						},
-					}), true, nil),
+					}), "", true, nil),
 					imports: []Import{
 						{
 							Type: "pulumi:providers:foo",
@@ -299,7 +299,7 @@ func TestImporter(t *testing.T) {
 							require.FailNow(t, "ProviderF should not be called for provider already in state")
 							return nil, nil
 						},
-					}), true, nil),
+					}), "", true, nil),
 					imports: []Import{
 						{
 							Type:     "foo:bar:Bar",
@@ -340,7 +340,7 @@ func TestImporter(t *testing.T) {
 								},
 							}, nil
 						},
-					}), true, nil),
+					}), "", true, nil),
 					imports: []Import{
 						{
 							Type:     "foo:bar:Bar",
@@ -498,7 +498,7 @@ func TestImporterParameterizedProvider(t *testing.T) {
 					assert.Equal(t, "1.0.0", descriptor.Version.String())
 					return &mockProvider, nil
 				},
-			}), true, nil),
+			}), "", true, nil),
 			imports: []Import{
 				{
 					Version:           &version,
@@ -570,7 +570,7 @@ func TestImporterParameterizedExplicitProvider(t *testing.T) {
 					assert.Equal(t, "1.0.0", descriptor.Version.String())
 					return &mockProvider, nil
 				},
-			}), true, nil),
+			}), "", true, nil),
 			imports: []Import{
 				{
 					Version:  &version,
@@ -641,7 +641,7 @@ func TestImporterParameterizedDeclaredProvider(t *testing.T) {
 					assert.Equal(t, "1.0.0", descriptor.Version.String())
 					return &mockProvider, nil
 				},
-			}), true, nil),
+			}), "", true, nil),
 			imports: []Import{
 				{
 					Version: &version,

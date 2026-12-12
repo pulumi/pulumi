@@ -22,6 +22,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil/rpcerror"
+	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
+	"google.golang.org/grpc/codes"
+
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 
 	"github.com/pulumi/pulumi/pkg/v3/backend"
@@ -92,7 +96,7 @@ func newDoResourceCommand(
 	mlm := &cmdBackend.MockLoginManager{}
 	mws := newTestWorkspace(t)
 	loader := func(ctx context.Context, pctx *plugin.Context, wd, source string) (plugin.Provider, error) {
-		assert.Equal(t, "azure", source)
+		assert.Equal(t, provider.spec.Name, source)
 		return provider, nil
 	}
 
@@ -1250,6 +1254,33 @@ func TestDoCmdResourceProviderFlagMergesStackInputs(t *testing.T) {
 	assert.Equal(t, "us-west-2", gotInputs.Get("region").AsString(), "overlay should win for explicitly-set keys")
 	assert.Equal(t, "acme", gotInputs.Get("tenant").AsString(),
 		"snapshot value should pass through for keys not in overlay")
+}
+
+func TestDoMissingProviderConfig(t *testing.T) {
+	t.Parallel()
+	spec := schema.PackageSpec{
+		Name:      "aws",
+		Resources: map[string]schema.ResourceSpec{"aws:index:Bucket": {}},
+		Provider: &schema.ResourceSpec{InputProperties: map[string]schema.PropertySpec{
+			"region": {TypeSpec: schema.TypeSpec{Type: "string"}},
+			"tags":   {TypeSpec: schema.TypeSpec{Type: "object", AdditionalProperties: &schema.TypeSpec{Type: "string"}}},
+		}},
+	}
+	cmd, _, _ := newDoResourceCommand(t, &testProvider{spec: spec, MockProvider: plugin.MockProvider{
+		ConfigureF: func(context.Context, plugin.ConfigureRequest) (plugin.ConfigureResponse, error) {
+			return plugin.ConfigureResponse{}, rpcerror.WithDetails(rpcerror.New(codes.InvalidArgument, "missing configuration"),
+				&pulumirpc.ConfigureErrorMissingKeys{MissingKeys: []*pulumirpc.ConfigureErrorMissingKeys_MissingKey{
+					{Name: "aws:region", Description: "The region"},
+					{Name: "aws:tags", Description: "The tags"},
+				}})
+		},
+	}})
+	cmd.SetArgs([]string{"--stateless", "aws:index:Bucket", "read", "bucket-id"})
+	err := cmd.Execute()
+	require.ErrorContains(t, err, "missing required configuration key \"aws:region\": The region\n"+
+		"Supply a value with `--aws:region <value>`.")
+	require.ErrorContains(t, err, "missing required configuration key \"aws:tags\": The tags\n"+
+		"Set \"tags\" in the file supplied with `--provider-file`.")
 }
 
 func TestDoCmdResourceProviderErrorTidied(t *testing.T) {

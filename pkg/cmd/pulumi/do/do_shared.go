@@ -52,6 +52,7 @@ import (
 	pclruntime "github.com/pulumi/pulumi/pkg/v3/pcl/runtime"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
@@ -924,7 +925,7 @@ func (pc *packageCommand) configureProvider(cmd *cobra.Command, ctx context.Cont
 		hasBase = true
 	}
 
-	config, err := evaluateResourceFile(
+	inputs, err := evaluateResourceFile(
 		ctx, pc.providerFile, "provider", pc.format,
 		pc.providerDef, ec, pc.converter, pc.loaderTarget, pc.packageDescriptor,
 		collectInputFlags(cmd, pc.spec.Name(), pc.providerDef.InputProperties),
@@ -937,8 +938,8 @@ func (pc *packageCommand) configureProvider(cmd *cobra.Command, ctx context.Cont
 	// or --input:* flags. A property absent from the overlay falls through to the base.
 	if hasBase {
 		merged := baseConfig.AsMap()
-		maps.Insert(merged, config.All())
-		config = property.NewMap(merged)
+		maps.Insert(merged, inputs.All())
+		inputs = property.NewMap(merged)
 	}
 
 	urn := resource.NewURN("dev", "default", "", tokens.Type("pulumi:providers:"+pc.spec.Name()), "")
@@ -955,8 +956,24 @@ func (pc *packageCommand) configureProvider(cmd *cobra.Command, ctx context.Cont
 		Name:   &name,
 		Type:   &typ,
 		ID:     &id,
-		Inputs: config,
+		Inputs: inputs,
 	})
+	if keys := plugin.MissingConfigKeys(err); len(keys) > 0 {
+		var problems []error
+		for _, key := range keys {
+			name := key.Name
+			if parsed, err := config.ParseKey(name); err == nil {
+				name = parsed.Name()
+			}
+			flag := pc.spec.Name() + ":" + inputFlagName(name)
+			hint := fmt.Sprintf("Set %q in the file supplied with `--provider-file`.", name)
+			if cmd.Flag(flag) != nil {
+				hint = fmt.Sprintf("Supply a value with `--%s <value>`.", flag)
+			}
+			problems = append(problems, fmt.Errorf("%s\n%s", key, hint))
+		}
+		err = errors.Join(problems...)
+	}
 	if err != nil {
 		return fmt.Errorf("configure provider: %w", err)
 	}
