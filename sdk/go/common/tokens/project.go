@@ -14,7 +14,78 @@
 
 package tokens
 
-import "errors"
+import (
+	"errors"
+	"fmt"
+	"regexp"
+
+	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
+)
+
+// ProjectName is a valid project name. It should always be initialised via ParseProjectName, the use of its zero
+// value will panic.
+type ProjectName struct {
+	str string
+}
+
+// IsEmpty returns true if the project name is empty.
+func (pn ProjectName) IsEmpty() bool {
+	return pn.str == ""
+}
+
+// String implements fmt.Stringer. This method panics if ProjectName was zero initialized.
+func (pn ProjectName) String() string {
+	if !env.DisableValidation.Value() {
+		contract.Assertf(pn.str != "", "project name must not be empty")
+	}
+	return pn.str
+}
+
+// Package returns the project name as a PackageName. This method panics if ProjectName was zero initialized.
+func (pn ProjectName) Package() PackageName {
+	return PackageName(pn.String())
+}
+
+var projectNameRegex = regexp.MustCompile("^[A-Za-z0-9_.-]*")
+
+// ParseProjectName parses a project name from a string.
+func ParseProjectName(s string) (ProjectName, error) {
+	// Temporary flag to allow project name validation to be disabled for the time being. Be sure to update the
+	// DisableValidation help text when this is removed.
+	if env.DisableValidation.Value() {
+		return ProjectName{s}, nil
+	}
+
+	if s == "" {
+		return ProjectName{}, errors.New("project names may not be empty")
+	}
+	if len(s) > 100 {
+		return ProjectName{}, errors.New("project names are limited to 100 characters")
+	}
+
+	failure := -1
+	if match := projectNameRegex.FindStringIndex(s); match == nil {
+		failure = 0
+	} else if match[1] != len(s) {
+		failure = match[1]
+	}
+
+	if failure != -1 {
+		return ProjectName{}, fmt.Errorf(
+			"project names may only contain alphanumerics, hyphens, underscores, and periods: "+
+				"invalid character %q at position %d", s[failure], failure)
+	}
+
+	return ProjectName{s}, nil
+}
+
+// MustParseProjectName parses a project name from a string, panicking if the string is not a valid project name.
+func MustParseProjectName(s string) ProjectName {
+	n, err := ParseProjectName(s)
+	contract.AssertNoErrorf(err, "failed to parse project name %q", s)
+	return n
+}
 
 // ValidateProjectName validates that the given string is a valid project name.
 // The string must meet the following criteria:
@@ -25,14 +96,9 @@ import "errors"
 //     hyphens, underscores, and periods (see [IsName])
 //
 // Returns a descriptive error if the string is not a valid project name.
+//
+// Deprecated: prefer [ParseProjectName], which returns a typed [ProjectName] value.
 func ValidateProjectName(s string) error {
-	switch {
-	case s == "":
-		return errors.New("project names may not be empty")
-	case len(s) > 100:
-		return errors.New("project names are limited to 100 characters")
-	case !IsName(s):
-		return errors.New("project names may only contain alphanumerics, hyphens, underscores, and periods")
-	}
-	return nil
+	_, err := ParseProjectName(s)
+	return err
 }
