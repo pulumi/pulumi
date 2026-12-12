@@ -1,0 +1,4 @@
+component: cli
+kind: fix
+body: Reject `pulumi api --input -` combined with a `-F`/`-f` field that reads `@-`, instead of silently sending an empty body
+time: 2026-12-06T12:00:00.000000000+00:00
