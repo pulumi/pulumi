@@ -51,6 +51,7 @@ describe("runtime", () => {
             runtime.register(source, rt, "wild", { version: undefined, construct });
             runtime.register(source, rt, "unreleased", { version: "1.0.0-alpha1", construct });
             runtime.register(source, rt, "unreleased", { version: "1.0.0-beta1", construct });
+            runtime.register(source, rt, "newerminor", { version: "6.10.0", construct });
 
             it("throws on invalid version", () => {
                 assert.throws(() => runtime.getRegistration(source, "test", "invalid"));
@@ -66,6 +67,13 @@ describe("runtime", () => {
                 assert.strictEqual(runtime.getRegistration(source, "test", "3.0.0"), undefined);
             });
 
+            it("newer version not found", () => {
+                assert.strictEqual(runtime.getRegistration(source, "test", "1.0.3"), undefined);
+                assert.strictEqual(runtime.getRegistration(source, "test", "2.3.0"), undefined);
+                assert.strictEqual(runtime.getRegistration(source, "newerminor", "6.10.1"), undefined);
+                assert.strictEqual(runtime.getRegistration(source, "newerminor", "6.11.0"), undefined);
+            });
+
             const tests = [
                 { name: "blank returns highest version", key: "test", version: "", expected: "2.2.0" },
                 { name: "major version respected 1.0.0", key: "test", version: "1.0.0", expected: "1.0.2" },
@@ -73,6 +81,14 @@ describe("runtime", () => {
                 { name: "blank returns wild", key: "wild", version: "", expected: undefined },
                 { name: "any returns wild", key: "wild", version: "1.2.3", expected: undefined },
                 { name: "unreleased returns beta", key: "unreleased", version: "1.0.0", expected: "1.0.0-beta1" },
+                { name: "same version returns exact match", key: "test", version: "1.0.2", expected: "1.0.2" },
+                { name: "older minor returns newer minor", key: "test", version: "2.1.5", expected: "2.2.0" },
+                {
+                    name: "older minor with higher patch returns newer minor",
+                    key: "newerminor",
+                    version: "6.9.5",
+                    expected: "6.10.0",
+                },
             ];
             for (const { name, key, version, expected } of tests) {
                 it(name, () => {

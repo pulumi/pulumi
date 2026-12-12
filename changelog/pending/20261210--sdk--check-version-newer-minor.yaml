@@ -1,0 +1,3 @@
+component: sdk
+kind: fix
+body: Fix the Python and Node.js SDKs not rehydrating resource references when the registered package has a newer minor version with a lower patch version
