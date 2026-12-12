@@ -94,6 +94,7 @@ func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
 
 // Add test names here that are expected to fail and the reason why they are failing
 var expectedFailures = map[string]string{
+	"l1-config-missing":                  "PCL does not provide missing-configuration recovery commands",
 	"l3-deferred-outputs":                "incorrectly detects cycle",
 	"l2-resource-failure-source-context": "PCL does not capture resource stack traces",
 }
