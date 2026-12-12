@@ -234,6 +234,23 @@ func TestArgumentTypeName(t *testing.T) {
 		model.NewOutputType(optionalStringTuple), false /*isInput*/))
 	assert.Equal(t, "[]*string", g.argumentTypeName(
 		model.NewTupleType(optionalString, optionalString), false /*isInput*/))
+
+	// A list of optional primitives has no typed array output (pulumi/pulumi#25356).
+	// Use an untyped array so null elements are kept (pulumi/pulumi#25989).
+	assert.Equal(t, "[]interface{}", g.argumentTypeName(
+		model.NewListType(optionalString), false /*isInput*/))
+	assert.Equal(t, "pulumi.Array", g.argumentTypeName(
+		model.NewListType(optionalString), true /*isInput*/))
+	assert.Equal(t, "[]interface{}", g.argumentTypeName(
+		model.NewListType(model.NewOptionalType(model.NumberType)), false /*isInput*/))
+	assert.Equal(t, "[]interface{}", g.argumentTypeName(
+		model.NewListType(model.NewOptionalType(model.IntType)), false /*isInput*/))
+	assert.Equal(t, "[]interface{}", g.argumentTypeName(
+		model.NewListType(model.NewOptionalType(model.BoolType)), false /*isInput*/))
+	assert.Equal(t, "[][]float64", g.argumentTypeName(
+		model.NewListType(model.NewOptionalType(model.NewListType(model.NumberType))), false /*isInput*/))
+	assert.Equal(t, "pulumi.Float64ArrayArray", g.argumentTypeName(
+		model.NewListType(model.NewOptionalType(model.NewListType(model.NumberType))), true /*isInput*/))
 	nestedOptional := model.NewTupleType(optionalStringTuple, optionalStringTuple)
 	assert.Equal(t, "pulumi.ArrayArray", g.argumentTypeName(nestedOptional, true /*isInput*/))
 
