@@ -107,10 +107,8 @@ func NewConsoleCmd(ws pkgWorkspace.Context) *cobra.Command {
 				launchConsole(cmd.OutOrStdout(), url, noBrowser, opts.Color, browser.OpenURL)
 				return nil
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), "This command is not available for your backend. "+
-				"To migrate to the Pulumi Cloud backend, "+
-				"please see https://www.pulumi.com/docs/intro/concepts/state/#pulumi-cloud-backend")
-			return nil
+			return errors.New("the Pulumi Console is only available for stacks managed by Pulumi Cloud. " +
+				"To migrate, see https://www.pulumi.com/docs/iac/concepts/state-and-backends/#migrating-between-state-backends")
 		},
 	}
 

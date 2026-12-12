@@ -1,0 +1,4 @@
+component: cli
+kind: fix
+body: Return an error when running pulumi console with a DIY backend
+time: 2026-12-11T17:31:13.850722+01:00
