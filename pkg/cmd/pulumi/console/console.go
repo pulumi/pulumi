@@ -30,12 +30,14 @@ import (
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
 func NewConsoleCmd(ws pkgWorkspace.Context) *cobra.Command {
 	var stackName string
+	var noBrowser bool
 	cmd := &cobra.Command{
 		Use:   "console",
 		Short: "Opens the current stack in the Pulumi Console",
@@ -102,7 +104,7 @@ func NewConsoleCmd(ws pkgWorkspace.Context) *cobra.Command {
 					// console URL fails.
 					url = cloudBackend.URL()
 				}
-				launchConsole(cmd.OutOrStdout(), url)
+				launchConsole(cmd.OutOrStdout(), url, noBrowser, opts.Color, browser.OpenURL)
 				return nil
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "This command is not available for your backend. "+
@@ -116,13 +118,19 @@ func NewConsoleCmd(ws pkgWorkspace.Context) *cobra.Command {
 	cmd.PersistentFlags().StringVarP(
 		&stackName, "stack", "s", "", "The name of the stack to view",
 	)
+	cmd.PersistentFlags().BoolVar(
+		&noBrowser, "no-browser", false, "Print the console URL without opening a browser",
+	)
 	return cmd
 }
 
-// launchConsole attempts to open the console in the browser using the specified URL.
-func launchConsole(out io.Writer, url string) {
-	if openErr := browser.OpenURL(url); openErr != nil {
-		fmt.Fprintf(out, "We couldn't launch your web browser for some reason. \n"+
-			"Please visit: %s", url)
+// launchConsole prints the console URL and opens it in a browser unless noBrowser is set.
+func launchConsole(out io.Writer, url string, noBrowser bool, color colors.Colorization, openURL func(string) error) {
+	fmt.Fprintln(out, color.Hyperlink(url, url))
+	if noBrowser {
+		return
+	}
+	if openErr := openURL(url); openErr != nil {
+		fmt.Fprintln(out, "Could not open your browser. Open the URL above to view your stack.")
 	}
 }
