@@ -8,7 +8,7 @@ import (
 func main() {
 	pulumi.Run(func(ctx *pulumi.Context) error {
 		myComponent, err := componentid.NewComponent(ctx, "myComponent", &componentid.ComponentArgs{
-			Value: pulumi.String("hello"),
+			Id: pulumi.String("hello"),
 		})
 		if err != nil {
 			return err

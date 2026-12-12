@@ -1,5 +1,5 @@
 resource "myComponent" "componentid:index:Component" {
-    value = "hello"
+    id = "hello"
 }
 
 output "componentId" {

@@ -31,8 +31,8 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 )
 
-// A provider with a component resource that has an output named "id". Only custom resources have an engine-assigned
-// ID, so a component's "id" is an ordinary output.
+// A provider with a component resource that has an input and an output named "id". Only custom resources have an
+// engine-assigned ID, so a component's "id" is an ordinary property.
 type ComponentIDProvider struct {
 	plugin.UnimplementedProvider
 }
@@ -71,11 +71,11 @@ func (p *ComponentIDProvider) GetSchema(
 					Required: []string{"id"},
 				},
 				InputProperties: map[string]schema.PropertySpec{
-					"value": {
+					"id": {
 						TypeSpec: schema.TypeSpec{Type: "string"},
 					},
 				},
-				RequiredInputs: []string{"value"},
+				RequiredInputs: []string{"id"},
 			},
 		},
 	}
@@ -163,7 +163,7 @@ func (p *ComponentIDProvider) Construct(
 		return plugin.ConstructResponse{}, fmt.Errorf("register component: %w", err)
 	}
 
-	id := "id-" + req.Inputs.Get("value").AsString()
+	id := "id-" + req.Inputs.Get("id").AsString()
 
 	_, err = monitor.RegisterResourceOutputs(ctx, &pulumirpc.RegisterResourceOutputsRequest{
 		Urn: parent.Urn,

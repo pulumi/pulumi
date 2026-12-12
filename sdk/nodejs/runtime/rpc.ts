@@ -211,11 +211,16 @@ async function serializeFilteredProperties(
 
 /**
  * Walks the props object passed in, awaiting all interior promises besides
- * those for `id` and `urn`, creating a reasonable POJO object that can be
- * remoted over to {@link registerResource}.
+ * those for `urn` and, on custom resources, `id`, creating a reasonable POJO
+ * object that can be remoted over to {@link registerResource}.
  */
-export async function serializeResourceProperties(label: string, props: Inputs, opts?: SerializationOptions) {
-    return serializeFilteredProperties(label, props, (key) => key !== "id" && key !== "urn", opts);
+export async function serializeResourceProperties(
+    label: string,
+    props: Inputs,
+    opts?: SerializationOptions,
+    custom: boolean = true,
+) {
+    return serializeFilteredProperties(label, props, (key) => key !== "urn" && (key !== "id" || !custom), opts);
 }
 
 /**

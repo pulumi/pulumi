@@ -19,7 +19,7 @@ export class Component extends pulumi.ComponentResource {
         return obj['__pulumiType'] === Component.__pulumiType;
     }
 
-    declare public /*out*/ readonly id: pulumi.Output<string>;
+    declare public readonly id: pulumi.Output<string>;
 
     /**
      * Create a Component resource with the given unique name, arguments, and options.
@@ -32,11 +32,10 @@ export class Component extends pulumi.ComponentResource {
         let resourceInputs: pulumi.Inputs = {};
         opts = opts || {};
         if (!opts.id) {
-            if (args?.value === undefined && !opts.urn) {
-                throw new Error("Missing required property 'value'");
+            if (args?.id === undefined && !opts.urn) {
+                throw new Error("Missing required property 'id'");
             }
-            resourceInputs["value"] = args?.value;
-            resourceInputs["id"] = undefined /*out*/;
+            resourceInputs["id"] = args?.id;
         } else {
             resourceInputs["id"] = undefined /*out*/;
         }
@@ -49,5 +48,5 @@ export class Component extends pulumi.ComponentResource {
  * The set of arguments for constructing a Component resource.
  */
 export interface ComponentArgs {
-    value: pulumi.Input<string>;
+    id: pulumi.Input<string>;
 }

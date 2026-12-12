@@ -25,8 +25,8 @@ func NewComponent(ctx *pulumi.Context,
 		return nil, errors.New("missing one or more required arguments")
 	}
 
-	if args.Value == nil {
-		return nil, errors.New("invalid value for required argument 'Value'")
+	if args.Id == nil {
+		return nil, errors.New("invalid value for required argument 'Id'")
 	}
 	opts = internal.PkgResourceDefaultOpts(opts)
 	var resource Component
@@ -38,12 +38,12 @@ func NewComponent(ctx *pulumi.Context,
 }
 
 type componentArgs struct {
-	Value string `pulumi:"value"`
+	Id string `pulumi:"id"`
 }
 
 // The set of arguments for constructing a Component resource.
 type ComponentArgs struct {
-	Value pulumi.StringInput
+	Id pulumi.StringInput
 }
 
 func (ComponentArgs) ElementType() reflect.Type {

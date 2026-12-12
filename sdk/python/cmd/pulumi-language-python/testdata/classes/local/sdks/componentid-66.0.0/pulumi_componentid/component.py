@@ -14,20 +14,20 @@ __all__ = ['ComponentArgs', 'Component']
 @pulumi.input_type
 class ComponentArgs:
     def __init__(__self__, *,
-                 value: pulumi.Input[_builtins.str]):
+                 id: pulumi.Input[_builtins.str]):
         """
         The set of arguments for constructing a Component resource.
         """
-        pulumi.set(__self__, "value", value)
+        pulumi.set(__self__, "id", id)
 
     @_builtins.property
     @pulumi.getter
-    def value(self) -> pulumi.Input[_builtins.str]:
-        return pulumi.get(self, "value")
+    def id(self) -> pulumi.Input[_builtins.str]:
+        return pulumi.get(self, "id")
 
-    @value.setter
-    def value(self, value: pulumi.Input[_builtins.str]):
-        pulumi.set(self, "value", value)
+    @id.setter
+    def id(self, value: pulumi.Input[_builtins.str]):
+        pulumi.set(self, "id", value)
 
 
 @pulumi.type_token("componentid:index:Component")
@@ -36,7 +36,7 @@ class Component(pulumi.ComponentResource):
     def __init__(__self__,
                  resource_name: str,
                  opts: Optional[pulumi.ResourceOptions] = None,
-                 value: pulumi.Input[Optional[_builtins.str]] = None,
+                 id: pulumi.Input[Optional[_builtins.str]] = None,
                  __props__=None):
         """
         Create a Component resource with the given unique name, props, and options.
@@ -68,7 +68,7 @@ class Component(pulumi.ComponentResource):
     def _internal_init(__self__,
                  resource_name: str,
                  opts: Optional[pulumi.ResourceOptions] = None,
-                 value: pulumi.Input[Optional[_builtins.str]] = None,
+                 id: pulumi.Input[Optional[_builtins.str]] = None,
                  __props__=None):
         opts = pulumi.ResourceOptions.merge(_utilities.get_resource_opts_defaults(), opts)
         if not isinstance(opts, pulumi.ResourceOptions):
@@ -80,10 +80,9 @@ class Component(pulumi.ComponentResource):
                 raise TypeError('__props__ is only valid when passed in combination with a valid opts.id to get an existing resource')
             __props__ = ComponentArgs.__new__(ComponentArgs)
 
-            if value is None and not opts.urn:
-                raise TypeError("Missing required property 'value'")
-            __props__.__dict__["value"] = value
-            __props__.__dict__["id"] = None
+            if id is None and not opts.urn:
+                raise TypeError("Missing required property 'id'")
+            __props__.__dict__["id"] = id
         super(Component, __self__).__init__(
             'componentid:index:Component',
             resource_name,

@@ -32,7 +32,7 @@ func init() {
 
 					component := RequireSingleNamedResource(l, res.Snap.Resources, "myComponent")
 					require.Equal(l, "id-hello", component.Outputs["id"].StringValue(),
-						"expected the component's id output in state")
+						"expected the component's id output, built from its id input, in state")
 
 					stack := RequireSingleResource(l, res.Snap.Resources, "pulumi:pulumi:Stack")
 					require.Equal(l, "id-hello", stack.Outputs["componentId"].StringValue(),
