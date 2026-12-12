@@ -25,6 +25,7 @@ from typing import (
 )
 
 import dill
+import dill._dill  # type: ignore[import-untyped]
 
 import pulumi
 
@@ -314,6 +315,34 @@ def serialize_provider(provider: ResourceProvider) -> str:
 
     pickle.Pickler.save_dict = save_dict_sorted
 
+    # By default dill serializes classes defined in modules other than `__main__` by
+    # reference. That means deserialization re-imports the user's module, which
+    # re-runs module-level code inside the dynamic provider subprocess and fails
+    # because the Pulumi engine isn't available there. See
+    # https://github.com/pulumi/pulumi/issues/7453. Classes defined in `__main__`
+    # work because dill's `_locate_function` returns False for them, forcing the
+    # by-value path. Extend that behavior to the module the provider class is
+    # defined in. Base classes in other modules (pulumi's own, or the user's
+    # pure-definition helper modules) continue to serialize by reference.
+    provider_module = type(provider).__module__
+    orig_locate_function = dill._dill._locate_function
+
+    def locate_function(obj, pickler=None):
+        if getattr(obj, "__module__", None) == provider_module:
+            return False
+        return orig_locate_function(obj, pickler)
+
+    dill._dill._locate_function = locate_function
+
+    # By-value serialization of the provider's methods will also serialize their
+    # `__globals__` dict, which references other modules (e.g. `pulumi.dynamic`).
+    # Dill's default is to serialize modules outside stdlib and site-packages
+    # *by value*, which for editable installs or user-local packages would drag
+    # the module's entire `__dict__` into the pickle. Force all referenced
+    # modules to serialize by reference so the deserializer re-imports them.
+    orig_is_builtin_module = dill._dill._is_builtin_module
+    dill._dill._is_builtin_module = lambda _module: True
+
     # Use dill to recursively pickle the provider and store base64 encoded form
     try:
         byts = dill.dumps(provider, protocol=pickle.DEFAULT_PROTOCOL, recurse=True)
@@ -324,6 +353,8 @@ def serialize_provider(provider: ResourceProvider) -> str:
         pickle.Pickler = old_pickler
         pickle._Pickler._batch_setitems = unsorted_batch_setitems
         pickle._Pickler.save_dict = unsorted_save_dict
+        dill._dill._locate_function = orig_locate_function
+        dill._dill._is_builtin_module = orig_is_builtin_module
 
 
 class Resource(CustomResource):
