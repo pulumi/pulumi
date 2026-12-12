@@ -1,0 +1,3 @@
+component: sdk
+kind: fix
+body: Fix component inputs and outputs named `id` being dropped in Node.js, Go, and PCL programs

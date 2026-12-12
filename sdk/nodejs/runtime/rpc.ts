@@ -58,11 +58,16 @@ function safeToString(v: any): string {
  * actualy produced will be used to resolve all the unresolved promised placed
  * on `onto`.
  */
-export function transferProperties(onto: Resource, label: string, props: Inputs): OutputResolvers {
+export function transferProperties(
+    onto: Resource,
+    label: string,
+    props: Inputs,
+    custom: boolean = true,
+): OutputResolvers {
     const resolvers: OutputResolvers = {};
     for (const k of Object.keys(props)) {
-        // Skip "id" and "urn", since we handle those specially.
-        if (k === "id" || k === "urn") {
+        // Skip "urn" on all resources and "id" on custom resources.
+        if (k === "urn" || (k === "id" && custom)) {
             continue;
         }
 
@@ -206,11 +211,16 @@ async function serializeFilteredProperties(
 
 /**
  * Walks the props object passed in, awaiting all interior promises besides
- * those for `id` and `urn`, creating a reasonable POJO object that can be
- * remoted over to {@link registerResource}.
+ * those for `urn` and, on custom resources, `id`, creating a reasonable POJO
+ * object that can be remoted over to {@link registerResource}.
  */
-export async function serializeResourceProperties(label: string, props: Inputs, opts?: SerializationOptions) {
-    return serializeFilteredProperties(label, props, (key) => key !== "id" && key !== "urn", opts);
+export async function serializeResourceProperties(
+    label: string,
+    props: Inputs,
+    opts?: SerializationOptions,
+    custom: boolean = true,
+) {
+    return serializeFilteredProperties(label, props, (key) => key !== "urn" && (key !== "id" || !custom), opts);
 }
 
 /**
@@ -275,8 +285,8 @@ export function resolveProperties(
 
     // Now go ahead and resolve all properties present in the inputs and outputs set.
     for (const k of Object.keys(allProps)) {
-        // Skip "id" and "urn", since we handle those specially.
-        if (k === "id" || k === "urn") {
+        // Skip "urn", since we handle it specially.
+        if (k === "urn") {
             continue;
         }
 
