@@ -37,6 +37,7 @@ type spyBucket struct {
 	inner Bucket
 
 	mu          sync.Mutex
+	listCalls   int
 	existsCalls int
 	copyCalls   int
 	deleteCalls int
@@ -103,6 +104,9 @@ func (s *spyBucket) WriteAll(ctx context.Context, key string, p []byte, opts *bl
 }
 
 func (s *spyBucket) List(opts *blob.ListOptions) *blob.ListIterator {
+	s.mu.Lock()
+	s.listCalls++
+	s.mu.Unlock()
 	return s.inner.List(opts)
 }
 
@@ -257,7 +261,7 @@ func TestSaveCheckpointBucketOps(t *testing.T) {
 			spy := &spyBucket{inner: b.bucket}
 			b.bucket = spy
 
-			_, _, err = b.saveCheckpoint(ctx, diyRef, vchk)
+			_, _, err = b.saveCheckpoint(ctx, diyRef, vchk, nil)
 			require.NoError(t, err)
 
 			assert.Equal(t, tt.wantExistsCalls, spy.existsCalls,
@@ -333,7 +337,7 @@ func TestSaveCheckpointPreservesActiveCheckpointOnCompressionTransitionFailure(t
 	}
 	b.bucket = failingBucket
 
-	backupFile, _, saveErr := b.saveCheckpoint(writeCtx, diyRef, versionedCheckpoint)
+	backupFile, _, saveErr := b.saveCheckpoint(writeCtx, diyRef, versionedCheckpoint, nil)
 	assert.ErrorIs(t, saveErr, context.Canceled)
 	assert.Equal(t, oldPath+".bak", backupFile)
 	assert.True(t, failingBucket.attemptedWrite())

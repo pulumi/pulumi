@@ -253,14 +253,39 @@ func marshalVersionedCheckpoint(
 	}, nil
 }
 
+// writtenCheckpoint records a checkpoint that saveCheckpoint has written.
+type writtenCheckpoint struct {
+	// file is the path the checkpoint was written to.
+	file string
+	// backupFile is the backup of the checkpoint that file replaced, or "" if there was nothing to
+	// back up.
+	backupFile string
+}
+
+// saveCheckpoint writes checkpoint as the stack's current checkpoint, backing up the existing one first.
+//
+// previous is the checkpoint this caller last wrote for the same stack during the current operation,
+// or nil. Callers may only pass it while holding the stack's lock throughout, so that nothing else can
+// have moved, replaced or deleted the file in between. saveCheckpoint then reuses previous.file instead
+// of listing the bucket to find the checkpoint, and keeps previous.backupFile, the checkpoint from
+// before the operation began, instead of copying the one it is about to overwrite. That turns every
+// write after the first from a list, an existence check, a copy and a write into a single write, which
+// matters on remote backends where each call is a round trip and checkpoints are written before and
+// after every step.
 func (b *diyBackend) saveCheckpoint(
 	ctx context.Context,
 	ref *diyBackendReference,
 	checkpoint *apitype.VersionedCheckpoint,
+	previous *writtenCheckpoint,
 ) (backupFile string, file string, _ error) {
 	// Make a serializable stack and then use the encoder to encode it.
-	// stackPath does a bucket listing to find which compression variant exists on disk.
-	existingPath := b.stackPath(ctx, ref)
+	var existingPath string
+	if previous != nil {
+		existingPath = previous.file
+	} else {
+		// stackPath does a bucket listing to find which compression variant exists on disk.
+		existingPath = b.stackPath(ctx, ref)
+	}
 	existingCompression := encoding.CompressionNone
 	if ext := filepath.Ext(existingPath); ext == encoding.GZIPExt {
 		existingCompression = encoding.CompressionGzip
@@ -298,7 +323,16 @@ func (b *diyBackend) saveCheckpoint(
 	//
 	// We only back up the file we're about to write and, if the compression format changed, back up the
 	// old format. Keep the old format active until the replacement has been written successfully.
-	backupFile = backupTarget(ctx, b.bucket, file, true)
+	//
+	// If this caller has already written the checkpoint during this operation, the backup it made then
+	// still holds the checkpoint from before the operation; keep it rather than overwriting it with one of
+	// the operation's own intermediate checkpoints. The previous write used b.compression, so the format
+	// cannot have changed since and the transition below does nothing.
+	if previous != nil {
+		backupFile = previous.backupFile
+	} else {
+		backupFile = backupTarget(ctx, b.bucket, file, true)
+	}
 	oldFile := ""
 	if existingCompression != b.compression {
 		filePlain := stripCompressionExt(file)
@@ -369,11 +403,16 @@ func (b *diyBackend) saveCheckpoint(
 	return backupFile, file, nil
 }
 
+// saveStack writes deployment as the stack's current checkpoint. previous is as for saveCheckpoint.
+//
+// It returns the checkpoint it wrote whenever the write succeeded, including when the deployment then
+// fails its integrity check, so that a caller saving again in the same operation can pass it on.
 func (b *diyBackend) saveStack(
 	ctx context.Context,
 	ref *diyBackendReference,
 	deployment apitype.TypedDeployment,
-) (string, error) {
+	previous *writtenCheckpoint,
+) (*writtenCheckpoint, error) {
 	contract.Requiref(ref != nil, "ref", "ref was nil")
 	chk, err := stack.DeploymentV3ToCheckpointWithMarshaler(
 		diyJSONMarshaler,
@@ -383,26 +422,27 @@ func (b *diyBackend) saveStack(
 		deployment.Features,
 	)
 	if err != nil {
-		return "", fmt.Errorf("serializing checkpoint: %w", err)
+		return nil, fmt.Errorf("serializing checkpoint: %w", err)
 	}
 
-	backup, file, err := b.saveCheckpoint(ctx, ref, chk)
+	backup, file, err := b.saveCheckpoint(ctx, ref, chk, previous)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
+	written := &writtenCheckpoint{file: file, backupFile: backup}
 
 	if !backend.DisableIntegrityChecking {
 		// Finally, *after* writing the checkpoint, check the integrity.  This is done afterwards so that we write
 		// out the checkpoint file since it may contain resource state updates.  But we will warn the user that the
 		// file is already written and might be bad.
 		if verifyerr := snapshot.VerifyIntegrity(deployment.Deployment); verifyerr != nil {
-			return "", fmt.Errorf(
+			return written, fmt.Errorf(
 				"%s: snapshot integrity failure; it was already written, but is invalid (backup available at %s): %w",
 				file, backup, verifyerr)
 		}
 	}
 
-	return file, nil
+	return written, nil
 }
 
 // removeStack removes information about a stack from the current workspace.
