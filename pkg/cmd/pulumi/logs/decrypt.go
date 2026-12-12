@@ -16,8 +16,10 @@ package logs
 
 import (
 	"bufio"
+	"bytes"
 	"compress/gzip"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -199,7 +201,8 @@ func secretsManagerFromStack(ctx context.Context, s backend.Stack) (secrets.Mana
 		return nil, errors.New("deployment has no secrets provider configured")
 	}
 
-	provider := backend_secrets.NamedStackProvider{StackName: s.Ref().Name().String()}
+	provider := backend_secrets.NewNamedStackProvider(
+		s.Ref().Name().String(), cmdBackend.DefaultLoginManager.ClientSource().ClientForURL)
 	return provider.OfType(ctx, v3.SecretsProviders.Type, v3.SecretsProviders.State)
 }
 
@@ -289,7 +292,7 @@ func chooseLog(stackName, prompt string) (string, error) {
 	options, optionMap := formatLogChoices(entries)
 
 	var choice string
-	if err := survey.AskOne(&survey.Select{
+	if err := ui.AskOne(&survey.Select{
 		Message:  prompt,
 		Options:  options,
 		PageSize: cmd.OptimalPageSize(cmd.OptimalPageSizeOpts{Nopts: len(options)}),
@@ -363,19 +366,18 @@ func parseLogTimestamp(name string) (time.Time, bool) {
 // messages from pulumi.log.arg* fields, removes those fields, and
 // writes the resulting JSON to w.
 func formatLogRecords(r io.Reader, w io.Writer, redactSecrets bool) error {
-	scanner := bufio.NewScanner(r)
 	enc := json.NewEncoder(w)
-	for scanner.Scan() {
-		line := scanner.Bytes()
+
+	formatLine := func(line []byte) error {
 		if len(line) == 0 {
-			continue
+			return nil
 		}
 
 		var rec map[string]any
 		if err := json.Unmarshal(line, &rec); err != nil {
 			// Not JSON — write through as-is (e.g. old plain-text logs).
 			fmt.Fprintf(w, "%s\n", line)
-			continue
+			return nil
 		}
 
 		// Collect pulumi.log.argN keys in order, reconstruct the
@@ -406,11 +408,28 @@ func formatLogRecords(r io.Reader, w io.Writer, redactSecrets bool) error {
 			redactSecretsInValue(rec)
 		}
 
-		if err := enc.Encode(rec); err != nil {
+		return enc.Encode(rec)
+	}
+
+	// Read with a bufio.Reader rather than a bufio.Scanner so a single record is
+	// not capped at bufio.MaxScanTokenSize (64 KiB). Debug records routinely
+	// exceed that and would otherwise fail with "token too long".
+	reader := bufio.NewReader(r)
+	for {
+		line, readErr := reader.ReadBytes('\n')
+		// Match bufio.ScanLines: drop the trailing newline and a single CR.
+		line = bytes.TrimSuffix(line, []byte("\n"))
+		line = bytes.TrimSuffix(line, []byte("\r"))
+		if err := formatLine(line); err != nil {
 			return err
 		}
+		if readErr != nil {
+			if errors.Is(readErr, io.EOF) {
+				return nil
+			}
+			return readErr
+		}
 	}
-	return scanner.Err()
 }
 
 func decodePropertyArg(v any) any {
@@ -418,7 +437,11 @@ func decodePropertyArg(v any) any {
 	if !ok {
 		return v
 	}
-	if sv, err := logging.DecodeStructValueFromLog([]byte(s)); err == nil {
+	raw, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		return v
+	}
+	if sv, err := logging.DecodeStructValueFromLog(raw); err == nil {
 		return sv.AsInterface()
 	}
 	return v

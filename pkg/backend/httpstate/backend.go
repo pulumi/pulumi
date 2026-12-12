@@ -38,14 +38,15 @@ import (
 	opentracing "github.com/opentracing/opentracing-go"
 	fxs "github.com/pgavlin/fx/v2/slices"
 	"github.com/pkg/browser"
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 
+	"github.com/pulumi/pulumi/pkg/v3/auth/credentialhelper"
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
 	"github.com/pulumi/pulumi/pkg/v3/backend/diy"
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/journal"
-	backend_secrets "github.com/pulumi/pulumi/pkg/v3/backend/secrets"
 	esc_client "github.com/pulumi/pulumi/pkg/v3/cmd/esc/cli/client"
 	sdkDisplay "github.com/pulumi/pulumi/pkg/v3/display"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
@@ -55,6 +56,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/stack/snapshot"
 	"github.com/pulumi/pulumi/pkg/v3/secrets"
 	"github.com/pulumi/pulumi/pkg/v3/util/nosleep"
+	"github.com/pulumi/pulumi/pkg/v3/util/terminalstatus"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
@@ -192,6 +194,8 @@ type Backend interface {
 
 	StackConsoleURL(stackRef backend.StackReference) (string, error)
 	Client() *client.Client
+	// ESCClient returns a client for the Pulumi ESC API, which also has the change request routes that approvals use.
+	ESCClient() esc_client.Client
 
 	RunDeployment(ctx context.Context, stackRef backend.StackReference, req apitype.CreateDeploymentRequest,
 		opts display.Options, deploymentInitiator string, streamDeploymentLogs bool) error
@@ -226,6 +230,7 @@ type cachedUpdateData struct {
 }
 
 type cloudBackend struct {
+	helper       *credentialhelper.Result
 	d            diag.Sink
 	url          string
 	client       *client.Client
@@ -249,24 +254,20 @@ type cloudBackend struct {
 // Assert we implement the backend.Backend and backend.SpecificDeploymentExporter interfaces.
 var _ backend.SpecificDeploymentExporter = &cloudBackend{}
 
-// New creates a new Pulumi backend for the given cloud API URL and token.
+// New creates a Pulumi backend using the command's shared client source.
 func New(ctx context.Context, d diag.Sink,
-	cloudURL string, project *workspace.Project, insecure bool,
+	cloudURL string, project *workspace.Project, insecure bool, clients *ClientSource,
 ) (Backend, error) {
 	contract.Requiref(d != nil, "d", "expected a non-nil diag.Sink")
+	contract.Requiref(clients != nil, "clients", "expected a backend client source")
 	cloudURL = ValueOrDefaultURL(pkgWorkspace.Instance, cloudURL)
-	account, err := getBackendAccount(ctx, cloudURL)
+	resolved, err := clients.resolve(ctx, cloudURL, insecure)
 	if err != nil {
-		return nil, fmt.Errorf("getting stored credentials: %w", err)
+		return nil, err
 	}
+	account, helper, apiClient := resolved.account, resolved.helper, resolved.client
 	apiToken := account.AccessToken
-
-	apiClient := client.NewClient(cloudURL, apiToken, insecure, d)
-	apiClient.WithRefresh(account.RefreshToken, func(at string, expiresAt time.Time, rt string) error {
-		account.SetCredentials(at, expiresAt, rt)
-		return account.Save(cloudURL, false)
-	})
-	escClient := esc_client.New(client.UserAgent(), cloudURL, apiToken, insecure)
+	escClient := esc_client.NewWithCredentials(client.UserAgent(), cloudURL, apiToken, insecure, helper)
 
 	org := env.DefaultOrg.Value()
 	if org == "" {
@@ -298,12 +299,13 @@ func New(ctx context.Context, d diag.Sink,
 	}
 
 	return &cloudBackend{
+		helper:         helper,
 		d:              d,
 		url:            cloudURL,
 		client:         apiClient,
 		escClient:      escClient,
 		capabilities:   detectCapabilities(ctx, d, apiClient),
-		userInfo:       detectUserInfo(ctx, d, cloudURL, apiClient),
+		userInfo:       detectUserInfo(ctx, d, apiClient, account),
 		defaultOrg:     defaultOrg,
 		currentProject: project,
 	}, nil
@@ -311,10 +313,10 @@ func New(ctx context.Context, d diag.Sink,
 
 // getBackendAccount returns account credentials for a backend, falling back to
 // the shared agent cache when an agent cannot read the default credentials.
-func getBackendAccount(ctx context.Context, cloudURL string) (workspace.Account, error) {
+func getBackendAccount(ctx context.Context, cloudURL string) (workspace.Account, bool, error) {
 	account, fromAgent, err := workspace.GetAccountWithAgentFallback(cloudURL)
 	if err != nil {
-		return workspace.Account{}, err
+		return workspace.Account{}, false, err
 	}
 	if fromAgent {
 		logging.V(7).Infof("Using backend account for %q from shared agent credentials", cloudURL)
@@ -324,7 +326,7 @@ func getBackendAccount(ctx context.Context, cloudURL string) (workspace.Account,
 	} else {
 		logging.V(7).Infof("No backend account for %q found", cloudURL)
 	}
-	return account, nil
+	return account, fromAgent, nil
 }
 
 // storeUserAccount stores credentials from a user-controlled source. In agent
@@ -499,7 +501,15 @@ var newLoginManager = func() LoginManager {
 	return defaultLoginManager{}
 }
 
-type defaultLoginManager struct{}
+type defaultLoginManager struct{ helper *credentialhelper.Result }
+
+// NewLoginManagerWithCredentials uses the supplied helper credentials instead of stored tokens.
+func NewLoginManagerWithCredentials(helper *credentialhelper.Result) LoginManager {
+	if !helper.HasHTTP() {
+		return NewLoginManager()
+	}
+	return defaultLoginManager{helper: helper}
+}
 
 // validateStoredAccount checks whether a stored account can still authenticate, refreshing cached
 // user and token metadata when needed. An account that carries a refresh token but a stale (or
@@ -542,7 +552,7 @@ func validateStoredAccount(
 			return workspace.Account{}, false, err
 		} else {
 			username, organizations = fetchedUser, fetchedOrgs
-			// /api/user reports Name/Organization/Team only; preserve the locally
+			// /api/user reports Name/Organization/Team/ServicePrincipal only; preserve the locally
 			// cached ExpiresAt set by grant responses.
 			if fetchedTokenInfo != nil {
 				if account.TokenInformation == nil {
@@ -551,6 +561,7 @@ func validateStoredAccount(
 				account.TokenInformation.Name = fetchedTokenInfo.Name
 				account.TokenInformation.Organization = fetchedTokenInfo.Organization
 				account.TokenInformation.Team = fetchedTokenInfo.Team
+				account.TokenInformation.ServicePrincipal = fetchedTokenInfo.ServicePrincipal
 			}
 			tokenInfo = account.TokenInformation
 		}
@@ -575,6 +586,16 @@ func (m defaultLoginManager) Current(
 	setCurrent bool,
 ) (*workspace.Account, error) {
 	cloudURL = ValueOrDefaultURL(pkgWorkspace.Instance, cloudURL)
+	if helper := m.helper; helper != nil && helper.HasHTTP() {
+		c := client.NewClientWithCredentials(helper, insecure, cmdutil.Diag())
+		username, orgs, info, err := c.GetPulumiAccountDetails(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return &workspace.Account{
+			AccessToken: helper.Token(), Username: username, Organizations: orgs, TokenInformation: info, Insecure: insecure,
+		}, nil
+	}
 
 	// We intentionally don't accept command-line args for the user's access token. Having it in
 	// .bash_history is not great, and specifying it via flag isn't of much use.
@@ -659,7 +680,8 @@ func (m defaultLoginManager) Current(
 
 // currentOrSignupAgentAccount returns valid credentials from the shared agent
 // cache, reports active claim state when cached credentials cannot
-// authenticate, or creates a new agent account when no usable state remains.
+// authenticate, or, when automatic agent signup is enabled, creates a new
+// agent account when no usable state remains.
 func (m defaultLoginManager) currentOrSignupAgentAccount(
 	ctx context.Context,
 	cloudURL string,
@@ -726,15 +748,20 @@ func (m defaultLoginManager) currentOrSignupAgentAccount(
 				"shared agent credentials for %q are no longer valid; claim the account to regain access: %w",
 				cloudURL, ErrUnauthorized)
 		}
-		logging.V(7).Infof("Shared agent credentials for %q are not valid; creating a new agent account", cloudURL)
+		logging.V(7).Infof("Shared agent credentials for %q are not valid", cloudURL)
 	} else {
-		logging.V(7).Infof("No shared agent credentials found for %q; creating a new agent account", cloudURL)
+		logging.V(7).Infof("No shared agent credentials found for %q", cloudURL)
 	}
 
 	// An undecryptable credentials file must surface its actionable error,
 	// not be papered over with a fresh ephemeral agent identity.
 	if workspace.IsUndecryptableCredentials(defaultCredsErr) {
 		return nil, defaultCredsErr
+	}
+
+	if !env.EnableAutomaticAgentSignup.Value() {
+		logging.V(7).Infof("Automatic agent signup is disabled; not creating an agent account for %q", cloudURL)
+		return nil, nil
 	}
 
 	logging.V(7).Infof("Calling agent signup endpoint for %q", cloudURL)
@@ -811,6 +838,11 @@ func (m defaultLoginManager) Login(
 		return loginWithBrowser(ctx, cloudURL, insecure, command, welcome, setCurrent, opts)
 	}
 
+	// Point agents at `pulumi login`, which they can ask the user to run, rather than at an access token.
+	if !cmdutil.Interactive() && agentdetect.Detect(os.Getenv) != "" {
+		return nil, backenderr.LoginRequiredError{}
+	}
+
 	if !cmdutil.Interactive() {
 		// If interactive mode isn't enabled, the only way to specify a token is through the environment variable.
 		// Fail the attempt to login.
@@ -850,11 +882,10 @@ func (m defaultLoginManager) Login(
 		browserLine = colors.Highlight(browserLine, "<ENTER>", colors.SpecPrompt)
 		fmt.Println(opts.Color.Colorize(browserLine))
 
-		prompt := "paste an access token from " + accountLink
-		prompt = colors.Highlight(prompt, "access token", colors.SpecPrompt)
-		prompt = colors.Highlight(prompt, accountLink, colors.BrightBlue+colors.Underline)
+		prompt := colors.Highlight("paste an access token from ", "access token", colors.SpecPrompt)
+		prompt = opts.Color.Colorize(prompt) + opts.Color.Hyperlink(accountLink, accountLink)
 
-		if accessToken, err = cmdutil.ReadConsoleNoEcho(opts.Color.Colorize(prompt)); err != nil {
+		if accessToken, err = cmdutil.ReadConsoleNoEcho(prompt); err != nil {
 			return nil, err
 		}
 
@@ -899,6 +930,7 @@ func (m defaultLoginManager) LoginWithOIDCToken(
 	expiration time.Duration,
 	setCurrent bool,
 ) (*workspace.Account, error) {
+	cloudURL = ValueOrDefaultURL(pkgWorkspace.Instance, cloudURL)
 	accessToken, expiresAt, err := exchangeOidcToken(
 		ctx, sink, cloudURL, insecure, oidcTokenSource, organization, scope, expiration)
 	if err != nil {
@@ -993,7 +1025,10 @@ func (b *cloudBackend) currentUser(ctx context.Context) (string, []string, *work
 
 func (b *cloudBackend) CloudURL() string { return b.url }
 
-func (b *cloudBackend) parsePolicyPackReference(s string) (backend.PolicyPackReference, error) {
+func (b *cloudBackend) parsePolicyPackReference(
+	ctx context.Context,
+	s string,
+) (backend.PolicyPackReference, error) {
 	split := strings.Split(s, "/")
 	var orgName string
 	var policyPackName string
@@ -1008,11 +1043,11 @@ func (b *cloudBackend) parsePolicyPackReference(s string) (backend.PolicyPackRef
 	}
 
 	if orgName == "" {
-		currentUser, _, _, userErr := b.CurrentUser()
+		currentUserOrg, userErr := b.GetCurrentUserOrg(ctx)
 		if userErr != nil {
 			return nil, userErr
 		}
-		orgName = currentUser
+		orgName = currentUserOrg
 	}
 
 	return newCloudBackendPolicyPackReference(b.CloudConsoleURL(), orgName, tokens.QName(policyPackName)), nil
@@ -1021,7 +1056,7 @@ func (b *cloudBackend) parsePolicyPackReference(s string) (backend.PolicyPackRef
 func (b *cloudBackend) GetPolicyPack(ctx context.Context, policyPack string,
 	d diag.Sink,
 ) (backend.PolicyPack, error) {
-	policyPackRef, err := b.parsePolicyPackReference(policyPack)
+	policyPackRef, err := b.parsePolicyPackReference(ctx, policyPack)
 	if err != nil {
 		return nil, err
 	}
@@ -1059,7 +1094,7 @@ func (b *cloudBackend) GetStackPolicyPacks(
 		return nil, err
 	}
 
-	resp, err := b.client.GetStackPolicyPacks(ctx, stackID)
+	resp, err := b.client.GetStackPolicyPacks(ctx, stackID, "")
 	if err != nil {
 		return nil, err
 	}
@@ -1380,7 +1415,8 @@ func (b *cloudBackend) CreateStack(
 
 	b.downgradeUntypedDeploymentVersionIfNeeded(ctx, initialState)
 
-	apistack, details, err := b.client.CreateStack(ctx, stackID, tags, opts.Teams, initialState, opts.Config)
+	apistack, details, err := b.client.CreateStack(
+		ctx, stackID, tags, opts.Teams, initialState, opts.Config, opts.ManagedEnvironment)
 	if err != nil {
 		// Wire through well-known error types.
 		if errResp, ok := err.(*apitype.ErrorResponse); ok && errResp.Code == http.StatusConflict {
@@ -1649,7 +1685,7 @@ func (b *cloudBackend) Explain(
 
 func (b *cloudBackend) Import(ctx context.Context, stack backend.Stack,
 	op backend.UpdateOperation, imports []deploy.Import,
-) (sdkDisplay.ResourceChanges, error) {
+) (sdkDisplay.ResourceChanges, *deploy.Snapshot, error) {
 	op.Imports = imports
 
 	if op.Opts.PreviewOnly {
@@ -1660,12 +1696,12 @@ func (b *cloudBackend) Import(ctx context.Context, stack backend.Stack,
 		}
 
 		op.Opts.Engine.GeneratePlan = false
-		_, changes, err := b.apply(
+		_, changes, snap, err := b.apply(
 			ctx, apitype.ResourceImportUpdate, stack, op, opts, nil /*events*/)
-		return changes, err
+		return changes, snap, err
 	}
 
-	return backend.PreviewThenPromptThenExecute(ctx, apitype.ResourceImportUpdate, stack, op, b.apply, b, nil)
+	return backend.PreviewThenPromptThenExecuteImport(ctx, stack, op, b.apply, b)
 }
 
 func (b *cloudBackend) Refresh(ctx context.Context, stack backend.Stack,
@@ -1679,7 +1715,7 @@ func (b *cloudBackend) Refresh(ctx context.Context, stack backend.Stack,
 		}
 
 		op.Opts.Engine.GeneratePlan = false
-		_, changes, err := b.apply(
+		_, changes, _, err := b.apply(
 			ctx, apitype.RefreshUpdate, stack, op, opts, nil /*events*/)
 		return changes, err
 	}
@@ -1697,7 +1733,7 @@ func (b *cloudBackend) Destroy(ctx context.Context, stack backend.Stack,
 		}
 
 		op.Opts.Engine.GeneratePlan = false
-		_, changes, err := b.apply(
+		_, changes, _, err := b.apply(
 			ctx, apitype.DestroyUpdate, stack, op, opts, nil /*events*/)
 		return changes, err
 	}
@@ -1797,6 +1833,12 @@ func (b *cloudBackend) summarizeErrorWithNeo(
 	}, nil
 }
 
+// offersNeoLink reports whether an update may offer a link to debug its diagnostics with Neo: the org must have Neo,
+// the user mustn't have suppressed the link or the permalink, and Neo's summary mustn't already show the link.
+func offersNeoLink(isNeoEnabled bool, opts display.Options) bool {
+	return isNeoEnabled && !env.SuppressNeoLink.Value() && !opts.SuppressPermalink && !opts.ShowNeoFeatures
+}
+
 // createNeoTaskOnError creates a Neo agent task to help debug errors that occurred during an operation.
 func (b *cloudBackend) createNeoTaskOnError(
 	ctx context.Context, pulumiOutput string, stackRef backend.StackReference, opts display.Options,
@@ -1856,6 +1898,8 @@ func (b *cloudBackend) createAndStartUpdate(
 		return client.UpdateIdentifier{}, updateMetadata{}, fmt.Errorf("getting stack tags: %w", err)
 	}
 
+	reqOpts := client.UpdateRequestOptions{Environment: op.StackConfiguration.ManagedEnvironment}
+
 	var update client.UpdateIdentifier
 	var version int
 	var token string
@@ -1868,7 +1912,7 @@ func (b *cloudBackend) createAndStartUpdate(
 		logging.V(7).Infof("Using combined begin-update endpoint for %s", stackRef)
 		resp, err := b.client.BeginUpdate(
 			ctx, action, stackID, op.Proj, op.StackConfiguration.Config,
-			metadata, op.Opts.Engine, tags, dryRun, op.CoherenceWindow)
+			metadata, op.Opts.Engine, tags, dryRun, op.CoherenceWindow, reqOpts)
 		if err != nil {
 			if err, ok := err.(*apitype.ErrorResponse); ok && err.Code == 409 {
 				conflict := backenderr.ConflictingUpdateError{Err: err}
@@ -1900,7 +1944,7 @@ func (b *cloudBackend) createAndStartUpdate(
 		var updateDetails client.CreateUpdateDetails
 		update, updateDetails, err = b.client.CreateUpdate(
 			ctx, action, stackID, op.Proj, op.StackConfiguration.Config, metadata, op.Opts.Engine, dryRun,
-			op.CoherenceWindow)
+			op.CoherenceWindow, reqOpts)
 		if err != nil {
 			return client.UpdateIdentifier{}, updateMetadata{}, err
 		}
@@ -1948,25 +1992,19 @@ func (b *cloudBackend) createAndStartUpdate(
 	if err != nil {
 		userName = "unknown"
 	}
-	// Check if the user's org (stack's owner) has Neo enabled. If not, we don't show the link to Neo.
+	// Check if the user's org (stack's owner) has Neo enabled. If not, we don't show Neo features.
 	isNeoEnabled := isNeoIntegrationEnabled
 	b.neoEnabledForCurrentProject = &isNeoEnabled
 	neoEnabledValueString := "is"
-	continuationString := ""
-	if isNeoEnabled {
-		if env.SuppressNeoLink.Value() {
-			// Neo is enabled in user's org, but the environment variable to suppress the link to Neo is set.
-			op.Opts.Display.ShowLinkToNeo = false
-			continuationString = " but the environment variable PULUMI_SUPPRESS_NEO_LINK" +
-				" suppresses the link to Neo in diagnostics"
-		}
-	} else {
-		op.Opts.Display.ShowLinkToNeo = false
+	if !isNeoEnabled {
 		op.Opts.Display.ShowNeoFeatures = false
 		neoEnabledValueString = "is not"
 	}
-	logging.V(7).Infof("Neo in org '%s' %s enabled for user '%s'%s",
-		stackID.Owner, neoEnabledValueString, userName, continuationString)
+	if !offersNeoLink(isNeoEnabled, op.Opts.Display) {
+		op.Opts.Display.OfferNeoLink = nil
+	}
+	logging.V(7).Infof("Neo in org '%s' %s enabled for user '%s'",
+		stackID.Owner, neoEnabledValueString, userName)
 
 	return update, updateMetadata{
 		version:        version,
@@ -1998,16 +2036,20 @@ func (b *cloudBackend) apply(
 	ctx context.Context, kind apitype.UpdateKind, stack backend.Stack,
 	op backend.UpdateOperation, opts backend.ApplierOptions,
 	events chan<- engine.Event,
-) (*deploy.Plan, sdkDisplay.ResourceChanges, error) {
+) (*deploy.Plan, sdkDisplay.ResourceChanges, *deploy.Snapshot, error) {
 	resetKeepRunning := nosleep.KeepRunning()
 	defer resetKeepRunning()
 
 	err := backend.CurrentProjectContradictsWorkspace(b.currentProject, stack.Ref())
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	actionLabel := backend.ActionLabel(kind, opts.DryRun)
+	if op.Opts.Display.IsInteractive && !op.Opts.Display.JSONDisplay && !op.Opts.Display.SummaryJSON {
+		clearStatus := terminalstatus.Working(op.Opts.Display.Stderr, actionLabel)
+		defer clearStatus()
+	}
 
 	if !op.Opts.Display.JSONDisplay && !op.Opts.Display.SummaryJSON {
 		// We're about to print the first line of output, record the time it took to get here. This is more of a metric
@@ -2025,7 +2067,7 @@ func (b *cloudBackend) apply(
 	// Create an update object to persist results.
 	update, updateMeta, err := b.createAndStartUpdate(ctx, kind, stack, &op, opts.DryRun)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	// BeginUpdate cached the pre-update deployment/tags for the engine's initial reads; it is
 	// stale once this update mutates state, so drop it when apply returns. Otherwise a later
@@ -2136,8 +2178,11 @@ func (b *cloudBackend) runEngineAction(
 	op backend.UpdateOperation, update client.UpdateIdentifier, token, permalink string,
 	updateStartedEvent engine.Event,
 	callerEventsOpt chan<- engine.Event, dryRun bool, journalVersion int64,
-) (*deploy.Plan, sdkDisplay.ResourceChanges, error) {
+) (*deploy.Plan, sdkDisplay.ResourceChanges, *deploy.Snapshot, error) {
 	contract.Assertf(token != "", "persisted actions require a token")
+	if b.helper != nil && b.helper.HasHTTP() {
+		op.Opts.Engine.CloudCredentialEnv = b.helper.PluginEnv()
+	}
 
 	// Send synchronously before anything can fail, so the caller always gets it and the send
 	// can't outlive the caller's channel. Not sent to the display: it would land in the event log.
@@ -2147,7 +2192,7 @@ func (b *cloudBackend) runEngineAction(
 
 	u, tokenSource, err := b.newUpdate(ctx, stackRef, op, update, token)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	var outputsRecorder *stackOutputsRecorder
@@ -2209,30 +2254,47 @@ func (b *cloudBackend) runEngineAction(
 			journalManager, err := engine.NewJournalSnapshotManagerWithVersion(
 				snapshotJournaler, u.Target.Snapshot, op.SecretsManager, journalVersion)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
+			// Attach a sidecar legacy SnapshotManager with a DiscardPersister so we can return the
+			// final in-memory snapshot to callers (e.g. `pulumi import` for codegen). All real
+			// persistence happens via the journaler; the sidecar only tracks state in memory.
+			snapshotManager = backend.NewSnapshotManager(
+				backend.DiscardPersister{}, op.SecretsManager, u.Target.Snapshot, nil)
 			combinedManager = &engine.CombinedManager{
-				Managers: []engine.SnapshotManager{journalManager},
+				Managers:          []engine.SnapshotManager{journalManager, snapshotManager},
+				CollectErrorsOnly: []bool{false, true},
 			}
 		} else {
 			persister := b.newSnapshotPersister(ctx, update, tokenSource)
 			snapshotJournaler, err = backend.NewSnapshotJournaler(
-				ctx, journalPersister, op.SecretsManager, backend_secrets.DefaultProvider, u.Target.Snapshot)
+				ctx, journalPersister, op.SecretsManager, op.SecretsProvider, u.Target.Snapshot)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			// The shadow journal is local-only (it validates snapshots against the legacy snapshot manager),
 			// so it always supports the latest journal version.
 			journalManager, err := engine.NewJournalSnapshotManagerWithVersion(
 				snapshotJournaler, u.Target.Snapshot, op.SecretsManager, apitype.LatestJournalVersion)
 			if err != nil {
-				return nil, nil, err
+				return nil, nil, nil, err
 			}
 			snapshotManager = backend.NewSnapshotManager(persister, op.SecretsManager, u.Target.Snapshot, engineEvents)
 			combinedManager = &engine.CombinedManager{
 				Managers:          []engine.SnapshotManager{snapshotManager, journalManager},
 				CollectErrorsOnly: []bool{false, true},
 			}
+		}
+	} else {
+		// For preview and dry-run (preview-only) operations we still want the engine to build an
+		// in-memory snapshot so callers (e.g. `pulumi import --preview-only`) can consume it. Wire
+		// up a plain SnapshotManager with a discarding persister: resources are mutated in memory
+		// as the engine executes steps, but nothing is persisted to the service or the shadow
+		// journal.
+		snapshotManager = backend.NewSnapshotManager(
+			backend.DiscardPersister{}, op.SecretsManager, u.Target.Snapshot, engineEvents)
+		combinedManager = &engine.CombinedManager{
+			Managers: []engine.SnapshotManager{snapshotManager},
 		}
 	}
 
@@ -2248,7 +2310,7 @@ func (b *cloudBackend) runEngineAction(
 			StateMigrations: cloudPersistenceSupportsStateMigrations(journalVersion, journalingDisabled),
 		},
 		FinalizeUpdateFunc: func() {
-			if snapshotManager == nil || journalPersister == nil {
+			if snapshotManager == nil || snapshotJournaler == nil {
 				return
 			}
 			err := errors.Join(validationErrs...)
@@ -2283,6 +2345,13 @@ func (b *cloudBackend) runEngineAction(
 		op.Opts.Engine.HostFactory = backend.DefaultHostFactory(b.GetReadOnlyCloudRegistry())
 	}
 
+	if notice := op.StackConfiguration.ManagedEnvironmentNotice; notice != "" {
+		engineEvents <- engine.NewEvent(engine.StdoutEventPayload{
+			Message: logging.FilterString(notice),
+			Color:   op.Opts.Display.Color,
+		})
+	}
+
 	var plan *deploy.Plan
 	var changes sdkDisplay.ResourceChanges
 	var updateErr error
@@ -2315,6 +2384,12 @@ func (b *cloudBackend) runEngineAction(
 	<-displayDone
 	cancellationScope.Close() // Don't take any cancellations anymore, we're shutting down.
 	close(engineEvents)
+	// Capture the final in-memory snapshot before closing the manager; Snap() is safe to call now
+	// that the engine has returned.
+	var snap *deploy.Snapshot
+	if snapshotManager != nil {
+		snap = snapshotManager.Snap()
+	}
 	if combinedManager != nil && !snapshotManagerClosed {
 		err = combinedManager.Close()
 		// If the snapshot manager failed to close, we should return that error.
@@ -2324,7 +2399,7 @@ func (b *cloudBackend) runEngineAction(
 		// checks, or a failure to write that means the snapshot is incomplete).
 		// Reporting now should make debugging and reporting easier.
 		if err != nil {
-			return plan, changes, fmt.Errorf("writing snapshot: %w", err)
+			return plan, changes, snap, fmt.Errorf("writing snapshot: %w", err)
 		}
 	}
 
@@ -2334,16 +2409,16 @@ func (b *cloudBackend) runEngineAction(
 	close(displayEvents)
 
 	// Mark the update as complete.
-	status := apitype.UpdateStatusSucceeded
+	status := cloudapitype.AppUpdateStatusSucceeded
 	if updateErr != nil {
-		status = apitype.UpdateStatusFailed
+		status = cloudapitype.AppUpdateStatusFailed
 	}
 	var outputs *apitype.StackOutputsResponse
-	if status == apitype.UpdateStatusSucceeded {
+	if status == cloudapitype.AppUpdateStatusSucceeded {
 		var err error
 		if outputs, err = outputsRecorder.response(ctx, op.SecretsManager); err != nil {
 			// Fail rather than let the coherence window read this preview as having no outputs.
-			status = apitype.UpdateStatusFailed
+			status = cloudapitype.AppUpdateStatusFailed
 			updateErr = result.MergeBails(updateErr, fmt.Errorf("recording stack outputs: %w", err))
 		}
 	}
@@ -2352,7 +2427,7 @@ func (b *cloudBackend) runEngineAction(
 		updateErr = result.MergeBails(updateErr, fmt.Errorf("failed to complete update: %w", completeErr))
 	}
 
-	return plan, changes, updateErr
+	return plan, changes, snap, updateErr
 }
 
 func (b *cloudBackend) CancelCurrentUpdate(ctx context.Context, stackRef backend.StackReference) error {
@@ -2565,7 +2640,7 @@ func (b *cloudBackend) ImportDeployment(ctx context.Context, stack backend.Stack
 		display.Options{Color: colors.Always})
 	if err != nil {
 		return fmt.Errorf("waiting for import: %w", err)
-	} else if status != apitype.StatusSucceeded {
+	} else if status != cloudapitype.AppUpdateStatusSucceeded {
 		return fmt.Errorf("import unsuccessful: status %v", status)
 	}
 	return nil
@@ -2597,6 +2672,10 @@ func (b *cloudBackend) getCloudStackIdentifier(stackRef backend.StackReference) 
 // Client returns a client object that may be used to interact with this backend.
 func (b *cloudBackend) Client() *client.Client {
 	return b.client
+}
+
+func (b *cloudBackend) ESCClient() esc_client.Client {
+	return b.escClient
 }
 
 type DisplayEventType string
@@ -2635,7 +2714,7 @@ func (b *cloudBackend) waitForUpdate(ctx context.Context, actionLabel string, up
 			},
 		})
 		if err != nil {
-			return apitype.StatusFailed, err
+			return cloudapitype.AppUpdateStatusFailed, err
 		}
 
 		// We got a result, print it out.
@@ -2995,6 +3074,8 @@ func (b *cloudBackend) showDeploymentEvents(ctx context.Context, stackID client.
 
 	events := make(chan engine.Event) // Note: unbuffered, but we assume it won't matter in practice.
 	done := make(chan bool)
+	stopHelperDiagnostics := b.routeHelperDiagnostics(events, done, opts)
+	defer stopHelperDiagnostics()
 
 	// Timings do not display correctly when rendering remote events, so suppress showing them.
 	opts.SuppressTimings = true
@@ -3035,6 +3116,7 @@ func (b *cloudBackend) showDeploymentEvents(ctx context.Context, stackID client.
 				events <- engine.NewCancelEvent()
 			}
 
+			stopHelperDiagnostics()
 			close(events)
 			<-done
 			switch opResult {
@@ -3057,6 +3139,21 @@ func (b *cloudBackend) GetDefaultOrg(ctx context.Context) (string, error) {
 		return "", err
 	}
 	return org, nil
+}
+
+func (b *cloudBackend) GetCurrentUserOrg(ctx context.Context) (string, error) {
+	user, _, tokenInfo, err := b.currentUser(ctx)
+	if err != nil {
+		return "", err
+	}
+	if tokenInfo == nil || (tokenInfo.Team == "" && tokenInfo.ServicePrincipal == "") {
+		return user, nil
+	}
+	// tokenInfo.Organization is the organization's display name, not its login, so it cannot be used here.
+	if org, err := b.GetDefaultOrg(ctx); err == nil && org != "" {
+		return org, nil
+	}
+	return user, nil
 }
 
 type httpstateBackendClient struct {
@@ -3124,12 +3221,11 @@ func doDetectCapabilities(ctx context.Context, d diag.Sink, client *client.Clien
 func detectUserInfo(
 	ctx context.Context,
 	d diag.Sink,
-	cloudURL string,
 	client *client.Client,
+	account workspace.Account,
 ) *promise.Promise[userInfo] {
 	return promise.Run(func() (userInfo, error) {
-		account, err := workspace.GetAccount(cloudURL)
-		if err == nil && account.Username != "" {
+		if account.Username != "" {
 			logging.V(1).Infof("found cached username for access token")
 			return userInfo{
 				username:      account.Username,

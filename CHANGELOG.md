@@ -1,5 +1,352 @@
 # Changelog
 
+## 3.280.0 (2026-12-09)
+
+### Features
+
+- [cli/policy] Publish the policy IDs that policy packs declare to Pulumi Cloud [#25936](https://github.com/pulumi/pulumi/pull/25936)
+- [cli/import] Add `--strip-secrets` flag to `pulumi import` [#25984](https://github.com/pulumi/pulumi/pull/25984)
+- [cli] Add `pulumi skill list` command [#26031](https://github.com/pulumi/pulumi/pull/26031)
+- [cli] Add `pulumi skill get` command [#26032](https://github.com/pulumi/pulumi/pull/26032)
+- [cli] Add `pulumi skill install` command [#26034](https://github.com/pulumi/pulumi/pull/26034)
+
+### Bug Fixes
+
+- [cli] Fix the access token link in the login prompt including a trailing colon [#26003](https://github.com/pulumi/pulumi/pull/26003)
+- [cli] Fix `pulumi logs decrypt` and `pulumi logs share` failing with "bufio.Scanner: token too long" on log records larger than 64 KiB [#25748](https://github.com/pulumi/pulumi/pull/25748)
+- [cli/env] Set `GOOGLE_PROJECT` to the GCP project ID instead of the project number in `pulumi env setup gcp`, and add `--project-id` to `pulumi env provider gcp-login` [#25738](https://github.com/pulumi/pulumi/pull/25738)
+- [sdkgen/python] Fix Python doc references to output-only types so they name the output class instead of a missing `Args` class [#25917](https://github.com/pulumi/pulumi/pull/25917)
+- [sdkgen/go] Fix Go doc references to function outputs so they name the `Result` type instead of the function [#25918](https://github.com/pulumi/pulumi/pull/25918)
+- [sdk/python] Fix resource transforms dropping the dependencies of resource inputs [#25940](https://github.com/pulumi/pulumi/pull/25940)
+- [sdk/go] Fix resource transforms dropping the dependencies of resource inputs [#25942](https://github.com/pulumi/pulumi/pull/25942)
+- [sdk/python] Fix resource transforms dropping the `replace_with` resource option [#25945](https://github.com/pulumi/pulumi/pull/25945)
+- [sdk/nodejs] Fix resource transforms dropping `hideDiffs` [#25943](https://github.com/pulumi/pulumi/pull/25943)
+- [sdk/go] Fix resource transforms dropping `HideDiffs` [#25948](https://github.com/pulumi/pulumi/pull/25948)
+- [sdk/python] Fix resource transforms dropping the `hide_diffs` resource option [#25946](https://github.com/pulumi/pulumi/pull/25946)
+- [sdk/go] Fix resource transforms dropping `DeletedWith` [#25949](https://github.com/pulumi/pulumi/pull/25949)
+- [sdk/go] Fix resource transforms dropping `ReplaceWith` [#25950](https://github.com/pulumi/pulumi/pull/25950)
+- [sdk/go] Fix resource transforms dropping `ReplacementTrigger` [#25951](https://github.com/pulumi/pulumi/pull/25951)
+- [cli/display] Fix raw color codes in the errored and awaiting counts of the `--diff` summary [#25954](https://github.com/pulumi/pulumi/pull/25954)
+- [sdk/nodejs] Compile TypeScript component plugins with the `tsconfig.json` in the plugin directory instead of the one in the consuming project [#25995](https://github.com/pulumi/pulumi/pull/25995)
+- [sdk/go] Stop the callback server on `Context.Close` so hooks and transforms no longer leak a listener per inline program run [#26010](https://github.com/pulumi/pulumi/pull/26010)
+- [sdkgen/go] Fix Go SDKs for packages with a dash in their name failing to build [#26024](https://github.com/pulumi/pulumi/pull/26024)
+- [sdkgen/go] Fix generated Go SDKs not compiling [#26025](https://github.com/pulumi/pulumi/pull/26025)
+- [cli/display] Fix `pulumi preview` and `pulumi up` taking minutes to display large changed strings [#26050](https://github.com/pulumi/pulumi/pull/26050)
+- [engine] Fix `--strict` targeted updates failing for untargeted resources with aliases [#26066](https://github.com/pulumi/pulumi/pull/26066)
+
+### Improvements
+
+- [cli] Show the environment, position and property path of ESC diagnostics when opening an environment fails [#26051](https://github.com/pulumi/pulumi/pull/26051)
+- [cli] Show application registration locations and source context with resource failures [#25831](https://github.com/pulumi/pulumi/pull/25831)
+- [sdk/python] Publish the Python SDK to PyPI with Trusted Publishing and attestations [#26038](https://github.com/pulumi/pulumi/pull/26038)
+- [engine] Download the YAML language runtime on demand instead of bundling it with the CLI [#26058](https://github.com/pulumi/pulumi/pull/26058)
+## 3.279.0 (2026-12-02)
+
+### Features
+
+- [cli] Show the Pulumi ESC hint a provider sends when dynamic credentials may help with a failure [#25807](https://github.com/pulumi/pulumi/pull/25807)
+- [cli] Show occasional product hints at the end of commands, which can be turned off with `PULUMI_DISABLE_HINTS`, or one at a time with `PULUMI_SKIP_HINTS` [#25602](https://github.com/pulumi/pulumi/pull/25602)
+- [cli] Suggest Pulumi Cloud drift detection when `pulumi refresh` finds drift [#25603](https://github.com/pulumi/pulumi/pull/25603)
+- [cli/new] Suggest Pulumi agent skills after `pulumi new` when they aren't installed [#25829](https://github.com/pulumi/pulumi/pull/25829)
+- [cli/env] Add `--output json` to `pulumi env set`, `pulumi env edit`, and `pulumi env version rollback`, which prints the change request ID and URL when used with `--draft` [#25708](https://github.com/pulumi/pulumi/pull/25708)
+- [cli/import] Allow importing checkpoints directly, instead of just deployments [#25873](https://github.com/pulumi/pulumi/pull/25873)
+- [cli/state] Show diff instead of the whole state in `pulumi state edit` [#25874](https://github.com/pulumi/pulumi/pull/25874)
+- [cli/state] Add `--force` flag to `state move`, to allow moving resources to providers with different inputs [#25902](https://github.com/pulumi/pulumi/pull/25902)
+- [cli/state] Allow wildcards in `state move` [#25909](https://github.com/pulumi/pulumi/pull/25909)
+- [cli/state] Add `--exclude` flag to `state move` [#25910](https://github.com/pulumi/pulumi/pull/25910)
+
+### Bug Fixes
+
+- [cli/engine] Delete protected pending-delete dependents as part of the replacement chain instead of hanging when a delete-before-replace must delete them [#25916](https://github.com/pulumi/pulumi/pull/25916)
+- [cli] Avoid reporting resource monitor shutdown as an additional error after a deployment failure [#25812](https://github.com/pulumi/pulumi/pull/25812)
+- [pkg/testing] Fix intermittent `InstallDevReleases` failures for Go programs in ProgramTest [#25931](https://github.com/pulumi/pulumi/pull/25931)
+- [backend/service] Persist pending operations, snippets, and extensions in checkpoints uploaded to Pulumi Cloud without journaling [#25868](https://github.com/pulumi/pulumi/pull/25868)
+- [sdk/python] Fix serializing list inputs whose type is a union with `Any` [#25885](https://github.com/pulumi/pulumi/pull/25885)
+- [cli/install] Stop `pulumi install` from reporting component providers as having exited prematurely [#25711](https://github.com/pulumi/pulumi/pull/25711)
+- [cli/env] Redact secrets that span multiple lines in the output of `pulumi env run` [#25713](https://github.com/pulumi/pulumi/pull/25713)
+- [sdkgen/python] Fix Python doc references to function inputs and outputs so they use the keyword argument and the real result class name [#25810](https://github.com/pulumi/pulumi/pull/25810)
+- [sdk/nodejs] Fix resource source locations for anonymous Node.js stack frames and file URLs [#25851](https://github.com/pulumi/pulumi/pull/25851)
+- [cli] Show the `Accept` header that `pulumi api` actually sends in `--verbose` and `--dry-run` output [#25854](https://github.com/pulumi/pulumi/pull/25854)
+- [sdk/go] Fix source locations captured from Go programs built with `-trimpath` [#25867](https://github.com/pulumi/pulumi/pull/25867)
+- [engine] Suppress duplicate shutdown errors from nested component providers [#25880](https://github.com/pulumi/pulumi/pull/25880)
+- [sdk/go] Fix component providers failing with "unmarshaling value" when an input is unknown during preview and arrives as the plain unknown sentinel, such as after a resource transform [#25926](https://github.com/pulumi/pulumi/pull/25926)
+- [engine] Fix source positions reported by SDKs on Windows [#25905](https://github.com/pulumi/pulumi/pull/25905)
+- [engine] Fix source positions for projects opened through a symlink [#25927](https://github.com/pulumi/pulumi/pull/25927)
+- [sdk/nodejs] Fix resource transforms dropping the dependencies of resource inputs [#25941](https://github.com/pulumi/pulumi/pull/25941)
+
+### Improvements
+
+- [cli/policy] Add the experimental `pulumi policy exception approval` commands to review requests for policy exceptions [#25789](https://github.com/pulumi/pulumi/pull/25789)
+- [cli] Show the suggestion to debug failures with Neo as a product hint [#25836](https://github.com/pulumi/pulumi/pull/25836)
+- [cli] Add support for Pulumi Cloud service principal access tokens to `pulumi whoami`, `pulumi about` and default organization resolution [#25791](https://github.com/pulumi/pulumi/pull/25791)
+- [sdk/go] Honor `url.<base>.insteadOf` rules from the Git config when cloning Git packages [#25849](https://github.com/pulumi/pulumi/pull/25849)
+- [engine] Add stack frame metadata [#25858](https://github.com/pulumi/pulumi/pull/25858)
+- [sdk] Capture and label full stack traces in the Python, Go, and Node.js SDKs [#25897](https://github.com/pulumi/pulumi/pull/25897)
+- [engine] Include resource source positions and stack traces in JSON diagnostics [#25896](https://github.com/pulumi/pulumi/pull/25896)
+- [cli/install] Support `IdentityAgent` from the SSH config when cloning Git packages [#25920](https://github.com/pulumi/pulumi/pull/25920)
+
+### Miscellaneous
+
+- [sdk/dotnet] Upgrade dotnet to v3.121.0 [#25651](https://github.com/pulumi/pulumi/pull/25651)
+- [hcl] Upgrade hcl to v0.20.5 [#25651](https://github.com/pulumi/pulumi/pull/25651)
+- [java] Upgrade java to v1.40.5 [#25651](https://github.com/pulumi/pulumi/pull/25651)
+## 3.278.0 (2026-11-25)
+
+### Features
+
+- [protobuf] Let providers send a product hint for a failure, starting with dynamic credentials [#25783](https://github.com/pulumi/pulumi/pull/25783)
+- [cli] Add notifications from Pulumi after commands, which `pulumi notifications dismiss` hides and `PULUMI_HIDE_NOTIFICATIONS` turns off [#25686](https://github.com/pulumi/pulumi/pull/25686)
+
+### Bug Fixes
+
+- [sdk/nodejs] Flush OpenTelemetry traces when Node.js programs exit with errors [#25800](https://github.com/pulumi/pulumi/pull/25800)
+- [cli/policy] Explain typos, unknown stacks, change request IDs and invalid flags in the experimental `pulumi policy exception` commands [#25736](https://github.com/pulumi/pulumi/pull/25736)
+- [pkg] Render documentation references that fail to bind as their fallback name instead of the empty string, and add PackageReference.InterpretPulumiRefsWithDiagnostics, which returns the rendered text with its diagnostics rather than reporting one failed reference as an error for the whole string. Deprecate PackageReference.InterpretPulumiRefs in its favor [#24762](https://github.com/pulumi/pulumi/pull/24762)
+- [sdk] Preserve caller registration stacks for child resources created or read by Python, Node.js, and Go component providers [#25754](https://github.com/pulumi/pulumi/pull/25754)
+- [sdk] Capture source locations and caller stacks for Python, Node.js, and Go Invoke requests [#25755](https://github.com/pulumi/pulumi/pull/25755)
+- [cli/engine] Avoid re-encrypting the in-memory snapshot on every step during preview, which also removes the need for `stack:encrypt` permission to run `pulumi preview` [#25793](https://github.com/pulumi/pulumi/pull/25793)
+- [sdk/python] Suppress unhandled Python interruption tracebacks during update shutdown [#25769](https://github.com/pulumi/pulumi/pull/25769)
+- [cli/display] Stop printing a `resource is awaiting` warning for each awaiting resource [#25775](https://github.com/pulumi/pulumi/pull/25775)
+- [cli] Create the verbose log file in the temp directory with owner-only permissions [#25818](https://github.com/pulumi/pulumi/pull/25818)
+- [cli] Allow programs up to five seconds to finish cleanup and flush telemetry after deployment errors [#25795](https://github.com/pulumi/pulumi/pull/25795)
+- [engine] Fix the ordering of resource registration stack traces across provider calls [#25827](https://github.com/pulumi/pulumi/pull/25827)
+- [sdk/nodejs] Stop including RPC response values in debug log messages, which could contain secret values in plaintext [#25834](https://github.com/pulumi/pulumi/pull/25834)
+- [sdk/go] Keep unexported struct fields when resolving outputs, so `JSONMarshal` works with custom JSON marshalers [#25841](https://github.com/pulumi/pulumi/pull/25841)
+
+### Improvements
+
+- [cli/new] Offer to run the command a provider suggests, such as a cloud sign-in, when `pulumi new` finds missing or expired credentials [#25598](https://github.com/pulumi/pulumi/pull/25598)
+- [cli/env] Offer to submit `pulumi env edit` changes as a change request when the environment requires approval [#24935](https://github.com/pulumi/pulumi/pull/24935)
+- [cli/env] Rename `pulumi env change-request` to `pulumi env approval` and support environment open requests. `pulumi env change-request` is deprecated [#25473](https://github.com/pulumi/pulumi/pull/25473)
+- [auto/nodejs] Expose `awaited` on `ResOpFailedEvent`, so an awaiting resource can be told apart from a failed one [#25776](https://github.com/pulumi/pulumi/pull/25776)
+- [auto/python] Expose `awaited` on `ResOpFailedEvent`, so an awaiting resource can be told apart from a failed one [#25777](https://github.com/pulumi/pulumi/pull/25777)
+- [sdk/go] Alias the update status, update result and API capability types in `apitype` to the Pulumi Cloud SDK [#25792](https://github.com/pulumi/pulumi/pull/25792)
+
+### Miscellaneous
+
+- [sdk/go] BREAKING - Return iter.Seq2 from property.Map.All, property.Map.AllStable, and property.Array.All, and rename property.Value.Secret to IsSecret [#25814](https://github.com/pulumi/pulumi/pull/25814)
+## 3.277.0 (2026-11-18)
+
+### Features
+
+- [cli] Add a preview `pulumi delivery register` command that registers the Pulumi Delivery pipeline a program declares [#25729](https://github.com/pulumi/pulumi/pull/25729)
+- [auto] Add `preview` to the generated automation APIs for NodeJS, Python and Go [#25054](https://github.com/pulumi/pulumi/pull/25054)
+- [engine] Add a `CheckConfig2` method to the provider protocol, with request and response types of its own [#25670](https://github.com/pulumi/pulumi/pull/25670)
+- [cli/state] Add `--parent` to `pulumi state move` to parent moved resources under a resource in the destination stack [#25697](https://github.com/pulumi/pulumi/pull/25697)
+- [sdk/go] Add `Keys()` method to `property.Map` [#25712](https://github.com/pulumi/pulumi/pull/25712)
+
+### Bug Fixes
+
+- [cli/convert] Fix missing blank line in `pulumi convert --help` output between the target languages list and the example usage section [#22559](https://github.com/pulumi/pulumi/pull/22559)
+- [engine] Report plan violations found while finalizing stack outputs instead of failing the update silently [#25629](https://github.com/pulumi/pulumi/pull/25629)
+- [sdk/nodejs] Fix `up --plan` failing when a stack output is a whole resource [#25629](https://github.com/pulumi/pulumi/pull/25629)
+- [cli/display] Fix tree renderer when installing plugins [#25655](https://github.com/pulumi/pulumi/pull/25655)
+- [cli/package] Fix formatting of the `pulumi package publish` reference docs [#25695](https://github.com/pulumi/pulumi/pull/25695)
+- [sdkgen/python] Emit the license as an SPDX string in generated pyproject.toml files [#25735](https://github.com/pulumi/pulumi/pull/25735)
+
+### Improvements
+
+- [cli/new] Make the project confirmation in the guided `pulumi new` flow easier to read [#25663](https://github.com/pulumi/pulumi/pull/25663)
+
+### Miscellaneous
+
+- [sdk/dotnet] Upgrade dotnet to v3.120.0 [#25751](https://github.com/pulumi/pulumi/pull/25751)
+- [yaml] Upgrade yaml to v1.39.2 [#25751](https://github.com/pulumi/pulumi/pull/25751)
+- [hcl] Upgrade hcl to v0.20.1 [#25751](https://github.com/pulumi/pulumi/pull/25751)
+- [java] Upgrade java to v1.40.2 [#25751](https://github.com/pulumi/pulumi/pull/25751)
+## 3.276.0 (2026-11-12)
+
+### Features
+
+- [auto] Add `destroy` to the generated automation APIs for NodeJS, Python and Go [#25053](https://github.com/pulumi/pulumi/pull/25053)
+- [auto] Add `template` commands to the generated automation APIs for NodeJS, Python and Go [#25061](https://github.com/pulumi/pulumi/pull/25061)
+- [auto] Add `insights` commands to the generated automation APIs for NodeJS, Python and Go [#25069](https://github.com/pulumi/pulumi/pull/25069)
+
+### Bug Fixes
+
+- [sdkgen/nodejs] Fix resource reference imports for modules with upper-case letters [#25599](https://github.com/pulumi/pulumi/pull/25599)
+- [ci] Serialize prepare-release runs per version to prevent checksum/binary mismatches on draft releases [#25684](https://github.com/pulumi/pulumi/pull/25684)
+## 3.275.0 (2026-11-12)
+
+### Features
+
+- [cli/policy] Add `--stacks` and `--accounts` to `pulumi policy group get` to list every member of a group, including those matched by its match rule [#25369](https://github.com/pulumi/pulumi/pull/25369)
+- [auto] Add `login` to the generated automation APIs for NodeJS, Python and Go [#25051](https://github.com/pulumi/pulumi/pull/25051)
+- [auto] Add `do` commands to the generated automation APIs for NodeJS, Python and Go [#25056](https://github.com/pulumi/pulumi/pull/25056)
+- [auto] Add `template` commands to the generated automation APIs for NodeJS, Python and Go [#25061](https://github.com/pulumi/pulumi/pull/25061)
+- [auto] Add `project` commands to the generated automation APIs for NodeJS, Python and Go [#25063](https://github.com/pulumi/pulumi/pull/25063)
+- [auto] Add `deployment` commands to the generated automation APIs for NodeJS, Python and Go [#25070](https://github.com/pulumi/pulumi/pull/25070)
+- [cli] Report operation activity and interactive prompts to terminals supporting the OSC 7501 Program Status Protocol [#25635](https://github.com/pulumi/pulumi/pull/25635)
+
+### Bug Fixes
+
+- [cli] Correct the `pulumi whoami` help text, which said a team token returns the organization name; it returns the team's service principal login [#25594](https://github.com/pulumi/pulumi/pull/25594)
+- [cli/new] Ask for the stack name, template config, and package manager before creating any files in `pulumi new`, so cancelling leaves nothing behind [#25516](https://github.com/pulumi/pulumi/pull/25516)
+- [cli/new] Fix guided `pulumi new` rejecting stack names with "no Pulumi.yaml project file found" on DIY backends [#25583](https://github.com/pulumi/pulumi/pull/25583)
+- [cli/package] Fix a panic in `pulumi package remove` when no version is given [#25626](https://github.com/pulumi/pulumi/pull/25626)
+- [cli/new] Stop asking for another stack name when the passphrase prompt is cancelled during `pulumi new` [#25514](https://github.com/pulumi/pulumi/pull/25514)
+- [cli] Update outdated documentation links in CLI help text and output [#25537](https://github.com/pulumi/pulumi/pull/25537)
+- [sdkgen/python] Fix a circular import when an object type references a resource in the same module [#25579](https://github.com/pulumi/pulumi/pull/25579)
+- [sdk/nodejs] Fix command injection through Node.js version files when using language version tools [#25580](https://github.com/pulumi/pulumi/pull/25580)
+- [cli/display] Avoid flickering when there are unchanged resources [#25581](https://github.com/pulumi/pulumi/pull/25581)
+- [sdk/go] Allow prebuilt Go programs to run without the Go toolchain installed [#25585](https://github.com/pulumi/pulumi/pull/25585)
+- [cli] Exit with code 3 from `pulumi api` commands when the access token is rejected [#25593](https://github.com/pulumi/pulumi/pull/25593)
+- [cli] Fix the first stateful `pulumi do` command failing outside a project on backends that store stack config locally [#25595](https://github.com/pulumi/pulumi/pull/25595)
+- [cli] Fix a panic when `PULUMI_OPTION_*` environment variables set `int32`, `int64`, `duration`, or delimiter flags, such as `PULUMI_OPTION_PARALLEL` [#25596](https://github.com/pulumi/pulumi/pull/25596)
+- [cli/import] Print the generated program from `pulumi import` when a language also generates local SDK metadata, such as with `--from hcl` [#25615](https://github.com/pulumi/pulumi/pull/25615)
+- [cli/import] Fix `pulumi import` failing to generate code for resources in indexed modules, such as those using `count` or `for_each` [#25616](https://github.com/pulumi/pulumi/pull/25616)
+
+### Improvements
+
+- [cli/policy] Show how many policies a policy group configures for each pack in `pulumi policy group get`, and list them with `--show-config` [#25369](https://github.com/pulumi/pulumi/pull/25369)
+- [cli/new] Say that no project was created when `pulumi new` is cancelled at the project name or description prompt [#25513](https://github.com/pulumi/pulumi/pull/25513)
+- [backend/diy] Warn when logging in with a relative path [#25586](https://github.com/pulumi/pulumi/pull/25586)
+
+### Miscellaneous
+
+- [backend/diy] Remove support for non-project mode stores [#25621](https://github.com/pulumi/pulumi/pull/25621)
+- [sdk/dotnet] Upgrade dotnet to v3.118.0 [#25633](https://github.com/pulumi/pulumi/pull/25633)
+## 3.274.1 (2026-11-05)
+
+### Features
+
+- [cli/policy] Add experimental `pulumi policy exception new`, `list`, `get` and `remove` commands to manage policy exceptions in Pulumi Cloud, hidden behind `PULUMI_EXPERIMENTAL` [#25417](https://github.com/pulumi/pulumi/pull/25417)
+- [auto] Add `org member` commands to the generated automation APIs for NodeJS, Python and Go [#25064](https://github.com/pulumi/pulumi/pull/25064)
+- [auto] Add `org role` commands to the generated automation APIs for NodeJS, Python and Go [#25067](https://github.com/pulumi/pulumi/pull/25067)
+
+### Bug Fixes
+
+- [cli/package] Support publishing npm packages with trusted publishing credentials [#24974](https://github.com/pulumi/pulumi/pull/24974)
+- [cli] Allow a project config key named `secret`, which was rejected by Pulumi.yaml validation [#25536](https://github.com/pulumi/pulumi/pull/25536)
+- [engine] Fix .NET resource transforms failing when reading secret inputs [#25569](https://github.com/pulumi/pulumi/pull/25569)
+- [engine] Fix resource transforms adding unnecessary Output wrappers to objects with nested dependencies [#25568](https://github.com/pulumi/pulumi/pull/25568)
+- [engine] Revert changes to only send inputs not state to provider reads [#25561](https://github.com/pulumi/pulumi/pull/25561)
+
+### Improvements
+
+- [cli/policy] Describe policy groups and issues in `pulumi policy` help [#25508](https://github.com/pulumi/pulumi/pull/25508)
+- [cli/policy] Attach the ESC environments listed in the `--config` file in `pulumi policy enable` [#25395](https://github.com/pulumi/pulumi/pull/25395)
+- [codegen/pcl] Print `syntax.Comment` and `syntax.TemplateDelimiter` trivia that tools build without source text [#25530](https://github.com/pulumi/pulumi/pull/25530)
+- [sdk/python] Preserve argument types for functions decorated with pulumi.runtime.test [#25538](https://github.com/pulumi/pulumi/pull/25538)
+- [sdk/python] Preserve value types and check key types when indexing Python Outputs [#25539](https://github.com/pulumi/pulumi/pull/25539)
+
+### Miscellaneous
+
+- [cli/neo] Update the Neo welcome logo and place the title and greeting below it [#25313](https://github.com/pulumi/pulumi/pull/25313)
+- [pkg] Add an `environments` parameter to `httpstate/client.Client.ApplyPolicyPack` [#25395](https://github.com/pulumi/pulumi/pull/25395)
+## 3.274.0 (2026-11-04)
+
+### Features
+
+- [cli/policy] Add `pulumi policy get` to show a policy pack's policies [#25297](https://github.com/pulumi/pulumi/pull/25297)
+- [cli/policy] Add `--output json` to `pulumi policy publish`, `enable`, `disable`, `rm` and `validate-config`, and print the updated policy group after `enable` and `disable` [#25347](https://github.com/pulumi/pulumi/pull/25347)
+- [cli/policy] Add `--stack-rule` and `--account-rule` to `pulumi policy group new` and `edit`, and show match rules in `policy group` console output [#25345](https://github.com/pulumi/pulumi/pull/25345)
+- [cli/policy] Add `pulumi stack policy ls` to list the policy groups and policy packs that apply to a stack [#25345](https://github.com/pulumi/pulumi/pull/25345)
+- [auto] Add `schema` commands to the generated automation APIs for NodeJS, Python and Go [#25058](https://github.com/pulumi/pulumi/pull/25058)
+- [auto] Add `org usage` commands to the generated automation APIs for NodeJS, Python and Go [#25059](https://github.com/pulumi/pulumi/pull/25059)
+- [auto] Add `api` commands to the generated automation APIs for NodeJS, Python and Go [#25060](https://github.com/pulumi/pulumi/pull/25060)
+- [auto] Add `org audit-log` commands to the generated automation APIs for NodeJS, Python and Go [#25062](https://github.com/pulumi/pulumi/pull/25062)
+- [cli/policy] Add `pulumi policy issue edit` to set the status, priority and assignee of a policy issue [#25334](https://github.com/pulumi/pulumi/pull/25334)
+- [cli/policy] Add filter and sort flags to pulumi policy issue ls, and add pulumi policy issue export [#25333](https://github.com/pulumi/pulumi/pull/25333)
+- [sdkgen/go] Generate `<Resource>Exists` functions that check whether a resource with a given ID exists without adopting it into the stack [#25326](https://github.com/pulumi/pulumi/pull/25326)
+- [programgen/go] Support `resourceExists` in generated Go programs [#25326](https://github.com/pulumi/pulumi/pull/25326)
+- [sdkgen/python] Generate static `exists` methods that check whether a resource with a given ID exists without adopting it into the stack [#25336](https://github.com/pulumi/pulumi/pull/25336)
+- [programgen/python] Support `resourceExists` in generated Python programs [#25336](https://github.com/pulumi/pulumi/pull/25336)
+
+### Bug Fixes
+
+- [cli] Normalize backend URLs when logging in with OIDC [#25477](https://github.com/pulumi/pulumi/pull/25477)
+- [sdk/python] Explain how to install missing Python dependencies when uv package discovery requires packaging [#25495](https://github.com/pulumi/pulumi/pull/25495)
+- [sdk/nodejs] Restrict `@opentelemetry/api` to 1.9.x so package managers such as bun and pnpm no longer install 1.10.0, which the OpenTelemetry SDK 2.x packages do not support [#25444](https://github.com/pulumi/pulumi/pull/25444)
+- [cli] Document PULUMI_FALLBACK_TO_STATE_SECRETS_MANAGER as the fix for secret decryption errors when running from a workspace without local stack configuration, such as the Automation API or a saved update plan applied from a different directory [#24535](https://github.com/pulumi/pulumi/pull/24535)
+- [cli/stack] Load the `--copy-config-from` stack before `pulumi stack init` creates the new stack, so a source stack that does not exist no longer leaves an empty stack behind [#25421](https://github.com/pulumi/pulumi/pull/25421)
+- [cli/config] Write block-style YAML when a CLI edit adds the first entry to an empty `{}` mapping in a stack or project file, instead of keeping the mapping on one line, as `pulumi env set` does [#25415](https://github.com/pulumi/pulumi/pull/25415)
+- [cli] Report that Pulumi ESC requires Pulumi Cloud before attempting login on DIY backends [#25338](https://github.com/pulumi/pulumi/pull/25338)
+- [engine] Preserve snapshot integrity when a protected resource has multiple pending-delete copies of its parent [#25384](https://github.com/pulumi/pulumi/pull/25384)
+- [pcl] Send the `parent`, `version` and `pluginDownloadUrl` invoke options to the engine [#25403](https://github.com/pulumi/pulumi/pull/25403)
+- [pcl] Fix `hideDiffs` to resolve both resource input and output properties [#25450](https://github.com/pulumi/pulumi/pull/25450)
+- [engine] Use the explicit provider of a custom `parent` for an invoke that sets no `provider` [#25403](https://github.com/pulumi/pulumi/pull/25403)
+- [cli/env] Show only environment change requests in `pulumi env change-request` commands [#25443](https://github.com/pulumi/pulumi/pull/25443)
+- [pcl] Report a diagnostic instead of panicking when a block that requires labels has none [#25445](https://github.com/pulumi/pulumi/pull/25445)
+- [engine] Fix invokes and calls of extension packages [#25478](https://github.com/pulumi/pulumi/pull/25478)
+- [sdk/python] Select the provider for `pulumi.runtime.exists_resource` from its options and parent when no resource is given [#25336](https://github.com/pulumi/pulumi/pull/25336)
+- [sdk/python] Fix `RecursionError` after creating many dynamic resources in one process [#25492](https://github.com/pulumi/pulumi/pull/25492)
+- [cli] Print a message when the CLI downloads a language runtime [#25512](https://github.com/pulumi/pulumi/pull/25512)
+
+### Improvements
+
+- [cli/policy] Show each group's mode and Insights account count in `pulumi policy group ls`, including new `mode` and `numAccounts` keys in its JSON output [#25345](https://github.com/pulumi/pulumi/pull/25345)
+- [cli/policy] Point agents to `pulumi policy group get`, `pulumi stack policy ls` and `pulumi policy issue ls` after `pulumi policy group ls` [#25345](https://github.com/pulumi/pulumi/pull/25345)
+- [cli] Add credentials helpers for backend selection, HTTP authentication, and cloud credentials [#25260](https://github.com/pulumi/pulumi/pull/25260)
+- [cli] Point AI agents that call policy endpoints through `pulumi api` to the matching `pulumi policy` command [#25455](https://github.com/pulumi/pulumi/pull/25455)
+- [cli/policy] Add `--closed` to `pulumi policy issue ls`, and show priority, assignee, policy group and policy remediation details in `pulumi policy issue get` [#25295](https://github.com/pulumi/pulumi/pull/25295)
+- [sdkgen] Reject schema property names that contain no ASCII letters, and warn on property names that collide after reduction to lower-case ASCII letters and digits [#25292](https://github.com/pulumi/pulumi/pull/25292)
+- [sdk/go] Take the ID passed to `Context.ExistsResource` as a `StringInput`, since it is an import ID rather than a resource ID [#25326](https://github.com/pulumi/pulumi/pull/25326)
+- [sdk/go] Add `config.Value.ToCoercedObject`, which returns a value with the typing `Map.Set` applies below the top level of a `--path` key [#25377](https://github.com/pulumi/pulumi/pull/25377)
+- [cli] Highlight backtick-quoted commands in CLI error messages [#25432](https://github.com/pulumi/pulumi/pull/25432)
+- [cli] Make `pulumi import --preview-only` emit the generated resource code [#25448](https://github.com/pulumi/pulumi/pull/25448)
+- [engine] Add a `uses_output_values` flag on `RegisterResourceRequest` so SDKs can carry per-leaf dependency information inline as OutputValues instead of filling in a flat `propertyDependencies` map [#25464](https://github.com/pulumi/pulumi/pull/25464)
+- [engine] Stop folding per-property dependencies into a resource's top-level `Dependencies` list after transforms run — `Dependencies` now reflects only the user's explicit `depends_on`, matching the behaviour already used for resources without transforms [#25472](https://github.com/pulumi/pulumi/pull/25472)
+- [cli/policy] Return the full response from `pulumi policy issue get --output json`, with the issue under `policyIssue` [#25295](https://github.com/pulumi/pulumi/pull/25295)
+
+### Miscellaneous
+
+- [sdk/dotnet] Upgrade dotnet to v3.117.0 [#25501](https://github.com/pulumi/pulumi/pull/25501)
+- [yaml] Upgrade yaml to v1.38.16 [#25501](https://github.com/pulumi/pulumi/pull/25501)
+- [hcl] Upgrade hcl to v0.19.1 [#25501](https://github.com/pulumi/pulumi/pull/25501)
+- [java] Upgrade java to v1.39.0 [#25501](https://github.com/pulumi/pulumi/pull/25501)
+## 3.273.0 (2026-10-28)
+
+### Features
+
+- [auto] Add `up` to the generated automation APIs for NodeJS, Python and Go [#25055](https://github.com/pulumi/pulumi/pull/25055)
+- [auto] Add `logs` commands to the generated automation APIs for NodeJS, Python and Go [#25065](https://github.com/pulumi/pulumi/pull/25065)
+- [pcl] Add a `resourceExists` builtin that checks whether a resource with a given ID exists without adopting it into the stack [#25321](https://github.com/pulumi/pulumi/pull/25321)
+- [sdkgen/nodejs] Generate static `exists` methods that check whether a resource with a given ID exists without adopting it into the stack [#25329](https://github.com/pulumi/pulumi/pull/25329)
+- [programgen/nodejs] Support `resourceExists` in generated Node.js programs [#25329](https://github.com/pulumi/pulumi/pull/25329)
+
+### Bug Fixes
+
+- [backend/service] Link to the Pulumi Cloud console root instead of a page named after the user in `pulumi login`, `pulumi whoami --verbose`, and `pulumi about`, so the link no longer opens a Not Found page for users without an organization of that name [#25305](https://github.com/pulumi/pulumi/pull/25305)
+- [cli/package] Print the Go import path of the generated SDK when the schema sets a Go module path or import base path [#25391](https://github.com/pulumi/pulumi/pull/25391)
+- [programgen/go] Type `ApplyT` parameters over optional objects and enums as pointers [#25337](https://github.com/pulumi/pulumi/pull/25337)
+- [pcl] Allow `length` of a conditional expression whose branches are `null` and a list [#25327](https://github.com/pulumi/pulumi/pull/25327)
+- [programgen/nodejs,python] Parenthesize nested conditional expressions in generated TypeScript and Python programs [#25331](https://github.com/pulumi/pulumi/pull/25331)
+- [cli] Make `pulumi login` in agent mode log in through the browser even when shared agent credentials are valid, instead of reusing the ephemeral agent account [#25349](https://github.com/pulumi/pulumi/pull/25349)
+- [engine] Pass only inputs, not state, to the provider's `Read` when checking whether a resource exists [#25321](https://github.com/pulumi/pulumi/pull/25321)
+- [programgen/go] Fix Go program generation for a tuple of optional strings [#25381](https://github.com/pulumi/pulumi/pull/25381)
+- [cli/install] Stop the provider plugin that `pulumi install` starts for local SDK generation [#25392](https://github.com/pulumi/pulumi/pull/25392)
+- [cli] Fix `pulumi package add` failing with "version must be provided when package supports packing" when a provider's schema omits its version [#25393](https://github.com/pulumi/pulumi/pull/25393)
+- [cli/env] Show formatted diagnostics when `pulumi env open` or `pulumi env run` cannot evaluate an environment [#25397](https://github.com/pulumi/pulumi/pull/25397)
+- [cli] Stop `pulumi whoami` from creating an agent account when not logged in [#25394](https://github.com/pulumi/pulumi/pull/25394)
+- [pcl] Fix `hideDiffs` to resolve resource output properties instead of input properties [#25399](https://github.com/pulumi/pulumi/pull/25399)
+- [cli/display] Fix secret maps and arrays leaking into JSON preview and update output [#25400](https://github.com/pulumi/pulumi/pull/25400)
+
+### Improvements
+
+- [cli/policy] Include match rules and empty fields in `pulumi policy group get`, `new`, and `edit` JSON output [#25416](https://github.com/pulumi/pulumi/pull/25416)
+- [cli/policy] Deprecate `--entity-type` on `pulumi policy group new` in favor of `--mode` and stop showing entity type in `policy group` console output [#25416](https://github.com/pulumi/pulumi/pull/25416)
+- [cli/policy] Use the API shape in `pulumi policy issue ls`, `pulumi policy issue get` and `pulumi policy compliance ls` JSON output [#25416](https://github.com/pulumi/pulumi/pull/25416)
+- [cli] Remove the deprecated `pulumi watch` command [#25323](https://github.com/pulumi/pulumi/pull/25323)
+- [cli] Remove the deprecated bare `pulumi logs` command [#25322](https://github.com/pulumi/pulumi/pull/25322)
+- [cli] Stop automatically creating Pulumi Cloud accounts for AI agents unless `PULUMI_ENABLE_AUTOMATIC_AGENT_SIGNUP` is set [#25402](https://github.com/pulumi/pulumi/pull/25402)
+- [sdk/go] Alias the policy API types in `apitype` to the Pulumi Cloud SDK, changing some of their field names and types to match it [#25416](https://github.com/pulumi/pulumi/pull/25416)
+
+### Miscellaneous
+
+- [sdk/dotnet] Upgrade dotnet to v3.115.0 [#25178](https://github.com/pulumi/pulumi/pull/25178)
+- [yaml] Upgrade yaml to v1.38.12 [#25178](https://github.com/pulumi/pulumi/pull/25178)
+- [hcl] Upgrade hcl to v0.18.6 [#25178](https://github.com/pulumi/pulumi/pull/25178)
+- [java] Upgrade java to v1.37.7 [#25178](https://github.com/pulumi/pulumi/pull/25178)
+- [sdk/dotnet] Upgrade dotnet to v3.116.0 [#25363](https://github.com/pulumi/pulumi/pull/25363)
+- [yaml] Upgrade yaml to v1.38.13 [#25363](https://github.com/pulumi/pulumi/pull/25363)
+- [hcl] Upgrade hcl to v0.18.8 [#25363](https://github.com/pulumi/pulumi/pull/25363)
+- [sdk] Add managed ESC environment fields to apitypes [#25372](https://github.com/pulumi/pulumi/pull/25372)
+- [sdk/go] Add `workspace.Environment.DefinitionNode` for stack-managed ESC environments [#25374](https://github.com/pulumi/pulumi/pull/25374)
+- [sdk/dotnet] Upgrade dotnet to v3.116.2 [#25426](https://github.com/pulumi/pulumi/pull/25426)
+- [yaml] Upgrade yaml to v1.38.15 [#25426](https://github.com/pulumi/pulumi/pull/25426)
+- [hcl] Upgrade hcl to v0.19.0 [#25426](https://github.com/pulumi/pulumi/pull/25426)
+- [java] Upgrade java to v1.38.0 [#25426](https://github.com/pulumi/pulumi/pull/25426)
 ## 3.272.0 (2026-10-22)
 
 ### Features

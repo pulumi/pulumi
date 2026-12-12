@@ -712,6 +712,20 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 		g.Fgenf(w, "pulumi.Output.secret(%v)", expr.Args[0])
 	case "unsecret":
 		g.Fgenf(w, "pulumi.Output.unsecret(%v)", expr.Args[0])
+	case "resourceExists":
+		pkg, module, member, diags := functionName(expr.Args[0])
+		contract.Assertf(len(diags) == 0, "unexpected diagnostics: %v", diags)
+		g.Fgenf(w, "%s.exists(%v", tokenToQualifiedName(g.packageAlias(pkg), module, member), expr.Args[1])
+		if len(expr.Args) > 2 {
+			if state, ok := expr.Args[2].(*model.ObjectConsExpression); ok {
+				for _, item := range state.Items {
+					g.Fgenf(w, ", %s=%v", PyName(pcl.LiteralValueString(item.Key)), item.Value)
+				}
+			} else {
+				g.Fgenf(w, ", **%v", expr.Args[2])
+			}
+		}
+		g.Fgen(w, ")")
 	case "split":
 		g.Fgenf(w, "%.16v.split(%.v)", expr.Args[1], expr.Args[0])
 	case "toBase64":
@@ -1087,7 +1101,17 @@ func isHookArgsTraversal(expr *model.ScopeTraversalExpression) bool {
 }
 
 func (g *generator) GenSplatExpression(w io.Writer, expr *model.SplatExpression) {
+	// A splat over a null list is an error, so cast away the option of an optional list.
+	if splatsOptionalCollection(expr) {
+		g.Fgenf(w, "[%.v for __item in typing.cast(typing.Iterable, %.v)]", expr.Each, expr.Source)
+		return
+	}
 	g.Fgenf(w, "[%.v for __item in %.v]", expr.Each, expr.Source)
+}
+
+// splatsOptionalCollection returns true if the source of the splat is a collection that can be null.
+func splatsOptionalCollection(expr *model.SplatExpression) bool {
+	return model.IsOptionalType(model.ResolveOutputs(expr.Source.Type()))
 }
 
 func (g *generator) GenTemplateExpression(w io.Writer, expr *model.TemplateExpression) {

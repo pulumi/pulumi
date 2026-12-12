@@ -26,7 +26,9 @@ import (
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingPolicyPackWithPromptedName(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
@@ -70,7 +72,9 @@ version: 0.0.1
 
 //nolint:paralleltest // changes directory for process
 func TestInvalidPolicyPackTemplateName(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
 
 	// A template that will never exist.
 	const nonExistantTemplate = "this-is-not-the-template-youre-looking-for"
@@ -84,7 +88,7 @@ func TestInvalidPolicyPackTemplateName(t *testing.T) {
 		}
 
 		err := runNewPolicyPack(t.Context(), args)
-		assert.Error(t, err)
+		assert.Error(t, err) //nolint:forbidigo // pre-existing
 		assertNotFoundError(t, err)
 	})
 
@@ -99,7 +103,7 @@ func TestInvalidPolicyPackTemplateName(t *testing.T) {
 		}
 
 		err := runNewPolicyPack(t.Context(), args)
-		assert.Error(t, err)
+		assert.Error(t, err) //nolint:forbidigo // pre-existing
 		assertNotFoundError(t, err)
 	})
 }

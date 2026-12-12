@@ -272,7 +272,7 @@ func renderResource(t require.TestingT, r *pcl.Resource) *pkgresource.State {
 		if r.Options.IgnoreChanges != nil {
 			v := renderExpr(t, r.Options.IgnoreChanges)
 			if assert.True(t, v.IsArray()) {
-				for _, item := range v.AsArray().All {
+				for _, item := range v.AsArray().All() {
 					if assert.True(t, item.IsString()) {
 						ignoreChanges = append(ignoreChanges, item.AsString())
 					}
@@ -372,8 +372,10 @@ func TestGenerateHCL2Definition(t *testing.T) {
 				},
 			}
 
+			nameTable := maps.Clone(names)
+			nameTable[state.URN] = sanitizeName(state.URN.Name())
 			importState := ImportState{
-				Names:    maps.Clone(names),
+				Names:    nameTable,
 				Snapshot: snapshot,
 			}
 
@@ -394,9 +396,7 @@ func TestGenerateHCL2Definition(t *testing.T) {
 			require.Len(t, p.Nodes, 1)
 
 			res, isResource := p.Nodes[0].(*pcl.Resource)
-			if !assert.True(t, isResource) {
-				t.Fatal()
-			}
+			require.True(t, isResource)
 
 			actualState := renderResource(t, res)
 
@@ -500,7 +500,7 @@ func TestGenerateHCL2DefinitionsWithVersionMismatches(t *testing.T) {
 	})
 
 	host := deploytest.NewPluginHost(nil /*sink*/, nil /*statusSink*/, nil /*languageRuntime*/, pluginLoader)
-	pctx, err := plugin.NewContextWithHost(t.Context(), nil, nil, host, "", "", nil)
+	pctx, err := plugin.NewContextWithHost(t.Context(), nil, nil, host, "", "", nil, nil)
 	require.NoError(t, err)
 	schemaLoader := schema.NewPluginLoader(pctx)
 
@@ -584,9 +584,7 @@ func TestGenerateHCL2DefinitionsWithDependantResources(t *testing.T) {
 	var hcl2Text strings.Builder
 	for i, state := range states {
 		hcl2Def, _, err := GenerateHCL2Definition(loader, state, importState)
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 
 		pre := ""
 		if i > 0 {
@@ -666,9 +664,7 @@ func TestGenerateHCL2DefinitionsWithDependantResourcesUsesLexicalNameInGenerated
 	var hcl2Text strings.Builder
 	for i, state := range states {
 		hcl2Def, _, err := GenerateHCL2Definition(loader, state, importState)
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 
 		pre := ""
 		if i > 0 {
@@ -756,9 +752,7 @@ func TestGenerateHCL2DefinitionsWithDependantResourcesUsingNameOrArnProperty(t *
 	var hcl2Text strings.Builder
 	for i, state := range states {
 		hcl2Def, _, err := GenerateHCL2Definition(loader, state, importState)
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 
 		pre := ""
 		if i > 0 {
@@ -843,9 +837,7 @@ func TestGenerateHCL2DefinitionsWithAmbiguousReferencesMaintainsLiteralValue(t *
 	var hcl2Text strings.Builder
 	for i, state := range states {
 		hcl2Def, _, err := GenerateHCL2Definition(loader, state, importState)
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 
 		pre := ""
 		if i > 0 {
@@ -913,9 +905,7 @@ func TestGenerateHCL2DefinitionsDoesNotMakeSelfReferences(t *testing.T) {
 	var hcl2Text strings.Builder
 	for i, state := range states {
 		hcl2Def, _, err := GenerateHCL2Definition(loader, state, importState)
-		if err != nil {
-			t.Fatal(err)
-		}
+		require.NoError(t, err)
 
 		pre := ""
 		if i > 0 {

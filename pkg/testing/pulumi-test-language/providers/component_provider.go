@@ -317,25 +317,25 @@ func (p *ComponentProvider) CheckConfig(
 	version, ok := req.News.GetOk("version")
 	if !ok {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "missing version"),
+			Failures: makeCheckConfigFailure("version", "missing version"),
 		}, nil
 	}
 
 	if !version.IsString() {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "version is not a string"),
+			Failures: makeCheckConfigFailure("version", "version is not a string"),
 		}, nil
 	}
 
 	if version.AsString() != "13.3.7" {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "version is not 13.3.7"),
+			Failures: makeCheckConfigFailure("version", "version is not 13.3.7"),
 		}, nil
 	}
 
 	if req.News.Len() != 1 {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("", fmt.Sprintf("too many properties: %v", req.News)),
+			Failures: makeCheckConfigFailure("", fmt.Sprintf("too many properties: %v", req.News)),
 		}, nil
 	}
 
@@ -480,13 +480,7 @@ func (p *ComponentProvider) constructComponentCustomRefOutput(
 	// our ConstructResponse.
 
 	refPropVal := resource.MakeCustomResourceReference(resource.URN(child.Urn), resource.ID(child.Id), "")
-	refStruct, err := plugin.MarshalPropertyValue("ref", refPropVal, plugin.MarshalOptions{
-		KeepResources: true,
-		KeepSecrets:   true,
-	})
-	if err != nil {
-		return plugin.ConstructResponse{}, fmt.Errorf("marshal ref: %w", err)
-	}
+	refStruct := propertyrpc.MarshalValue(resource.FromResourcePropertyValue(refPropVal))
 
 	// Register the component's outputs and finish up.
 	value := child.Object.Fields["value"].GetStringValue()

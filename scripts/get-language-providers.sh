@@ -49,13 +49,11 @@ download_release() {
 
 # Each entry is "lang tag [owner]". The owner defaults to "pulumi" when omitted.
 #
-# Note: the HCL and Java language runtimes are not bundled. Their pinned versions live in
+# Note: the HCL, Java, and YAML language runtimes are not bundled. Their pinned versions live in
 # pkg/util/plugin.go (knownLanguageRuntimes) and the CLI fetches them on demand.
 LANGUAGES=(
   # renovate: datasource=github-releases depName=pulumi/pulumi-dotnet
-  "dotnet v3.116.1"
-  # renovate: datasource=github-releases depName=pulumi/pulumi-yaml
-  "yaml v1.38.14"
+  "dotnet v3.121.0"
 )
 
 for i in "${LANGUAGES[@]}"; do

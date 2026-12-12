@@ -15,6 +15,7 @@
 package backend
 
 import (
+	"context"
 	"os"
 
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
@@ -47,7 +48,7 @@ func getBackendConfigDefaultOrg(project *workspace.Project) (string, error) {
 	return "", nil
 }
 
-// GetLegacyDefaultOrgFallback returns the current user name as an org, if the user does not have
+// GetLegacyDefaultOrgFallback returns the current user's org (see Backend.GetCurrentUserOrg), if the user does not have
 // a default org locally configured. Returns empty string otherwise, or if the backend does not support
 // organizations.
 //
@@ -58,11 +59,16 @@ func getBackendConfigDefaultOrg(project *workspace.Project) (string, error) {
 // from older versions of the Pulumi CLI that did not always store the current selected stack with a fully qualified
 // stack name. For this class of existing users, we want to ensure that we are selecting the correct organization
 // as their CLI is brought up-to-date.
-func GetLegacyDefaultOrgFallback(b Backend, currentProject *workspace.Project) (string, error) {
-	return getLegacyDefaultOrgFallback(b, currentProject, getBackendConfigDefaultOrg)
+func GetLegacyDefaultOrgFallback(
+	ctx context.Context,
+	b Backend,
+	currentProject *workspace.Project,
+) (string, error) {
+	return getLegacyDefaultOrgFallback(ctx, b, currentProject, getBackendConfigDefaultOrg)
 }
 
 func getLegacyDefaultOrgFallback(
+	ctx context.Context,
 	b Backend,
 	currentProject *workspace.Project,
 	getBackendConfigDefaultOrgF func(*workspace.Project) (string, error),
@@ -80,13 +86,9 @@ func getLegacyDefaultOrgFallback(
 
 	// If the user does not have a default org configured, then return their username as their org, without
 	// looking up the backend opinion. This was the legacy fallback behavior we are preserving for smooth
-	// migrations between CLI versions.
+	// migrations between CLI versions. Team and service principal tokens use the default organization instead.
 	if userConfiguredDefaultOrg == "" {
-		user, _, _, err := b.CurrentUser()
-		if err != nil {
-			return "", err
-		}
-		return user, nil
+		return b.GetCurrentUserOrg(ctx)
 	}
 
 	return "", nil

@@ -405,7 +405,7 @@ func TestRunNeoIntegration_DoubleCtrlCExits(t *testing.T) {
 				"unexpected error from runNeo: %v", err)
 		}
 	case <-time.After(testWaitTimeout):
-		t.Fatal("runNeo did not return in time — the cancel-on-TUI-exit fix has regressed " +
+		require.FailNow(t, "runNeo did not return in time — the cancel-on-TUI-exit fix has regressed "+
 			"(real *client.Client + real Session.Run hung after tea.Quit)")
 	}
 
@@ -511,7 +511,7 @@ func TestRunNeoIntegration_NonInteractiveHappyPath(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(testWaitTimeout):
-		t.Fatal("non-interactive runNeo did not return in time")
+		require.FailNow(t, "non-interactive runNeo did not return in time")
 	}
 
 	posts := srv.recordedPosts()
@@ -547,7 +547,7 @@ func TestRunNeoResumeIntegration_AttachesFromTail(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("runNeoResume did not return within 5s")
+		require.FailNow(t, "runNeoResume did not return within 5s")
 	}
 
 	assert.Empty(t, srv.recordedPosts(), "resume must not create a new task or post user events")
@@ -626,7 +626,7 @@ func TestRunNeoResumeIntegration_InteractivePostsFollowup(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("runNeoResume interactive TUI did not return within 5s")
+		require.FailNow(t, "runNeoResume interactive TUI did not return within 5s")
 	}
 
 	for _, post := range srv.recordedPosts() {
@@ -647,7 +647,7 @@ func TestRunNeoIntegration_NonInteractiveRequiresPrompt(t *testing.T) {
 	installNeoTestEnv(t, srv, false /*interactive*/)
 
 	err := runNeoTest(t.Context(), "" /*prompt*/, t.TempDir())
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "prompt argument is required")
 
 	// The guard fires before any HTTP call — server must be untouched.
@@ -689,7 +689,7 @@ func TestRunNeoIntegration_RequiresCloudBackend(t *testing.T) {
 	t.Cleanup(func() { pkgWorkspace.Instance = prevWorkspace })
 
 	err := runNeoTest(t.Context(), "do a thing", t.TempDir())
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "Pulumi Cloud backend",
 		"non-cloud backends must surface a clear error rather than panic on the type assertion")
 }
@@ -725,7 +725,7 @@ func TestRunNeoIntegration_ResolvesCwdWhenEmpty(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(testWaitTimeout):
-		t.Fatal("runNeo with empty cwd did not return in time")
+		require.FailNow(t, "runNeo with empty cwd did not return in time")
 	}
 }
 
@@ -742,7 +742,7 @@ func TestRunNeoIntegration_RejectsNonexistentCwd(t *testing.T) {
 
 	missing := t.TempDir() + "/does-not-exist"
 	err := runNeoTest(t.Context(), "do a thing", missing)
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	// The exact wrapping is internal to tools.NewFilesystem, but the missing
 	// path should be referenced so the user can see what went wrong.
 	assert.Contains(t, err.Error(), "does-not-exist")
@@ -770,7 +770,7 @@ func TestRunNeoIntegration_PropagatesReadProjectError(t *testing.T) {
 	}
 
 	err := runNeoTest(t.Context(), "do a thing", t.TempDir())
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "synthetic ReadProject failure")
 	assert.Empty(t, srv.recordedPosts(),
 		"no API calls should be made when project resolution fails")
@@ -829,7 +829,7 @@ func TestRunNeoIntegration_PropagatesCreateNeoTaskError(t *testing.T) {
 	t.Cleanup(func() { isInteractive = prevInteractive })
 
 	err := runNeoTest(t.Context(), "do a thing", t.TempDir())
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "creating Neo task")
 }
 
@@ -922,11 +922,11 @@ func TestRunNeoIntegration_InteractiveCreateNeoTaskFailureExits(t *testing.T) {
 	case err := <-done:
 		// CreateNeoTask's wrapped error must surface to the caller; the TUI
 		// tear-down path should not swallow it.
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Contains(t, err.Error(), "creating Neo task",
 			"CreateNeoTask error must propagate, not be replaced by tear-down state")
 	case <-time.After(testWaitTimeout):
-		t.Fatal("runNeo did not return in time after CreateNeoTask failure — " +
+		require.FailNow(t, "runNeo did not return in time after CreateNeoTask failure — "+
 			"the gctx.Done → p.Quit goroutine must tear the TUI down on worker error")
 	}
 }
@@ -966,7 +966,7 @@ func TestRunNeoIntegration_NewNeoCmdRunE(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(testWaitTimeout):
-		t.Fatal("cmd.RunE did not return in time")
+		require.FailNow(t, "cmd.RunE did not return in time")
 	}
 
 	posts := srv.recordedPosts()
@@ -1005,7 +1005,7 @@ func TestRunNeoIntegration_DisableIntegrationsSendsEmptyList(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("cmd.RunE did not return within 5s")
+		require.FailNow(t, "cmd.RunE did not return within 5s")
 	}
 
 	posts := srv.recordedPosts()
@@ -1111,6 +1111,6 @@ func TestRunNeoIntegration_EscDuringPendingTool_CancelNotLost(t *testing.T) {
 			require.ErrorIs(t, err, context.Canceled, "unexpected error from runNeo: %v", err)
 		}
 	case <-time.After(testWaitTimeout):
-		t.Fatal("runNeo did not return after tea.Quit")
+		require.FailNow(t, "runNeo did not return after tea.Quit")
 	}
 }

@@ -33,6 +33,8 @@ import (
 	"time"
 
 	"github.com/google/go-querystring/query"
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
+	"github.com/pulumi/pulumi/pkg/v3/auth/credentialhelper"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/version"
 
@@ -204,6 +206,15 @@ type Client interface {
 		continuationToken string,
 	) ([]ChangeRequest, string, error)
 
+	// ListChangeRequestsForEntity is ListChangeRequests for the change requests of another entity type, such as
+	// policy_exceptions.
+	ListChangeRequestsForEntity(
+		ctx context.Context,
+		orgName string,
+		entityType string,
+		continuationToken string,
+	) ([]ChangeRequest, string, error)
+
 	// GetChangeRequest returns the change request with the specified ID and its gate evaluation.
 	GetChangeRequest(ctx context.Context, orgName, changeRequestID string) (*GetChangeRequestResponse, error)
 
@@ -271,6 +282,8 @@ type Client interface {
 	// environment. The opened environment will be available for the indicated duration, after which it
 	// will expire.
 	//
+	// If revision is non-nil, the draft is opened at that change request revision rather than the latest.
+	//
 	// If the environment draft contains errors, the open will fail with diagnostics.
 	OpenEnvironmentDraft(
 		ctx context.Context,
@@ -278,6 +291,7 @@ type Client interface {
 		projectName string,
 		envName string,
 		changeRequestID string,
+		revision *int,
 		duration time.Duration,
 	) (string, []EnvironmentDiagnostic, error)
 
@@ -547,6 +561,26 @@ type Client interface {
 		accessDurationSeconds int,
 	) (*CreateEnvironmentOpenRequestResponse, error)
 
+	// GetEnvironmentOpenRequest returns the access requested by an open request.
+	GetEnvironmentOpenRequest(
+		ctx context.Context,
+		orgName string,
+		projectName string,
+		envName string,
+		changeRequestID string,
+	) (*EnvironmentOpenRequest, error)
+
+	// GetEnvironmentMetadata returns metadata for the given environment.
+	GetEnvironmentMetadata(
+		ctx context.Context,
+		orgName string,
+		projectName string,
+		envName string,
+	) (*EnvironmentMetadata, error)
+
+	// ListEnvironmentChangeRequests returns the change requests for the environment with the given ID.
+	ListEnvironmentChangeRequests(ctx context.Context, orgName string, envID string) ([]ChangeRequest, error)
+
 	// GetEnvironmentSettings returns settings for the given environment.
 	GetEnvironmentSettings(
 		ctx context.Context,
@@ -614,43 +648,42 @@ func New(userAgent, apiURL, apiToken string, insecure bool) Client {
 	return newClient(userAgent, apiURL, apiToken, newHTTPClient(insecure))
 }
 
+// NewWithCredentials creates an ESC client using shared helper credentials.
+func NewWithCredentials(userAgent, apiURL, apiToken string, insecure bool, r *credentialhelper.Result) Client {
+	if r == nil || !r.HasHTTP() {
+		return New(userAgent, apiURL, apiToken, insecure)
+	}
+	return newClient(userAgent, apiURL, "", r.HTTPClient(newHTTPClient(insecure)))
+}
+
 // URL returns the URL of the API endpoint this client interacts with
 func (pc *client) URL() string {
 	return pc.apiURL
 }
 
-// Copied from https://github.com/pulumi/pulumi-service/blob/master/pkg/apitype/users.go#L7-L16
-type serviceUserInfo struct {
-	Name        string `json:"name"`
-	GitHubLogin string `json:"githubLogin"`
-	AvatarURL   string `json:"avatarUrl"`
-	Email       string `json:"email,omitempty"`
-}
-
-// Copied from https://github.com/pulumi/pulumi-service/blob/master/pkg/apitype/users.go#L20-L37
-type serviceUser struct {
-	ID            string            `json:"id"`
-	GitHubLogin   string            `json:"githubLogin"`
-	Name          string            `json:"name"`
-	Email         string            `json:"email"`
-	AvatarURL     string            `json:"avatarUrl"`
-	Organizations []serviceUserInfo `json:"organizations"`
-	Identities    []string          `json:"identities"`
-	SiteAdmin     *bool             `json:"siteAdmin,omitempty"`
-	TokenInfo     *serviceTokenInfo `json:"tokenInfo,omitempty"`
-}
-
-// Copied from https://github.com/pulumi/pulumi-service/blob/master/pkg/apitype/users.go#L39-L43
-type serviceTokenInfo struct {
-	Name         string `json:"name"`
-	Organization string `json:"organization,omitempty"`
-	Team         string `json:"team,omitempty"`
+// tokenInformationFromAPI converts the token information from `GET /api/user`, turning null values into empty strings.
+func tokenInformationFromAPI(info *cloudapitype.TokenInfo) *workspace.TokenInformation {
+	if info == nil {
+		return nil
+	}
+	deref := func(s *string) string {
+		if s == nil {
+			return ""
+		}
+		return *s
+	}
+	return &workspace.TokenInformation{
+		Name:             info.Name,
+		Organization:     deref(info.Organization),
+		Team:             deref(info.Team),
+		ServicePrincipal: deref(info.ServicePrincipal),
+	}
 }
 
 // GetPulumiAccountDetails returns the user implied by the API token associated with this client.
 func (pc *client) GetPulumiAccountDetails(ctx context.Context) (string, []string, *workspace.TokenInformation, error) {
 	if pc.apiUser == "" {
-		resp := serviceUser{}
+		resp := cloudapitype.User{}
 		if err := pc.restCall(ctx, "GET", "/api/user", nil, nil, &resp); err != nil {
 			return "", nil, nil, err
 		}
@@ -668,13 +701,7 @@ func (pc *client) GetPulumiAccountDetails(ctx context.Context) (string, []string
 
 			pc.apiOrgs[i] = org.GitHubLogin
 		}
-		if resp.TokenInfo != nil {
-			pc.tokenInfo = &workspace.TokenInformation{
-				Name:         resp.TokenInfo.Name,
-				Organization: resp.TokenInfo.Organization,
-				Team:         resp.TokenInfo.Team,
-			}
-		}
+		pc.tokenInfo = tokenInformationFromAPI(resp.TokenInfo)
 	}
 
 	return pc.apiUser, pc.apiOrgs, pc.tokenInfo, nil
@@ -970,9 +997,19 @@ func (pc *client) ListChangeRequests(
 	orgName string,
 	continuationToken string,
 ) ([]ChangeRequest, string, error) {
+	return pc.ListChangeRequestsForEntity(ctx, orgName, "environment", continuationToken)
+}
+
+func (pc *client) ListChangeRequestsForEntity(
+	ctx context.Context,
+	orgName string,
+	entityType string,
+	continuationToken string,
+) ([]ChangeRequest, string, error) {
 	queryObj := struct {
+		EntityType        string `url:"entityType"`
 		ContinuationToken string `url:"continuationToken,omitempty"`
-	}{ContinuationToken: continuationToken}
+	}{EntityType: entityType, ContinuationToken: continuationToken}
 
 	var resp ListChangeRequestsResponse
 	path := fmt.Sprintf("/api/change-requests/%v", orgName)
@@ -1116,8 +1153,7 @@ func (pc *client) OpenEnvironment(
 		ErrorResponse: &errResp,
 	})
 	if err != nil {
-		if diags, ok := errors.AsType[*EnvironmentErrorResponse](err); ok &&
-			diags.Code == http.StatusBadRequest && len(diags.Diagnostics) != 0 {
+		if diags, ok := errors.AsType[*EnvironmentErrorResponse](err); ok && len(diags.Diagnostics) != 0 {
 			return "", diags.Diagnostics, nil
 		}
 		return "", nil, err
@@ -1131,14 +1167,17 @@ func (pc *client) OpenEnvironmentDraft(
 	projectName string,
 	envName string,
 	changeRequestID string,
+	revision *int,
 	duration time.Duration,
 ) (string, []EnvironmentDiagnostic, error) {
 	path := fmt.Sprintf("/api/esc/environments/%v/%v/%v/drafts/%v/open", orgName, projectName, envName, changeRequestID)
 
 	queryObj := struct {
 		Duration string `url:"duration"`
+		Revision *int   `url:"revision,omitempty"`
 	}{
 		Duration: duration.String(),
+		Revision: revision,
 	}
 
 	var resp struct {
@@ -1149,8 +1188,7 @@ func (pc *client) OpenEnvironmentDraft(
 		ErrorResponse: &errResp,
 	})
 	if err != nil {
-		if diags, ok := errors.AsType[*EnvironmentErrorResponse](err); ok &&
-			diags.Code == http.StatusBadRequest && len(diags.Diagnostics) != 0 {
+		if diags, ok := errors.AsType[*EnvironmentErrorResponse](err); ok && len(diags.Diagnostics) != 0 {
 			return "", diags.Diagnostics, nil
 		}
 		return "", nil, err
@@ -1830,6 +1868,62 @@ func (pc *client) CreateEnvironmentOpenRequest(
 	return &resp, nil
 }
 
+// GetEnvironmentOpenRequest returns the access requested by an open request.
+func (pc *client) GetEnvironmentOpenRequest(
+	ctx context.Context,
+	orgName string,
+	projectName string,
+	envName string,
+	changeRequestID string,
+) (*EnvironmentOpenRequest, error) {
+	var resp EnvironmentOpenRequest
+	path := fmt.Sprintf("/api/esc/environments/%v/%v/%v/open/request/%v", orgName, projectName, envName, changeRequestID)
+	if err := pc.restCall(ctx, http.MethodGet, path, nil, nil, &resp); err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+func (pc *client) GetEnvironmentMetadata(
+	ctx context.Context,
+	orgName string,
+	projectName string,
+	envName string,
+) (*EnvironmentMetadata, error) {
+	path := fmt.Sprintf("/api/esc/environments/%v/%v/%v/metadata", orgName, projectName, envName)
+	var resp EnvironmentMetadata
+	err := pc.restCall(ctx, http.MethodGet, path, nil, nil, &resp)
+	if err != nil {
+		return nil, err
+	}
+	return &resp, nil
+}
+
+func (pc *client) ListEnvironmentChangeRequests(
+	ctx context.Context,
+	orgName string,
+	envID string,
+) ([]ChangeRequest, error) {
+	queryObj := struct {
+		EntityType        string `url:"entityType"`
+		EntityID          string `url:"entityId"`
+		ContinuationToken string `url:"continuationToken,omitempty"`
+	}{EntityType: "environment", EntityID: envID}
+
+	var changeRequests []ChangeRequest
+	for {
+		var resp ListChangeRequestsResponse
+		if err := pc.restCall(ctx, http.MethodGet, "/api/change-requests/"+orgName, queryObj, nil, &resp); err != nil {
+			return nil, err
+		}
+		changeRequests = append(changeRequests, resp.ChangeRequests...)
+		if resp.ContinuationToken == "" {
+			return changeRequests, nil
+		}
+		queryObj.ContinuationToken = resp.ContinuationToken
+	}
+}
+
 func (pc *client) GetEnvironmentSettings(
 	ctx context.Context,
 	orgName string,
@@ -1959,6 +2053,7 @@ func (pc *client) httpCall(
 	body []byte,
 	opts httpCallOptions,
 ) (*http.Response, error) {
+	ctx = credentialhelper.WithOperation(ctx)
 	// Normalize URL components
 	cloudAPI := strings.TrimSuffix(pc.apiURL, "/")
 	path = cleanPath(path)

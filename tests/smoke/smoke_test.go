@@ -37,13 +37,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var Runtimes = []string{"python", "go", "yaml", "nodejs", "dotnet"}
+var Runtimes = []string{"python", "go", "nodejs", "dotnet"}
 
 // Mapping from the language runtime names to the common language name used by templates and the like.
 var Languages = map[string]string{
 	"python": "python",
 	"go":     "go",
-	"yaml":   "yaml",
 	"nodejs": "typescript",
 	"dotnet": "csharp",
 }
@@ -70,9 +69,6 @@ func TestLanguageNewSmoke(t *testing.T) {
 			e.CWD = projectDir
 
 			e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
-			if runtime == "yaml" {
-				e.RunCommand("pulumi", "plugin", "install", "resource", "random", "4.19.0")
-			}
 			e.RunCommand("pulumi", "new", "random-"+Languages[runtime], "--yes")
 			e.RunCommand("pulumi", "up", "--yes")
 			e.RunCommand("pulumi", "destroy", "--yes")
@@ -135,6 +131,38 @@ func TestJavaLanguageDownloadSmoke(t *testing.T) {
 	e.RunCommand("pulumi", "destroy", "--yes")
 }
 
+// TestYAMLLanguageDownloadSmoke checks that the engine can transparently download the unbundled
+// pulumi-language-yaml runtime and use it to run a program. A clean PULUMI_HOME has no yaml
+// runtime, so `pulumi up` must fetch it from the pinned release and launch it to run the
+// (resource-free) program.
+func TestYAMLLanguageDownloadSmoke(t *testing.T) {
+	t.Parallel()
+
+	e := ptesting.NewEnvironment(t)
+	defer e.DeleteIfNotFailed()
+
+	// The engine only downloads the language runtime when automatic acquisition is enabled.
+	e.Env = append(e.Env,
+		"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false",
+		"PULUMI_IGNORE_AMBIENT_PLUGINS=true")
+
+	e.ImportDirectory("testdata/yaml_smoke")
+
+	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
+	e.RunCommand("pulumi", "stack", "init", "test")
+	e.RunCommand("pulumi", "up", "--yes")
+
+	// The runtime should now be resolvable as an installed language plugin, proving it was fetched
+	// rather than already bundled.
+	plugins, _ := e.RunCommand("pulumi", "plugin", "ls")
+	assert.Regexp(t, `yaml\s+language`, plugins)
+
+	output, _ := e.RunCommand("pulumi", "stack", "output", "greeting")
+	assert.Equal(t, "hello, yaml", strings.TrimSpace(output))
+
+	e.RunCommand("pulumi", "destroy", "--yes")
+}
+
 // Quick sanity test that `pulumi package new` can scaffold a package from a live template.
 func TestPackageNewSmoke(t *testing.T) {
 	t.Parallel()
@@ -186,7 +214,7 @@ func TestYamlConvertSmoke(t *testing.T) {
 	// Make sure random is installed
 	e.RunCommand("pulumi", "plugin", "install", "resource", "random", "4.13.0")
 	// renovate: datasource=github-releases depName=pulumi/pulumi-yaml
-	e.RunCommand("pulumi", "plugin", "install", "converter", "yaml", "v1.38.14")
+	e.RunCommand("pulumi", "plugin", "install", "converter", "yaml", "v1.39.2")
 
 	e.RunCommand(
 		"pulumi", "convert", "--strict",
@@ -268,10 +296,6 @@ func TestLanguageConvertComponentSmoke(t *testing.T) {
 		t.Run(runtime, func(t *testing.T) {
 			t.Parallel()
 
-			if runtime == "yaml" {
-				t.Skip("yaml doesn't support components")
-			}
-
 			e := ptesting.NewEnvironment(t)
 			defer e.DeleteIfNotFailed()
 
@@ -301,11 +325,6 @@ func TestLanguageGenerateSmoke(t *testing.T) {
 	t.Parallel()
 
 	for _, runtime := range Runtimes {
-		if runtime == "yaml" {
-			// yaml doesn't support sdks
-			continue
-		}
-
 		t.Run(runtime, func(t *testing.T) {
 			t.Parallel()
 
@@ -497,6 +516,58 @@ func TestLanguageImportSmoke(t *testing.T) {
 	}
 }
 
+// Check that `pulumi import --preview-only` does not perform the import but still prints the
+// generated resource declaration code.
+func TestImportPreviewOnlyGeneratesCode(t *testing.T) {
+	t.Parallel()
+
+	e := ptesting.NewEnvironment(t)
+	defer e.DeleteIfNotFailed()
+
+	// make sure we can download needed plugins
+	e.Env = append(e.Env, "PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false")
+
+	projectDir := filepath.Join(e.RootPath, "project")
+	err := os.Mkdir(projectDir, 0o700)
+	require.NoError(t, err)
+
+	e.CWD = projectDir
+
+	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
+	e.RunCommand("pulumi", "new", Languages["nodejs"], "--yes")
+	e.RunCommand("pulumi", "plugin", "install", "resource", "random", "4.19.0")
+
+	stdout, _ := e.RunCommand("pulumi", "import", "--preview-only",
+		"random:index/randomId:RandomId", "identifier", "p-9hUg")
+
+	// Preview-only should still emit the generated code and the helper message.
+	assert.Contains(t, stdout, "Please copy the following code into your Pulumi application")
+	assert.Contains(t, stdout, `import * as random from "@pulumi/random";`)
+	// The generated declaration should bind the resource to the logical name we passed on the
+	// command line ("identifier") and use the RandomId constructor.
+	generatedRE := regexp.MustCompile(
+		`const\s+identifier\s*=\s*new\s+random\.RandomId\(\s*"identifier"`)
+	assert.Regexp(t, generatedRE, stdout,
+		"expected generated code to declare `const identifier = new random.RandomId(\"identifier\", ...)`")
+	// The import ID we passed on the command line must appear as an `import:` resource option in
+	// the generated code: in dry-run the engine preserves the resource's ImportID on the state
+	// so codegen can emit it.
+	assert.Regexp(t, regexp.MustCompile(`import:\s*"p-9hUg"`), stdout,
+		"expected generated code to include the import ID in resource options")
+
+	// Nothing should have been imported into the stack.
+	exportStdout, _ := e.RunCommand("pulumi", "stack", "export")
+	var deployment struct {
+		Deployment apitype.DeploymentV3 `json:"deployment"`
+	}
+	err = json.Unmarshal([]byte(exportStdout), &deployment)
+	require.NoError(t, err)
+	for _, r := range deployment.Deployment.Resources {
+		assert.NotEqual(t, "random:index/randomId:RandomId", string(r.Type),
+			"preview-only must not create resources in the stack")
+	}
+}
+
 // Test that PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION disables plugin acquisition in convert.
 func TestConvertDisableAutomaticPluginAcquisition(t *testing.T) {
 	t.Parallel()
@@ -675,16 +746,6 @@ func TestInstall(t *testing.T) {
 			e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
 			// Pass `--generate-only` so dependencies are not installed as part of the `new` command.
 			e.RunCommand("pulumi", "new", "random-"+Languages[runtime], "--yes", "--generate-only")
-
-			if runtime == "yaml" {
-				pulumiYAML := filepath.Join(projectDir, "Pulumi.yaml")
-				data, err := os.ReadFile(pulumiYAML)
-				require.NoError(t, err)
-				require.Contains(t, string(data), "    type: random:RandomPet")
-				data = []byte(strings.Replace(string(data), "    type: random:RandomPet",
-					"    type: random:RandomPet\n    options:\n      version: 4.19.0", 1))
-				require.NoError(t, os.WriteFile(pulumiYAML, data, 0o600))
-			}
 
 			// Ensure `install` works and subsequent `up` and `destroy` operations work.
 			_, stderr := e.RunCommand("pulumi", "install")
@@ -1188,6 +1249,7 @@ func TestParallelCgroups(t *testing.T) {
 // Test for https://github.com/pulumi/pulumi/issues/20035 check --stack missing doesn't panic for the console command
 func TestConsoleCommandMissingStack(t *testing.T) {
 	t.Parallel()
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()

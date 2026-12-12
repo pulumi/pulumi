@@ -27,6 +27,9 @@ builds:
     # google.golang.org/grpc has a build tag `grpcnotrace` which builds the package without x/net/trace. This avoids
     # dead code elimation from being disabled by the compiler, see https://github.com/pulumi/pulumi/pull/22012.
     - grpcnotrace
+    # cloud.google.com/go/storage has a build tag `disable_grpc_modules` which builds the package without its gRPC
+    # DirectPath support, which pulls in grpc's xDS client and all of Envoy's protobufs. We only use the HTTP client.
+    - disable_grpc_modules
   hooks:
     post:
       - scripts/sign-windows-binary.sh {{ .Path }}

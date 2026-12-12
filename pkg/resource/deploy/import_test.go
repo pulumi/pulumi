@@ -296,7 +296,7 @@ func TestImporter(t *testing.T) {
 					},
 					providers: providers.NewRegistry(newMockRegistryContext(&plugin.MockHost{
 						ProviderF: func(_ *plugin.Context, descriptor workspace.PluginDescriptor, e env.Env) (plugin.Provider, error) {
-							t.Fatal("ProviderF should not be called for provider already in state")
+							require.FailNow(t, "ProviderF should not be called for provider already in state")
 							return nil, nil
 						},
 					}), true, nil),

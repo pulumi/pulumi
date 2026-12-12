@@ -45,10 +45,10 @@ func init() {
 					payload := evt.Payload().(engine.ResourceOutputsEventPayload)
 					switch payload.Metadata.URN.Name() {
 					case "first":
-						firstOutputs = resource.FromResourcePropertyMap(payload.Metadata.New.Outputs)
+						firstOutputs = payload.Metadata.New.Outputs
 						foundFirst = true
 					case "second":
-						secondInputs = resource.FromResourcePropertyMap(payload.Metadata.New.Inputs)
+						secondInputs = payload.Metadata.New.Inputs
 						foundSecond = true
 					}
 				}
@@ -120,14 +120,14 @@ func stripSecrets(v property.Value) property.Value {
 	switch {
 	case v.IsMap():
 		obj := map[string]property.Value{}
-		for k, e := range v.AsMap().AsMap() {
+		for k, e := range v.AsMap().All() {
 			obj[k] = stripSecrets(e)
 		}
 		return property.New(obj)
 	case v.IsArray():
-		slice := v.AsArray().AsSlice()
-		arr := make([]property.Value, len(slice))
-		for i, e := range slice {
+		array := v.AsArray()
+		arr := make([]property.Value, array.Len())
+		for i, e := range array.All() {
 			arr[i] = stripSecrets(e)
 		}
 		return property.New(arr)

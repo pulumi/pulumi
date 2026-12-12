@@ -32,7 +32,7 @@ class FunResult:
     @pulumi.getter
     def out(self) -> _builtins.bool:
         """
-        Will be the opposite of FunArgs.in_ can be used to set ResourceArgs.in_.
+        Will be the opposite of fun(in_=...) can be used to set ResourceArgs.in_.
         """
         return pulumi.get(self, "out")
 

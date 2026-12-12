@@ -235,18 +235,17 @@ func TestArgumentTypeName(t *testing.T) {
 	assert.Equal(t, "[]*string", g.argumentTypeName(
 		model.NewTupleType(optionalString, optionalString), false /*isInput*/))
 
-	// A list of optional primitives is a plain slice. ApplyT has no output for
-	// []*string, so the closure returns []string (pulumi/pulumi#25356).
-	// The input name stays the typed array. Optional lists are unchanged.
-	assert.Equal(t, "[]string", g.argumentTypeName(
+	// A list of optional primitives has no typed array output (pulumi/pulumi#25356).
+	// Use an untyped array so null elements are kept (pulumi/pulumi#25989).
+	assert.Equal(t, "[]interface{}", g.argumentTypeName(
 		model.NewListType(optionalString), false /*isInput*/))
-	assert.Equal(t, "pulumi.StringArray", g.argumentTypeName(
+	assert.Equal(t, "pulumi.Array", g.argumentTypeName(
 		model.NewListType(optionalString), true /*isInput*/))
-	assert.Equal(t, "[]float64", g.argumentTypeName(
+	assert.Equal(t, "[]interface{}", g.argumentTypeName(
 		model.NewListType(model.NewOptionalType(model.NumberType)), false /*isInput*/))
-	assert.Equal(t, "[]int", g.argumentTypeName(
+	assert.Equal(t, "[]interface{}", g.argumentTypeName(
 		model.NewListType(model.NewOptionalType(model.IntType)), false /*isInput*/))
-	assert.Equal(t, "[]bool", g.argumentTypeName(
+	assert.Equal(t, "[]interface{}", g.argumentTypeName(
 		model.NewListType(model.NewOptionalType(model.BoolType)), false /*isInput*/))
 	assert.Equal(t, "[][]float64", g.argumentTypeName(
 		model.NewListType(model.NewOptionalType(model.NewListType(model.NumberType))), false /*isInput*/))

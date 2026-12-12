@@ -344,7 +344,7 @@ func TestRegistrationObserver_ResolveDoesNotBlock(t *testing.T) {
 	select {
 	case <-done:
 	case <-t.Context().Done():
-		t.Fatal("Resolve should not block")
+		require.FailNow(t, "Resolve should not block")
 	}
 
 	got, err := observeRegistration(b, urn).Result(t.Context())

@@ -57,6 +57,15 @@ type SnapshotPersister interface {
 	Save(deployment apitype.TypedDeployment) error
 }
 
+// DiscardPersister is a SnapshotPersister that drops all writes. It's used for dry-run operations
+// (preview, preview-only import) where we want a SnapshotManager to build the final in-memory
+// snapshot for consumers like import codegen, but must not persist anything.
+type DiscardPersister struct{}
+
+func (DiscardPersister) Save(apitype.TypedDeployment) error { return nil }
+
+var _ SnapshotPersister = DiscardPersister{}
+
 // SnapshotManager is an implementation of engine.SnapshotManager that inspects steps and performs
 // mutations on the global snapshot object serially. This implementation maintains two bits of state: the "base"
 // snapshot, which is completely immutable and represents the state of the world prior to the application
@@ -900,6 +909,14 @@ func (sm *SnapshotManager) Deployment() (apitype.TypedDeployment, error) {
 // snapshot before it is written, in order to aid debugging should future operations
 // fail with an error.
 func (sm *SnapshotManager) saveSnapshot() error {
+	// If the persister discards writes (dry-run paths that only need the final in-memory
+	// snapshot), skip serialization entirely. Serializing re-encrypts changed secrets via the
+	// stack's secrets manager — for the service manager that's a `stack:encrypt` API call per
+	// step — and all of it would be thrown away.
+	if _, ok := sm.persister.(DiscardPersister); ok {
+		return nil
+	}
+
 	deployment, err := sm.Deployment()
 	if err != nil {
 		return err
@@ -919,6 +936,7 @@ func (sm *SnapshotManager) saveSnapshot() error {
 	// Metadata will be cleared out by a successful operation (even if integrity
 	// checking is being enforced).
 	integrityError := snapshot.VerifyIntegrity(deployment.Deployment)
+	deployment.Deployment.Metadata.ManualEditMetadata = nil
 
 	// If we detected a snapshot integrity error, and we have an events channel
 	// i.e. in the httpstate backend, try to repair the snapshot.
@@ -935,6 +953,7 @@ func (sm *SnapshotManager) saveSnapshot() error {
 			autoRepairErr = verifyErr
 		} else {
 			repairedDeployment.Deployment.Metadata.IntegrityErrorMetadata = nil
+			repairedDeployment.Deployment.Metadata.ManualEditMetadata = nil
 			if err := sm.persister.Save(repairedDeployment); err != nil {
 				return fmt.Errorf("failed to save snapshot: %w", err)
 			}

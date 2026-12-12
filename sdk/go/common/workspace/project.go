@@ -35,7 +35,6 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/esc/eval"
 	"github.com/texttheater/golang-levenshtein/levenshtein"
 
-	"github.com/hashicorp/go-multierror"
 	"github.com/pgavlin/fx"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/encoding"
@@ -612,7 +611,7 @@ func ValidateProject(raw any) error {
 
 	notAllowedRe := regexp.MustCompile(`'(\w[a-zA-Z0-9_]*)' not allowed$`)
 
-	var errs *multierror.Error
+	var errs []error
 	var appendError func(err *jsonschema.ValidationError)
 	appendError = func(err *jsonschema.ValidationError) {
 		if err.InstanceLocation != "" && err.Message != "" {
@@ -644,7 +643,7 @@ func ValidateProject(raw any) error {
 					}
 				}
 			}
-			errs = multierror.Append(errs, errorf("#"+err.InstanceLocation, "%v", msg))
+			errs = append(errs, errorf("#"+err.InstanceLocation, "%v", msg))
 		}
 		for _, err := range err.Causes {
 			appendError(err)
@@ -652,7 +651,7 @@ func ValidateProject(raw any) error {
 	}
 	appendError(validationError)
 
-	return errs
+	return errors.Join(errs...)
 }
 
 // maxValidationAttributeDistance is the maximum Levenshtein distance we'll
@@ -1012,6 +1011,26 @@ type Environment struct {
 
 func NewEnvironment(envs []string) *Environment {
 	return &Environment{envs: envs}
+}
+
+var (
+	ErrNoManagedDefinition   = errors.New("environment definition must be a YAML mapping with at least one key")
+	ErrJSONManagedDefinition = errors.New("environment definition is JSON, not YAML")
+)
+
+// DefinitionNode returns the environment's definition only if it is a non-empty YAML mapping, the form a stack-managed
+// environment requires. The returned node backs this Environment, so edits to it are saved with the stack file.
+func (e *Environment) DefinitionNode() (*yaml.Node, error) {
+	switch {
+	case e == nil:
+		return nil, ErrNoManagedDefinition
+	case e.message != nil:
+		return nil, ErrJSONManagedDefinition
+	case e.node == nil || e.node.Kind != yaml.MappingNode || len(e.node.Content) == 0:
+		return nil, ErrNoManagedDefinition
+	default:
+		return e.node, nil
+	}
 }
 
 func (e *Environment) Definition() []byte {

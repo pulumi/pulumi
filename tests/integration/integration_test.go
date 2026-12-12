@@ -68,9 +68,7 @@ func TestStackTagValidation(t *testing.T) {
 		t.Parallel()
 
 		// This test requires the service, as only the service supports stack tags.
-		if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-			t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-		}
+		ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 		if os.Getenv("PULUMI_TEST_OWNER") == "" {
 			t.Skipf("Skipping: PULUMI_TEST_OWNER is not set")
 		}
@@ -254,40 +252,10 @@ func TestDestroyStackRef_LocalProject(t *testing.T) {
 	testDestroyStackRef(e, "organization")
 }
 
-func TestDestroyStackRef_LocalNonProject_NewEnv(t *testing.T) {
-	t.Parallel()
-
-	e := ptesting.NewEnvironment(t)
-	defer e.DeleteIfNotFailed()
-
-	e.Env = []string{
-		"PULUMI_DIY_BACKEND_LEGACY_LAYOUT=true",
-		"PULUMI_DIY_BACKEND_IGNORE_DEPRECATION_ERROR=true",
-	}
-	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
-	testDestroyStackRef(e, "")
-}
-
-func TestDestroyStackRef_LocalNonProject_OldEnv(t *testing.T) {
-	t.Parallel()
-
-	e := ptesting.NewEnvironment(t)
-	defer e.DeleteIfNotFailed()
-
-	e.Env = []string{
-		"PULUMI_SELF_MANAGED_STATE_LEGACY_LAYOUT=true",
-		"PULUMI_DIY_BACKEND_IGNORE_DEPRECATION_ERROR=true",
-	}
-	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
-	testDestroyStackRef(e, "")
-}
-
 func TestDestroyStackRef_Cloud(t *testing.T) {
 	t.Parallel()
 
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -436,7 +404,7 @@ func TestUnprotect(t *testing.T) {
 	e.RunCommand("pulumi", "up", "--skip-preview", "--yes")
 
 	_, _, err := e.RunCommandReturnExpectedError("pulumi", "destroy", "--skip-preview", "--yes")
-	assert.Error(t, err, "expect error from pulumi destroy")
+	assert.Error(t, err, "expect error from pulumi destroy") //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, "exit status 1")
 
 	e.RunCommand("pulumi", "state", "unprotect", "--all", "--yes")
@@ -459,14 +427,14 @@ func TestUnprotectProtect(t *testing.T) {
 	e.RunCommand("pulumi", "up", "--skip-preview", "--yes")
 
 	_, _, err := e.RunCommandReturnExpectedError("pulumi", "destroy", "--skip-preview", "--yes")
-	assert.Error(t, err, "expect error from pulumi destroy")
+	assert.Error(t, err, "expect error from pulumi destroy") //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, "exit status 1")
 
 	e.RunCommand("pulumi", "state", "unprotect", "--all", "--yes")
 	e.RunCommand("pulumi", "state", "protect", "--all", "--yes")
 
 	_, _, err = e.RunCommandReturnExpectedError("pulumi", "destroy", "--skip-preview", "--yes")
-	assert.Error(t, err, "expect error from pulumi destroy")
+	assert.Error(t, err, "expect error from pulumi destroy") //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, "exit status 1")
 }
 
@@ -997,9 +965,7 @@ func TestProjectRename_LocalProject(t *testing.T) {
 //nolint:paralleltest // TODO: https://github.com/pulumi/pulumi-service/issues/31668
 func TestProjectRename_Cloud(t *testing.T) {
 	t.Skip("https://github.com/pulumi/pulumi/issues/20410")
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -1105,9 +1071,7 @@ func TestStackRmConfig_LocalProject(t *testing.T) {
 func TestStackRmConfig_Cloud(t *testing.T) {
 	t.Parallel()
 
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -1167,7 +1131,7 @@ func TestMandatoryPolicyPack(t *testing.T) {
 	stdout, _, err := e.GetCommandResults(
 		"pulumi", "up", "--skip-preview", "--yes", "--policy-pack", "mandatory_policy_pack",
 	)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, stdout, "error: update failed")
 	assert.Contains(t, stdout, "❌ typescript@v0.0.1 (local: mandatory_policy_pack)")
 }
@@ -1195,7 +1159,7 @@ func TestBunMandatoryPolicyPack(t *testing.T) {
 	stdout, _, err := e.GetCommandResults(
 		"pulumi", "up", "--skip-preview", "--yes", "--policy-pack", "bun_mandatory_policy_pack",
 	)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, stdout, "error: update failed")
 	assert.Contains(t, stdout, "❌ bun@v0.0.1 (local: bun_mandatory_policy_pack)")
 }
@@ -1225,7 +1189,7 @@ func TestMultiplePolicyPacks(t *testing.T) {
 	stdout, _, err := e.GetCommandResults("pulumi", "up", "--skip-preview", "--yes",
 		"--policy-pack", "advisory_policy_pack",
 		"--policy-pack", "mandatory_policy_pack")
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, stdout, "Failing advisory policy pack for testing\n          foobar")
 	assert.Contains(t, stdout, "error: update failed")
 	assert.Contains(t, stdout, "❌ typescript@v0.0.1 (local: advisory_policy_pack; mandatory_policy_pack)")
@@ -1300,9 +1264,7 @@ func TestPolicyPackNew(t *testing.T) {
 
 func TestPolicyPackPublish(t *testing.T) {
 	t.Parallel()
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 	testOrg := os.Getenv("PULUMI_TEST_ORG")
 	if testOrg == "" {
 		t.Skipf("Skipping: PULUMI_TEST_ORG is not set")

@@ -1137,6 +1137,9 @@ func (pkg *pkgContext) toOutputMethod(t schema.Type) string {
 // selfRef is set, refs within the same scope are returned unqualified.
 func (pkg *pkgContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef) (string, bool) {
 	return func(ref schema.DocRef) (string, bool) {
+		if ref.Type == nil && ref.Function == nil {
+			return "", false
+		}
 		var base string
 		switch ref.Kind {
 		case schema.DocRefKindResource, schema.DocRefKindResourceProperty:
@@ -1148,7 +1151,7 @@ func (pkg *pkgContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef)
 		case schema.DocRefKindFunctionInputProperty:
 			base = pkg.docRefFunctionName(ref.Function) + "Args"
 		case schema.DocRefKindFunctionOutputProperty:
-			base = pkg.docRefFunctionName(ref.Function)
+			base = pkg.docRefFunctionName(ref.Function) + "Result"
 		case schema.DocRefKindType, schema.DocRefKindTypeProperty:
 			base = pkg.tokenToType(ref.Type.String())
 		case schema.DocRefKindProvider, schema.DocRefKindProviderProperty:
@@ -1189,9 +1192,9 @@ func (pkg *pkgContext) printComment(w io.Writer, comment string, selfRef schema.
 	}
 	comment = codegen.FilterExamples(comment, "go")
 
-	comment, err := pkg.pkg.InterpretPulumiRefs(comment, pkg.docRefResolver(selfRef))
-	if err != nil {
-		return 0, fmt.Errorf("error interpreting Pulumi references in comment %q: %w", comment, err)
+	comment, diags := pkg.pkg.InterpretPulumiRefsWithDiagnostics(comment, pkg.docRefResolver(selfRef))
+	if diags.HasErrors() {
+		return 0, fmt.Errorf("error interpreting Pulumi references in comment %q: %w", comment, diags)
 	}
 
 	lines := strings.Split(comment, "\n")
@@ -2644,6 +2647,33 @@ func (pkg *pkgContext) genResource(
 
 		fmt.Fprintf(w, "func (%sState) ElementType() reflect.Type {\n", name)
 		fmt.Fprintf(w, "\treturn reflect.TypeOf((*%sState)(nil)).Elem()\n", cgstrings.Camel(name))
+		fmt.Fprintf(w, "}\n\n")
+	}
+
+	// Emit a factory function that checks whether an existing instance of this resource exists.
+	if !r.IsProvider && !r.IsComponent {
+		fmt.Fprintf(w, "// %[1]sExists checks whether an existing %[1]s resource with the given ID exists.\n", name)
+		fmt.Fprintf(w, "func %sExists(ctx *pulumi.Context,\n", name)
+		fmt.Fprintf(w, "\tid pulumi.StringInput, state *%sState, opts ...pulumi.ResourceOption) pulumi.BoolOutput {\n", name)
+
+		// If this is a parameterized resource we need the package ref.
+		def, err := pkg.pkg.Definition()
+		if err != nil {
+			return err
+		}
+		existsPackageRef := `""`
+		if def.Parameterization != nil {
+			existsPackageRef = "ref"
+			fmt.Fprintf(w, "\tref, err := %s.PkgGetPackageRef(ctx)\n", pkg.internalModuleName)
+			fmt.Fprintf(w, "\tif err != nil {\n")
+			fmt.Fprintf(w, "\t\treturn pulumi.Bool(false).ToBoolOutput().ApplyT(func(bool) (bool, error) {\n")
+			fmt.Fprintf(w, "\t\t\treturn false, err\n")
+			fmt.Fprintf(w, "\t\t}).(pulumi.BoolOutput)\n")
+			fmt.Fprintf(w, "\t}\n")
+		}
+
+		fmt.Fprintf(w, "\treturn ctx.ExistsResource(\"%s\", id, state, %s, opts...)\n",
+			r.Token, existsPackageRef)
 		fmt.Fprintf(w, "}\n\n")
 	}
 
@@ -4200,7 +4230,7 @@ func ExtractImportBasePath(extPkg schema.PackageReference) string {
 		return fmt.Sprintf("%s/%s", modpath, goPackage(name))
 	}
 
-	return fmt.Sprintf("%s/go/%s", modpath, name)
+	return fmt.Sprintf("%s/go/%s", modpath, goPackage(name))
 }
 
 // ModuleAndImportPath returns the Go module path and the root import path of the SDK that
@@ -5538,10 +5568,10 @@ func GeneratePackage(tool string,
 		var gomod modfile.File
 		err = gomod.AddModuleStmt(modulePath)
 		contract.AssertNoErrorf(err, "could not add module statement to go.mod")
-		err = gomod.AddGoStmt("1.25")
+		err = gomod.AddGoStmt("1.26")
 		contract.AssertNoErrorf(err, "could not add Go statement to go.mod")
 		pulumiPackagePath := "github.com/pulumi/pulumi/sdk/v3"
-		pulumiVersion := "v3.256.0"
+		pulumiVersion := "v3.274.0"
 		err = gomod.AddRequire(pulumiPackagePath, pulumiVersion)
 		contract.AssertNoErrorf(err, "could not add require statement to go.mod")
 		if replacementPath, hasReplacement := localDependencies["pulumi"]; hasReplacement {

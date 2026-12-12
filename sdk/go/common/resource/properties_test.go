@@ -26,6 +26,8 @@ import (
 
 // TestNewPropertyNonGeneric tests the non-generic NewProperty functions, ensuring they
 // behave the same as the generic NewProperty function.
+//
+//nolint:forbidigo // This test covers the non-generic constructors.
 func TestNewPropertyNonGeneric(t *testing.T) {
 	t.Parallel()
 

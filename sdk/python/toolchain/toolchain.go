@@ -43,6 +43,8 @@ const (
 	TypeCheckerMypy
 	// TypeCheckerPyright is the pyright typeChecker
 	TypeCheckerPyright
+	// TypeCheckerPyrefly is the Pyrefly type checker.
+	TypeCheckerPyrefly
 )
 
 type toolchain int
@@ -134,6 +136,8 @@ func TypeCheckerName(tc typeChecker) string {
 		return "Mypy"
 	case TypeCheckerPyright:
 		return "Pyright"
+	case TypeCheckerPyrefly:
+		return "Pyrefly"
 	case TypeCheckerNone:
 		fallthrough
 	default:

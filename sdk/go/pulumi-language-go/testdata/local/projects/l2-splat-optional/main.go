@@ -17,24 +17,30 @@ func main() {
 			return err
 		}
 		_, err = splatoptional.NewContainer(ctx, "sink", &splatoptional.ContainerArgs{
-			Inputs: source.Details.ApplyT(func(details []splatoptional.Detail) ([]string, error) {
-				var splat0 []string
+			Inputs: source.Details.ApplyT(func(details []splatoptional.Detail) ([]interface{}, error) {
+				var splat0 []interface{}
 				for _, val0 := range details {
-					splat0 = append(splat0, *val0.Value)
+					splat0 = append(splat0, val0.Value)
 				}
 				return splat0, nil
+			}).(pulumi.ArrayOutput).ApplyT(func(v []interface{}) ([]string, error) {
+				out := make([]string, len(v))
+				for i, item := range v {
+					out[i] = *item.(*string)
+				}
+				return out, nil
 			}).(pulumi.StringArrayOutput),
 		})
 		if err != nil {
 			return err
 		}
-		ctx.Export("values", source.Details.ApplyT(func(details []splatoptional.Detail) ([]string, error) {
-			var splat1 []string
+		ctx.Export("values", source.Details.ApplyT(func(details []splatoptional.Detail) ([]interface{}, error) {
+			var splat1 []interface{}
 			for _, val0 := range details {
-				splat1 = append(splat1, *val0.Value)
+				splat1 = append(splat1, val0.Value)
 			}
 			return splat1, nil
-		}).(pulumi.StringArrayOutput))
+		}).(pulumi.ArrayOutput))
 		return nil
 	})
 }

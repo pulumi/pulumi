@@ -372,6 +372,12 @@ type HostFactory func(
 //
 //nolint:structcheck
 type UpdateOptions struct {
+	// CloudCredentialEnv overrides the Pulumi backend credentials passed to plugins.
+	CloudCredentialEnv map[string]string
+
+	// HintRecorder, if non-nil, is called with each product hint that providers report for their failures.
+	HintRecorder func(plugin.Hint)
+
 	// true if the step generator should calculate diffs in parallel via DiffSteps.
 	ParallelDiff bool
 
@@ -444,6 +450,11 @@ type UpdateOptions struct {
 	// feature list before opting in will fall back to the legacy union-of-arg-deps behaviour on Call. Test-only
 	// knob for exercising the fallback path against providers that do advertise `accepts_outputs_in_call`.
 	DisableCallOutputValues bool
+
+	// true if the engine should not advertise the REGISTER_RESOURCE_OUTPUT_VALUES monitor feature. SDKs that
+	// check the feature list before opting in will fall back to sending propertyDependencies maps instead of
+	// OutputValues on RegisterResource inputs. Test-only knob for exercising the legacy path.
+	DisableRegisterResourceOutputValues bool
 
 	// HostFactory builds the plugin host for this operation.
 	HostFactory HostFactory
@@ -843,7 +854,7 @@ func loadPolicyAnalyzer(
 		plugctx.Host.Log(sev, "", msg, 0)
 	}
 
-	_, installErr := installPluginFunc(ctx, me.Spec(), log, schema.NewLoaderServerFromContext)
+	_, installErr := installPluginFunc(ctx, me.Spec(), log, schema.NewLoaderServerFromContext, plugctx.CloudCredentialEnv)
 	if installErr != nil {
 		return nil, fmt.Errorf("failed to automatically install analyzer plugin %q: %w: %w",
 			string(name), installErr, me)
@@ -1202,15 +1213,16 @@ func newUpdateSource(ctx context.Context,
 	}
 
 	evalOpts := deploy.EvalSourceOptions{
-		DryRun:                    opts.DryRun,
-		Parallel:                  opts.Parallel,
-		DisableResourceReferences: opts.DisableResourceReferences,
-		DisableOutputValues:       opts.DisableOutputValues,
-		DisableInvokeOutputValues: opts.DisableInvokeOutputValues,
-		DisableCallOutputValues:   opts.DisableCallOutputValues,
-		AttachDebugger:            opts.AttachDebugger,
-		SupportsStateMigrations:   opts.supportsStateMigrations,
-		ShowSecrets:               opts.ShowSecrets,
+		DryRun:                              opts.DryRun,
+		Parallel:                            opts.Parallel,
+		DisableResourceReferences:           opts.DisableResourceReferences,
+		DisableOutputValues:                 opts.DisableOutputValues,
+		DisableInvokeOutputValues:           opts.DisableInvokeOutputValues,
+		DisableCallOutputValues:             opts.DisableCallOutputValues,
+		DisableRegisterResourceOutputValues: opts.DisableRegisterResourceOutputValues,
+		AttachDebugger:                      opts.AttachDebugger,
+		SupportsStateMigrations:             opts.supportsStateMigrations,
+		ShowSecrets:                         opts.ShowSecrets,
 	}
 
 	program := deploy.NewProgramSource(plugctx, runinfo, evalOpts, panicErrs)
@@ -1416,14 +1428,15 @@ func (acts *updateActions) OnResourceStepPost(
 			errorURN = step.URN()
 		}
 
-		// Issue a diagnostic. Await failures surface as warnings (the provider merely couldn't
-		// wait for the operation, and the CLI will report a distinct exit code); all other
-		// failures are true bonafide errors.
+		// Issue a diagnostic for true bonafide errors. Await failures get none: the resource's
+		// status and the summary already report it as awaiting.
 		_, awaited := errors.AsType[*plugin.AwaitError](err)
-		if awaited {
-			acts.Opts.Diag.Warningf(diag.GetResourceOperationFailedError(errorURN), err)
-		} else {
-			acts.Opts.Diag.Errorf(diag.GetResourceOperationFailedError(errorURN), err)
+		if !awaited {
+			diagnostic := diag.GetResourceOperationFailedError(errorURN)
+			if !isInternalStep {
+				diagnostic.SourceContext = deploy.RenderedStepSourceContext(step)
+			}
+			acts.Opts.Diag.Errorf(diagnostic, err)
 		}
 		steps := atomic.LoadInt32(&acts.Steps)
 		acts.Opts.Events.resourceOperationFailedEvent(step, status, steps, awaited, acts.Opts.Debug, acts.Opts.ShowSecrets)
@@ -1498,6 +1511,13 @@ func (acts *updateActions) OnResourceStepPost(
 		contract.Assertf(old != nil, "old state should not be nil for partially-failed update")
 		new.Inputs = make(resource.PropertyMap)
 		maps.Copy(new.Inputs, old.Inputs)
+	}
+
+	// A custom resource without an ID can't be addressed later. Skip End() so its pending create
+	// operation stays open for `pulumi refresh` to resolve.
+	if status == resource.StatusPartialFailure && step.New() != nil &&
+		step.New().Custom && step.New().ID == "" {
+		return nil
 	}
 
 	// Write out the current snapshot. Note that even if a failure has occurred, we should still have a
@@ -1626,6 +1646,13 @@ func (acts *previewActions) OnResourceStepPre(step deploy.Step) (any, error) {
 		acts.Opts.ShowSecrets,
 	)
 
+	// If a SnapshotManager is wired up (e.g. by the backend for preview/dry-run), mutate it so
+	// the in-memory snapshot reflects what would have happened. Nothing is persisted — the
+	// backend installs a discarding persister for dry-run — but callers like `pulumi import
+	// --preview-only` need the resulting snapshot to drive codegen.
+	if acts.Context.SnapshotManager != nil {
+		return acts.Context.SnapshotManager.BeginMutation(step)
+	}
 	return nil, nil
 }
 
@@ -1646,7 +1673,11 @@ func (acts *previewActions) OnResourceStepPost(ctx any,
 			reportedURN = step.URN()
 		}
 
-		acts.Opts.Diag.Errorf(diag.GetPreviewFailedError(reportedURN), err)
+		diagnostic := diag.GetPreviewFailedError(reportedURN)
+		if !isInternalStep {
+			diagnostic.SourceContext = deploy.RenderedStepSourceContext(step)
+		}
+		acts.Opts.Diag.Errorf(diagnostic, err)
 	} else {
 		op, record := step.Op(), step.Logical()
 		if acts.Opts.isRefresh && op == deploy.OpRefresh {
@@ -1682,6 +1713,11 @@ func (acts *previewActions) OnResourceStepPost(ctx any,
 		)
 	}
 
+	// Commit the step to the in-memory snapshot if a SnapshotManager is wired up. See
+	// OnResourceStepPre for the rationale.
+	if mutation, ok := ctx.(SnapshotMutation); ok && mutation != nil {
+		return mutation.End(step, err == nil)
+	}
 	return nil
 }
 

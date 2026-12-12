@@ -91,6 +91,12 @@ func (p *OptionalPrimitiveRefProvider) GetSchema(
 	resourceProperties := map[string]schema.PropertySpec{
 		"data":         dataProperty,
 		"optionalData": dataProperty,
+		"dataList": {
+			TypeSpec: schema.TypeSpec{
+				Type:  "array",
+				Items: &dataProperty.TypeSpec,
+			},
+		},
 	}
 	resourceRequired := []string{"data"}
 
@@ -128,23 +134,23 @@ func (p *OptionalPrimitiveRefProvider) CheckConfig(
 	version, ok := req.News.GetOk("version")
 	if !ok {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "missing version"),
+			Failures: makeCheckConfigFailure("version", "missing version"),
 		}, nil
 	}
 	if !version.IsString() {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "version is not a string"),
+			Failures: makeCheckConfigFailure("version", "version is not a string"),
 		}, nil
 	}
 	if version.AsString() != "40.0.0" {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("version", "version is not 40.0.0"),
+			Failures: makeCheckConfigFailure("version", "version is not 40.0.0"),
 		}, nil
 	}
 
 	if req.News.Len() != 1 {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckFailure("", fmt.Sprintf("too many properties: %v", req.News)),
+			Failures: makeCheckConfigFailure("", fmt.Sprintf("too many properties: %v", req.News)),
 		}, nil
 	}
 
@@ -167,15 +173,14 @@ func (p *OptionalPrimitiveRefProvider) Check(
 			Failures: makeCheckFailure("data", "missing value"),
 		}, nil
 	}
-	if len(news) > 2 {
-		return plugin.CheckResponse{
-			Failures: makeCheckFailure("", fmt.Sprintf("too many properties: %v", news)),
-		}, nil
-	}
-	if _, ok := news["optionalData"]; len(news) == 2 && !ok {
-		return plugin.CheckResponse{
-			Failures: makeCheckFailure("", fmt.Sprintf("unexpected properties: %v", news)),
-		}, nil
+	for key := range news {
+		switch key {
+		case "data", "optionalData", "dataList":
+		default:
+			return plugin.CheckResponse{
+				Failures: makeCheckFailure("", fmt.Sprintf("unexpected properties: %v", news)),
+			}, nil
+		}
 	}
 
 	checkData := func(name resource.PropertyKey, value resource.PropertyValue) []plugin.CheckFailure {
@@ -233,6 +238,16 @@ func (p *OptionalPrimitiveRefProvider) Check(
 	if optionalData, ok := news["optionalData"]; ok {
 		if failures := checkData("optionalData", optionalData); len(failures) != 0 {
 			return plugin.CheckResponse{Failures: failures}, nil
+		}
+	}
+	if dataList, ok := news["dataList"]; ok {
+		if !dataList.IsArray() {
+			return plugin.CheckResponse{Failures: makeCheckFailure("dataList", "value is not an array")}, nil
+		}
+		for i, e := range dataList.ArrayValue() {
+			if failures := checkData(resource.PropertyKey(fmt.Sprintf("dataList[%d]", i)), e); len(failures) != 0 {
+				return plugin.CheckResponse{Failures: failures}, nil
+			}
 		}
 	}
 

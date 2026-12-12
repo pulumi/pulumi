@@ -33,7 +33,7 @@ import (
 //
 //nolint:paralleltest // NewPulumiCmd registers env vars in a process-wide registry
 func TestUnknownCommandSuggestions(t *testing.T) {
-	pulumiCmd, cleanup := NewPulumiCmd()
+	pulumiCmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
 
 	var stdout, stderr bytes.Buffer
@@ -42,7 +42,7 @@ func TestUnknownCommandSuggestions(t *testing.T) {
 	pulumiCmd.SetArgs([]string{"export"})
 
 	err := pulumiCmd.Execute()
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, `unknown command "export" for "pulumi"`)
 	assert.ErrorContains(t, err, "Did you mean this?")
 	assert.ErrorContains(t, err, "pulumi stack export")
@@ -65,7 +65,7 @@ func TestListAliases(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(strings.Join(c.args, " "), func(t *testing.T) {
-			pulumiCmd, cleanup := NewPulumiCmd()
+			pulumiCmd, cleanup := NewPulumiCmd(nil)
 			defer cleanup()
 
 			found, _, err := pulumiCmd.Find(c.args)
@@ -82,7 +82,7 @@ func TestBareRootPrintsHelpAndFails(t *testing.T) {
 	// run; keep the async update check from hitting the network.
 	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
 
-	pulumiCmd, cleanup := NewPulumiCmd()
+	pulumiCmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
 
 	var stdout, stderr bytes.Buffer
@@ -91,7 +91,7 @@ func TestBareRootPrintsHelpAndFails(t *testing.T) {
 	pulumiCmd.SetArgs([]string{})
 
 	err := pulumiCmd.Execute()
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, `"pulumi" requires a subcommand`)
 	assert.NotEmpty(t, stdout.String(), "help text should be printed")
 }

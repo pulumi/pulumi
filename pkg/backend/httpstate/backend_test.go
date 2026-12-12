@@ -25,7 +25,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -35,9 +34,11 @@ import (
 
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pulumi/pulumi/pkg/v3/auth/credentialhelper"
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
@@ -93,16 +94,16 @@ func TestWelcomeUserNewProjectHint(t *testing.T) {
 //nolint:paralleltest // mutates global configuration
 func TestEnabledFullyQualifiedStackNames(t *testing.T) {
 	// Arrange
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 
 	_, err := NewLoginManager().Login(ctx, client.PulumiCloudURL, false, "", "", nil, true, display.Options{})
 	require.NoError(t, err)
 
-	b, err := New(ctx, diagtest.LogSink(t), client.PulumiCloudURL, &workspace.Project{Name: "testproj"}, false)
+	b, err := New(ctx, diagtest.LogSink(t), client.PulumiCloudURL, &workspace.Project{Name: "testproj"}, false,
+		NewClientSource(credentialhelper.NewSession(io.Discard), diagtest.LogSink(t)),
+	)
 	require.NoError(t, err)
 
 	stackName := ptesting.RandomStackName()
@@ -132,16 +133,16 @@ func TestEnabledFullyQualifiedStackNames(t *testing.T) {
 //nolint:paralleltest // mutates global configuration
 func TestDisabledFullyQualifiedStackNames(t *testing.T) {
 	// Arrange
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 
 	_, err := NewLoginManager().Login(ctx, client.PulumiCloudURL, false, "", "", nil, true, display.Options{})
 	require.NoError(t, err)
 
-	b, err := New(ctx, diagtest.LogSink(t), client.PulumiCloudURL, &workspace.Project{Name: "testproj"}, false)
+	b, err := New(ctx, diagtest.LogSink(t), client.PulumiCloudURL, &workspace.Project{Name: "testproj"}, false,
+		NewClientSource(credentialhelper.NewSession(io.Discard), diagtest.LogSink(t)),
+	)
 	require.NoError(t, err)
 
 	stackName := ptesting.RandomStackName()
@@ -166,6 +167,81 @@ func TestDisabledFullyQualifiedStackNames(t *testing.T) {
 
 	// Assert
 	assert.Equal(t, expected, actual)
+}
+
+func TestCloudBackendGetCurrentUserOrg(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name       string
+		tokenInfo  *workspace.TokenInformation
+		defaultOrg string
+		defaultErr error
+		expected   string
+	}{
+		{
+			name:     "personal token returns the login",
+			expected: "login",
+		},
+		{
+			name:       "personal token ignores the default org",
+			defaultOrg: "default-org",
+			expected:   "login",
+		},
+		{
+			name:       "organization token returns the login",
+			tokenInfo:  &workspace.TokenInformation{Name: "t", Organization: "Default Org"},
+			defaultOrg: "default-org",
+			expected:   "login",
+		},
+		{
+			name:       "service principal token returns the default org, not the organization display name",
+			tokenInfo:  &workspace.TokenInformation{Name: "t", Organization: "Default Org", ServicePrincipal: "ci-bot"},
+			defaultOrg: "default-org",
+			expected:   "default-org",
+		},
+		{
+			name:      "service principal token without a default org returns the login",
+			tokenInfo: &workspace.TokenInformation{Name: "t", Organization: "Default Org", ServicePrincipal: "ci-bot"},
+			expected:  "login",
+		},
+		{
+			name:       "team token returns the default org, not the organization display name",
+			tokenInfo:  &workspace.TokenInformation{Name: "t", Organization: "Default Org", Team: "my-team"},
+			defaultOrg: "default-org",
+			expected:   "default-org",
+		},
+		{
+			name:      "team token without a default org returns the login",
+			tokenInfo: &workspace.TokenInformation{Name: "t", Team: "my-team"},
+			expected:  "login",
+		},
+		{
+			name:       "team token returns the login when the default org lookup fails",
+			tokenInfo:  &workspace.TokenInformation{Name: "t", Organization: "Default Org", Team: "my-team"},
+			defaultErr: errors.New("lookup failed"),
+			expected:   "login",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			user := &promise.CompletionSource[userInfo]{}
+			user.MustFulfill(userInfo{username: "login", tokenInfo: c.tokenInfo})
+			defaultOrg := &promise.CompletionSource[string]{}
+			if c.defaultErr != nil {
+				defaultOrg.MustReject(c.defaultErr)
+			} else {
+				defaultOrg.MustFulfill(c.defaultOrg)
+			}
+			b := &cloudBackend{userInfo: user.Promise(), defaultOrg: defaultOrg.Promise()}
+
+			org, err := b.GetCurrentUserOrg(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, c.expected, org)
+		})
+	}
 }
 
 func TestURLIsConsoleRoot(t *testing.T) {
@@ -290,7 +366,7 @@ func TestDefaultOrganizationPriority(t *testing.T) {
 			t.Parallel()
 			org, err := inferOrg(t.Context(), tt.getDefaultOrg, tt.getUserOrg)
 			if tt.wantErr {
-				assert.Error(t, err)
+				assert.Error(t, err) //nolint:forbidigo // pre-existing
 			} else {
 				require.NoError(t, err)
 			}
@@ -356,7 +432,7 @@ func TestCreateStackInaccessibleDefaultOrg(t *testing.T) {
 		project: "proj",
 		name:    tokens.MustParseStackName("dev"),
 	}, t.TempDir(), nil, nil)
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	require.NotContains(t, err.Error(), "set-default")
 }
 
@@ -433,7 +509,9 @@ func TestNewDefaultOrgResolution(t *testing.T) {
 				require.NoError(t, err)
 			}
 
-			b, err := New(ctx, diagtest.LogSink(t), server.URL, nil, false)
+			b, err := New(ctx, diagtest.LogSink(t), server.URL, nil, false,
+				NewClientSource(credentialhelper.NewSession(io.Discard), diagtest.LogSink(t)),
+			)
 			require.NoError(t, err)
 
 			// New spawns goroutines that may log to the test's diag sink;
@@ -478,7 +556,9 @@ func TestParseStackReferenceExplicitOrgBeatsEnvVar(t *testing.T) {
 	}, true)
 	require.NoError(t, err)
 
-	b, err := New(ctx, diagtest.LogSink(t), server.URL, &workspace.Project{Name: "proj"}, false)
+	b, err := New(ctx, diagtest.LogSink(t), server.URL, &workspace.Project{Name: "proj"}, false,
+		NewClientSource(credentialhelper.NewSession(io.Discard), diagtest.LogSink(t)),
+	)
 	require.NoError(t, err)
 
 	// New spawns goroutines that may log to the test's diag sink;
@@ -498,16 +578,16 @@ func TestParseStackReferenceExplicitOrgBeatsEnvVar(t *testing.T) {
 
 //nolint:paralleltest // mutates global state
 func TestDisableIntegrityChecking(t *testing.T) {
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 
 	_, err := NewLoginManager().Login(ctx, client.PulumiCloudURL, false, "", "", nil, true, display.Options{})
 	require.NoError(t, err)
 
-	b, err := New(ctx, diagtest.LogSink(t), client.PulumiCloudURL, &workspace.Project{Name: "testproj"}, false)
+	b, err := New(ctx, diagtest.LogSink(t), client.PulumiCloudURL, &workspace.Project{Name: "testproj"}, false,
+		NewClientSource(credentialhelper.NewSession(io.Discard), diagtest.LogSink(t)),
+	)
 	require.NoError(t, err)
 
 	stackName := ptesting.RandomStackName()
@@ -653,16 +733,16 @@ func (t *mockTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 //nolint:paralleltest // mutates global configuration
 func TestListStackNames(t *testing.T) {
 	// Arrange
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 
 	_, err := NewLoginManager().Login(ctx, client.PulumiCloudURL, false, "", "", nil, true, display.Options{})
 	require.NoError(t, err)
 
-	b, err := New(ctx, diagtest.LogSink(t), client.PulumiCloudURL, &workspace.Project{Name: "testproj-list-stacks"}, false)
+	b, err := New(ctx, diagtest.LogSink(t), client.PulumiCloudURL, &workspace.Project{Name: "testproj-list-stacks"}, false,
+		NewClientSource(credentialhelper.NewSession(io.Discard), diagtest.LogSink(t)),
+	)
 	require.NoError(t, err)
 
 	// Create test stacks
@@ -768,16 +848,16 @@ func TestListStackNames(t *testing.T) {
 //nolint:paralleltest // mutates global configuration
 func TestListStackNamesVsListStacks(t *testing.T) {
 	// Arrange
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 
 	_, err := NewLoginManager().Login(ctx, client.PulumiCloudURL, false, "", "", nil, true, display.Options{})
 	require.NoError(t, err)
 
-	b, err := New(ctx, diagtest.LogSink(t), client.PulumiCloudURL, &workspace.Project{Name: "testproj-list-stacks"}, false)
+	b, err := New(ctx, diagtest.LogSink(t), client.PulumiCloudURL, &workspace.Project{Name: "testproj-list-stacks"}, false,
+		NewClientSource(credentialhelper.NewSession(io.Discard), diagtest.LogSink(t)),
+	)
 	require.NoError(t, err)
 
 	// Create a test stack
@@ -921,7 +1001,7 @@ func TestCreateStackDeploymentSchemaVersion(t *testing.T) {
 	capabilities := func() []apitype.APICapabilityConfig {
 		if v4 {
 			return []apitype.APICapabilityConfig{{
-				Capability:    apitype.DeploymentSchemaVersion,
+				Capability:    cloudapitype.AppAPICapabilityDeploymentSchemaVersion,
 				Version:       1,
 				Configuration: json.RawMessage(`{"version":4}`),
 			}}
@@ -964,7 +1044,7 @@ func TestCreateStackDeploymentSchemaVersion(t *testing.T) {
 	defer server.Client()
 
 	sink := diag.DefaultSink(io.Discard, io.Discard, diag.FormatOptions{Color: colors.Never})
-	b, err := New(ctx, sink, server.URL, nil, false)
+	b, err := New(ctx, sink, server.URL, nil, false, NewClientSource(credentialhelper.NewSession(io.Discard), sink))
 	require.NoError(t, err)
 
 	ref, err := b.ParseStackReference("owner/project/stack")
@@ -998,7 +1078,7 @@ func TestCreateStackDeploymentSchemaVersion(t *testing.T) {
 	// Test 3: v4 supported: send v3 expect v3.
 
 	v4 = true
-	b, err = New(ctx, sink, server.URL, nil, false)
+	b, err = New(ctx, sink, server.URL, nil, false, NewClientSource(credentialhelper.NewSession(io.Discard), sink))
 	require.NoError(t, err)
 
 	_, err = b.CreateStack(ctx, ref, "", &apitype.UntypedDeployment{
@@ -1069,7 +1149,7 @@ func TestCreateStackDisplaysBackendMessages(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	sink := diag.DefaultSink(io.Discard, io.Discard, diag.FormatOptions{Color: colors.Never})
-	b, err := New(ctx, sink, server.URL, nil, false)
+	b, err := New(ctx, sink, server.URL, nil, false, NewClientSource(credentialhelper.NewSession(io.Discard), sink))
 	require.NoError(t, err)
 
 	ref, err := b.ParseStackReference("owner/project/stack")
@@ -1117,7 +1197,7 @@ func TestImportDeploymentSchemaVersion(t *testing.T) {
 	capabilities := func() []apitype.APICapabilityConfig {
 		if v4 {
 			return []apitype.APICapabilityConfig{{
-				Capability:    apitype.DeploymentSchemaVersion,
+				Capability:    cloudapitype.AppAPICapabilityDeploymentSchemaVersion,
 				Version:       1,
 				Configuration: json.RawMessage(`{"version":4}`),
 			}}
@@ -1162,7 +1242,7 @@ func TestImportDeploymentSchemaVersion(t *testing.T) {
 			req.Body = io.NopCloser(bytes.NewBuffer(rbytes))
 		case "/api/stacks/owner/project/stack/update":
 			resp := apitype.UpdateResults{
-				Status: apitype.StatusSucceeded,
+				Status: cloudapitype.AppUpdateStatusSucceeded,
 			}
 			err := json.NewEncoder(rw).Encode(resp)
 			require.NoError(t, err)
@@ -1173,7 +1253,7 @@ func TestImportDeploymentSchemaVersion(t *testing.T) {
 	defer server.Client()
 
 	sink := diag.DefaultSink(io.Discard, io.Discard, diag.FormatOptions{Color: colors.Never})
-	b, err := New(ctx, sink, server.URL, nil, false)
+	b, err := New(ctx, sink, server.URL, nil, false, NewClientSource(credentialhelper.NewSession(io.Discard), sink))
 	require.NoError(t, err)
 
 	ref, err := b.ParseStackReference("owner/project/stack")
@@ -1210,7 +1290,7 @@ func TestImportDeploymentSchemaVersion(t *testing.T) {
 	// Test 3: v4 supported: send v3 expect v3.
 
 	v4 = true
-	b, err = New(ctx, sink, server.URL, nil, false)
+	b, err = New(ctx, sink, server.URL, nil, false, NewClientSource(credentialhelper.NewSession(io.Discard), sink))
 	require.NoError(t, err)
 
 	err = b.ImportDeployment(ctx, s, &apitype.UntypedDeployment{
@@ -1282,7 +1362,7 @@ func TestCreateNeoTaskOnError(t *testing.T) {
 			d:      diagtest.LogSink(t),
 		}
 		resp, err := b.createNeoTaskOnError(t.Context(), "some error", nil, display.Options{})
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Nil(t, resp)
 	})
 
@@ -1359,7 +1439,7 @@ func TestCreateNeoTaskOnError(t *testing.T) {
 		}
 
 		resp, err := b.createNeoTaskOnError(t.Context(), "something broke", stackRef, display.Options{})
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Nil(t, resp)
 	})
 }
@@ -1392,12 +1472,12 @@ func TestRunEngineActionPropagatesSnapshotJournalerError(t *testing.T) {
 
 	var runErr error
 	require.NotPanics(t, func() {
-		_, _, runErr = fx.backend.runEngineAction(
+		_, _, _, runErr = fx.backend.runEngineAction(
 			t.Context(), apitype.UpdateUpdate, fx.stackRef, fx.op, fx.update,
 			"lease-token", "", updateStartedEvent, callerEvents, false, 0,
 		)
 	})
-	require.Error(t, runErr)
+	require.Error(t, runErr) //nolint:forbidigo // pre-existing
 	require.ErrorContains(t, runErr, "encrypt boom")
 
 	// The event reaches the caller synchronously as the first thing runEngineAction does, so
@@ -1423,12 +1503,12 @@ func TestRunEngineActionDeliversUpdateStartedEventWhenNewUpdateFails(t *testing.
 
 	var runErr error
 	require.NotPanics(t, func() {
-		_, _, runErr = fx.backend.runEngineAction(
+		_, _, _, runErr = fx.backend.runEngineAction(
 			t.Context(), apitype.UpdateUpdate, fx.stackRef, fx.op, fx.update,
 			"lease-token", "", updateStartedEvent, callerEvents, false, 0,
 		)
 	})
-	require.Error(t, runErr)
+	require.Error(t, runErr) //nolint:forbidigo // pre-existing
 
 	// newUpdate fails before the display goroutine ever starts; the caller is the only
 	// path left that still hears about the operation having started.
@@ -1491,12 +1571,12 @@ func TestRunEngineActionPropagatesJournalManagerError(t *testing.T) {
 
 			var runErr error
 			require.NotPanics(t, func() {
-				_, _, runErr = fx.backend.runEngineAction(
+				_, _, _, runErr = fx.backend.runEngineAction(
 					t.Context(), apitype.UpdateUpdate, fx.stackRef, fx.op, fx.update,
 					"lease-token", "", engine.NewEvent(engine.UpdateStartedEventPayload{}), nil, false, tc.journalVersion,
 				)
 			})
-			require.Error(t, runErr)
+			require.Error(t, runErr) //nolint:forbidigo // pre-existing
 			require.ErrorContains(t, runErr, "batch boom")
 			require.ErrorContains(t, runErr, tc.wantWrap)
 		})
@@ -1603,7 +1683,7 @@ func TestRunEngineActionCoherenceWindow(t *testing.T) {
 				readingIDs <- seen
 			}()
 
-			_, _, err := fx.backend.runEngineAction(
+			_, _, _, err := fx.backend.runEngineAction(
 				t.Context(), apitype.DestroyUpdate, fx.stackRef, fx.op, fx.update,
 				"lease-token", "", engine.NewEvent(engine.UpdateStartedEventPayload{UpdateID: "update-id"}),
 				events, true /* dryRun */, 0,
@@ -1615,7 +1695,7 @@ func TestRunEngineActionCoherenceWindow(t *testing.T) {
 
 			completions := fx.completions()
 			require.Len(t, completions, 1)
-			assert.Equal(t, apitype.UpdateStatusSucceeded, completions[0].Status)
+			assert.Equal(t, cloudapitype.AppUpdateStatusSucceeded, completions[0].Status)
 			if tc.wantSentOutputs {
 				assert.Empty(t, completions[0].Outputs)
 				require.NotNil(t, completions[0].SecretsProviders)
@@ -1686,6 +1766,67 @@ func TestCreateAndStartUpdateRequiresCoherenceWindowCapability(t *testing.T) {
 		stk := &cloudStack{ref: fx.stackRef, b: fx.backend}
 		_, _, err := fx.backend.createAndStartUpdate(t.Context(), apitype.PreviewUpdate, stk, &fx.op, true)
 		assert.ErrorContains(t, err, tc.want)
+	}
+}
+
+func TestCreateAndStartUpdateSendsManagedEnvironment(t *testing.T) {
+	t.Parallel()
+
+	managed := &apitype.UpdateProgramEnvironment{BaseRevision: 7, ChangeRequestID: "cr-1"}
+	for _, tc := range []struct {
+		name        string
+		beginUpdate bool
+		path        string
+	}{
+		{"legacy create", false, "/api/stacks/owner/project/stack/preview"},
+		{"begin-update", true, "/api/stacks/owner/project/stack/begin-update"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fx := newRunEngineActionFixture(t, &deploy.Snapshot{}, nil, b64.NewBase64SecretsManager())
+
+			var mu sync.Mutex
+			var body []byte
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == tc.path {
+					raw, err := io.ReadAll(r.Body)
+					require.NoError(t, err)
+					mu.Lock()
+					body = raw
+					mu.Unlock()
+				}
+				http.Error(w, "stop", http.StatusInternalServerError)
+			}))
+			t.Cleanup(server.Close)
+
+			sink := diag.DefaultSink(io.Discard, io.Discard, diag.FormatOptions{Color: colors.Never})
+			fx.backend.client = client.NewClient(server.URL, "token", false, sink).WithHTTPClient(server.Client())
+			fx.backend.capabilities = promise.Run(func() (apitype.Capabilities, error) {
+				return apitype.Capabilities{BeginUpdate: tc.beginUpdate}, nil
+			})
+			fx.op.M = &backend.UpdateMetadata{}
+			fx.op.StackConfiguration.ManagedEnvironment = managed
+
+			stk := &cloudStack{ref: fx.stackRef, b: fx.backend}
+			_, _, err := fx.backend.createAndStartUpdate(t.Context(), apitype.PreviewUpdate, stk, &fx.op, true)
+			require.Error(t, err) //nolint:forbidigo // pre-existing
+
+			mu.Lock()
+			defer mu.Unlock()
+			require.NotEmpty(t, body)
+			var sent struct {
+				Environment *apitype.UpdateProgramEnvironment `json:"environment"`
+				Program     struct {
+					Environment *apitype.UpdateProgramEnvironment `json:"environment"`
+				} `json:"program"`
+			}
+			require.NoError(t, json.Unmarshal(body, &sent))
+			if tc.beginUpdate {
+				assert.Equal(t, managed, sent.Program.Environment)
+			} else {
+				assert.Equal(t, managed, sent.Environment)
+			}
+		})
 	}
 }
 
@@ -2297,4 +2438,26 @@ func TestGetSnapshotStackOutputs(t *testing.T) {
 		assert.Equal(t, wantOutputs, outputs)
 		assert.Equal(t, "readingUpdateID="+updateID, gotQuery)
 	})
+}
+
+func TestOffersNeoLink(t *testing.T) {
+	tests := []struct {
+		name         string
+		isNeoEnabled bool
+		opts         display.Options
+		suppress     string
+		want         bool
+	}{
+		{name: "Neo enabled", isNeoEnabled: true, want: true},
+		{name: "Neo not enabled"},
+		{name: "suppressed by env", isNeoEnabled: true, suppress: "true"},
+		{name: "no permalink", isNeoEnabled: true, opts: display.Options{SuppressPermalink: true}},
+		{name: "Neo summary shows the link", isNeoEnabled: true, opts: display.Options{ShowNeoFeatures: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("PULUMI_SUPPRESS_NEO_LINK", tt.suppress)
+			assert.Equal(t, tt.want, offersNeoLink(tt.isNeoEnabled, tt.opts))
+		})
+	}
 }

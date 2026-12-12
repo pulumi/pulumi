@@ -174,7 +174,10 @@ jobs:
                 pkg/testing/pulumi-test-language 2 \
             --partition-module sdk 1 \
             --partition-module sdk/go/pulumi-language-go 1 \
-            --partition-module tests 8
+            --partition-module tests 8 \
+            --partition-module .golangci/plugins/noosexit 1 \
+            --partition-module .golangci/plugins/requiredfield 1 \
+            --partition-module .golangci/plugins/testifymsg 1
           )
 
           INTEGRATION_TEST_MATRIX=$(
@@ -497,8 +500,10 @@ jobs:
     if: ${{ inputs.enable-coverage }}
     runs-on: ubuntu-latest
     steps:
+      # Pull requests from forks get no OIDC token. Codecov accepts their uploads without a token.
       - name: Authenticate with Pulumi Cloud
         id: pulumi-auth
+        if: ${{ !github.event.pull_request.head.repo.fork }}
         uses: pulumi/auth-actions@40602447438aac90bca2b87b4528a81120a388b1 # main
         with:
           organization: pulumi
@@ -506,6 +511,7 @@ jobs:
           export-environment-variables: false
       - name: Fetch secrets from ESC
         id: esc-secrets
+        if: ${{ !github.event.pull_request.head.repo.fork }}
         uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
         with:
           pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
@@ -533,7 +539,7 @@ jobs:
             path: coverage
       # For PRs we need to set the merge base manually, otherwise it is sometimes incorrect.  See https://github.com/pulumi/pulumi/pull/17204#issuecomment-2405599310
       - name: Set codecov PR base
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork
         run: |
           curl -Os https://cli.codecov.io/latest/linux/codecov
           sudo chmod +x codecov

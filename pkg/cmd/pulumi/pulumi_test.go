@@ -19,12 +19,14 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/blang/semver"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
 	cmdDo "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/do"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/hints"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/version"
@@ -1024,7 +1026,7 @@ func TestGroupCommandsBareInvocationExitsNonZero(t *testing.T) {
 	// update check. t.Setenv also rules out t.Parallel here.
 	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
 
-	pulumiCmd, cleanup := NewPulumiCmd()
+	pulumiCmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
 
 	var stdout, stderr bytes.Buffer
@@ -1033,7 +1035,7 @@ func TestGroupCommandsBareInvocationExitsNonZero(t *testing.T) {
 	pulumiCmd.SetArgs([]string{"env"})
 
 	err := pulumiCmd.Execute()
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.True(t, result.IsBail(err), "expected a bail error so no message is printed after the help text")
 	assert.Equal(t, cmd.ExitCodeError, cmd.ExitCodeFor(err))
 	assert.Contains(t, stdout.String(), "Usage:", "help text should still be printed")
@@ -1043,7 +1045,7 @@ func TestGroupCommandsBareInvocationExitsNonZero(t *testing.T) {
 //
 //nolint:paralleltest // NewPulumiCmd registers env vars in a process-wide registry
 func TestGroupCommandsHelpFlagSucceeds(t *testing.T) {
-	pulumiCmd, cleanup := NewPulumiCmd()
+	pulumiCmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
 
 	var stdout, stderr bytes.Buffer
@@ -1054,4 +1056,59 @@ func TestGroupCommandsHelpFlagSucceeds(t *testing.T) {
 	err := pulumiCmd.Execute()
 	require.NoError(t, err)
 	assert.Contains(t, stdout.String(), "Usage:")
+}
+
+func TestIsJSONOutput(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{"no flags", []string{"stack"}, false},
+		{"json", []string{"--json"}, true},
+		{"output json", []string{"--output", "json"}, true},
+		{"output=json", []string{"--output=json"}, true},
+		{"short output json", []string{"-o", "json"}, true},
+		{"output text", []string{"--output", "text"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			c := &cobra.Command{Use: "test"}
+			c.Flags().Bool("json", false, "")
+			c.Flags().StringP("output", "o", "", "")
+			require.NoError(t, c.ParseFlags(tt.args))
+			assert.Equal(t, tt.want, isJSONOutput(c))
+		})
+	}
+}
+
+func TestAgentSkillsHintForAgents(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("PULUMI_HOME", filepath.Join(home, ".pulumi"))
+	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
+	t.Setenv("PULUMI_DISABLE_HINTS", "")
+	t.Setenv("PULUMI_SKIP_HINTS", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("XDG_CONFIG_HOME", "")
+	t.Setenv("AI_AGENT", "codex")
+	t.Chdir(t.TempDir())
+
+	hm := hints.New()
+	pulumiCmd, cleanup := NewPulumiCmd(hm)
+	defer cleanup()
+
+	var stdout, stderr bytes.Buffer
+	pulumiCmd.SetOut(&stdout)
+	pulumiCmd.SetErr(&stderr)
+	pulumiCmd.SetArgs([]string{"version"})
+	require.NoError(t, pulumiCmd.Execute())
+
+	hm.Flush(&stderr)
+	require.Contains(t, stderr.String(), "run: `pulumi skill list`")
 }

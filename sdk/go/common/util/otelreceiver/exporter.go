@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 )
 
@@ -138,18 +139,11 @@ func resolveFilePath(endpoint string) (string, error) {
 		return path, nil
 	}
 
-	// All other cases: authority is empty, full path is in u.Path. On Windows, file:///C:/foo parses to u.Path ==
-	// "/C:/foo". Strip the leading slash before a drive letter so filepath.Abs doesn't prepend the current drive.
-	p := u.Path
-	if p == "" {
+	if u.Path == "" {
 		return "", errors.New("file path is required for file:// endpoint")
 	}
-	if len(p) >= 3 && p[0] == '/' && p[2] == ':' {
-		// looks like /X:/... — drop the leading slash
-		p = p[1:]
-	}
 
-	path, err := filepath.Abs(filepath.FromSlash(p))
+	path, err := filepath.Abs(filepath.FromSlash(fsutil.NormalizeFileURLPath(u.Path)))
 	if err != nil {
 		return "", fmt.Errorf("failed to resolve file path: %w", err)
 	}

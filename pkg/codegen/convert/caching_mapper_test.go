@@ -15,6 +15,8 @@
 package convert
 
 import (
+	"context"
+	"strconv"
 	"sync"
 	"testing"
 
@@ -35,7 +37,7 @@ func TestCachingPluginMapper_OnlyInstallsOnce(t *testing.T) {
 	ws := &testWorkspace{}
 
 	providerFactory := func(descriptor workspace.PackageDescriptor) (plugin.Provider, error) {
-		t.Fatal("should not be called")
+		require.FailNow(t, "should not be called")
 		return nil, nil
 	}
 
@@ -88,7 +90,7 @@ func TestCachingPluginMapper_ConcurrentAccess(t *testing.T) {
 	ws := &testWorkspace{}
 
 	providerFactory := func(descriptor workspace.PackageDescriptor) (plugin.Provider, error) {
-		t.Fatal("should not be called")
+		assert.Fail(t, "should not be called")
 		return nil, nil
 	}
 
@@ -139,4 +141,80 @@ func TestCachingPluginMapper_ConcurrentAccess(t *testing.T) {
 	// Assert.
 	// This test will fail with "concurrent map writes" without proper locking
 	// If it reaches here, the test passes
+}
+
+// hintEchoMapper returns the name of the hint's parameterization as the mapping, and counts its calls.
+type hintEchoMapper struct {
+	calls int
+}
+
+func (m *hintEchoMapper) GetMapping(
+	_ context.Context, _ string, hint *MapperPackageHint, _ string,
+) ([]byte, error) {
+	m.calls++
+	return []byte(hint.Parameterization.Name), nil
+}
+
+// Tests that the caching mapper keeps the mappings of two parameterizations of one plugin apart when both map the
+// same source provider.
+func TestCachingPluginMapper_KeysByHint(t *testing.T) {
+	t.Parallel()
+
+	inner := &hintEchoMapper{}
+	mapper := NewCachingMapper(inner)
+
+	hint := func(name string) *MapperPackageHint {
+		return &MapperPackageHint{
+			PluginName: "plugin",
+			Parameterization: &workspace.Parameterization{
+				Name:    name,
+				Version: semver.MustParse("1.0.0"),
+				Value:   []byte(name),
+			},
+		}
+	}
+
+	names := []string{"pkg", "pkg-beta", "pkg", "pkg-beta"}
+	got := make([]string, 0, len(names))
+	for _, name := range names {
+		data, err := mapper.GetMapping(t.Context(), "prov", hint(name), "terraform")
+		require.NoError(t, err)
+		got = append(got, string(data))
+	}
+
+	assert.Equal(t, names, got)
+	assert.Equal(t, 2, inner.calls, "each hint should reach the inner mapper once")
+}
+
+// callIndexMapper returns the index of the call as the mapping, so that a cached result shows the call it came from.
+type callIndexMapper struct {
+	calls int
+}
+
+func (m *callIndexMapper) GetMapping(context.Context, string, *MapperPackageHint, string) ([]byte, error) {
+	m.calls++
+	return []byte(strconv.Itoa(m.calls)), nil
+}
+
+// Tests that the caching mapper keeps a nil hint and a nil parameterization apart from their empty values.
+func TestCachingPluginMapper_KeysByHintPresence(t *testing.T) {
+	t.Parallel()
+
+	mapper := NewCachingMapper(&callIndexMapper{})
+
+	hints := []*MapperPackageHint{
+		nil,
+		{},
+		{Parameterization: &workspace.Parameterization{}},
+	}
+	got := make([]string, 0, 2*len(hints))
+	for range 2 {
+		for _, hint := range hints {
+			data, err := mapper.GetMapping(t.Context(), "prov", hint, "terraform")
+			require.NoError(t, err)
+			got = append(got, string(data))
+		}
+	}
+
+	assert.Equal(t, []string{"1", "2", "3", "1", "2", "3"}, got)
 }

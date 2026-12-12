@@ -26,6 +26,8 @@ linters:
     - gocritic
     - requiredfield
     - noosexit
+    - testifymsg
+    - propertycopy
   settings:
     modernize:
       disable:
@@ -34,12 +36,18 @@ linters:
         # Some code reads omitempty tags at runtime, making this rewrite unsafe.
         - omitzero
     custom:
+      propertycopy:
+        type: module
+        description: Reports property.Array.AsSlice and property.Map.AsMap copies used only for iteration or length
       requiredfield:
         type: module
         description: Checks that required fields are set in struct literals (see go.abhg.dev/requiredfield)
       noosexit:
         type: module
         description: Forbids process-terminating calls (os.Exit, cmdutil.Exit, cmdutil.ExitError) outside of main and TestMain
+      testifymsg:
+        type: module
+        description: Reports testify messages that are a lone "%v" or "%s" format with one argument
     usetesting:
       os-temp-dir: true
       context-background: true
@@ -154,9 +162,16 @@ linters:
     nolintlint:
       allow-unused: false
     forbidigo:
+      analyze-types: true
       forbid:
+        - pattern: ^testing\.(T|TB)\.Fatalf?$
+          msg: "use a require assertion (require.NoError, require.Equal, ...) or require.FailNowf instead"
         - pattern: ^assert.NoError$
           msg: Use require.NoError instead
+        - pattern: ^assert\.Error$
+          msg: "assert.Error matches any error; use assert.ErrorIs, assert.ErrorContains, or assert.EqualError to assert the specific error"
+        - pattern: ^require\.Error$
+          msg: "require.Error matches any error; use require.ErrorIs, require.ErrorContains, or require.EqualError to assert the specific error"
         - pattern: ^assert.NotNil$
           msg: Use require.NotNil instead
         - pattern: ^assert.Len$

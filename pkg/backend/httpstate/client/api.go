@@ -37,6 +37,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/pulumi/pulumi/pkg/v3/auth/credentialhelper"
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/util/tracing"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
@@ -88,6 +89,11 @@ const currentAPIVersion = 9
 // acceptAPIVersionHeader is the rendered `Accept` header value sent on every
 // request to the Pulumi service. See `currentAPIVersion`.
 var acceptAPIVersionHeader = fmt.Sprintf("application/vnd.pulumi+%d", currentAPIVersion)
+
+// AcceptAPIVersion returns the API version value added to the `Accept` header of every request.
+func AcceptAPIVersion() string {
+	return acceptAPIVersionHeader
+}
 
 // userAgentCommand and userAgentAIAgent are written once in the cobra root's
 // PersistentPreRunE before any HTTP-issuing goroutine is spawned, then read
@@ -399,8 +405,9 @@ type defaultHTTPClient struct {
 }
 
 func (c *defaultHTTPClient) Do(req *http.Request, policy retryPolicy) (*http.Response, error) {
+	ctx := credentialhelper.WithOperation(req.Context())
 	requestSpan, ctx := opentracing.StartSpanFromContext(
-		req.Context(),
+		ctx,
 		"HTTP request",
 		opentracing.Tag{Key: "method", Value: req.Method},
 		opentracing.Tag{Key: "url", Value: req.URL},

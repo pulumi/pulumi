@@ -37,12 +37,12 @@ func TestBasePluginMapper_UsesEntries(t *testing.T) {
 	// Arrange.
 	ws := &testWorkspace{}
 	providerFactory := func(descriptor workspace.PackageDescriptor) (plugin.Provider, error) {
-		t.Fatal("should not be called")
+		require.FailNow(t, "should not be called")
 		return nil, nil
 	}
 
 	installPlugin := func(pluginName string) *semver.Version {
-		t.Fatal("should not be called")
+		require.FailNow(t, "should not be called")
 		return nil
 	}
 
@@ -102,7 +102,7 @@ func TestBasePluginMapper_InstalledPluginMatches(t *testing.T) {
 	}
 
 	installPlugin := func(pluginName string) *semver.Version {
-		t.Fatal("should not be called")
+		require.FailNow(t, "should not be called")
 		return nil
 	}
 
@@ -154,7 +154,7 @@ func TestBasePluginMapper_EcosystemOverridesConversionKey(t *testing.T) {
 	}
 
 	installPlugin := func(pluginName string) *semver.Version {
-		t.Fatal("should not be called")
+		require.FailNow(t, "should not be called")
 		return nil
 	}
 
@@ -338,7 +338,7 @@ func TestBasePluginMapper_UseMatchingNameFirst(t *testing.T) {
 	}
 
 	installPlugin := func(pluginName string) *semver.Version {
-		t.Fatal("should not be called")
+		require.FailNow(t, "should not be called")
 		return nil
 	}
 
@@ -494,7 +494,7 @@ func TestBasePluginMapper_MappedNamesDifferFromPulumiNameWithHint(t *testing.T) 
 	}
 
 	installPlugin := func(pluginName string) *semver.Version {
-		t.Fatal("should not be called")
+		require.FailNow(t, "should not be called")
 		return nil
 	}
 
@@ -563,7 +563,7 @@ func TestBasePluginMapper_MappedNamesDifferFromPulumiNameWithParameterizedHint(t
 	}
 
 	installPlugin := func(pluginName string) *semver.Version {
-		t.Fatal("should not be called")
+		require.FailNow(t, "should not be called")
 		return nil
 	}
 

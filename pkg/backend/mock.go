@@ -50,6 +50,7 @@ type MockBackend struct {
 	URLF                   func() string
 	SetCurrentProjectF     func(proj *workspace.Project)
 	GetDefaultOrgF         func(ctx context.Context) (string, error)
+	GetCurrentUserOrgF     func(ctx context.Context) (string, error)
 	GetPolicyPackF         func(ctx context.Context, policyPack string, d diag.Sink) (PolicyPack, error)
 	SupportsOrganizationsF func() bool
 	SupportsProgressF      func() bool
@@ -88,7 +89,7 @@ type MockBackend struct {
 	UpdateF func(context.Context, Stack,
 		UpdateOperation) (sdkDisplay.ResourceChanges, error)
 	ImportF func(context.Context, Stack,
-		UpdateOperation, []deploy.Import) (sdkDisplay.ResourceChanges, error)
+		UpdateOperation, []deploy.Import) (sdkDisplay.ResourceChanges, *deploy.Snapshot, error)
 	RefreshF func(context.Context, Stack,
 		UpdateOperation) (sdkDisplay.ResourceChanges, error)
 	DestroyF func(context.Context, Stack,
@@ -190,6 +191,14 @@ func (be *MockBackend) GetDefaultOrg(ctx context.Context) (string, error) {
 		return be.GetDefaultOrgF(ctx)
 	}
 	return "", nil
+}
+
+func (be *MockBackend) GetCurrentUserOrg(ctx context.Context) (string, error) {
+	if be.GetCurrentUserOrgF != nil {
+		return be.GetCurrentUserOrgF(ctx)
+	}
+	user, _, _, err := be.CurrentUser()
+	return user, err
 }
 
 func (be *MockBackend) ParseStackReference(s string) (StackReference, error) {
@@ -321,7 +330,7 @@ func (be *MockBackend) Update(ctx context.Context, stack Stack,
 
 func (be *MockBackend) Import(ctx context.Context, stack Stack,
 	op UpdateOperation, imports []deploy.Import,
-) (sdkDisplay.ResourceChanges, error) {
+) (sdkDisplay.ResourceChanges, *deploy.Snapshot, error) {
 	if be.ImportF != nil {
 		return be.ImportF(ctx, stack, op, imports)
 	}
@@ -538,6 +547,54 @@ func (be *MockEnvironmentsBackend) OpenYAMLEnvironment(
 	panic("not implemented")
 }
 
+var _ = ManagedEnvironmentsBackend((*MockManagedEnvironmentsBackend)(nil))
+
+type MockManagedEnvironmentsBackend struct {
+	MockEnvironmentsBackend
+
+	EvaluateManagedEnvironmentF func(
+		ctx context.Context,
+		org string,
+		project string,
+		name string,
+		definition []byte,
+	) (*ManagedEnvironmentEvaluation, apitype.EnvironmentDiagnostics, error)
+
+	EncryptEnvironmentSecretsF func(
+		ctx context.Context,
+		org string,
+		project string,
+		name string,
+		plaintexts [][]byte,
+	) ([]string, error)
+}
+
+func (be *MockManagedEnvironmentsBackend) EvaluateManagedEnvironment(
+	ctx context.Context,
+	org string,
+	project string,
+	name string,
+	definition []byte,
+) (*ManagedEnvironmentEvaluation, apitype.EnvironmentDiagnostics, error) {
+	if be.EvaluateManagedEnvironmentF != nil {
+		return be.EvaluateManagedEnvironmentF(ctx, org, project, name, definition)
+	}
+	panic("not implemented")
+}
+
+func (be *MockManagedEnvironmentsBackend) EncryptEnvironmentSecrets(
+	ctx context.Context,
+	org string,
+	project string,
+	name string,
+	plaintexts [][]byte,
+) ([]string, error) {
+	if be.EncryptEnvironmentSecretsF != nil {
+		return be.EncryptEnvironmentSecretsF(ctx, org, project, name, plaintexts)
+	}
+	panic("not implemented")
+}
+
 //
 // Mock stack.
 //
@@ -699,7 +756,7 @@ func (r *MockStackReference) FullyQualifiedName() tokens.QName {
 type MockPolicyPack struct {
 	RefF      func() PolicyPackReference
 	BackendF  func() Backend
-	PublishF  func(context.Context, PublishOperation) error
+	PublishF  func(context.Context, PublishOperation) (PublishResult, error)
 	EnableF   func(context.Context, string, PolicyPackOperation) error
 	DisableF  func(context.Context, string, PolicyPackOperation) error
 	ValidateF func(context.Context, PolicyPackOperation) error
@@ -722,7 +779,7 @@ func (mp *MockPolicyPack) Backend() Backend {
 	panic("not implemented: MockPolicyPack.Backend")
 }
 
-func (mp *MockPolicyPack) Publish(ctx context.Context, op PublishOperation) error {
+func (mp *MockPolicyPack) Publish(ctx context.Context, op PublishOperation) (PublishResult, error) {
 	if mp.PublishF != nil {
 		return mp.PublishF(ctx, op)
 	}

@@ -1,0 +1,5 @@
+name: l2-resource-failure-source-context
+runtime:
+  name: nodejs
+  options:
+    typescript: false

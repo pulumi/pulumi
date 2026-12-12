@@ -34,6 +34,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/archive"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/asset"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/pulumi/pulumi/sdk/v3/go/propertyrpc"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
@@ -44,13 +45,17 @@ import (
 )
 
 var invokeOptionsType = cty.ObjectWithOptionalAttrs(map[string]cty.Type{
-	"version":   cty.String,
-	"dependsOn": cty.List(cty.DynamicPseudoType),
-	"provider":  cty.DynamicPseudoType,
+	"version":           cty.String,
+	"dependsOn":         cty.List(cty.DynamicPseudoType),
+	"provider":          cty.DynamicPseudoType,
+	"parent":            cty.DynamicPseudoType,
+	"pluginDownloadUrl": cty.String,
 }, []string{
 	"version",
 	"dependsOn",
 	"provider",
+	"parent",
+	"pluginDownloadUrl",
 })
 
 func tryExpressions(
@@ -266,7 +271,7 @@ func (ectx *EvalContext) builtinFunctions() map[string]function.Function {
 			if err != nil {
 				return cty.False, nil
 			}
-			if pv.Secret() {
+			if pv.IsSecret() {
 				return propertyValueToCty(context.TODO(), ectx.getResource, property.New(true).WithSecret(true))
 			}
 			return cty.True, nil
@@ -423,6 +428,25 @@ func (ectx *EvalContext) builtinFunctions() map[string]function.Function {
 					}
 					request.Provider = fmt.Sprintf("%s::%s", urnAttr.AsString(), idAttr.AsString())
 				}
+
+				parent := options.GetAttr("parent")
+				if !parent.IsNull() && parent.IsKnown() {
+					if !parent.Type().IsObjectType() || !parent.Type().HasAttribute("urn") {
+						return cty.NilVal, errors.New("invoke options parent must be a resource object")
+					}
+					urnAttr := parent.GetAttr("urn")
+					if urnAttr.IsNull() || !urnAttr.IsKnown() || urnAttr.Type() != cty.String {
+						return cty.NilVal, errors.New("invoke options parent must be a resource object with known urn property")
+					}
+					request.Parent = urnAttr.AsString()
+				}
+
+				if version := options.GetAttr("version"); !version.IsNull() && version.IsKnown() {
+					request.Version = version.AsString()
+				}
+				if url := options.GetAttr("pluginDownloadUrl"); !url.IsNull() && url.IsKnown() {
+					request.PluginDownloadURL = url.AsString()
+				}
 			}
 
 			request.DependsOn = make([]string, len(dependsOn))
@@ -460,7 +484,7 @@ func (ectx *EvalContext) builtinFunctions() map[string]function.Function {
 				if resultPM.Len() != 1 {
 					return cty.NilVal, fmt.Errorf("expected scalar invoke result to have exactly one property, got %d", resultPM.Len())
 				}
-				for _, v := range resultPM.All {
+				for _, v := range resultPM.All() {
 					resultPV = v
 				}
 			}
@@ -636,10 +660,7 @@ func (ectx *EvalContext) builtinFunctions() map[string]function.Function {
 					if !ok {
 						continue
 					}
-					urns := make([]resource.URN, len(deps.GetUrns()))
-					for i, u := range deps.GetUrns() {
-						urns[i] = resource.URN(u)
-					}
+					urns := slice.Cast[resource.URN](deps.GetUrns())
 					resultPM = resultPM.Set(k, v.WithDependencies(append(v.Dependencies(), urns...)))
 				}
 			}
@@ -653,7 +674,7 @@ func (ectx *EvalContext) builtinFunctions() map[string]function.Function {
 						return cty.NilVal, fmt.Errorf(
 							"invoke %q: expected a single return value, got %d", fun.Token, resultPM.Len())
 					}
-					for _, v := range resultPM.All {
+					for _, v := range resultPM.All() {
 						resultPV = v
 					}
 				} else {

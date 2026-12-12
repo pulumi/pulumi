@@ -28,6 +28,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/providers"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/promise"
 	sdkproviders "github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
@@ -418,29 +419,28 @@ func (i *importer) registerProviders(ctx context.Context) (map[resource.URN]stri
 		urn := i.deployment.generateURN("", typ, name)
 
 		// Fetch, prepare, and check the configuration for this provider.
-		minputs, err := i.deployment.target.GetPackageConfig(req.Package())
+		inputs, err := i.deployment.target.GetPackageConfig(req.Package())
 		if err != nil {
 			return nil, fmt.Errorf("failed to fetch provider config: %w", err)
 		}
-		inputs := resource.ToResourcePropertyMap(minputs)
 
 		// Calculate the inputs for the provider using the ambient config.
 		if v := req.Version(); v != nil {
-			providers.SetProviderVersion(inputs, v)
+			inputs = providers.SetProviderVersion(inputs, v)
 		}
 		if url := req.PluginDownloadURL(); url != "" {
-			providers.SetProviderURL(inputs, url)
+			inputs = providers.SetProviderURL(inputs, url)
 		}
 		if checksums := req.PluginChecksums(); checksums != nil {
-			providers.SetProviderChecksums(inputs, checksums)
+			inputs = providers.SetProviderChecksums(inputs, checksums)
 		}
 		if parameterization := req.Parameterization(); parameterization != nil {
-			providers.SetProviderName(inputs, req.Name())
-			providers.SetProviderParameterization(inputs, parameterization)
+			inputs = providers.SetProviderName(inputs, req.Name())
+			inputs = providers.SetProviderParameterization(inputs, parameterization)
 		}
 		resp, err := i.deployment.providers.Check(ctx, plugin.CheckRequest{
 			URN:       urn,
-			NewInputs: resource.FromResourcePropertyMap(inputs),
+			NewInputs: inputs,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("failed to validate provider config: %w", err)
@@ -451,7 +451,7 @@ func (i *importer) registerProviders(ctx context.Context) (map[resource.URN]stri
 			Custom:                  true,
 			Delete:                  false,
 			ID:                      "",
-			Inputs:                  inputs,
+			Inputs:                  resource.ToResourcePropertyMap(inputs),
 			Outputs:                 nil,
 			Parent:                  "",
 			Protect:                 false,
@@ -510,7 +510,7 @@ func (i *importer) registerProviders(ctx context.Context) (map[resource.URN]stri
 
 		// Use the full provider inputs from the import file instead of ambient config.
 		// Some providers (e.g. random) don't need any config, so Inputs may be nil.
-		inputs := resource.ToResourcePropertyMap(imp.Inputs)
+		inputs := imp.Inputs
 
 		// Overlay version/URL/checksums/parameterization from the Import if present and not already
 		// in inputs.
@@ -519,22 +519,22 @@ func (i *importer) registerProviders(ctx context.Context) (map[resource.URN]stri
 			return nil, err
 		}
 		if version != nil {
-			providers.SetProviderVersion(inputs, version)
+			inputs = providers.SetProviderVersion(inputs, version)
 		}
 		if imp.PluginDownloadURL != "" {
-			providers.SetProviderURL(inputs, imp.PluginDownloadURL)
+			inputs = providers.SetProviderURL(inputs, imp.PluginDownloadURL)
 		}
 		if len(imp.PluginChecksums) > 0 {
-			providers.SetProviderChecksums(inputs, imp.PluginChecksums)
+			inputs = providers.SetProviderChecksums(inputs, imp.PluginChecksums)
 		}
 		if parameterization != nil {
-			providers.SetProviderName(inputs, pkg)
-			providers.SetProviderParameterization(inputs, parameterization)
+			inputs = providers.SetProviderName(inputs, pkg)
+			inputs = providers.SetProviderParameterization(inputs, parameterization)
 		}
 
 		resp, err := i.deployment.providers.Check(ctx, plugin.CheckRequest{
 			URN:       providerURN,
-			NewInputs: resource.FromResourcePropertyMap(inputs),
+			NewInputs: inputs,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("failed to validate explicit provider config for %s: %w", providerURN, err)
@@ -545,7 +545,7 @@ func (i *importer) registerProviders(ctx context.Context) (map[resource.URN]stri
 			Custom:                  true,
 			Delete:                  false,
 			ID:                      "",
-			Inputs:                  inputs,
+			Inputs:                  resource.ToResourcePropertyMap(inputs),
 			Outputs:                 nil,
 			Parent:                  imp.Parent,
 			Protect:                 false,
@@ -620,6 +620,7 @@ func (i *importer) importProviderURN(imp Import) (resource.URN, error) {
 // step is recorded in the snapshot's Extensions map, and dedupes so a provider is only parameterized
 // once per distinct extension even when multiple resources share it.
 func (i *importer) parameterizeExtensions(ctx context.Context, urnToReference map[resource.URN]string) error {
+	seen := map[extensionStepKey]bool{}
 	for _, imp := range i.deployment.imports {
 		if imp.Extension == nil {
 			continue
@@ -637,17 +638,20 @@ func (i *importer) parameterizeExtensions(ctx context.Context, urnToReference ma
 		if err != nil {
 			return fmt.Errorf("invalid provider reference %v: %w", providerRefStr, err)
 		}
-		provider, ok := i.deployment.providers.GetProvider(providerRef)
-		if !ok {
+		if _, ok := i.deployment.providers.GetProvider(providerRef); !ok {
 			return fmt.Errorf("provider %v not found for extension parameterization", providerRef)
 		}
 
 		extRef := apitype.ExtensionRef(hashExtension(*imp.Extension))
-		if _, created := i.deployment.LookupOrRegisterExtension(providerRef, extRef); created != nil {
-			if !i.executeSerial(ctx,
-				NewExtensionParameterizeStep(i.deployment, provider, extRef, *imp.Extension, created)) {
-				return i.executor.Errored()
-			}
+		key := extensionStepKey{providerRef, extRef}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		step := NewExtensionParameterizeStep(
+			i.deployment, providerRef, extRef, *imp.Extension, &promise.CompletionSource[struct{}]{})
+		if !i.executeSerial(ctx, step) {
+			return i.executor.Errored()
 		}
 	}
 	return nil

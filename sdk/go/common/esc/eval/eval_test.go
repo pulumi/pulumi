@@ -424,7 +424,7 @@ values:
   importedEnvironmentName: ${imports.dev.environmentName}
 `))
 	require.NoError(t, err)
-	require.False(t, diags.HasErrors(), "%v", diags)
+	require.False(t, diags.HasErrors(), diags)
 
 	execContext, err := esc.NewExecContext(nil)
 	require.NoError(t, err)
@@ -438,7 +438,7 @@ values:
 	result, diags := EvalEnvironment(
 		t.Context(), "root", env, rot128{}, testProviders{}, environments, execContext, EvalOptions{},
 	)
-	require.False(t, diags.HasErrors(), "%v", diags)
+	require.False(t, diags.HasErrors(), diags)
 	require.NotNil(t, result)
 	assert.Equal(t, "prod", result.Properties["importedEnvironmentName"].Value)
 	assert.Contains(t, environments.authorizations, importAuthorization{importer: "prod", imported: "child"})

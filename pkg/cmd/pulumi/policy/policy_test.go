@@ -24,16 +24,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func skipIfShortOrNoPulumiAccessToken(t *testing.T) {
-	_, ok := os.LookupEnv("PULUMI_ACCESS_TOKEN")
-	if !ok {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
-	if testing.Short() {
-		t.Skip("Skipped in short test run")
-	}
-}
-
 func tempProjectDir(t *testing.T) string {
 	t.Helper()
 

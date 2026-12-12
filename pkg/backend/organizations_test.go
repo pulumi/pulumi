@@ -15,6 +15,7 @@
 package backend
 
 import (
+	"context"
 	"testing"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
@@ -61,7 +62,7 @@ func TestGetLegacyDefaultOrgFallback(t *testing.T) {
 			return "", nil
 		}
 
-		org, err := getLegacyDefaultOrgFallback(testBackend, nil, defaultOrgConfigLookupFunc)
+		org, err := getLegacyDefaultOrgFallback(t.Context(), testBackend, nil, defaultOrgConfigLookupFunc)
 		require.NoError(t, err)
 		assert.Empty(t, org)
 	})
@@ -78,7 +79,7 @@ func TestGetLegacyDefaultOrgFallback(t *testing.T) {
 			return "some-configured-org", nil
 		}
 
-		org, err := getLegacyDefaultOrgFallback(testBackend, nil, defaultOrgConfigLookupFunc)
+		org, err := getLegacyDefaultOrgFallback(t.Context(), testBackend, nil, defaultOrgConfigLookupFunc)
 		require.NoError(t, err)
 		assert.Empty(t, org)
 	})
@@ -98,8 +99,34 @@ func TestGetLegacyDefaultOrgFallback(t *testing.T) {
 			return "", nil
 		}
 
-		org, err := getLegacyDefaultOrgFallback(testBackend, nil, defaultOrgConfigLookupFunc)
+		org, err := getLegacyDefaultOrgFallback(t.Context(), testBackend, nil, defaultOrgConfigLookupFunc)
 		require.NoError(t, err)
 		assert.Equal(t, user, org)
+	})
+
+	t.Run("returns the backend's current user org", func(t *testing.T) {
+		t.Parallel()
+		testBackend := &MockBackend{
+			SupportsOrganizationsF: func() bool {
+				return true
+			},
+			CurrentUserF: func() (string, []string, *workspace.TokenInformation, error) {
+				return "service-principal:abc123", nil, &workspace.TokenInformation{
+					Name:             "token",
+					Organization:     "SP Org Display Name",
+					ServicePrincipal: "ci-bot",
+				}, nil
+			},
+			GetCurrentUserOrgF: func(context.Context) (string, error) {
+				return "sp-org", nil
+			},
+		}
+		defaultOrgConfigLookupFunc := func(*workspace.Project) (string, error) {
+			return "", nil
+		}
+
+		org, err := getLegacyDefaultOrgFallback(t.Context(), testBackend, nil, defaultOrgConfigLookupFunc)
+		require.NoError(t, err)
+		assert.Equal(t, "sp-org", org)
 	})
 }

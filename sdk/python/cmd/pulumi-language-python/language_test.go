@@ -101,7 +101,7 @@ func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
 
 // Add test names here that are expected to fail and the reason why they are failing
 var expectedFailures = map[string]string{
-	"l2-resource-exists":                 "Python program generation does not support resourceExists yet",
+	"l2-quoted-names":                    "program generation does not support property names that are not identifiers",
 	"l1-builtin-try":                     "Temporarily disabled until pr #18915 is submitted",
 	"l1-builtin-can":                     "Temporarily disabled until pr #18916 is submitted",
 	"l3-deferred-outputs":                "does not type-check",
@@ -110,6 +110,9 @@ var expectedFailures = map[string]string{
 	"l2-raw-string-bytes":                "the Python SDK does not set accepts_byte_string: strings containing non-UTF8 bytes cannot be received from the engine", //nolint:lll
 	"l2-invoke-per-value-deps":           "output aware invokes not yet implemented",
 	"l2-call-per-value-deps":             "output aware calls not yet implemented",
+	"policy-info":                        "pulumi-policy does not yet support policy IDs",
+
+	"l2-component-output-value-input-deps": "SDK does not yet set uses_output_values on RegisterResource",
 }
 
 type languageTestConfig struct {
@@ -130,6 +133,14 @@ func testLanguageWithConfig(t *testing.T, config languageTestConfig) {
 	dist, err := filepath.Abs(filepath.Join("..", "..", "dist"))
 	require.NoError(t, err)
 	t.Setenv("PATH", fmt.Sprintf("%s%c%s", dist, os.PathListSeparator, os.Getenv("PATH")))
+
+	if config.typechecker == "mypy" {
+		t.Setenv("MYPY_CACHE_DIR", t.TempDir())
+		cmd := exec.Command("uv", "run", "--no-project", "--with", "mypy", "--", "python", "-m", "mypy", "-c", "pass")
+		cmd.Dir = t.TempDir()
+		output, err := cmd.CombinedOutput()
+		require.NoError(t, err, "warming mypy cache: %s", output)
+	}
 
 	engineAddress, engine := runTestingHost(t)
 
@@ -204,6 +215,16 @@ func testLanguageWithConfig(t *testing.T, config languageTestConfig) {
 			})
 			require.NoError(t, err)
 
+			if config.typechecker == "pyrefly" {
+				// Generated projects inherit this config so Pyrefly runs more than its basic checks.
+				// The fallback search path lets each project import its own generated modules.
+				configPath := filepath.Join(rootDir, "pyrefly.toml")
+				pyreflyConfig := `preset = "default"
+enable-fallback-search-path = true
+`
+				require.NoError(t, os.WriteFile(configPath, []byte(pyreflyConfig), 0o600))
+			}
+
 			for _, tt := range tests.Tests {
 				t.Run(tt, func(t *testing.T) {
 					t.Parallel()
@@ -249,7 +270,7 @@ func testLanguageWithConfig(t *testing.T, config languageTestConfig) {
 // test that explicitly setting the input types works as expected, as well as the default. This shouldn't interact
 // with the project type so we vary both at once. We also want to test that the typechecker works, that doesn't vary
 // by project type but it will vary over classes-vs-dicts. We could run all combinations but we take some time/risk
-// tradeoff here only testing the old classes style with pyright.
+// tradeoff here by running each typechecker in a single variant.
 //
 // Python tests are split at the top level so that get-job-matrix.py can split them across multiple runners
 
@@ -284,7 +305,7 @@ func TestLanguageClasses(t *testing.T) {
 		snapshotDir: "classes",
 		useTOML:     false,
 		inputTypes:  "classes",
-		typechecker: "pyright",
+		typechecker: "pyrefly",
 		toolchain:   "uv",
 	})
 }

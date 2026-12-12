@@ -428,20 +428,12 @@ func newTestGenerator(t *testing.T, testFile string) *generator {
 
 	parser := syntax.NewParser()
 	err = parser.ParseFile(bytes.NewReader(contents), filepath.Base(path))
-	if err != nil {
-		t.Fatalf("could not read %v: %v", path, err)
-	}
-	if parser.Diagnostics.HasErrors() {
-		t.Fatalf("failed to parse files: %v", parser.Diagnostics)
-	}
+	require.NoError(t, err, "could not read %v", path)
+	require.False(t, parser.Diagnostics.HasErrors(), "failed to parse files: %v", parser.Diagnostics)
 
 	program, diags, err := pcl.BindProgram(parser.Files, schema.NewPluginLoader(utils.NewContext(testdataPath)))
-	if err != nil {
-		t.Fatalf("could not bind program: %v", err)
-	}
-	if diags.HasErrors() {
-		t.Fatalf("failed to bind program: %v", diags)
-	}
+	require.NoError(t, err)
+	require.False(t, diags.HasErrors(), "failed to bind program: %v", diags)
 
 	g := &generator{
 		program:             program,
@@ -467,12 +459,8 @@ func parseAndBindProgram(t *testing.T,
 ) (*pcl.Program, hcl.Diagnostics, error) {
 	parser := syntax.NewParser()
 	err := parser.ParseFile(strings.NewReader(text), name)
-	if err != nil {
-		t.Fatalf("could not read %v: %v", name, err)
-	}
-	if parser.Diagnostics.HasErrors() {
-		t.Fatalf("failed to parse files: %v", parser.Diagnostics)
-	}
+	require.NoError(t, err, "could not read %v", name)
+	require.False(t, parser.Diagnostics.HasErrors(), "failed to parse files: %v", parser.Diagnostics)
 
 	return pcl.BindProgram(parser.Files, schema.NewPluginLoader(utils.NewContext(testdataPath)), options...)
 }
@@ -665,24 +653,30 @@ func main() {
 			return err
 		}
 		_, err = splatopt.NewContainer(ctx, "sink", &splatopt.ContainerArgs{
-			Inputs: source.Details.ApplyT(func(details []splatopt.Detail) ([]string, error) {
-				var splat0 []string
+			Inputs: source.Details.ApplyT(func(details []splatopt.Detail) ([]interface{}, error) {
+				var splat0 []interface{}
 				for _, val0 := range details {
-					splat0 = append(splat0, *val0.Value)
+					splat0 = append(splat0, val0.Value)
 				}
 				return splat0, nil
+			}).(pulumi.ArrayOutput).ApplyT(func(v []interface{}) ([]string, error) {
+				out := make([]string, len(v))
+				for i, item := range v {
+					out[i] = *item.(*string)
+				}
+				return out, nil
 			}).(pulumi.StringArrayOutput),
 		})
 		if err != nil {
 			return err
 		}
-		ctx.Export("values", source.Details.ApplyT(func(details []splatopt.Detail) ([]string, error) {
-			var splat1 []string
+		ctx.Export("values", source.Details.ApplyT(func(details []splatopt.Detail) ([]interface{}, error) {
+			var splat1 []interface{}
 			for _, val0 := range details {
-				splat1 = append(splat1, *val0.Value)
+				splat1 = append(splat1, val0.Value)
 			}
 			return splat1, nil
-		}).(pulumi.StringArrayOutput))
+		}).(pulumi.ArrayOutput))
 		return nil
 	})
 }
@@ -701,14 +695,14 @@ func TestDeferredOutputCastTypeParameter(t *testing.T) {
 	assert.Equal(t, "pulumi.BoolArrayOutput", deferredOutputCastTypeParameter(model.NewListType(model.BoolType)))
 	assert.Equal(t, "pulumi.Float64ArrayOutput", deferredOutputCastTypeParameter(model.NewListType(model.NumberType)))
 	assert.Equal(t, "pulumi.ArrayOutput", deferredOutputCastTypeParameter(model.NewListType(model.DynamicType)))
-	// Optional primitive elements use the typed array output (pulumi/pulumi#25356).
-	assert.Equal(t, "pulumi.StringArrayOutput", deferredOutputCastTypeParameter(
+	// Optional primitive elements have no typed array output; fall back to ArrayOutput.
+	assert.Equal(t, "pulumi.ArrayOutput", deferredOutputCastTypeParameter(
 		model.NewListType(model.NewOptionalType(model.StringType))))
-	assert.Equal(t, "pulumi.IntArrayOutput", deferredOutputCastTypeParameter(
+	assert.Equal(t, "pulumi.ArrayOutput", deferredOutputCastTypeParameter(
 		model.NewListType(model.NewOptionalType(model.IntType))))
-	assert.Equal(t, "pulumi.BoolArrayOutput", deferredOutputCastTypeParameter(
+	assert.Equal(t, "pulumi.ArrayOutput", deferredOutputCastTypeParameter(
 		model.NewListType(model.NewOptionalType(model.BoolType))))
-	assert.Equal(t, "pulumi.Float64ArrayOutput", deferredOutputCastTypeParameter(
+	assert.Equal(t, "pulumi.ArrayOutput", deferredOutputCastTypeParameter(
 		model.NewListType(model.NewOptionalType(model.NumberType))))
 	// An optional list is not a pointer element. Keep the nested array output (pulumi/pulumi#25387).
 	assert.Equal(t, "pulumi.ArrayOutput", deferredOutputCastTypeParameter(

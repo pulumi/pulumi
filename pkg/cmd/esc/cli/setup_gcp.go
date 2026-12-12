@@ -34,12 +34,17 @@ var gcpPolicyChoices = []policyChoice{
 	{
 		name: "roles/editor",
 		id:   "roles/editor",
-		desc: "write access (required for Deployments)",
+		desc: "create and manage resources, without IAM (for Pulumi programs that don't manage IAM)",
+	},
+	{
+		name: "roles/owner",
+		id:   "roles/owner",
+		desc: "full access, including IAM (for Pulumi programs that manage IAM)",
 	},
 	{
 		name: "roles/viewer",
 		id:   "roles/viewer",
-		desc: "read-only access (required for Discovery)",
+		desc: "read-only access (for Pulumi Discovery)",
 	},
 }
 
@@ -145,7 +150,8 @@ func createGCPEnvironment(
 	if err := ensureProviderEnv(ctx, setup.env, ref, true); err != nil {
 		return err
 	}
-	return applyProviderUpdate(ctx, setup.env, ref, "", "", path, node, gcpLoginEnvVars(propertyPathRef(path)))
+	return applyProviderUpdate(ctx, setup.env, ref, "", "", path, node,
+		gcpLoginEnvVars(propertyPathRef(path), r.account.ID))
 }
 
 func newSetupGCPCmd(setup *setupCommand) *cobra.Command {
@@ -289,8 +295,9 @@ func newSetupGCPCmd(setup *setupCommand) *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&policy, "policy", "",
-		"the role granted to the service account: roles/editor (required for Deployments), "+
-			"roles/viewer (required for Discovery), or any other role; prompted for when omitted")
+		"the role granted to the service account: roles/editor for Pulumi programs that don't manage IAM, "+
+			"roles/owner for programs that do, roles/viewer for Pulumi Discovery, or any other role; "+
+			"prompted for when omitted")
 	cmd.Flags().StringArrayVar(&projectIDs, "project-id", nil,
 		"a GCP `project` to set up (repeatable; prompted for when omitted)")
 	cmd.Flags().StringVarP(&orgName, "organization", "o", "", "the Pulumi organization to configure OIDC for")

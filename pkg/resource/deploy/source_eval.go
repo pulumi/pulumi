@@ -61,6 +61,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
@@ -106,6 +107,8 @@ type EvalSourceOptions struct {
 	DisableInvokeOutputValues bool
 	// true to not advertise CALL_OUTPUT_VALUES on the monitor. Legacy SDKs / test knob for the fallback path.
 	DisableCallOutputValues bool
+	// true to not advertise REGISTER_RESOURCE_OUTPUT_VALUES on the monitor. Legacy SDKs / test knob for the fallback path.
+	DisableRegisterResourceOutputValues bool
 	// true if this deployment can safely execute and persist state migrations.
 	SupportsStateMigrations bool
 	// true if the engine should display secrets in diagnostic messages.
@@ -240,7 +243,7 @@ func (src *evalSource) Iterate(ctx context.Context, providers ProviderSource) (S
 }
 
 type evalSourceIterator struct {
-	mon         SourceResourceMonitor              // the resource monitor, per iterator.
+	mon         *resmon                            // the resource monitor, per iterator.
 	src         *evalSource                        // the owning eval source object.
 	regChan     chan *registerResourceEvent        // the channel that contains resource registrations.
 	regOutChan  chan *registerResourceOutputsEvent // the channel that contains resource completions.
@@ -459,12 +462,6 @@ type resmon struct {
 	// A map of UUIDs to the provider extension they respond to
 	extensionRefMap map[string]extensionRef
 
-	// parameterizedExtensions tracks (providerRef, packageRef) pairs already
-	// passed to Parameterize so remote-component Construct calls don't repeat
-	// the RPC. Keyed by "providerRef|packageRef".
-	parameterizedExtensionsLock sync.Mutex
-	parameterizedExtensions     map[string]bool
-
 	// the organization name for the deployment.
 	organization string
 
@@ -478,8 +475,6 @@ type resmon struct {
 	componentAliases     map[resource.URN][]resource.URN
 	componentAliasesLock sync.Mutex
 }
-
-var _ SourceResourceMonitor = (*resmon)(nil)
 
 // newResourceMonitor creates a new resource monitor RPC server.
 func newResourceMonitor(
@@ -511,34 +506,33 @@ func newResourceMonitor(
 
 	// New up an engine RPC server.
 	resmon := &resmon{
-		diagnostics:             src.plugctx.Diag,
-		providers:               provs,
-		defaultProviders:        d,
-		workingDirectory:        src.runinfo.Pwd,
-		sourcePositions:         newSourcePositions(src.runinfo.ProjectRoot),
-		pendingTransforms:       map[string][]TransformFunction{},
-		pendingStateMigrations:  map[string]pendingStateMigration{},
-		parents:                 map[resource.URN]resource.URN{},
-		resGoals:                map[resource.URN]pkgresource.Goal{},
-		componentProviders:      map[resource.URN]map[string]string{},
-		regChan:                 regChan,
-		regOutChan:              regOutChan,
-		regReadChan:             regReadChan,
-		abortChan:               abortChan,
-		cancel:                  cancel,
-		signalFin:               signalFin,
-		programComplete:         programComplete,
-		waitForShutdownChan:     make(chan struct{}, 1),
-		opts:                    src.opts,
-		callbacks:               map[string]*CallbacksClient{},
-		resourceHooks:           src.resourceHooks,
-		resourceTransforms:      map[resource.URN][]TransformFunction{},
-		packageRefMap:           map[string]providers.ProviderRequest{},
-		extensionRefMap:         map[string]extensionRef{},
-		parameterizedExtensions: map[string]bool{},
-		grpcDialOptions:         src.plugctx.DialOptions,
-		observer:                src.observer,
-		componentAliases:        map[resource.URN][]resource.URN{},
+		diagnostics:            src.plugctx.Diag,
+		providers:              provs,
+		defaultProviders:       d,
+		workingDirectory:       src.runinfo.Pwd,
+		sourcePositions:        newSourcePositions(src.runinfo.ProjectRoot),
+		pendingTransforms:      map[string][]TransformFunction{},
+		pendingStateMigrations: map[string]pendingStateMigration{},
+		parents:                map[resource.URN]resource.URN{},
+		resGoals:               map[resource.URN]pkgresource.Goal{},
+		componentProviders:     map[resource.URN]map[string]string{},
+		regChan:                regChan,
+		regOutChan:             regOutChan,
+		regReadChan:            regReadChan,
+		abortChan:              abortChan,
+		cancel:                 cancel,
+		signalFin:              signalFin,
+		programComplete:        programComplete,
+		waitForShutdownChan:    make(chan struct{}, 1),
+		opts:                   src.opts,
+		callbacks:              map[string]*CallbacksClient{},
+		resourceHooks:          src.resourceHooks,
+		resourceTransforms:     map[resource.URN][]TransformFunction{},
+		packageRefMap:          map[string]providers.ProviderRequest{},
+		extensionRefMap:        map[string]extensionRef{},
+		grpcDialOptions:        src.plugctx.DialOptions,
+		observer:               src.observer,
+		componentAliases:       map[resource.URN][]resource.URN{},
 	}
 
 	otelParent := func() oteltrace.Span {
@@ -613,6 +607,15 @@ func (rm *resmon) GetCallbacksClient(target string) (*CallbacksClient, error) {
 	client := NewCallbacksClient(conn)
 	rm.callbacks[target] = client
 	return client, nil
+}
+
+func markErrorAlreadyReported(ctx context.Context, err error) error {
+	contract.IgnoreError(grpc.SetTrailer(ctx, metadata.Pairs(plugin.ErrorAlreadyReportedTrailer, "true")))
+	return err
+}
+
+func monitorShutdownError(ctx context.Context, code codes.Code, message string) error {
+	return markErrorAlreadyReported(ctx, rpcerror.New(code, message))
 }
 
 // Address returns the address at which the monitor's RPC server may be reached.
@@ -691,10 +694,11 @@ func (rm *resmon) getProviderReference(defaultProviders *defaultProviders, req p
 
 // getProviderFromSource fetches the provider plugin for a resource, read, or invoke from the given
 // package with the given unparsed provider reference. If the unparsed provider reference is empty,
-// this function returns the plugin for the indicated package's default provider.
+// this function returns the plugin for the indicated package's default provider. If packageRef refers
+// to an extension, the returned provider is parameterized with that extension.
 func (rm *resmon) getProviderFromSource(
-	providerSource ProviderSource, defaultProviders *defaultProviders,
-	req providers.ProviderRequest, rawProviderRef string,
+	ctx context.Context, providerSource ProviderSource, defaultProviders *defaultProviders,
+	req providers.ProviderRequest, rawProviderRef string, packageRef string,
 	token tokens.ModuleMember,
 ) (plugin.Provider, error) {
 	providerRef, err := rm.getProviderReference(defaultProviders, req, rawProviderRef)
@@ -708,6 +712,9 @@ func (rm *resmon) getProviderFromSource(
 	provider, ok := providerSource.GetProvider(providerRef)
 	if !ok {
 		return nil, fmt.Errorf("unknown provider '%v' -> '%v'", rawProviderRef, providerRef)
+	}
+	if err := rm.ensureExtensionParameterized(ctx, providerRef, packageRef); err != nil {
+		return nil, err
 	}
 	return provider, nil
 }
@@ -842,13 +849,12 @@ func (rm *resmon) lookupPackageRef(ref string) (providers.ProviderRequest, bool)
 	return req, has
 }
 
-// ensureExtensionParameterizedForConstruct parameterizes the extension behind
-// packageRef on provider, once per (providerRef, packageRef) pair. Regular
-// resources are parameterized via the step generator, but remote-component
-// Construct bypasses it — so for those, this is where it happens.
-func (rm *resmon) ensureExtensionParameterizedForConstruct(
-	ctx context.Context, provider plugin.Provider,
-	providerRef sdkproviders.Reference, packageRef string,
+// ensureExtensionParameterized parameterizes provider with the extension behind
+// packageRef, if packageRef refers to an extension. Regular resources are
+// parameterized via the step generator, but remote-component Construct, Invoke
+// and Call bypass it — so for those, this is where it happens.
+func (rm *resmon) ensureExtensionParameterized(
+	ctx context.Context, providerRef sdkproviders.Reference, packageRef string,
 ) error {
 	if packageRef == "" {
 		return nil
@@ -859,35 +865,7 @@ func (rm *resmon) ensureExtensionParameterizedForConstruct(
 	if !isExtension {
 		return nil
 	}
-	ext := extRef.extension
-
-	key := providerRef.String() + "|" + packageRef
-	rm.parameterizedExtensionsLock.Lock()
-	if rm.parameterizedExtensions[key] {
-		rm.parameterizedExtensionsLock.Unlock()
-		return nil
-	}
-	rm.parameterizedExtensions[key] = true
-	rm.parameterizedExtensionsLock.Unlock()
-
-	version, err := semver.Parse(ext.Version)
-	if err != nil {
-		return fmt.Errorf("parse extension version %q: %w", ext.Version, err)
-	}
-	if _, err := provider.Parameterize(ctx, plugin.ParameterizeRequest{
-		Parameters: &plugin.ParameterizeValue{
-			Name:    ext.Name,
-			Version: version,
-			Value:   ext.Value,
-		},
-	}); err != nil {
-		// Roll back the dedup entry so a retry can succeed.
-		rm.parameterizedExtensionsLock.Lock()
-		delete(rm.parameterizedExtensions, key)
-		rm.parameterizedExtensionsLock.Unlock()
-		return fmt.Errorf("parameterize provider for extension component: %w", err)
-	}
-	return nil
+	return rm.providers.ParameterizeExtension(ctx, providerRef, apitype.ExtensionRef(packageRef), extRef.extension)
 }
 
 func (rm *resmon) SupportsFeature(ctx context.Context,
@@ -920,6 +898,8 @@ func (rm *resmon) supportsFeatureID(id string) bool {
 		return !rm.opts.DisableResourceReferences
 	case "outputValues":
 		return !rm.opts.DisableOutputValues
+	case "registerResourceOutputValues":
+		return !rm.opts.DisableRegisterResourceOutputValues
 	case "aliasSpecs":
 		return true
 	case "replacementTrigger":
@@ -1000,6 +980,10 @@ func (rm *resmon) supportedMonitorFeatures() []pulumirpc.ResourceMonitorFeature 
 	if !rm.opts.DisableCallOutputValues {
 		features = append(features, pulumirpc.ResourceMonitorFeature_RESOURCE_MONITOR_FEATURE_CALL_OUTPUT_VALUES)
 	}
+	if !rm.opts.DisableRegisterResourceOutputValues {
+		features = append(features,
+			pulumirpc.ResourceMonitorFeature_RESOURCE_MONITOR_FEATURE_REGISTER_RESOURCE_OUTPUT_VALUES)
+	}
 	return features
 }
 
@@ -1055,8 +1039,15 @@ func (rm *resmon) Invoke(
 		return nil, rpcerror.New(codes.InvalidArgument, fmt.Sprintf("invalid parent URN: %s", err))
 	}
 
+	// SDKs resolve the parent's provider themselves. The engine resolves it for a program that sends only the
+	// parent, as it does for a resource in RegisterResource.
+	provider := req.GetProvider()
+	if provider == "" && parent != "" {
+		provider = rm.parentProvider(parent, tok.Package())
+	}
+
 	opts := &pulumirpc.TransformInvokeOptions{
-		Provider:          rm.resolveProvider(req.GetProvider(), nil, parent, tok.Package()),
+		Provider:          rm.resolveProvider(provider, nil, parent, tok.Package()),
 		Version:           req.GetVersion(),
 		PluginDownloadUrl: req.GetPluginDownloadURL(),
 		PluginChecksums:   req.GetPluginChecksums(),
@@ -1100,7 +1091,8 @@ func (rm *resmon) Invoke(
 		}
 	}
 
-	prov, err := rm.getProviderFromSource(rm.providers, rm.defaultProviders, providerReq, opts.Provider, tok)
+	prov, err := rm.getProviderFromSource(
+		ctx, rm.providers, rm.defaultProviders, providerReq, opts.Provider, packageRef, tok)
 	if err != nil {
 		return nil, fmt.Errorf("Invoke: %w", err)
 	}
@@ -1116,8 +1108,8 @@ func (rm *resmon) Invoke(
 		}
 		rootSet.Add(urn)
 	}
-	for _, v := range args.All {
-		addOutputDependencies2(rootSet, v)
+	for _, v := range args.All() {
+		addOutputDependencies(rootSet, v)
 	}
 
 	if rootSet.Cardinality() > 0 && rm.registrations.HasUnresolved(rootSet) {
@@ -1187,20 +1179,19 @@ func (rm *resmon) trackSettledResource(state *pkgresource.State, parent resource
 	rm.registrations.Track(urn, parent, custom, id != "")
 }
 
-func configLogValue(cfg map[config.Key]string, secretKeys []config.Key) resource.PropertyMap {
+func configLogValue(cfg map[config.Key]string, secretKeys []config.Key) property.Map {
 	secret := make(map[config.Key]struct{}, len(secretKeys))
 	for _, k := range secretKeys {
 		secret[k] = struct{}{}
 	}
-	m := make(resource.PropertyMap, len(cfg))
+	m := make(map[string]property.Value, len(cfg))
 	for k, v := range cfg {
-		pv := resource.NewProperty(v)
-		if _, ok := secret[k]; ok {
-			pv = resource.MakeSecret(pv)
-		}
-		m[resource.PropertyKey(k.String())] = pv
+		pv := property.New(v)
+		_, ok := secret[k]
+		pv = pv.WithSecret(ok)
+		m[k.String()] = pv
 	}
-	return m
+	return property.NewMap(m)
 }
 
 // Call dynamically executes a method in the provider associated with a component resource.
@@ -1306,7 +1297,8 @@ func (rm *resmon) Call(ctx context.Context, req *pulumirpc.ResourceCallRequest) 
 		}
 	}
 
-	prov, err := rm.getProviderFromSource(rm.providers, rm.defaultProviders, providerReq, rawProviderRef, tok)
+	prov, err := rm.getProviderFromSource(
+		ctx, rm.providers, rm.defaultProviders, providerReq, rawProviderRef, packageRef, tok)
 	if err != nil {
 		return nil, err
 	}
@@ -1339,13 +1331,15 @@ func (rm *resmon) Call(ctx context.Context, req *pulumirpc.ResourceCallRequest) 
 		argDependencies[resource.PropertyKey(name)] = urns
 	}
 
-	stackTraceHandle := rm.sourcePositions.recordParentRequest(req)
+	stackTraceHandle := rm.sourcePositions.recordParentRequest(req, &apitype.StackTraceBoundaryV1{
+		Kind: apitype.StackTraceBoundaryKindCall,
+	})
 	defer stackTraceHandle.Release()
 
 	// If we have output values we can add the dependencies from them to the args dependencies map we send to the provider.
-	for key, output := range args.All {
+	for key, output := range args.All() {
 		pk := resource.PropertyKey(key)
-		argDependencies[pk] = extendOutputDependencies2(argDependencies[pk], output)
+		argDependencies[pk] = extendOutputDependencies(argDependencies[pk], output)
 	}
 
 	info := plugin.CallInfo{
@@ -1392,17 +1386,14 @@ func (rm *resmon) Call(ctx context.Context, req *pulumirpc.ResourceCallRequest) 
 	if ret.ReturnDependencies == nil {
 		ret.ReturnDependencies = map[resource.PropertyKey][]resource.URN{}
 	}
-	for k, v := range ret.Return.All {
+	for k, v := range ret.Return.All() {
 		pk := resource.PropertyKey(k)
-		ret.ReturnDependencies[pk] = extendOutputDependencies2(ret.ReturnDependencies[pk], v)
+		ret.ReturnDependencies[pk] = extendOutputDependencies(ret.ReturnDependencies[pk], v)
 	}
 
 	returnDependencies := map[string]*pulumirpc.CallResponse_ReturnDependencies{}
 	for name, deps := range ret.ReturnDependencies {
-		urns := make([]string, len(deps))
-		for i, urn := range deps {
-			urns[i] = string(urn)
-		}
+		urns := slice.Cast[string](deps)
 		returnDependencies[string(name)] = &pulumirpc.CallResponse_ReturnDependencies{Urns: urns}
 	}
 
@@ -1498,10 +1489,7 @@ func (rm *resmon) ReadResource(ctx context.Context,
 		return nil, err
 	}
 
-	additionalSecretOutputs := slice.Prealloc[resource.PropertyKey](len(req.GetAdditionalSecretOutputs()))
-	for _, name := range req.GetAdditionalSecretOutputs() {
-		additionalSecretOutputs = append(additionalSecretOutputs, resource.PropertyKey(name))
-	}
+	additionalSecretOutputs := slice.Cast[resource.PropertyKey](req.GetAdditionalSecretOutputs())
 
 	sourcePosition, stackTrace := rm.sourcePositions.getFromRequest(req)
 
@@ -1522,7 +1510,8 @@ func (rm *resmon) ReadResource(ctx context.Context,
 	case rm.regReadChan <- event:
 	case <-rm.cancel:
 		logging.V(5).Infof("ResourceMonitor.ReadResource operation canceled, name=%s", name)
-		return nil, rpcerror.New(codes.Unavailable, "resource monitor shut down while sending resource registration")
+		return nil, monitorShutdownError(ctx, codes.Unavailable,
+			"resource monitor shut down while sending resource registration")
 	}
 
 	// Now block waiting for the operation to finish.
@@ -1531,7 +1520,8 @@ func (rm *resmon) ReadResource(ctx context.Context,
 	case result = <-event.done:
 	case <-rm.cancel:
 		logging.V(5).Infof("ResourceMonitor.ReadResource operation canceled, name=%s", name)
-		return nil, rpcerror.New(codes.Unavailable, "resource monitor shut down while waiting on step's done channel")
+		return nil, monitorShutdownError(ctx, codes.Unavailable,
+			"resource monitor shut down while waiting on step's done channel")
 	}
 
 	contract.Assertf(result != nil, "ReadResource operation returned a nil result")
@@ -1713,7 +1703,9 @@ func (rm *resmon) wrapTransformCallback(cb *pulumirpc.Callback) (TransformFuncti
 		if err != nil {
 			return property.Map{}, nil, fmt.Errorf("marshaling transform properties: %w", err)
 		}
-		mprops := propertyrpc.Marshal(filteredProps)
+		mprops := propertyrpc.MarshalWithOptions(filteredProps, propertyrpc.MarshalOptions{
+			PreferOutputValues: true,
+		})
 
 		request, err := proto.Marshal(&pulumirpc.TransformRequest{
 			Name:       name,
@@ -2163,10 +2155,18 @@ func inheritFromParent(child *pulumirpc.RegisterResourceRequest, parent pkgresou
 
 type stackTrace = []pkgresource.StackFrame
 
+type parentStackTrace struct {
+	frames   stackTrace
+	boundary *apitype.StackTraceBoundaryV1
+}
+
 type sourcePositions struct {
 	projectRoot string
+	// projectRoot can contain symlinks. Cache the resolved root so we can
+	// recognize SDK source paths that already use the resolved directory.
+	resolvedProjectRoot string
 
-	stackTraces gsync.Map[string, stackTrace]
+	stackTraces gsync.Map[string, parentStackTrace]
 }
 
 func newSourcePositions(projectRoot string) *sourcePositions {
@@ -2176,7 +2176,11 @@ func newSourcePositions(projectRoot string) *sourcePositions {
 		contract.Assertf(filepath.IsAbs(projectRoot), "projectRoot is not an absolute path")
 		projectRoot = filepath.Clean(projectRoot)
 	}
-	return &sourcePositions{projectRoot: projectRoot}
+	positions := &sourcePositions{projectRoot: projectRoot}
+	if resolved, err := filepath.EvalSymlinks(projectRoot); err == nil && resolved != projectRoot {
+		positions.resolvedProjectRoot = resolved
+	}
+	return positions
 }
 
 func (s *sourcePositions) parseSourcePosition(raw *pulumirpc.SourcePosition) (string, error) {
@@ -2204,11 +2208,21 @@ func (s *sourcePositions) parseSourcePosition(raw *pulumirpc.SourcePosition) (st
 		return "", fmt.Errorf("unrecognized scheme %q", posURL.Scheme)
 	}
 
-	file := filepath.FromSlash(posURL.Path)
+	sourcePath := posURL.Path
+	if posURL.Host == "" {
+		sourcePath = fsutil.NormalizeFileURLPath(sourcePath)
+	}
+	file := filepath.FromSlash(sourcePath)
 	if !filepath.IsAbs(file) {
 		return "", errors.New("source positions must include absolute paths")
 	}
 	rel, err := filepath.Rel(s.projectRoot, file)
+	if s.resolvedProjectRoot != "" && (err != nil || !filepath.IsLocal(rel)) {
+		if resolvedRel, resolvedErr := filepath.Rel(s.resolvedProjectRoot, file); resolvedErr == nil &&
+			filepath.IsLocal(resolvedRel) {
+			rel, err = resolvedRel, nil
+		}
+	}
 	if err != nil {
 		return "", fmt.Errorf("making relative path: %w", err)
 	}
@@ -2229,9 +2243,11 @@ func (s *sourcePositions) newStackTrace(raw *pulumirpc.StackTrace) stackTrace {
 		pc, err := s.parseSourcePosition(f.GetPc())
 		if err != nil {
 			logging.V(5).Infof("failed to parse frame source position %#v: %v", f.GetPc(), err)
-			return pkgresource.StackFrame{}
+			pc = ""
 		}
-		return pkgresource.StackFrame{SourcePosition: pc}
+		return pkgresource.StackFrame{
+			SourcePosition: pc, Module: f.GetModule(), Origin: apitype.StackFrameOrigin(f.GetOrigin()),
+		}
 	})
 }
 
@@ -2257,16 +2273,26 @@ func (s stackHandle) Release() {
 	}
 }
 
-// recordParentRequest fetches position information from an incoming request. If the request contains a stack trace,
-// the stack trace is associated with a handle to be passed along to other requests.
-func (s *sourcePositions) recordParentRequest(req hasSourcePosition) stackHandle {
-	_, stack := s.getFromRequest(req)
-	if stack == nil {
-		return stackHandle{}
+// recordParentRequest fetches position information from an incoming request. If the request contains a stack trace
+// or a source position, the resulting stack trace is associated with a handle to be passed along to other requests.
+func (s *sourcePositions) recordParentRequest(
+	req hasSourcePosition, boundary *apitype.StackTraceBoundaryV1,
+) stackHandle {
+	pos, stack := s.getFromRequest(req)
+	if len(stack) == 0 {
+		if pos == "" {
+			return stackHandle{}
+		}
+		stack = stackTrace{{
+			SourcePosition: pos,
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind: apitype.StackTraceBoundaryKindProgram, CallSite: pos,
+			},
+		}}
 	}
 
 	value := uuid.New().String()
-	if _, exists := s.stackTraces.LoadOrStore(value, stack); exists {
+	if _, exists := s.stackTraces.LoadOrStore(value, parentStackTrace{frames: stack, boundary: boundary}); exists {
 		logging.V(5).Infof("stack cookie collision for key %v", value)
 		return stackHandle{}
 	}
@@ -2285,12 +2311,21 @@ func (s *sourcePositions) getFromRequest(req hasSourcePosition) (string, stackTr
 	if req, ok := req.(hasParentStackTraceHandle); ok {
 		if handle := req.GetParentStackTraceHandle(); handle != "" {
 			if parent, ok := s.stackTraces.Load(handle); ok {
-				newStack := make(stackTrace, 0, len(parent)+len(stack))
-				newStack = append(newStack, parent...)
+				if len(stack) == 0 {
+					stack = stackTrace{{SourcePosition: pos}}
+				}
+				boundary := *parent.boundary
+				boundary.CallSite = pos
+				stack[0].Boundary = &boundary
+				newStack := make(stackTrace, 0, len(parent.frames)+len(stack))
 				newStack = append(newStack, stack...)
+				newStack = append(newStack, parent.frames...)
 				stack = newStack
 			}
 		}
+	}
+	if len(stack) > 0 && stack[0].Boundary == nil {
+		stack[0].Boundary = &apitype.StackTraceBoundaryV1{Kind: apitype.StackTraceBoundaryKindProgram, CallSite: pos}
 	}
 	return pos, stack
 }
@@ -2361,6 +2396,23 @@ func transformAliasForNodeJSCompat(alias *pulumirpc.Alias) *pulumirpc.Alias {
 	}
 
 	return alias
+}
+
+// parentProvider returns the explicit provider of a custom parent when that provider serves pkg. It
+// ignores a default provider, because the invoke's own version selects its default provider.
+func (rm *resmon) parentProvider(parent resource.URN, pkg tokens.Package) string {
+	rm.resGoalsLock.Lock()
+	goal, ok := rm.resGoals[parent]
+	rm.resGoalsLock.Unlock()
+	if !ok {
+		return ""
+	}
+	ref, err := sdkproviders.ParseReference(goal.Provider)
+	if err != nil || sdkproviders.IsDefaultProvider(ref.URN()) ||
+		ref.URN().Type().Name() != tokens.TypeName(pkg) {
+		return ""
+	}
+	return goal.Provider
 }
 
 func (rm *resmon) resolveProvider(
@@ -2504,7 +2556,7 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 	if err != nil {
 		return nil, fmt.Errorf("unmarshal properties: %w", err)
 	}
-	filteredProps, err := plugin.FilterProperties(rawProps, plugin.FilterOptions{
+	props, err := plugin.FilterProperties(rawProps, plugin.FilterOptions{
 		KeepUnknowns:     true,
 		KeepSecrets:      true,
 		KeepResources:    true,
@@ -2514,7 +2566,6 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 	if err != nil {
 		return nil, fmt.Errorf("unmarshal properties: %w", err)
 	}
-	props := resource.ToResourcePropertyMap(filteredProps)
 
 	// Before we pass the props to the transform function we need to ensure that they correctly carry any dependency
 	// information.
@@ -2527,15 +2578,25 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 		dependencies.Add(urn)
 	}
 
+	usesOutputValues := req.GetUsesOutputValues()
+	if usesOutputValues && len(req.GetPropertyDependencies()) != 0 {
+		return nil, rpcerror.New(codes.InvalidArgument,
+			"uses_output_values is set but propertyDependencies is non-empty; "+
+				"carry per-leaf dependency information inline on inputs as OutputValues instead")
+	}
+
 	propertyDependencies := make(map[resource.PropertyKey]mapset.Set[resource.URN])
-	if len(req.GetPropertyDependencies()) == 0 && !remote {
+	if len(req.GetPropertyDependencies()) == 0 && !remote && !usesOutputValues {
 		// If this request did not specify property dependencies, treat each property as depending on every resource
 		// in the request's dependency list. We don't need to do this when remote is true, because all clients that
 		// support remote already support passing property dependencies, so there's no need to backfill here.
+		// uses_output_values takes a different path: SDKs that set that flag are expected to carry per-leaf
+		// dependency information inline on inputs as OutputValues, so a plain leaf means "no dependency"
+		// and must not inherit the top-level set.
 		// Clone so that downstream code merging a property's Output-value dependencies into its set does not
 		// leak those dependencies into every other property via a shared underlying set instance.
-		for pk := range props {
-			propertyDependencies[pk] = dependencies.Clone()
+		for k := range props.All() {
+			propertyDependencies[resource.PropertyKey(k)] = dependencies.Clone()
 		}
 	} else {
 		// Otherwise, unmarshal the per-property dependency information.
@@ -2552,8 +2613,10 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 		}
 	}
 
-	// If we're running any transforms we need to update all the property values to Outputs to track dependencies.
-	if len(req.Transforms) > 0 {
+	// We want to update all property values to Outputs to track dependencies. Skip when uses_output_values is set — the
+	// SDK has already placed per-leaf dependency information on inputs as OutputValues, which carries richer
+	// attribution than the flat propertyDependencies map upgradeOutputValues would stamp onto top-level values.
+	if !usesOutputValues {
 		props = upgradeOutputValues(props, propertyDependencies)
 	}
 
@@ -2651,11 +2714,11 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 	// then it's parents, then the stack
 	for _, transform := range transforms {
 		newProps, newOpts, err := transform(
-			ctx, name, string(t), custom, parent, resource.FromResourcePropertyMap(props), opts)
+			ctx, name, string(t), custom, parent, props, opts)
 		if err != nil {
 			return nil, fmt.Errorf("invoke transform: %w", err)
 		}
-		props = resource.ToResourcePropertyMap(newProps)
+		props = newProps
 		opts = newOpts
 	}
 
@@ -2794,22 +2857,21 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 		// Now we've run the transforms we can rebuild the property dependency maps. If we have output values we can add the
 		// dependencies from them to the dependencies map we send to the provider and save to state.
 		propertyDependencies = make(map[resource.PropertyKey]mapset.Set[resource.URN])
-		for key, output := range props {
+		for key, output := range props.All() {
+			pk := resource.PropertyKey(key)
 			deps := mapset.NewSet[resource.URN]()
 			addOutputDependencies(deps, output)
-			propertyDependencies[key] = deps
-
-			// Also add these to the overall dependencies
-			dependencies = dependencies.Union(deps)
+			propertyDependencies[pk] = deps
 		}
 	} else {
 		// If we ran transforms we would have merged all the dependencies togther already, but if we didn't we want to
 		// ensure any output values add their dependencies to the dependencies map we send to the provider.
-		for key, output := range props {
-			if propertyDependencies[key] == nil {
-				propertyDependencies[key] = mapset.NewSet[resource.URN]()
+		for key, output := range props.All() {
+			pk := resource.PropertyKey(key)
+			if propertyDependencies[pk] == nil {
+				propertyDependencies[pk] = mapset.NewSet[resource.URN]()
 			}
-			addOutputDependencies(propertyDependencies[key], output)
+			addOutputDependencies(propertyDependencies[pk], output)
 		}
 	}
 
@@ -2825,13 +2887,13 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 			if err != nil {
 				return nil, fmt.Errorf("%s: passed invalid version: %w", label, err)
 			}
-			providers.SetProviderVersion(props, &version)
+			props = providers.SetProviderVersion(props, &version)
 		}
 		if opts.GetPluginDownloadUrl() != "" {
-			providers.SetProviderURL(props, opts.GetPluginDownloadUrl())
+			props = providers.SetProviderURL(props, opts.GetPluginDownloadUrl())
 		}
 		if len(req.GetEnvVarMappings()) > 0 {
-			providers.SetEnvironmentVariableMappings(props, req.GetEnvVarMappings())
+			props = providers.SetEnvironmentVariableMappings(props, req.GetEnvVarMappings())
 		}
 		if req.GetPackageRef() != "" {
 			// If the provider resource has a package ref then we need to set all it's input fields as in
@@ -2843,17 +2905,17 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 			}
 
 			if providerReq.Version() != nil {
-				providers.SetProviderVersion(props, providerReq.Version())
+				props = providers.SetProviderVersion(props, providerReq.Version())
 			}
 			if providerReq.PluginDownloadURL() != "" {
-				providers.SetProviderURL(props, providerReq.PluginDownloadURL())
+				props = providers.SetProviderURL(props, providerReq.PluginDownloadURL())
 			}
 			if providerReq.PluginChecksums() != nil {
-				providers.SetProviderChecksums(props, providerReq.PluginChecksums())
+				props = providers.SetProviderChecksums(props, providerReq.PluginChecksums())
 			}
 			if providerReq.Parameterization() != nil {
-				providers.SetProviderName(props, providerReq.Name())
-				providers.SetProviderParameterization(props, providerReq.Parameterization())
+				props = providers.SetProviderName(props, providerReq.Name())
+				props = providers.SetProviderParameterization(props, providerReq.Parameterization())
 			}
 		}
 
@@ -2862,10 +2924,10 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 		defaultProvider, ok := rm.defaultProviders.defaultProviderInfo[sdkproviders.GetProviderPackage(t)]
 		if ok && opts.GetVersion() == "" && opts.GetPluginDownloadUrl() == "" {
 			if defaultProvider.Version != nil {
-				providers.SetProviderVersion(props, defaultProvider.Version)
+				props = providers.SetProviderVersion(props, defaultProvider.Version)
 			}
 			if defaultProvider.PluginDownloadURL != "" {
-				providers.SetProviderURL(props, defaultProvider.PluginDownloadURL)
+				props = providers.SetProviderURL(props, defaultProvider.PluginDownloadURL)
 			}
 		}
 	}
@@ -2882,7 +2944,7 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 	}
 	replaceOnChanges := opts.ReplaceOnChanges
 
-	replacementTrigger := resource.NewNullProperty()
+	var replacementTrigger property.Value
 	replacementTriggerValue := opts.GetReplacementTrigger()
 	if replacementTriggerValue != nil {
 		rawVal, err := propertyrpc.UnmarshalValue(replacementTriggerValue)
@@ -2898,7 +2960,7 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 		if err != nil {
 			return nil, fmt.Errorf("unmarshaling replacement trigger: %w", err)
 		}
-		replacementTrigger = resource.ToResourcePropertyValue(filteredVal)
+		replacementTrigger = filteredVal
 	}
 
 	retainOnDelete := opts.RetainOnDelete
@@ -2952,22 +3014,12 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 		}
 	}
 
-	// At this point we're going to forward these properties to the rest of the engine and potentially to providers. As
-	// we add features to the code above (most notably transforms) we could end up with more instances of `OutputValue`
-	// than the rest of the system historically expects. To minimize the disruption we downgrade `OutputValue`s with no
-	// dependencies down to `Computed` and `Secret` or their plain values. We only do this for non-remote resources.
-	// Remote resources already deal with `OutputValue`s and even though it would be more consistent to downgrade them
-	// here it would be a break change.
-	if !remote {
-		props = downgradeOutputValues(props)
-	}
-
 	logging.V(5).Infof(
 		"ResourceMonitor.RegisterResource received: t=%v, name=%v, custom=%v, #props=%v, parent=%v, protect=%v, "+
 			"provider=%v, deps=%v, deleteBeforeReplace=%v, ignoreChanges=%v, aliases=%v, customTimeouts=%v, "+
 			"providers=%v, replaceOnChanges=%v, replaceWith=%v, replacementTrigger=%v, retainOnDelete=%v, deletedWith=%v, "+
 			"resourceHooks=%v, hideDiffs=%v",
-		t, name, custom, len(props), parent, protect, providerRef, rawDependencies, opts.DeleteBeforeReplace, ignoreChanges,
+		t, name, custom, props.Len(), parent, protect, providerRef, rawDependencies, opts.DeleteBeforeReplace, ignoreChanges,
 		parsedAliases, customTimeouts, providerRefs, replaceOnChanges, replaceWith, replacementTrigger, retainOnDelete,
 		deletedWith, resourceHooks, hiddenDiffs,
 	)
@@ -2990,9 +3042,7 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 		// custom-resource path's lazy parameterize doesn't fire. Ensure the
 		// provider has been parameterized for any extension this packageRef
 		// represents before invoking Construct.
-		if err := rm.ensureExtensionParameterizedForConstruct(
-			ctx, provider, providerRef, req.GetPackageRef(),
-		); err != nil {
+		if err := rm.ensureExtensionParameterized(ctx, providerRef, req.GetPackageRef()); err != nil {
 			return nil, err
 		}
 
@@ -3008,7 +3058,7 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 			ReplaceWith:             replaceWith,
 			IgnoreChanges:           ignoreChanges,
 			ReplaceOnChanges:        replaceOnChanges,
-			ReplacementTrigger:      resource.FromResourcePropertyValue(replacementTrigger),
+			ReplacementTrigger:      replacementTrigger,
 			RetainOnDelete:          retainOnDelete,
 			ResourceHooks:           resourceHooks,
 		}
@@ -3022,7 +3072,9 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 		}
 		options.DeleteBeforeReplace = opts.DeleteBeforeReplace
 
-		stackTraceHandle := rm.sourcePositions.recordParentRequest(req)
+		stackTraceHandle := rm.sourcePositions.recordParentRequest(req, &apitype.StackTraceBoundaryV1{
+			Kind: apitype.StackTraceBoundaryKindConstruct, ResourceType: string(t), ResourceName: name,
+		})
 		defer stackTraceHandle.Release()
 
 		info := rm.constructInfo
@@ -3032,16 +3084,23 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 		var constructResult plugin.ConstructResult
 		constructDone := make(chan error)
 		go func() {
-			cprops := resource.FromResourcePropertyMap(props)
 			constructResult, err = provider.Construct(ctx, plugin.ConstructRequest{
 				Info:    info,
 				Type:    t,
 				Name:    name,
 				Parent:  parent,
-				Inputs:  cprops,
+				Inputs:  props,
 				Options: options,
 			})
 			if err != nil {
+				if reported, ok := errors.AsType[*plugin.ErrorAlreadyReported](err); ok {
+					// Forward the already-reported error. If rm.cancel closes first, let this goroutine exit too.
+					select {
+					case constructDone <- reported:
+					case <-rm.cancel:
+					}
+					return
+				}
 				select {
 				case <-rm.cancel:
 					return
@@ -3052,11 +3111,17 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 				if !ok {
 					rpcError = err
 				}
-				message := errorToMessage(rpcError, cprops, rm.opts.ShowSecrets)
-				rm.diagnostics.Errorf(diag.GetResourceInvalidError(constructResult.URN), t, name, message)
+				message := errorToMessage(rpcError, props, rm.opts.ShowSecrets)
+				diagnostic := diag.GetResourceInvalidError(constructResult.URN)
+				if rm.sourcePositions != nil {
+					sourcePosition, stackTrace := rm.sourcePositions.getFromRequest(req)
+					diagnostic.SourceContext = renderSourceContext(
+						rm.sourcePositions.projectRoot, sourcePosition, stackTrace)
+				}
+				rm.diagnostics.Errorf(diagnostic, t, name, message)
 
 				rm.abortChan <- true
-				constructDone <- rpcerror.New(codes.Unknown, "resource monitor shut down")
+				constructDone <- monitorShutdownError(ctx, codes.Unknown, "resource monitor shut down")
 			}
 			close(constructDone)
 		}()
@@ -3064,13 +3129,16 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 		select {
 		case err := <-constructDone:
 			if err != nil {
+				if reported, ok := errors.AsType[*plugin.ErrorAlreadyReported](err); ok {
+					return nil, markErrorAlreadyReported(ctx, reported.Err)
+				}
 				logging.V(5).Infof("ResourceMonitor.RegisterResource construct returned an error, name=%s err=%s",
 					name, err)
 				return nil, err
 			}
 		case <-rm.cancel:
 			logging.V(5).Infof("ResourceMonitor.RegisterResource construct canceled, name=%s", name)
-			return nil, rpcerror.New(codes.Unavailable,
+			return nil, monitorShutdownError(ctx, codes.Unavailable,
 				"resource monitor shut down while waiting for construct to complete")
 		}
 
@@ -3088,22 +3156,17 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 			constructResult.OutputDependencies = map[resource.PropertyKey][]resource.URN{}
 		}
 		for k, v := range result.State.Outputs {
-			constructResult.OutputDependencies[k] = extendOutputDependencies(constructResult.OutputDependencies[k], v)
+			pv := resource.FromResourcePropertyValue(v)
+			constructResult.OutputDependencies[k] = extendOutputDependencies(constructResult.OutputDependencies[k], pv)
 		}
 
 		outputDeps = map[string]*pulumirpc.RegisterResourceResponse_PropertyDependencies{}
 		for k, deps := range constructResult.OutputDependencies {
-			urns := make([]string, len(deps))
-			for i, d := range deps {
-				urns[i] = string(d)
-			}
+			urns := slice.Cast[string](deps)
 			outputDeps[string(k)] = &pulumirpc.RegisterResourceResponse_PropertyDependencies{Urns: urns}
 		}
 	} else {
-		additionalSecretKeys := slice.Prealloc[resource.PropertyKey](len(additionalSecretOutputs))
-		for _, name := range additionalSecretOutputs {
-			additionalSecretKeys = append(additionalSecretKeys, resource.PropertyKey(name))
-		}
+		additionalSecretKeys := slice.Cast[resource.PropertyKey](additionalSecretOutputs)
 
 		var timeouts resource.CustomTimeouts
 		if customTimeouts != nil {
@@ -3142,13 +3205,12 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 			Type:                    t,
 			Name:                    name,
 			Custom:                  custom,
-			Properties:              resource.FromResourcePropertyMap(props),
+			Properties:              props,
 			Parent:                  parent,
 			Protect:                 protect,
 			Dependencies:            rawDependencies,
 			Provider:                providerRef.String(),
 			InitErrors:              nil,
-			PropertyDependencies:    rawPropertyDependencies,
 			DeleteBeforeReplace:     opts.DeleteBeforeReplace,
 			IgnoreChanges:           ignoreChanges,
 			AdditionalSecretOutputs: additionalSecretKeys,
@@ -3156,7 +3218,7 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 			ID:                      id,
 			CustomTimeouts:          &timeouts,
 			ReplaceOnChanges:        replaceOnChanges,
-			ReplacementTrigger:      resource.FromResourcePropertyValue(replacementTrigger),
+			ReplacementTrigger:      replacementTrigger,
 			RetainOnDelete:          retainOnDelete,
 			DeletedWith:             deletedWith,
 			ReplaceWith:             replaceWith,
@@ -3193,7 +3255,8 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 		case rm.regChan <- step:
 		case <-rm.cancel:
 			logging.V(5).Infof("ResourceMonitor.RegisterResource operation canceled, name=%s", name)
-			return nil, rpcerror.New(codes.Unavailable, "resource monitor shut down while sending resource registration")
+			return nil, monitorShutdownError(ctx, codes.Unavailable,
+				"resource monitor shut down while sending resource registration")
 		}
 
 		// Now block waiting for the operation to finish.
@@ -3201,7 +3264,8 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 		case result = <-step.done:
 		case <-rm.cancel:
 			logging.V(5).Infof("ResourceMonitor.RegisterResource operation canceled, name=%s", name)
-			return nil, rpcerror.New(codes.Unavailable, "resource monitor shut down while waiting on step's done channel")
+			return nil, monitorShutdownError(ctx, codes.Unavailable,
+				"resource monitor shut down while waiting on step's done channel")
 		}
 		if result != nil && result.Result != ResultStateSuccess && !req.GetSupportsResultReporting() {
 			return nil, rpcerror.New(codes.Internal, "resource registration failed")
@@ -3231,7 +3295,7 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 	}
 
 	// Filter out partially-known values if the requestor does not support them.
-	outputs := result.State.Outputs
+	outputs := resource.FromResourcePropertyMap(result.State.Outputs)
 
 	// Local ComponentResources may contain unresolved resource refs, so ignore those outputs.
 	if !req.GetCustom() && !remote {
@@ -3243,7 +3307,7 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 		// the SDK's calls to getResource to fail when it attempts to resolve those references.
 		//
 		// Work on a more targeted fix is tracked in https://github.com/pulumi/pulumi/issues/5978
-		outputs = resource.PropertyMap{}
+		outputs = property.Map{}
 	}
 
 	// Publish the registered outputs on the registration observer so other concurrent sources waiting on this URN
@@ -3255,14 +3319,13 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 	// snippet's References map is rewritten to the canonical URN at snapshot-write time by NormalizeURNReferences.
 	if rm.observer != nil && result.Result == ResultStateSuccess && result.State.URN != "" {
 		if custom {
-			outs := resource.FromResourcePropertyMap(outputs)
-			rm.observer.Resolve(result.State.URN, result.State.ID, outs)
+			rm.observer.Resolve(result.State.URN, result.State.ID, outputs)
 			// Publish under each alias too. We use parsedAliases (the request's aliases) rather than
 			// result.State.Aliases because the Construct path only fills in URN+Outputs on the result, leaving
 			// Aliases empty.
 			for _, alias := range parsedAliases {
 				if aliasURN := alias.GetURN(); aliasURN != "" && aliasURN != result.State.URN {
-					rm.observer.Resolve(aliasURN, result.State.ID, outs)
+					rm.observer.Resolve(aliasURN, result.State.ID, outputs)
 				}
 			}
 		} else if !remote {
@@ -3285,13 +3348,13 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 
 	if !req.GetSupportsPartialValues() {
 		logging.V(5).Infof("stripping unknowns from RegisterResource response for urn %v", result.State.URN)
-		filtered := resource.PropertyMap{}
-		for k, v := range outputs {
-			if !v.ContainsUnknowns() {
+		filtered := make(map[string]property.Value)
+		for k, v := range outputs.All() {
+			if !v.HasComputed() {
 				filtered[k] = v
 			}
 		}
-		outputs = filtered
+		outputs = property.NewMap(filtered)
 	}
 
 	// TODO(@platform):
@@ -3337,12 +3400,12 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 
 	logging.V(5).Infof(
 		"ResourceMonitor.RegisterResource operation finished: t=%v, urn=%v, #outs=%v",
-		result.State.Type, result.State.URN, len(outputs),
+		result.State.Type, result.State.URN, outputs.Len(),
 	)
 
 	// Finally, unpack the response into properties that we can return to the language runtime.  This mostly includes
 	// an ID, URN, and defaults and output properties that will all be blitted back onto the runtime object.
-	filteredObj, err := plugin.FilterProperties(resource.FromResourcePropertyMap(outputs), plugin.FilterOptions{
+	filteredObj, err := plugin.FilterProperties(outputs, plugin.FilterOptions{
 		KeepUnknowns:         true,
 		KeepSecrets:          req.GetAcceptSecrets(),
 		KeepResources:        req.GetAcceptResources(),
@@ -3426,7 +3489,8 @@ func (rm *resmon) RegisterResourceOutputs(ctx context.Context,
 	case rm.regOutChan <- step:
 	case <-rm.cancel:
 		logging.V(5).Infof("ResourceMonitor.RegisterResourceOutputs operation canceled, urn=%s", urn)
-		return nil, rpcerror.New(codes.Unavailable, "resource monitor shut down while sending resource outputs")
+		return nil, monitorShutdownError(ctx, codes.Unavailable,
+			"resource monitor shut down while sending resource outputs")
 	}
 
 	// Now block waiting for the operation to finish.
@@ -3434,7 +3498,8 @@ func (rm *resmon) RegisterResourceOutputs(ctx context.Context,
 	case <-step.done:
 	case <-rm.cancel:
 		logging.V(5).Infof("ResourceMonitor.RegisterResourceOutputs operation canceled, urn=%s", urn)
-		return nil, rpcerror.New(codes.Unavailable, "resource monitor shut down while waiting on output step's done channel")
+		return nil, monitorShutdownError(ctx, codes.Unavailable,
+			"resource monitor shut down while waiting on output step's done channel")
 	}
 
 	// Publish the component's outputs on the registration observer now that they're final. Custom resources
@@ -3573,156 +3638,55 @@ func decorateResourceSpans(span opentracing.Span, method string, req, resp any, 
 	}
 }
 
-// downgradeOutputValues recursively replaces all Output values with `Computed`, `Secret`, or their plain
-// value. This loses all dependency information.
-func downgradeOutputValues(v resource.PropertyMap) resource.PropertyMap {
-	var downgradeOutputPropertyValue func(v resource.PropertyValue) resource.PropertyValue
-
-	downgradeOutputPropertyValue = func(v resource.PropertyValue) resource.PropertyValue {
-		if v.IsOutput() {
-			output := v.OutputValue()
-			var result resource.PropertyValue
-			if output.Known {
-				result = downgradeOutputPropertyValue(output.Element)
-			} else {
-				result = resource.MakeComputed(resource.NewProperty(""))
-			}
-			if output.Secret {
-				result = resource.MakeSecret(result)
-			}
-			return result
-		}
-		if v.IsObject() {
-			return resource.NewProperty(downgradeOutputValues(v.ObjectValue()))
-		}
-		if v.IsArray() {
-			result := make([]resource.PropertyValue, len(v.ArrayValue()))
-			for i, elem := range v.ArrayValue() {
-				result[i] = downgradeOutputPropertyValue(elem)
-			}
-			return resource.NewProperty(result)
-		}
-		if v.IsSecret() {
-			return resource.MakeSecret(downgradeOutputPropertyValue(v.SecretValue().Element))
-		}
-		if v.IsResourceReference() {
-			ref := v.ResourceReferenceValue()
-			return resource.NewProperty(
-				resource.ResourceReference{
-					URN:            ref.URN,
-					Name:           ref.Name,
-					Type:           ref.Type,
-					ID:             downgradeOutputPropertyValue(ref.ID),
-					PackageVersion: ref.PackageVersion,
-				},
-			)
-		}
-		return v
-	}
-
-	result := make(resource.PropertyMap)
-	for k, pv := range v {
-		result[k] = downgradeOutputPropertyValue(pv)
-	}
-	return result
-}
-
+// upgradeOutputValues ensures each value in m carries at least the dependencies recorded
+// for its key in propertyDependencies. Dependency entries whose key is not present in m
+// are materialized as a null-valued OutputValue so downstream consumers that derive the
+// per-property dependency map from the values alone do not lose them.
 func upgradeOutputValues(
-	v resource.PropertyMap, propertyDependencies map[resource.PropertyKey]mapset.Set[resource.URN],
-) resource.PropertyMap {
-	// We assume that by the time this is being called we've upgraded all Secret/Computed values to outputs. We just
-	// need to add the dependency information from propertyDependencies.
-
-	result := make(resource.PropertyMap)
-	for k, pv := range v {
-		if deps, has := propertyDependencies[k]; has {
-			currentDeps := mapset.NewSet[resource.URN]()
-			addOutputDependencies(currentDeps, pv)
-			if currentDeps.IsSuperset(deps) {
-				// already has the deps, just copy across
-				result[k] = pv
-			} else {
-				var output resource.Output
-				if pv.IsOutput() {
-					output = pv.OutputValue()
-				} else {
-					output = resource.Output{
-						Element: pv,
-						Known:   true,
-					}
-				}
-
-				// Merge all the dependencies from the propertyDependencies map with any current dependencies on this
-				// output value.
-				currentDeps.Clear()
-				currentDeps.Append(output.Dependencies...)
-				currentDeps = currentDeps.Union(deps)
-
-				output.Dependencies = currentDeps.ToSlice()
-				result[k] = resource.NewProperty(output)
+	m property.Map, propertyDependencies map[resource.PropertyKey]mapset.Set[resource.URN],
+) property.Map {
+	result := map[string]property.Value{}
+	for k, v := range m.All() {
+		if deps, has := propertyDependencies[resource.PropertyKey(k)]; has {
+			current := mapset.NewSet[resource.URN]()
+			addOutputDependencies(current, v)
+			if !current.IsSuperset(deps) {
+				outer := mapset.NewSet(v.Dependencies()...)
+				v = v.WithDependencies(outer.Union(deps).ToSlice())
 			}
-		} else {
-			// no deps just copy across
-			result[k] = pv
 		}
+		result[k] = v
 	}
-	return result
+	for k, deps := range propertyDependencies {
+		if _, has := result[string(k)]; has || deps.IsEmpty() {
+			continue
+		}
+		result[string(k)] = property.New(property.Null).WithDependencies(deps.ToSlice())
+	}
+	return property.NewMap(result)
 }
 
-func extendOutputDependencies(deps []resource.URN, v resource.PropertyValue) []resource.URN {
+func extendOutputDependencies(deps []resource.URN, v property.Value) []resource.URN {
 	set := mapset.NewSet(deps...)
 	addOutputDependencies(set, v)
 	return set.ToSlice()
 }
 
-func addOutputDependencies(deps mapset.Set[resource.URN], v resource.PropertyValue) {
-	if v.IsOutput() {
-		output := v.OutputValue()
-		if output.Known {
-			addOutputDependencies(deps, output.Element)
-		}
-		deps.Append(output.Dependencies...)
-	}
-	if v.IsResourceReference() {
-		ref := v.ResourceReferenceValue()
-		addOutputDependencies(deps, ref.ID)
-	}
-	if v.IsObject() {
-		for _, elem := range v.ObjectValue() {
-			addOutputDependencies(deps, elem)
-		}
-	}
-	if v.IsArray() {
-		for _, elem := range v.ArrayValue() {
-			addOutputDependencies(deps, elem)
-		}
-	}
-	if v.IsSecret() {
-		addOutputDependencies(deps, v.SecretValue().Element)
-	}
-}
-
-func extendOutputDependencies2(deps []resource.URN, v property.Value) []resource.URN {
-	set := mapset.NewSet(deps...)
-	addOutputDependencies2(set, v)
-	return set.ToSlice()
-}
-
-func addOutputDependencies2(deps mapset.Set[resource.URN], v property.Value) {
+func addOutputDependencies(deps mapset.Set[resource.URN], v property.Value) {
 	deps.Append(v.Dependencies()...)
 
 	if v.IsResourceReference() {
 		ref := v.AsResourceReference()
-		addOutputDependencies2(deps, ref.ID)
+		addOutputDependencies(deps, ref.ID)
 	}
 	if v.IsMap() {
-		for _, elem := range v.AsMap().All {
-			addOutputDependencies2(deps, elem)
+		for _, elem := range v.AsMap().All() {
+			addOutputDependencies(deps, elem)
 		}
 	}
 	if v.IsArray() {
-		for _, elem := range v.AsArray().All {
-			addOutputDependencies2(deps, elem)
+		for _, elem := range v.AsArray().All() {
+			addOutputDependencies(deps, elem)
 		}
 	}
 }

@@ -485,11 +485,21 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 					// input type directly. Use the SDK's `pulumi.ToStringArray` helper
 					// (and similarly for other scalar array/map types).
 					g.Fgenf(w, "%s(%.v)", conv, from)
-				} else if isFromOutput && g.typedArrayOutputAlreadyInput(fromType, typeName) {
-					// The ApplyT is already a StringArrayOutput (or the other typed array
-					// outputs). That implements StringArrayInput. pulumi.StringArray(...) is
-					// a slice conversion and does not accept the output struct.
-					g.Fgenf(w, "%.v", from)
+				} else if isFromOutput {
+					if goElem, outCast, ok := optionalPrimitiveListToPlain(model.ResolveOutputs(fromType), to); ok {
+						// A list of optional primitives is []interface{}/ArrayOutput so nulls
+						// are kept. Narrow to []T / TArrayOutput when the destination is a
+						// plain list, matching the Node and Python generators.
+						g.Fgenf(w, "%.v.ApplyT(func(v []interface{}) ([]%s, error) {\n", from, goElem)
+						g.Fgenf(w, "out := make([]%s, len(v))\n", goElem)
+						g.Fgenf(w, "for i, item := range v {\n")
+						g.Fgenf(w, "out[i] = *item.(*%s)\n", goElem)
+						g.Fgenf(w, "}\n")
+						g.Fgenf(w, "return out, nil\n")
+						g.Fgenf(w, "}).(%s)", outCast)
+					} else {
+						g.Fgenf(w, "%s(%.v)", typeName, from)
+					}
 				} else {
 					g.Fgenf(w, "%s(%.v)", typeName, from)
 				}
@@ -685,6 +695,22 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 	case "unsecret":
 		outputTypeName := g.secretOutputTypeName(expr)
 		g.Fgenf(w, "pulumi.Unsecret(%v).(%sOutput)", expr.Args[0], outputTypeName)
+	case "resourceExists":
+		g.Fgenf(w, "ctx.ExistsResource(%v, %v, ", expr.Args[0], expr.Args[1])
+		if len(expr.Args) < 3 {
+			g.Fgenf(w, "nil")
+		} else if state, ok := expr.Args[2].(*model.ObjectConsExpression); ok {
+			g.Fgenf(w, "pulumi.Map{\n")
+			for _, item := range state.Items {
+				g.Fgenf(w, "%.v: ", item.Key)
+				g.genInputValue(w, item.Value, model.DynamicType)
+				g.Fgenf(w, ",\n")
+			}
+			g.Fgenf(w, "}")
+		} else {
+			g.genInputValue(w, expr.Args[2], model.DynamicType)
+		}
+		g.Fgenf(w, ", \"\")")
 	case "toBase64":
 		g.Fgenf(w, "base64.StdEncoding.EncodeToString([]byte(%v))", expr.Args[0])
 	case fromBase64Fn:
@@ -1765,18 +1791,15 @@ func (g *generator) argumentTypeName(destType model.Type, isInput bool) (result 
 		}
 		return "map[string]" + valType
 	case *model.ListType:
-		elemType := destType.ElementType
-		// []*string (and the other optional primitive slices) have no registered
-		// output type, so ApplyT would return AnyOutput. Project the element to
-		// the plain primitive so the closure returns []string and the cast is
-		// StringArrayOutput. Input names stay pulumi.StringArray; optional lists
-		// and objects are not primitives and are left alone (pulumi/pulumi#25387).
-		if !isInput {
-			if _, ok := g.optionalPrimitivePointerGoType(elemType); ok {
-				elemType = pcl.UnwrapOption(model.ResolveOutputs(elemType))
+		// The Go SDK has no typed array or array output for optional primitives, such as StringPtrArrayOutput. A list
+		// of optional primitives is an untyped array, which keeps its null elements.
+		if optionalPrimitive(model.ResolveOutputs(destType.ElementType)) {
+			if isInput {
+				return "pulumi.Array"
 			}
+			return "[]interface{}"
 		}
-		argTypeName := g.argumentTypeName(elemType, isInput)
+		argTypeName := g.argumentTypeName(destType.ElementType, isInput)
 		isResourceTypeName := argTypeName == "pulumi.Resource" || argTypeName == "pulumi.ProviderResource"
 		if strings.HasPrefix(argTypeName, "pulumi.") && !isResourceTypeName {
 			if argTypeName == "pulumi.Any" {
@@ -2005,39 +2028,38 @@ func pulumiConverterSuffix(goType string) (string, bool) {
 	return pulumiScalarSuffix(goType)
 }
 
-// optionalPrimitivePointerGoType reports the Go pointer type of an optional
-// primitive ("*string", "*bool", "*int", "*float64"). ok is false otherwise,
-// including optional lists, maps, and objects.
-func (g *generator) optionalPrimitivePointerGoType(t model.Type) (string, bool) {
-	t = model.ResolveOutputs(t)
-	if !optionalPrimitive(t) {
-		return "", false
-	}
-	goType := g.argumentTypeName(pcl.UnwrapOption(t), false /*isInput*/)
-	switch goType {
-	case "string", "bool", "int", "float64":
-		return "*" + goType, true
-	default:
-		return "", false
-	}
-}
-
-// typedArrayOutputAlreadyInput reports whether an output list lowers to a typed
-// array output that already implements the input type named by typeName.
-func (g *generator) typedArrayOutputAlreadyInput(fromType model.Type, typeName string) bool {
-	plain := g.argumentTypeName(model.ResolveOutputs(fromType), false)
-	suffix, ok := pulumiConverterSuffix(plain)
-	if !ok || !strings.HasSuffix(suffix, "Array") {
-		return false
-	}
-	return typeName == "pulumi."+suffix
-}
-
 // plainCollectionConverter returns the `pulumi.To<Suffix>` helper that
 // converts a plain Go slice/map value (e.g. `[]string`) into the matching
 // Pulumi input type (e.g. `pulumi.StringArray`). Returns ok=false if the
 // source isn't a convertible slice/map or the destination doesn't name the
 // corresponding input container type.
+// optionalPrimitiveListToPlain reports whether from is a list of optional
+// primitives and to is a list of that same primitive. When so, it returns the
+// plain Go element type and the typed array output cast to narrow into.
+func optionalPrimitiveListToPlain(from, to model.Type) (goElem string, outCast string, ok bool) {
+	fromList, isList := from.(*model.ListType)
+	if !isList || !optionalPrimitive(model.ResolveOutputs(fromList.ElementType)) {
+		return "", "", false
+	}
+	elem := pcl.UnwrapOption(model.ResolveOutputs(fromList.ElementType))
+	toList, isList := to.(*model.ListType)
+	if !isList || !toList.ElementType.Equals(elem) {
+		return "", "", false
+	}
+	switch elem {
+	case model.StringType:
+		return "string", "pulumi.StringArrayOutput", true
+	case model.BoolType:
+		return "bool", "pulumi.BoolArrayOutput", true
+	case model.IntType:
+		return "int", "pulumi.IntArrayOutput", true
+	case model.NumberType:
+		return "float64", "pulumi.Float64ArrayOutput", true
+	default:
+		return "", "", false
+	}
+}
+
 func plainCollectionConverter(g *generator, fromType model.Type, destTypeName string) (string, bool) {
 	argGoType := g.argumentTypeName(fromType, false)
 	suffix, ok := pulumiConverterSuffix(argGoType)

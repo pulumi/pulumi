@@ -19,7 +19,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,6 +33,7 @@ import (
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 
+	mapset "github.com/deckarep/golang-set/v2"
 	opentracing "github.com/opentracing/opentracing-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -36,6 +42,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/test/bufconn"
 	"google.golang.org/protobuf/types/known/emptypb"
 
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
@@ -52,115 +59,9 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
+	"github.com/pulumi/pulumi/sdk/v3/go/propertyrpc"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 )
-
-//
-// Mock resource monitor.
-//
-
-type mockResmon struct {
-	AddressF func() string
-
-	CancelF func(ctx context.Context) error
-
-	InvokeF func(ctx context.Context,
-		req *pulumirpc.ResourceInvokeRequest) (*pulumirpc.ResourceInvokeResponse, error)
-
-	CallF func(ctx context.Context,
-		req *pulumirpc.ResourceCallRequest) (*pulumirpc.CallResponse, error)
-
-	ReadResourceF func(ctx context.Context,
-		req *pulumirpc.ReadResourceRequest) (*pulumirpc.ReadResourceResponse, error)
-
-	ExistsResourceF func(ctx context.Context,
-		req *pulumirpc.ExistsResourceRequest) (*pulumirpc.ExistsResourceResponse, error)
-
-	RegisterResourceF func(ctx context.Context,
-		req *pulumirpc.RegisterResourceRequest) (*pulumirpc.RegisterResourceResponse, error)
-
-	RegisterResourceOutputsF func(ctx context.Context,
-		req *pulumirpc.RegisterResourceOutputsRequest) (*emptypb.Empty, error)
-
-	AbortChanF func() <-chan bool
-}
-
-var _ SourceResourceMonitor = (*mockResmon)(nil)
-
-func (rm *mockResmon) AbortChan() <-chan bool {
-	if rm.AbortChanF != nil {
-		return rm.AbortChanF()
-	}
-	panic("not implemented")
-}
-
-func (rm *mockResmon) Address() string {
-	if rm.AddressF != nil {
-		return rm.AddressF()
-	}
-	panic("not implemented")
-}
-
-func (rm *mockResmon) Cancel(ctx context.Context) error {
-	if rm.CancelF != nil {
-		return rm.CancelF(ctx)
-	}
-	panic("not implemented")
-}
-
-func (rm *mockResmon) Invoke(ctx context.Context,
-	req *pulumirpc.ResourceInvokeRequest,
-) (*pulumirpc.ResourceInvokeResponse, error) {
-	if rm.InvokeF != nil {
-		return rm.InvokeF(ctx, req)
-	}
-	panic("not implemented")
-}
-
-func (rm *mockResmon) Call(ctx context.Context,
-	req *pulumirpc.ResourceCallRequest,
-) (*pulumirpc.CallResponse, error) {
-	if rm.CallF != nil {
-		return rm.CallF(ctx, req)
-	}
-	panic("not implemented")
-}
-
-func (rm *mockResmon) ReadResource(ctx context.Context,
-	req *pulumirpc.ReadResourceRequest,
-) (*pulumirpc.ReadResourceResponse, error) {
-	if rm.ReadResourceF != nil {
-		return rm.ReadResourceF(ctx, req)
-	}
-	panic("not implemented")
-}
-
-func (rm *mockResmon) ExistsResource(ctx context.Context,
-	req *pulumirpc.ExistsResourceRequest,
-) (*pulumirpc.ExistsResourceResponse, error) {
-	if rm.ExistsResourceF != nil {
-		return rm.ExistsResourceF(ctx, req)
-	}
-	panic("not implemented")
-}
-
-func (rm *mockResmon) RegisterResource(ctx context.Context,
-	req *pulumirpc.RegisterResourceRequest,
-) (*pulumirpc.RegisterResourceResponse, error) {
-	if rm.RegisterResourceF != nil {
-		return rm.RegisterResourceF(ctx, req)
-	}
-	panic("not implemented")
-}
-
-func (rm *mockResmon) RegisterResourceOutputs(ctx context.Context,
-	req *pulumirpc.RegisterResourceOutputsRequest,
-) (*emptypb.Empty, error) {
-	if rm.RegisterResourceOutputsF != nil {
-		return rm.RegisterResourceOutputsF(ctx, req)
-	}
-	panic("not implemented")
-}
 
 type testRegEvent struct {
 	goal         *pkgresource.Goal
@@ -195,7 +96,7 @@ func fixedProgram(steps []RegisterResourceEvent) deploytest.ProgramFunc {
 				Protect:      g.Protect,
 				Dependencies: g.Dependencies,
 				Provider:     g.Provider,
-				Inputs:       resource.ToResourcePropertyMap(g.Properties),
+				Inputs:       g.Properties,
 				PropertyDeps: g.PropertyDependencies,
 			})
 			if err != nil {
@@ -213,7 +114,7 @@ func fixedProgram(steps []RegisterResourceEvent) deploytest.ProgramFunc {
 					Delete:                  false,
 					ID:                      resp.ID,
 					Inputs:                  resource.ToResourcePropertyMap(g.Properties),
-					Outputs:                 resp.Outputs,
+					Outputs:                 resource.ToResourcePropertyMap(resp.Outputs),
 					Parent:                  g.Parent,
 					Protect:                 protect,
 					Taint:                   false,
@@ -255,7 +156,7 @@ func newTestPluginContext(t testing.TB, program deploytest.ProgramFunc) (*plugin
 	lang := deploytest.NewLanguageRuntime(program)
 	host := deploytest.NewPluginHost(sink, statusSink, lang)
 	return plugin.NewContext(t.Context(), sink, statusSink, host, nil, "", nil, false,
-		nil)
+		nil, nil)
 }
 
 type testProviderSource struct {
@@ -283,16 +184,19 @@ func (s *testProviderSource) GetProvider(ref sdkproviders.Reference) (plugin.Pro
 	return provider, ok
 }
 
-func newProviderEvent(pkg, name string, inputs resource.PropertyMap, parent resource.URN) RegisterResourceEvent {
-	if inputs == nil {
-		inputs = resource.PropertyMap{}
-	}
+func (s *testProviderSource) ParameterizeExtension(
+	context.Context, sdkproviders.Reference, apitype.ExtensionRef, apitype.Extension,
+) error {
+	return errors.New("testProviderSource does not support extensions")
+}
+
+func newProviderEvent(pkg, name string, inputs property.Map, parent resource.URN) RegisterResourceEvent {
 	goal := &pkgresource.Goal{
 		Type:       sdkproviders.MakeProviderType(tokens.Package(pkg)),
 		ID:         "id",
 		Name:       name,
 		Custom:     true,
-		Properties: resource.FromResourcePropertyMap(inputs),
+		Properties: inputs,
 		Parent:     parent,
 	}
 	return &testRegEvent{goal: goal}
@@ -356,7 +260,7 @@ func TestRegisterNoDefaultProviders(t *testing.T) {
 
 	steps := []RegisterResourceEvent{
 		// Register a provider.
-		newProviderEvent("pkgA", "providerA", nil, ""),
+		newProviderEvent("pkgA", "providerA", property.Map{}, ""),
 		// Register a component resource.
 		&testRegEvent{
 			goal: pkgresource.NewGoal{
@@ -369,7 +273,6 @@ func TestRegisterNoDefaultProviders(t *testing.T) {
 				Dependencies:            nil,
 				Provider:                "",
 				InitErrors:              []string{},
-				PropertyDependencies:    nil,
 				DeleteBeforeReplace:     nil,
 				IgnoreChanges:           nil,
 				AdditionalSecretOutputs: nil,
@@ -400,7 +303,6 @@ func TestRegisterNoDefaultProviders(t *testing.T) {
 				Dependencies:            nil,
 				Provider:                providerARef.String(),
 				InitErrors:              []string{},
-				PropertyDependencies:    nil,
 				DeleteBeforeReplace:     nil,
 				IgnoreChanges:           nil,
 				AdditionalSecretOutputs: nil,
@@ -430,7 +332,6 @@ func TestRegisterNoDefaultProviders(t *testing.T) {
 				Dependencies:            nil,
 				Provider:                providerARef.String(),
 				InitErrors:              []string{},
-				PropertyDependencies:    nil,
 				DeleteBeforeReplace:     nil,
 				IgnoreChanges:           nil,
 				AdditionalSecretOutputs: nil,
@@ -450,8 +351,8 @@ func TestRegisterNoDefaultProviders(t *testing.T) {
 			}.Make(),
 		},
 		// Register two more providers.
-		newProviderEvent("pkgA", "providerB", nil, ""),
-		newProviderEvent("pkgC", "providerC", nil, componentURN),
+		newProviderEvent("pkgA", "providerB", property.Map{}, ""),
+		newProviderEvent("pkgC", "providerC", property.Map{}, componentURN),
 		// Register a few resources that use the new providers.
 		&testRegEvent{
 			goal: pkgresource.NewGoal{
@@ -464,7 +365,6 @@ func TestRegisterNoDefaultProviders(t *testing.T) {
 				Dependencies:            nil,
 				Provider:                providerBRef.String(),
 				InitErrors:              []string{},
-				PropertyDependencies:    nil,
 				DeleteBeforeReplace:     nil,
 				IgnoreChanges:           nil,
 				AdditionalSecretOutputs: nil,
@@ -494,7 +394,6 @@ func TestRegisterNoDefaultProviders(t *testing.T) {
 				Dependencies:            nil,
 				Provider:                providerCRef.String(),
 				InitErrors:              []string{},
-				PropertyDependencies:    nil,
 				DeleteBeforeReplace:     nil,
 				IgnoreChanges:           nil,
 				AdditionalSecretOutputs: nil,
@@ -638,7 +537,6 @@ func TestRegisterDefaultProviders(t *testing.T) {
 				Dependencies:            nil,
 				Provider:                "",
 				InitErrors:              []string{},
-				PropertyDependencies:    nil,
 				DeleteBeforeReplace:     nil,
 				IgnoreChanges:           nil,
 				AdditionalSecretOutputs: nil,
@@ -669,7 +567,6 @@ func TestRegisterDefaultProviders(t *testing.T) {
 				Dependencies:            nil,
 				Provider:                "",
 				InitErrors:              []string{},
-				PropertyDependencies:    nil,
 				DeleteBeforeReplace:     nil,
 				IgnoreChanges:           nil,
 				AdditionalSecretOutputs: nil,
@@ -699,7 +596,6 @@ func TestRegisterDefaultProviders(t *testing.T) {
 				Dependencies:            nil,
 				Provider:                "",
 				InitErrors:              []string{},
-				PropertyDependencies:    nil,
 				DeleteBeforeReplace:     nil,
 				IgnoreChanges:           nil,
 				AdditionalSecretOutputs: nil,
@@ -730,7 +626,6 @@ func TestRegisterDefaultProviders(t *testing.T) {
 				Dependencies:            nil,
 				Provider:                "",
 				InitErrors:              []string{},
-				PropertyDependencies:    nil,
 				DeleteBeforeReplace:     nil,
 				IgnoreChanges:           nil,
 				AdditionalSecretOutputs: nil,
@@ -760,7 +655,6 @@ func TestRegisterDefaultProviders(t *testing.T) {
 				Dependencies:            nil,
 				Provider:                "",
 				InitErrors:              []string{},
-				PropertyDependencies:    nil,
 				DeleteBeforeReplace:     nil,
 				HideDiff:                nil,
 				IgnoreChanges:           nil,
@@ -1044,9 +938,8 @@ func TestRegistrationObserverNotResolvedForUnsuccessfulRegisterResource(t *testi
 				})
 			}
 
-			if registration, _, ok := observeRegistration(observer, expectedURN).TryResult(); ok {
-				t.Fatalf("observer should not resolve an unsuccessful registration: %+v", registration)
-			}
+			registration, _, ok := observeRegistration(observer, expectedURN).TryResult()
+			require.False(t, ok, "observer should not resolve an unsuccessful registration: %+v", registration)
 		})
 	}
 }
@@ -1142,8 +1035,8 @@ func TestRegistrationObserverNotResolvedForLocalComponentOnRegister(t *testing.T
 
 	select {
 	case got := <-getterDone:
-		t.Fatalf("observer should not have resolved local component on RegisterResource alone; got %+v err=%v",
-			got.reg, got.err)
+		require.FailNowf(t, "observer should not have resolved local component on RegisterResource alone",
+			"got %+v err=%v", got.reg, got.err)
 	case <-time.After(50 * time.Millisecond):
 		// Expected: still pending.
 	}
@@ -1185,7 +1078,7 @@ func driveIter(t *testing.T, iter SourceIterator, runInfo *EvalRunInfo) {
 		case RegisterResourceOutputsEvent:
 			e.Done()
 		default:
-			t.Fatalf("unexpected event type %T", ev)
+			require.FailNowf(t, "unexpected event type", "%T", ev)
 		}
 	}
 }
@@ -1217,7 +1110,7 @@ func TestRegistrationObserverComponentResolvedAtRegisterResourceOutputs(t *testi
 		if err != nil {
 			return err
 		}
-		return monitor.RegisterResourceOutputs(resp.URN, expectedOutputs)
+		return monitor.RegisterResourceOutputs(resp.URN, resource.FromResourcePropertyMap(expectedOutputs))
 	}
 
 	ctx, err := newTestPluginContext(t, program)
@@ -1305,7 +1198,8 @@ func TestRegistrationObserverRemoteComponentNotResolvedOnRegister(t *testing.T) 
 
 	select {
 	case err := <-done:
-		t.Fatalf("observer should not have resolved a remote component lacking RegisterResourceOutputs; err=%v", err)
+		require.FailNowf(t, "observer should not have resolved a remote component lacking RegisterResourceOutputs",
+			"err=%v", err)
 	case <-time.After(50 * time.Millisecond):
 		// Expected: still pending.
 	}
@@ -1431,7 +1325,7 @@ func TestRegistrationObserverComponentAliasesArePublishedAtROC(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return monitor.RegisterResourceOutputs(resp.URN, expectedOutputs)
+		return monitor.RegisterResourceOutputs(resp.URN, resource.FromResourcePropertyMap(expectedOutputs))
 	}
 
 	ctx, err := newTestPluginContext(t, program)
@@ -1508,18 +1402,21 @@ func TestReadInvokeNoDefaultProviders(t *testing.T) {
 	expectedReads, expectedInvokes := 3, 3
 	program := func(_ plugin.RunInfo, resmon *deploytest.ResourceMonitor) error {
 		// Perform some reads and invokes with explicit provider references.
-		_, _, perr := resmon.ReadResource("pkgA:m:typA", "resA", "id1", "", nil, providerARef.String(), "", "", nil, "", "")
+		_, _, perr := resmon.ReadResource(
+			"pkgA:m:typA", "resA", "id1", "", property.Map{}, providerARef.String(), "", "", nil, "", "")
 		require.NoError(t, perr)
-		_, _, perr = resmon.ReadResource("pkgA:m:typB", "resB", "id1", "", nil, providerBRef.String(), "", "", nil, "", "")
+		_, _, perr = resmon.ReadResource(
+			"pkgA:m:typB", "resB", "id1", "", property.Map{}, providerBRef.String(), "", "", nil, "", "")
 		require.NoError(t, perr)
-		_, _, perr = resmon.ReadResource("pkgC:m:typC", "resC", "id1", "", nil, providerCRef.String(), "", "", nil, "", "")
+		_, _, perr = resmon.ReadResource(
+			"pkgC:m:typC", "resC", "id1", "", property.Map{}, providerCRef.String(), "", "", nil, "", "")
 		require.NoError(t, perr)
 
-		_, _, perr = resmon.Invoke("pkgA:m:funcA", nil, providerARef.String(), "", "")
+		_, _, perr = resmon.Invoke("pkgA:m:funcA", property.Map{}, providerARef.String(), "", "")
 		require.NoError(t, perr)
-		_, _, perr = resmon.Invoke("pkgA:m:funcB", nil, providerBRef.String(), "", "")
+		_, _, perr = resmon.Invoke("pkgA:m:funcB", property.Map{}, providerBRef.String(), "", "")
 		require.NoError(t, perr)
-		_, _, perr = resmon.Invoke("pkgC:m:funcC", nil, providerCRef.String(), "", "")
+		_, _, perr = resmon.Invoke("pkgC:m:funcC", property.Map{}, providerCRef.String(), "", "")
 		require.NoError(t, perr)
 
 		return nil
@@ -1624,18 +1521,18 @@ func TestReadInvokeDefaultProviders(t *testing.T) {
 	expectedReads, expectedInvokes := 3, 3
 	program := func(_ plugin.RunInfo, resmon *deploytest.ResourceMonitor) error {
 		// Perform some reads and invokes with default provider references.
-		_, _, err := resmon.ReadResource("pkgA:m:typA", "resA", "id1", "", nil, "", "", "", nil, "", "")
+		_, _, err := resmon.ReadResource("pkgA:m:typA", "resA", "id1", "", property.Map{}, "", "", "", nil, "", "")
 		require.NoError(t, err)
-		_, _, err = resmon.ReadResource("pkgA:m:typB", "resB", "id1", "", nil, "", "", "", nil, "", "")
+		_, _, err = resmon.ReadResource("pkgA:m:typB", "resB", "id1", "", property.Map{}, "", "", "", nil, "", "")
 		require.NoError(t, err)
-		_, _, err = resmon.ReadResource("pkgC:m:typC", "resC", "id1", "", nil, "", "", "", nil, "", "")
+		_, _, err = resmon.ReadResource("pkgC:m:typC", "resC", "id1", "", property.Map{}, "", "", "", nil, "", "")
 		require.NoError(t, err)
 
-		_, _, err = resmon.Invoke("pkgA:m:funcA", nil, "", "", "")
+		_, _, err = resmon.Invoke("pkgA:m:funcA", property.Map{}, "", "", "")
 		require.NoError(t, err)
-		_, _, err = resmon.Invoke("pkgA:m:funcB", nil, "", "", "")
+		_, _, err = resmon.Invoke("pkgA:m:funcB", property.Map{}, "", "", "")
 		require.NoError(t, err)
-		_, _, err = resmon.Invoke("pkgC:m:funcC", nil, "", "", "")
+		_, _, err = resmon.Invoke("pkgC:m:funcC", property.Map{}, "", "", "")
 		require.NoError(t, err)
 
 		return nil
@@ -1876,25 +1773,27 @@ func TestDisableDefaultProviders(t *testing.T) {
 			program := func(_ plugin.RunInfo, resmon *deploytest.ResourceMonitor) error {
 				aErrorAssert := require.NoError
 				if tt.expectFail {
-					aErrorAssert = require.Error
+					aErrorAssert = require.Error //nolint:forbidigo // pre-existing
 				}
 				var aPkgProvider string
 				if tt.hasExplicit {
 					aPkgProvider = providerARef.String()
 				}
 				// Perform some reads and invokes with explicit provider references.
-				_, _, perr := resmon.ReadResource("pkgA:m:typA", "resA", "id1", "", nil, aPkgProvider, "", "", nil, "", "")
+				_, _, perr := resmon.ReadResource(
+					"pkgA:m:typA", "resA", "id1", "", property.Map{}, aPkgProvider, "", "", nil, "", "")
 				aErrorAssert(t, perr)
-				_, _, perr = resmon.ReadResource("pkgB:m:typB", "resB", "id1", "", nil, providerBRef.String(), "", "", nil, "", "")
+				_, _, perr = resmon.ReadResource(
+					"pkgB:m:typB", "resB", "id1", "", property.Map{}, providerBRef.String(), "", "", nil, "", "")
 				require.NoError(t, perr)
-				_, _, perr = resmon.ReadResource("pkgC:m:typC", "resC", "id1", "", nil, "", "", "", nil, "", "")
+				_, _, perr = resmon.ReadResource("pkgC:m:typC", "resC", "id1", "", property.Map{}, "", "", "", nil, "", "")
 				require.NoError(t, perr)
 
-				_, _, perr = resmon.Invoke("pkgA:m:funcA", nil, aPkgProvider, "", "")
+				_, _, perr = resmon.Invoke("pkgA:m:funcA", property.Map{}, aPkgProvider, "", "")
 				aErrorAssert(t, perr)
-				_, _, perr = resmon.Invoke("pkgB:m:funcB", nil, providerBRef.String(), "", "")
+				_, _, perr = resmon.Invoke("pkgB:m:funcB", property.Map{}, providerBRef.String(), "", "")
 				require.NoError(t, perr)
-				_, _, perr = resmon.Invoke("pkgC:m:funcC", nil, "", "", "")
+				_, _, perr = resmon.Invoke("pkgC:m:funcC", property.Map{}, "", "", "")
 				require.NoError(t, perr)
 
 				return nil
@@ -2240,7 +2139,7 @@ func TestResouceMonitor_remoteComponentResourceOptions(t *testing.T) {
 						},
 					})
 				default:
-					t.Fatalf("unexpected event: %#v", ev)
+					require.FailNowf(t, "unexpected event", "%#v", ev)
 				}
 			}
 
@@ -2282,22 +2181,22 @@ func TestResouceMonitor_remoteComponentResourceOptions(t *testing.T) {
 // 	//  2. Provider pkgC, version 0.18.0
 // 	program := func(_ plugin.RunInfo, resmon *deploytest.ResourceMonitor) error {
 // 		// Triggers pkgA, v0.18.0.
-// 		_, _, err := resmon.ReadResource("pkgA:m:typA", "resA", "id1", "", nil, "", "0.18.0")
+// 		_, _, err := resmon.ReadResource("pkgA:m:typA", "resA", "id1", "", property.Map{}, "", "0.18.0")
 // 		require.NoError(t, err)
 // 		// Uses pkgA's already-instantiated provider.
-// 		_, _, err = resmon.ReadResource("pkgA:m:typB", "resB", "id1", "", nil, "", "0.18.0")
+// 		_, _, err = resmon.ReadResource("pkgA:m:typB", "resB", "id1", "", property.Map{}, "", "0.18.0")
 // 		require.NoError(t, err)
 
 // 		// Triggers pkgC, v0.18.0.
-// 		_, _, err = resmon.ReadResource("pkgC:m:typC", "resC", "id1", "", nil, "", "0.18.0")
+// 		_, _, err = resmon.ReadResource("pkgC:m:typC", "resC", "id1", "", property.Map{}, "", "0.18.0")
 // 		require.NoError(t, err)
 
 // 		// Uses pkgA and pkgC's already-instantiated provider.
-// 		_, _, err = resmon.Invoke("pkgA:m:funcA", nil, "", "0.18.0")
+// 		_, _, err = resmon.Invoke("pkgA:m:funcA", property.Map{}, "", "0.18.0")
 // 		require.NoError(t, err)
-// 		_, _, err = resmon.Invoke("pkgA:m:funcB", nil, "", "0.18.0")
+// 		_, _, err = resmon.Invoke("pkgA:m:funcB", property.Map{}, "", "0.18.0")
 // 		require.NoError(t, err)
-// 		_, _, err = resmon.Invoke("pkgC:m:funcC", nil, "", "0.18.0")
+// 		_, _, err = resmon.Invoke("pkgC:m:funcC", property.Map{}, "", "0.18.0")
 // 		require.NoError(t, err)
 
 // 		return nil
@@ -2645,6 +2544,12 @@ func (ps *providerSourceMock) GetProvider(ref sdkproviders.Reference) (plugin.Pr
 	return ps.Provider, ps.Provider != nil
 }
 
+func (ps *providerSourceMock) ParameterizeExtension(
+	context.Context, sdkproviders.Reference, apitype.ExtensionRef, apitype.Extension,
+) error {
+	return errors.New("providerSourceMock does not support extensions")
+}
+
 var _ ProviderSource = (*providerSourceMock)(nil)
 
 type decrypterMock struct {
@@ -2793,7 +2698,7 @@ func TestRegisterPackageSameExtensionThreeTimesDoesNotDeadlock(t *testing.T) {
 		assert.Equal(t, res.refs[0], res.refs[1])
 		assert.Equal(t, res.refs[0], res.refs[2])
 	case <-time.After(2 * time.Second):
-		t.Fatal("RegisterPackage deadlocked when registering the same extension package three times")
+		require.FailNow(t, "RegisterPackage deadlocked when registering the same extension package three times")
 	}
 }
 
@@ -2803,7 +2708,7 @@ func TestGetDeploymentInfo(t *testing.T) {
 	plugctx, err := plugin.NewContext(t.Context(),
 		&deploytest.NoopSink{}, &deploytest.NoopSink{},
 		deploytest.NewPluginHostF(nil, nil, nil, nil, nil)(),
-		nil, "", nil, false, nil)
+		nil, "", nil, false, nil, nil)
 	require.NoError(t, err)
 
 	plainKey := config.MustMakeKey("test", "region")
@@ -2891,21 +2796,6 @@ func TestSourceEvalServeOptions(t *testing.T) {
 
 func TestEvalSourceIterator(t *testing.T) {
 	t.Parallel()
-	t.Run("Close", func(t *testing.T) {
-		t.Parallel()
-		var called bool
-		iter := &evalSourceIterator{
-			mon: &mockResmon{
-				CancelF: func(context.Context) error {
-					called = true
-					return nil
-				},
-			},
-		}
-		err := iter.Cancel(t.Context())
-		require.NoError(t, err)
-		require.True(t, called)
-	})
 	t.Run("Next", func(t *testing.T) {
 		t.Parallel()
 		t.Run("iter.done", func(t *testing.T) {
@@ -2937,6 +2827,45 @@ func TestEvalSourceIterator(t *testing.T) {
 		assert.ErrorContains(t, err, "EvalSourceIterator aborted")
 		assert.Nil(t, evt)
 	})
+}
+
+func TestParseSourcePositionAbsoluteFileURI(t *testing.T) {
+	t.Parallel()
+
+	root := "/app"
+	uri := "file:///app/my%20program.ts"
+	if runtime.GOOS == "windows" {
+		root = `C:\app`
+		uri = "file:///C:/app/my%20program.ts"
+	}
+	positions := newSourcePositions(root)
+	position, err := positions.parseSourcePosition(&pulumirpc.SourcePosition{
+		Uri: uri, Line: 12, Column: 3,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "project:///my%20program.ts#12,3", position)
+}
+
+func TestParseSourcePositionSymlinkedProjectRoot(t *testing.T) {
+	t.Parallel()
+
+	projectRoot, err := filepath.EvalSymlinks(t.TempDir())
+	require.NoError(t, err)
+	alias := filepath.Join(t.TempDir(), "project")
+	err = os.Symlink(projectRoot, alias)
+	if err != nil && runtime.GOOS == "windows" {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	require.NoError(t, err)
+
+	positions := newSourcePositions(alias)
+	for _, root := range []string{alias, projectRoot} {
+		filename := filepath.ToSlash(filepath.Join(root, "main.go"))
+		uri := (&url.URL{Scheme: "file", Path: "/" + strings.TrimPrefix(filename, "/")}).String()
+		position, err := positions.parseSourcePosition(&pulumirpc.SourcePosition{Uri: uri, Line: 12})
+		require.NoError(t, err)
+		assert.Equal(t, "project:///main.go#12", position, "source path %s", filename)
+	}
 }
 
 func TestParseSourcePosition(t *testing.T) {
@@ -3035,7 +2964,7 @@ func TestInvoke(t *testing.T) {
 		plugctx, err := plugin.NewContext(t.Context(),
 			&deploytest.NoopSink{}, &deploytest.NoopSink{},
 			deploytest.NewPluginHostF(nil, nil, nil, nil, nil)(),
-			nil, "", nil, false, nil)
+			nil, "", nil, false, nil, nil)
 		require.NoError(t, err)
 
 		providerRegChan := make(chan *registerResourceEvent, 1)
@@ -3093,7 +3022,7 @@ func TestInvoke(t *testing.T) {
 		plugctx, err := plugin.NewContext(t.Context(),
 			&deploytest.NoopSink{}, &deploytest.NoopSink{},
 			deploytest.NewPluginHostF(nil, nil, nil, nil, nil)(),
-			nil, "", nil, false, nil)
+			nil, "", nil, false, nil, nil)
 		require.NoError(t, err)
 
 		providerRegChan := make(chan *registerResourceEvent, 1)
@@ -3172,7 +3101,7 @@ func TestCall(t *testing.T) {
 		plugctx, err := plugin.NewContext(t.Context(),
 			&deploytest.NoopSink{}, &deploytest.NoopSink{},
 			deploytest.NewPluginHostF(nil, nil, nil, nil, nil)(),
-			nil, "", nil, false, nil)
+			nil, "", nil, false, nil, nil)
 		require.NoError(t, err)
 
 		providerRegChan := make(chan *registerResourceEvent, 1)
@@ -3244,7 +3173,7 @@ func TestCall(t *testing.T) {
 		plugctx, err := plugin.NewContext(t.Context(),
 			&deploytest.NoopSink{}, &deploytest.NoopSink{},
 			deploytest.NewPluginHostF(nil, nil, nil, nil, nil)(),
-			nil, "", nil, false, nil)
+			nil, "", nil, false, nil, nil)
 		require.NoError(t, err)
 
 		providerRegChan := make(chan *registerResourceEvent, 1)
@@ -3318,10 +3247,9 @@ func TestCall(t *testing.T) {
 			close(cancel)
 		}()
 
-		args, err := plugin.MarshalProperties(resource.PropertyMap{
-			"test": resource.NewProperty("test-value"),
-		}, plugin.MarshalOptions{})
-		require.NoError(t, err)
+		args := propertyrpc.Marshal(property.NewMap(map[string]property.Value{
+			"test": property.New("test-value"),
+		}))
 
 		_, err = mon.Call(t.Context(), &pulumirpc.ResourceCallRequest{
 			Tok:     "pkgA:index:func",
@@ -3347,7 +3275,7 @@ func TestCall(t *testing.T) {
 		plugctx, err := plugin.NewContext(t.Context(),
 			&deploytest.NoopSink{}, &deploytest.NoopSink{},
 			deploytest.NewPluginHostF(nil, nil, nil, nil, nil)(),
-			nil, "", nil, false, nil)
+			nil, "", nil, false, nil, nil)
 		require.NoError(t, err)
 
 		providerRegChan := make(chan *registerResourceEvent, 1)
@@ -3388,10 +3316,9 @@ func TestCall(t *testing.T) {
 		}, providerRegChan, nil, nil, nil, nil, nil, nil, opentracing.SpanFromContext(t.Context()))
 		require.NoError(t, err)
 
-		args, err := plugin.MarshalProperties(resource.PropertyMap{
-			"test": resource.NewProperty("test-value"),
-		}, plugin.MarshalOptions{})
-		require.NoError(t, err)
+		args := propertyrpc.Marshal(property.NewMap(map[string]property.Value{
+			"test": property.New("test-value"),
+		}))
 
 		_, err = mon.Call(t.Context(), &pulumirpc.ResourceCallRequest{
 			Tok:     "pkgA:index:func",
@@ -3413,7 +3340,7 @@ func TestCall(t *testing.T) {
 		plugctx, err := plugin.NewContext(t.Context(),
 			&deploytest.NoopSink{}, &deploytest.NoopSink{},
 			deploytest.NewPluginHostF(nil, nil, nil, nil, nil)(),
-			nil, "", nil, false, nil)
+			nil, "", nil, false, nil, nil)
 		require.NoError(t, err)
 
 		providerRegChan := make(chan *registerResourceEvent, 1)
@@ -3470,10 +3397,9 @@ func TestCall(t *testing.T) {
 		}, providerRegChan, nil, nil, nil, nil, nil, nil, opentracing.SpanFromContext(t.Context()))
 		require.NoError(t, err)
 
-		args, err := plugin.MarshalProperties(resource.PropertyMap{
-			"test": resource.NewProperty("test-value"),
-		}, plugin.MarshalOptions{})
-		require.NoError(t, err)
+		args := propertyrpc.Marshal(property.NewMap(map[string]property.Value{
+			"test": property.New("test-value"),
+		}))
 
 		res, err := mon.Call(t.Context(), &pulumirpc.ResourceCallRequest{
 			Tok:     "pkgA:index:func",
@@ -3643,7 +3569,7 @@ func TestRegisterResource(t *testing.T) {
 		_, err := rm.RegisterResource(t.Context(), &pulumirpc.RegisterResourceRequest{
 			StateMigrations: []*pulumirpc.Callback{{}},
 		})
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Equal(t, codes.FailedPrecondition, status.Code(err))
 		assert.ErrorContains(t, err, "state migrations are not supported by this deployment")
 	})
@@ -4145,16 +4071,11 @@ func TestValidationFailures(t *testing.T) {
 			},
 		}
 
-		props := resource.PropertyMap{
-			"testproperty": resource.NewPropertyValue("testvalue"),
-			"nested": resource.NewProperty(
-				[]resource.PropertyValue{resource.NewPropertyValue("nestedvalue")},
-			),
-			"secretproperty": resource.MakeSecret(resource.NewPropertyValue("secretvalue")),
-		}
-
-		marshalledProps, err := plugin.MarshalProperties(props, plugin.MarshalOptions{KeepSecrets: true})
-		require.NoError(t, err)
+		marshalledProps := propertyrpc.Marshal(property.NewMap(map[string]property.Value{
+			"testproperty":   property.New("testvalue"),
+			"nested":         property.New(property.NewArray([]property.Value{property.New("nestedvalue")})),
+			"secretproperty": property.New("secretvalue").WithSecret(true),
+		}))
 
 		req := &pulumirpc.RegisterResourceRequest{
 			Version: "1.0.0",
@@ -4163,97 +4084,157 @@ func TestValidationFailures(t *testing.T) {
 			Remote:  true,
 			Object:  marshalledProps,
 		}
-		_, err = rm.RegisterResource(t.Context(), req)
+		_, err := rm.RegisterResource(t.Context(), req)
 		assert.ErrorContains(t, err, "resource monitor shut down")
 		assert.Equal(t, c.expectedStderr, stderr.String())
 		assert.Equal(t, "", stdout.String())
 	}
 }
 
-func TestDowngradeOutputValues(t *testing.T) {
+type constructShutdownProvider struct {
+	pulumirpc.UnimplementedResourceProviderServer
+	construct func(context.Context) error
+}
+
+func (p constructShutdownProvider) Configure(
+	context.Context, *pulumirpc.ConfigureRequest,
+) (*pulumirpc.ConfigureResponse, error) {
+	return &pulumirpc.ConfigureResponse{AcceptSecrets: true}, nil
+}
+
+func (p constructShutdownProvider) Construct(
+	ctx context.Context, _ *pulumirpc.ConstructRequest,
+) (*pulumirpc.ConstructResponse, error) {
+	return nil, p.construct(ctx)
+}
+
+func TestConstructAlreadyReported(t *testing.T) {
 	t.Parallel()
-
-	cases := []struct {
-		name     string
-		input    resource.PropertyMap
-		expected resource.PropertyMap
+	const message = "resource monitor shut down"
+	const trailer = "pulumi-error-already-reported"
+	for _, tt := range []struct {
+		name        string
+		marked      bool
+		cancelFirst bool
+		wantCode    codes.Code
+		wantReport  bool
 	}{
-		{
-			"plain",
-			resource.PropertyMap{
-				"foo": resource.NewProperty("hello"),
-				"bar": resource.NewProperty(42.0),
-			},
-			resource.PropertyMap{
-				"foo": resource.NewProperty("hello"),
-				"bar": resource.NewProperty(42.0),
-			},
-		},
-		{
-			"secret",
-			resource.PropertyMap{
-				"foo": resource.MakeSecret(resource.NewProperty("hello")),
-			},
-			resource.PropertyMap{
-				"foo": resource.MakeSecret(resource.NewProperty("hello")),
-			},
-		},
-		{
-			"output",
-			resource.PropertyMap{
-				"foo": resource.NewProperty(resource.Output{
-					Element: resource.NewProperty("hello"),
-					Known:   true,
-				}),
-			},
-			resource.PropertyMap{
-				"foo": resource.NewProperty("hello"),
-			},
-		},
-		{
-			"secret output",
-			resource.PropertyMap{
-				"foo": resource.NewProperty(resource.Output{
-					Element: resource.NewProperty("hello"),
-					Known:   true,
-					Secret:  true,
-				}),
-			},
-			resource.PropertyMap{
-				"foo": resource.MakeSecret(resource.NewProperty("hello")),
-			},
-		},
-		{
-			"unknown output",
-			resource.PropertyMap{
-				"foo": resource.NewProperty(resource.Output{}),
-			},
-			resource.PropertyMap{
-				"foo": resource.MakeComputed(resource.NewProperty("")),
-			},
-		},
-		{
-			"unknown resource reference",
-			resource.PropertyMap{
-				"foo": resource.NewProperty(resource.ResourceReference{
-					URN: "urn:pulumi:stack::project::package:module:resource::name",
-					ID:  resource.NewProperty(resource.Output{}),
-				}),
-			},
-			resource.PropertyMap{
-				"foo": resource.NewProperty(resource.ResourceReference{
-					URN: "urn:pulumi:stack::project::package:module:resource::name",
-					ID:  resource.MakeComputed(resource.NewProperty("")),
-				}),
-			},
-		},
-	}
-
-	for _, tt := range cases {
+		{name: "marked error arrives first", marked: true, wantCode: codes.Canceled},
+		{name: "monitor cancellation arrives first", marked: true, cancelFirst: true, wantCode: codes.Unavailable},
+		{name: "unmarked cancellation is reported", wantCode: codes.Unknown, wantReport: true},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			actual := downgradeOutputValues(tt.input)
-			assert.Equal(t, tt.expected, actual)
+			ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+			defer stop()
+			listener := bufconn.Listen(1024 * 1024)
+			conn, err := grpc.NewClient("passthrough:///construct-test",
+				grpc.WithTransportCredentials(insecure.NewCredentials()),
+				grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+					return listener.DialContext(ctx)
+				}),
+			)
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, conn.Close()) })
+			provider := plugin.NewProviderWithClient(nil, pulumirpc.NewResourceProviderClient(conn), false)
+			var stdout, stderr bytes.Buffer
+			cancel := make(chan bool)
+			abort := make(chan bool, 1)
+			monitor := &resmon{
+				diagnostics: diagtest.MockSink(&stdout, &stderr),
+				cancel:      cancel,
+				abortChan:   abort,
+				providers:   &providerSourceMock{Provider: provider},
+			}
+			server := grpc.NewServer()
+			serveDone := make(chan error, 1)
+			t.Cleanup(func() {
+				server.Stop()
+				require.NoError(t, <-serveDone)
+			})
+			pulumirpc.RegisterResourceMonitorServer(server, monitor)
+			pulumirpc.RegisterResourceProviderServer(server, constructShutdownProvider{
+				construct: func(ctx context.Context) error {
+					if tt.marked {
+						if err := grpc.SetTrailer(ctx, metadata.Pairs(trailer, "true")); err != nil {
+							return err
+						}
+					}
+					if tt.cancelFirst {
+						close(cancel)
+					}
+					return status.Error(codes.Canceled, message)
+				},
+			})
+			go func() { serveDone <- server.Serve(listener) }()
+			_, err = provider.Configure(ctx, plugin.ConfigureRequest{Type: new(tokens.Type("pulumi:providers:test"))})
+			require.NoError(t, err)
+			var trailers metadata.MD
+			_, err = pulumirpc.NewResourceMonitorClient(conn).RegisterResource(ctx, &pulumirpc.RegisterResourceRequest{
+				Type:     "test:index:Outer",
+				Name:     "outer",
+				Remote:   true,
+				Provider: "urn:pulumi:stack::project::pulumi:providers:test::default::id",
+			}, grpc.Trailer(&trailers))
+			require.ErrorContains(t, err, message)
+			assert.Equal(t, tt.wantCode, status.Code(err))
+			assert.Contains(t, trailers.Get(trailer), "true")
+			if tt.wantReport {
+				assert.Contains(t, stderr.String(), "resource 'outer' has a problem: "+message)
+				require.Len(t, abort, 1)
+			} else {
+				assert.Empty(t, stderr.String())
+				require.Len(t, abort, 0, "reporting the same failure again would request another abort")
+			}
+		})
+	}
+}
+
+func TestUpgradeOutputValues(t *testing.T) {
+	t.Parallel()
+
+	a := resource.URN("urn:pulumi:stack::project::pkg:mod:Resource::a")
+	b := resource.URN("urn:pulumi:stack::project::pkg:mod:Resource::b")
+	c := resource.URN("urn:pulumi:stack::project::pkg:mod:Resource::c")
+	value := property.New("value").WithDependencies([]resource.URN{a})
+	nested := property.New(map[string]property.Value{"value": value})
+	array := property.New([]property.Value{value})
+	outer := nested.WithDependencies([]resource.URN{b})
+
+	for _, tt := range []struct {
+		name     string
+		input    property.Value
+		deps     []resource.URN
+		expected property.Value
+	}{
+		{"no declared dependencies", nested, nil, nested},
+		{"existing dependency", value, []resource.URN{a}, value},
+		{"nested object dependency", nested, []resource.URN{a}, nested},
+		{"nested array dependency", array, []resource.URN{a}, array},
+		{"outer and nested dependencies", outer, []resource.URN{a, b}, outer},
+		{"missing dependency", property.New("value"), []resource.URN{a}, value},
+		{
+			"missing dependency preserves outer and nested dependencies",
+			outer,
+			[]resource.URN{c},
+			outer.WithDependencies([]resource.URN{b, c}),
+		},
+		{
+			"partially represented dependencies",
+			outer,
+			[]resource.URN{a, c},
+			outer.WithDependencies([]resource.URN{a, b, c}),
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			input := property.NewMap(map[string]property.Value{"wrapper": tt.input})
+			actual := upgradeOutputValues(input, map[resource.PropertyKey]mapset.Set[resource.URN]{
+				"wrapper": mapset.NewSet(tt.deps...),
+			})
+			assert.True(t, tt.expected.Equals(actual.Get("wrapper")),
+				"expected %v, got %v", tt.expected, actual.Get("wrapper"))
 		})
 	}
 }
@@ -4270,10 +4251,60 @@ func TestConfigLogValue(t *testing.T) {
 
 	m := configLogValue(cfg, []config.Key{secretKey})
 
-	require.True(t, m[resource.PropertyKey(secretKey.String())].IsSecret())
-	require.Equal(t, "us-west-2", m[resource.PropertyKey(plainKey.String())].StringValue())
+	require.True(t, m.Get(secretKey.String()).IsSecret())
+	require.Equal(t, "us-west-2", m.Get(plainKey.String()).AsString())
 
-	redacted := m.RedactedLogValue().Any().(resource.PropertyMap)
-	require.Equal(t, "[secret]", redacted[resource.PropertyKey(secretKey.String())].StringValue())
-	require.Equal(t, "us-west-2", redacted[resource.PropertyKey(plainKey.String())].StringValue())
+	redacted := m.RedactedLogValue().Any().(property.Map)
+	require.Equal(t, "[secret]", redacted.Get(secretKey.String()).AsString())
+	require.Equal(t, "us-west-2", redacted.Get(plainKey.String()).AsString())
+}
+
+func TestRegistrationTraceBoundaries(t *testing.T) {
+	t.Parallel()
+	positions := newSourcePositions("/project")
+	request := func(file, module, origin string) *pulumirpc.RegisterResourceRequest {
+		pos := &pulumirpc.SourcePosition{Uri: "file:///project/" + file, Line: 2}
+		return &pulumirpc.RegisterResourceRequest{
+			SourcePosition: pos,
+			StackTrace: &pulumirpc.StackTrace{Frames: []*pulumirpc.StackFrame{
+				{Module: "pulumi.runtime.resource", Origin: "pulumi"},
+				{Pc: pos, Module: module, Origin: origin},
+			}},
+		}
+	}
+	outer := positions.recordParentRequest(request("main.py", "__main__", ""),
+		&apitype.StackTraceBoundaryV1{
+			Kind: apitype.StackTraceBoundaryKindConstruct, ResourceType: "test:index:Outer", ResourceName: "outer",
+		})
+	defer outer.Release()
+	innerRequest := request("outer.py", "provider.outer", "")
+	innerRequest.ParentStackTraceHandle = outer.value
+	inner := positions.recordParentRequest(innerRequest,
+		&apitype.StackTraceBoundaryV1{
+			Kind: apitype.StackTraceBoundaryKindConstruct, ResourceType: "test:index:Inner", ResourceName: "inner",
+		})
+	defer inner.Release()
+	child := request("inner.py", "provider.inner", "")
+	child.ParentStackTraceHandle = inner.value
+	_, frames := positions.getFromRequest(child)
+	require.Len(t, frames, 6)
+	locations := make([]string, 0, len(frames))
+	for _, frame := range frames {
+		locations = append(locations, frame.SourcePosition)
+	}
+	assert.Equal(t, []string{
+		"", "project:///inner.py#2", "", "project:///outer.py#2", "", "project:///main.py#2",
+	}, locations)
+	assert.Equal(t, apitype.StackFrameOriginPulumi, frames[0].Origin)
+	assert.Empty(t, frames[0].SourcePosition)
+	assert.Equal(t, "inner", frames[0].Boundary.ResourceName)
+	assert.Equal(t, "outer", frames[2].Boundary.ResourceName)
+	assert.Equal(t, apitype.StackTraceBoundaryKindProgram, frames[4].Boundary.Kind)
+	assert.Equal(t, "project:///outer.py#2", frames[2].Boundary.CallSite)
+	assert.Equal(t, "provider.inner", frames[1].Module)
+	assert.Equal(t, "__main__", frames[5].Module)
+	// Reusing the parent capture must not mutate its earlier sections.
+	_, again := positions.getFromRequest(innerRequest)
+	assert.Equal(t, "outer", again[0].Boundary.ResourceName)
+	assert.Equal(t, apitype.StackTraceBoundaryKindProgram, again[2].Boundary.Kind)
 }

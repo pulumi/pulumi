@@ -22,10 +22,10 @@ import (
 
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 
-	"github.com/mitchellh/copystructure"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"pgregory.net/rapid"
 )
@@ -59,9 +59,9 @@ type ResourceSpec struct {
 
 // Creates a ResourceSpec from the given pkgresource.State.
 func FromResource(r *pkgresource.State) *ResourceSpec {
-	deps := copystructure.Must(copystructure.Copy(r.Dependencies)).([]resource.URN)
-	propDeps := copystructure.Must(copystructure.Copy(r.PropertyDependencies)).(map[resource.PropertyKey][]resource.URN)
-	aliases := copystructure.Must(copystructure.Copy(r.Aliases)).([]resource.URN)
+	deps := slices.Clone(r.Dependencies)
+	propDeps := slice.CloneMap(r.PropertyDependencies)
+	aliases := slices.Clone(r.Aliases)
 
 	return &ResourceSpec{
 		Project:              r.URN.Project(),
@@ -86,9 +86,9 @@ func FromResource(r *pkgresource.State) *ResourceSpec {
 
 // Creates a ResourceSpec from the given ResourceV3.
 func FromResourceV3(r apitype.ResourceV3) *ResourceSpec {
-	deps := copystructure.Must(copystructure.Copy(r.Dependencies)).([]resource.URN)
-	propDeps := copystructure.Must(copystructure.Copy(r.PropertyDependencies)).(map[resource.PropertyKey][]resource.URN)
-	aliases := copystructure.Must(copystructure.Copy(r.Aliases)).([]resource.URN)
+	deps := slices.Clone(r.Dependencies)
+	propDeps := slice.CloneMap(r.PropertyDependencies)
+	aliases := slices.Clone(r.Aliases)
 
 	return &ResourceSpec{
 		Project:              r.URN.Project(),
@@ -137,10 +137,10 @@ func (r *ResourceSpec) URN() resource.URN {
 
 // Copy returns a deep copy of this ResourceSpec.
 func (r *ResourceSpec) Copy() *ResourceSpec {
-	deps := copystructure.Must(copystructure.Copy(r.Dependencies)).([]resource.URN)
-	propDeps := copystructure.Must(copystructure.Copy(r.PropertyDependencies)).(map[resource.PropertyKey][]resource.URN)
-	aliases := copystructure.Must(copystructure.Copy(r.Aliases)).([]resource.URN)
-	tags := copystructure.Must(copystructure.Copy(r.Tags)).(map[string]bool)
+	deps := slices.Clone(r.Dependencies)
+	propDeps := slice.CloneMap(r.PropertyDependencies)
+	aliases := slices.Clone(r.Aliases)
+	tags := maps.Clone(r.Tags)
 
 	var protect *bool
 	if r.Protect != nil {
@@ -170,9 +170,9 @@ func (r *ResourceSpec) Copy() *ResourceSpec {
 
 // Returns a pkgresource.State representation of this ResourceSpec, suitable for inclusion in e.g. a snapshot.
 func (r *ResourceSpec) AsResource() *pkgresource.State {
-	deps := copystructure.Must(copystructure.Copy(r.Dependencies)).([]resource.URN)
-	propDeps := copystructure.Must(copystructure.Copy(r.PropertyDependencies)).(map[resource.PropertyKey][]resource.URN)
-	aliases := copystructure.Must(copystructure.Copy(r.Aliases)).([]resource.URN)
+	deps := slices.Clone(r.Dependencies)
+	propDeps := slice.CloneMap(r.PropertyDependencies)
+	aliases := slices.Clone(r.Aliases)
 
 	tags := strings.Join(slices.Sorted(maps.Keys(r.Tags)), ", ")
 	s := &pkgresource.State{

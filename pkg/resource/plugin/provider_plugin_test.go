@@ -139,14 +139,13 @@ func TestAnnotateSecretsDifferentProperties(t *testing.T) {
 
 	got := annotateSecrets(to, from)
 
-	got.All(func(key string, val property.Value) bool {
+	for key, val := range got.All() {
 		fromVal, fromHas := from.GetOk(key)
 		if !fromHas {
-			return true
+			continue
 		}
 		assert.Truef(t, fromVal.Equals(val), "expected properties %s to be equal", key)
-		return true
-	})
+	}
 
 	_, has := got.GetOk("extraFromValue")
 	assert.Falsef(t, has, "to should not have a key named extraFromValue, it was not present before annotating secrets")
@@ -837,7 +836,7 @@ func newTestContext(t testing.TB) *Context {
 		t.Context(),
 		sink, sink,
 		// The tests using this context wire up in-process stub clients, so the host is never used.
-		&MockHost{}, nil /* source */, cwd, nil /* options */, false, nil /* span */)
+		&MockHost{}, nil /* source */, cwd, nil /* options */, false, nil, nil /* span */)
 	require.NoError(t, err, "build context")
 
 	return ctx
@@ -846,6 +845,7 @@ func newTestContext(t testing.TB) *Context {
 type stubClient struct {
 	pulumirpc.ResourceProviderClient
 
+	CheckConfig2F  func(*pulumirpc.CheckConfigRequest) (*pulumirpc.CheckConfigResponse, error)
 	DiffConfigF    func(*pulumirpc.DiffRequest) (*pulumirpc.DiffResponse, error)
 	ConstructF     func(*pulumirpc.ConstructRequest) (*pulumirpc.ConstructResponse, error)
 	ConfigureF     func(*pulumirpc.ConfigureRequest) (*pulumirpc.ConfigureResponse, error)
@@ -878,6 +878,17 @@ func (c *stubClient) Construct(
 		return f(req)
 	}
 	return c.ResourceProviderClient.Construct(ctx, req, opts...)
+}
+
+func (c *stubClient) CheckConfig2(
+	ctx context.Context,
+	req *pulumirpc.CheckConfigRequest,
+	opts ...grpc.CallOption,
+) (*pulumirpc.CheckConfigResponse, error) {
+	if f := c.CheckConfig2F; f != nil {
+		return f(req)
+	}
+	return c.ResourceProviderClient.CheckConfig2(ctx, req, opts...)
 }
 
 func (c *stubClient) Configure(
@@ -1133,7 +1144,7 @@ func TestProvider_List_YieldsStreamError(t *testing.T) {
 		}
 		gotItems = append(gotItems, item)
 	}
-	require.Error(t, gotErr)
+	require.Error(t, gotErr) //nolint:forbidigo // pre-existing
 	assert.Contains(t, gotErr.Error(), "upstream blew up")
 	assert.Empty(t, gotItems)
 }
@@ -1178,7 +1189,7 @@ func TestProvider_List_EarlyBreakCancelsRPC(t *testing.T) {
 		break
 	}
 
-	assert.Error(t, rpcCtx.Err(), "context should be cancelled after early break")
+	assert.Error(t, rpcCtx.Err(), "context should be cancelled after early break") //nolint:forbidigo // pre-existing
 	assert.ErrorIs(t, rpcCtx.Err(), context.Canceled)
 }
 
@@ -1416,7 +1427,7 @@ func TestGetProviderAttachPort(t *testing.T) {
 		t.Setenv("PULUMI_DEBUG_PROVIDERS", "aws:port")
 		aws := tokens.Package("aws")
 		port, err := GetProviderAttachPort(aws)
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		require.Nil(t, port)
 	})
 }

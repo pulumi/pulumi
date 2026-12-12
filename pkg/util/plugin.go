@@ -27,11 +27,13 @@ import (
 // bundled with the `pulumi` binary and must be downloaded on demand.
 var knownLanguageRuntimes = map[string]semver.Version{
 	// renovate: datasource=github-releases depName=pulumi/pulumi-hcl extractVersion=^v(?<version>.+)$
-	"hcl": semver.MustParse("0.18.8"),
+	"hcl": semver.MustParse("0.20.5"),
 	// renovate: datasource=github-releases depName=pulumi/pulumi-java extractVersion=^v(?<version>.+)$
-	"java": semver.MustParse("1.37.8"),
+	"java": semver.MustParse("1.40.5"),
 	// renovate: datasource=github-releases depName=pulumi/pulumi-policy-opa extractVersion=^v(?<version>.+)$
 	"opa": semver.MustParse("1.1.3"),
+	// renovate: datasource=github-releases depName=pulumi/pulumi-yaml extractVersion=^v(?<version>.+)$
+	"yaml": semver.MustParse("1.39.2"),
 }
 
 // knownLanguageRuntimeURLs locates language runtimes whose releases are not in the default

@@ -30,13 +30,13 @@ type Options struct {
 	Stderr io.Writer
 	// Stdin, when non-nil, is connected to the child process' stdin.
 	Stdin io.Reader
-	// Delete all resources in the stack
+	// Remove all resources from the stack's state
 	All bool
 	// Colorize output. Choices are: always, never, raw, auto
 	Color string
 	// Disable integrity checking of checkpoint files
 	DisableIntegrityChecking bool
-	// Force deletion of protected resources
+	// Force removal of protected resources
 	Force bool
 	// Show fully-qualified stack names
 	FullyQualifyStackNames bool
@@ -52,7 +52,7 @@ type Options struct {
 	Profiling string
 	// The name of the stack to operate on. Defaults to the current stack
 	Stack string
-	// Delete the URN and all its dependents
+	// Remove the URN and all its dependents
 	TargetDependents bool
 	// Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
 	Tracing string

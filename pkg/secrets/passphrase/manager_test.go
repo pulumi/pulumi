@@ -51,7 +51,7 @@ func TestPassphraseManagerIncorrectPassphraseReturnsErrorCrypter(t *testing.T) {
 
 	ptesting.Unsetenv(t, "PULUMI_CONFIG_PASSPHRASE_FILE")
 
-	manager, err := NewPromptingPassphraseSecretsManagerFromState([]byte(state))
+	manager, err := NewPromptingPassphraseSecretsManagerFromState(t.Context(), []byte(state))
 	require.NoError(t, err) // even if we pass the wrong provider, we should get a lockedPassphraseProvider
 
 	state, err := json.Marshal(localSecretsManagerState{
@@ -72,8 +72,8 @@ func TestPassphraseManagerIncorrectStateReturnsError(t *testing.T) {
 
 	ptesting.Unsetenv(t, "PULUMI_CONFIG_PASSPHRASE_FILE")
 
-	_, err := NewPromptingPassphraseSecretsManagerFromState([]byte(brokenState))
-	assert.Error(t, err)
+	_, err := NewPromptingPassphraseSecretsManagerFromState(t.Context(), []byte(brokenState))
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 }
 
 func TestPassphraseManagerCorrectPassphraseReturnsSecretsManager(t *testing.T) {
@@ -83,7 +83,7 @@ func TestPassphraseManagerCorrectPassphraseReturnsSecretsManager(t *testing.T) {
 
 	ptesting.Unsetenv(t, "PULUMI_CONFIG_PASSPHRASE_FILE")
 
-	sm, err := NewPromptingPassphraseSecretsManagerFromState([]byte(state))
+	sm, err := NewPromptingPassphraseSecretsManagerFromState(t.Context(), []byte(state))
 	require.NoError(t, err)
 	require.NotNil(t, sm)
 }
@@ -95,7 +95,7 @@ func TestPassphraseManagerNoEnvironmentVariablesReturnsError(t *testing.T) {
 	ptesting.Unsetenv(t, "PULUMI_CONFIG_PASSPHRASE")
 	ptesting.Unsetenv(t, "PULUMI_CONFIG_PASSPHRASE_FILE")
 
-	_, err := NewPromptingPassphraseSecretsManagerFromState([]byte(state))
+	_, err := NewPromptingPassphraseSecretsManagerFromState(t.Context(), []byte(state))
 	assert.ErrorContains(t, err, "passphrase must be set with "+
 		"PULUMI_CONFIG_PASSPHRASE or PULUMI_CONFIG_PASSPHRASE_FILE environment variables")
 }
@@ -107,7 +107,7 @@ func TestPassphraseManagerEmptyPassphraseIsValid(t *testing.T) {
 
 	ptesting.Unsetenv(t, "PULUMI_CONFIG_PASSPHRASE_FILE")
 
-	sm, err := NewPromptingPassphraseSecretsManagerFromState([]byte(state))
+	sm, err := NewPromptingPassphraseSecretsManagerFromState(t.Context(), []byte(state))
 	require.NoError(t, err)
 	require.NotNil(t, sm)
 }
@@ -125,7 +125,7 @@ func TestPassphraseManagerCorrectPassfileReturnsSecretsManager(t *testing.T) {
 
 	t.Setenv("PULUMI_CONFIG_PASSPHRASE_FILE", tmpFile.Name())
 
-	sm, err := NewPromptingPassphraseSecretsManagerFromState([]byte(state))
+	sm, err := NewPromptingPassphraseSecretsManagerFromState(t.Context(), []byte(state))
 	require.NoError(t, err)
 	require.NotNil(t, sm)
 }
@@ -137,7 +137,7 @@ func TestPassphraseManagerEmptyPassfileReturnsError(t *testing.T) {
 
 	t.Setenv("PULUMI_CONFIG_PASSPHRASE_FILE", "")
 
-	_, err := NewPromptingPassphraseSecretsManagerFromState([]byte(state))
+	_, err := NewPromptingPassphraseSecretsManagerFromState(t.Context(), []byte(state))
 	assert.ErrorContains(t, err, "passphrase must be set with "+
 		"PULUMI_CONFIG_PASSPHRASE or PULUMI_CONFIG_PASSPHRASE_FILE environment variables")
 }

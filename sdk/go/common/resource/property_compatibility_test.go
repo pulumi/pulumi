@@ -124,6 +124,20 @@ func TestDiffCompatibility(t *testing.T) {
 	})
 }
 
+func TestDiffRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	rapid.Check(t, func(t *rapid.T) {
+		a := pTest.Map(10).Draw(t, "round-trip value a")
+		b := pTest.Map(10).Draw(t, "round-trip value b")
+
+		source := a.Diff(b)
+		roundTripped := resource.FromResourceObjectDiff(resource.ToResourceObjectDiff(source))
+
+		assert.Equal(t, source, roundTripped)
+	})
+}
+
 func TestDiffCompatibilityWrappedValues(t *testing.T) {
 	t.Parallel()
 
