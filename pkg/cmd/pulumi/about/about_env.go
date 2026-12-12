@@ -21,6 +21,7 @@ package about
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -40,10 +41,21 @@ func newAboutEnvCmd() *cobra.Command {
 				Headers: []string{"Variable", "Description", "Value"},
 			}
 			var foundError bool
+			// The same flag is declared on many commands, so each PULUMI_OPTION_*
+			// name is registered once per command. Keep the first declaration.
+			seenOption := map[string]struct{}{}
+			optionPrefix := declared.Prefix + "OPTION_"
 			for _, v := range declared.Variables() {
+				name := v.Name()
+				if strings.HasPrefix(name, optionPrefix) {
+					if _, ok := seenOption[name]; ok {
+						continue
+					}
+					seenOption[name] = struct{}{}
+				}
 				foundError = foundError || emitEnvVarDiag(v)
 				table.Rows = append(table.Rows, cmdutil.TableRow{
-					Columns: []string{v.Name(), v.Description, v.Value.String()},
+					Columns: []string{name, v.Description, v.Value.String()},
 				})
 			}
 			ui.FprintTable(cmd.OutOrStdout(), table, nil)
