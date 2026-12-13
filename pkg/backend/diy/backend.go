@@ -555,7 +555,7 @@ func (b *diyBackend) guessProject(ctx context.Context, old *diyBackendReference)
 			if err != nil {
 				return tokens.ProjectName{}, fmt.Errorf("parse project name: %w", err)
 			}
-			return projName, nil
+			return projName, nil //nolint:staticcheck // We intentionally return after the first resource
 		}
 	}
 	return tokens.ProjectName{}, nil
