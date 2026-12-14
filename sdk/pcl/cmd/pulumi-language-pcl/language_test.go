@@ -15,81 +15,93 @@
 package main
 
 import (
-	"bufio"
+	"context"
+	"errors"
 	"fmt"
-	"io"
-	"os/exec"
+	"os"
 	"strings"
-	"sync"
 	"testing"
 
+	"github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language/runner"
+	"github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language/testmain"
+	"github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language/tests"
 	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 	testingrpc "github.com/pulumi/pulumi/sdk/v3/proto/go/testing"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
-func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
-	// We can't just go run the pulumi-test-language package because of
-	// https://github.com/golang/go/issues/39172, so we build it to a temp file then run that.
-	binary := t.TempDir() + "/pulumi-test-language"
-	cmd := exec.Command("go", "build", "-C", "../../../../pkg", "-o", binary, "./testing/pulumi-test-language")
-	output, err := cmd.CombinedOutput()
-	t.Logf("build output: %s", output)
-	require.NoError(t, err)
+func TestMain(m *testing.M) {
+	testmain.Register(m, &languageTests{})
+}
 
-	cmd = exec.Command(binary)
-	stdout, err := cmd.StdoutPipe()
-	require.NoError(t, err)
-	stderr, err := cmd.StderrPipe()
-	require.NoError(t, err)
-	stderrReader := bufio.NewReader(stderr)
+type languageTests struct {
+	engine  runner.LanguageTestServer
+	cancel  chan bool
+	handle  rpcutil.ServeHandle
+	rootDir string
+	token   string
+}
 
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		for {
-			text, err := stderrReader.ReadString('\n')
-			if err != nil {
-				wg.Done()
-				return
-			}
-			t.Log(text)
-		}
-	}()
-
-	err = cmd.Start()
-	require.NoError(t, err)
-
-	stdoutBytes, err := io.ReadAll(stdout)
-	require.NoError(t, err)
-
-	address := string(stdoutBytes)
-
-	conn, err := grpc.NewClient(
-		address,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithUnaryInterceptor(rpcutil.OpenTracingClientInterceptor()),
-		grpc.WithStreamInterceptor(rpcutil.OpenTracingStreamClientInterceptor()),
-		rpcutil.GrpcChannelOptions(),
-	)
-	require.NoError(t, err)
-
-	client := testingrpc.NewLanguageTestClient(conn)
-
-	t.Cleanup(func() {
-		require.NoError(t, cmd.Process.Kill())
-		wg.Wait()
-		// We expect this to error because we just killed it.
-		contract.IgnoreError(cmd.Wait())
+func (s *languageTests) Setup() error {
+	if testing.Short() {
+		return nil
+	}
+	var err error
+	s.rootDir, err = os.MkdirTemp("", "pulumi-pcl-conformance-*")
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	s.engine, err = runner.Start(ctx, tests.LanguageTestdata, tests.LanguageTests)
+	if err != nil {
+		return err
+	}
+	s.cancel = make(chan bool)
+	s.handle, err = rpcutil.ServeWithOptions(rpcutil.ServeOptions{
+		Init: func(srv *grpc.Server) error {
+			host := newLanguageHost(s.engine.Address(), "", "")
+			pulumirpc.RegisterLanguageRuntimeServer(srv, host)
+			converter := newConverterHost(s.engine.Address())
+			pulumirpc.RegisterConverterServer(srv, converter)
+			return nil
+		},
+		Cancel: s.cancel,
 	})
+	if err != nil {
+		return err
+	}
+	prepare, err := s.engine.PrepareLanguageTests(ctx, &testingrpc.PrepareLanguageTestsRequest{
+		LanguagePluginName:    "pcl",
+		LanguagePluginTarget:  fmt.Sprintf("127.0.0.1:%d", s.handle.Port),
+		TemporaryDirectory:    s.rootDir,
+		SnapshotDirectory:     "./testdata",
+		ConverterPluginTarget: fmt.Sprintf("127.0.0.1:%d", s.handle.Port),
+	})
+	if err != nil {
+		return err
+	}
+	s.token = prepare.Token
+	return nil
+}
 
-	return address, client
+func (s *languageTests) Close() error {
+	var err error
+	if s.handle.Done != nil {
+		close(s.cancel)
+		err = errors.Join(err, <-s.handle.Done)
+	}
+	if s.engine != nil {
+		s.engine.Cancel()
+		err = errors.Join(err, s.engine.Done())
+	}
+	if s.rootDir != "" {
+		err = errors.Join(err, os.RemoveAll(s.rootDir))
+	}
+	return err
 }
 
 // Add test names here that are expected to fail and the reason why they are failing
@@ -98,78 +110,32 @@ var expectedFailures = map[string]string{
 	"l2-resource-failure-source-context": "PCL does not capture resource stack traces",
 }
 
-func TestLanguage(t *testing.T) {
+func (s *languageTests) Run(t *testing.T, name string) {
 	if testing.Short() {
 		t.Skip("skipping language conformance tests in short mode")
 	}
-
 	t.Parallel()
 
-	engineAddress, engine := runTestingHost(t)
-
-	tests, err := engine.GetLanguageTests(t.Context(), &testingrpc.GetLanguageTestsRequest{})
-	require.NoError(t, err)
-
-	cancel := make(chan bool)
-	// Run the language plugin
-	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
-		Init: func(srv *grpc.Server) error {
-			host := newLanguageHost(engineAddress, "", "")
-			pulumirpc.RegisterLanguageRuntimeServer(srv, host)
-			converter := newConverterHost(engineAddress)
-			pulumirpc.RegisterConverterServer(srv, converter)
-			return nil
-		},
-		Cancel: cancel,
-	})
-	require.NoError(t, err)
-
-	// Create a temp project dir for the test to run in
-	rootDir := t.TempDir()
-
-	// Prepare to run the tests
-	prepare, err := engine.PrepareLanguageTests(t.Context(), &testingrpc.PrepareLanguageTestsRequest{
-		LanguagePluginName:    "pcl",
-		LanguagePluginTarget:  fmt.Sprintf("127.0.0.1:%d", handle.Port),
-		TemporaryDirectory:    rootDir,
-		SnapshotDirectory:     "./testdata",
-		ConverterPluginTarget: fmt.Sprintf("127.0.0.1:%d", handle.Port),
-	})
-	require.NoError(t, err)
-
-	for _, tt := range tests.Tests {
-		t.Run(tt, func(t *testing.T) {
-			t.Parallel()
-
-			// Skip provider and policy tests, there are no plans to support these in PCL
-			if strings.HasPrefix(tt, "provider-") {
-				t.Skip("Skipping provider tests")
-			}
-			if strings.HasPrefix(tt, "policy-") {
-				t.Skip("Skipping policy tests")
-			}
-
-			if expected, ok := expectedFailures[tt]; ok {
-				t.Skipf("Skipping known failure: %s", expected)
-			}
-
-			result, err := engine.RunLanguageTest(t.Context(), &testingrpc.RunLanguageTestRequest{
-				Token: prepare.Token,
-				Test:  tt,
-			}, grpc.MaxCallRecvMsgSize(1024*1024*1024))
-
-			require.NoError(t, err)
-			for _, msg := range result.Messages {
-				t.Log(msg)
-			}
-			ptesting.LogIfVerbose(t, "stdout", result.Stdout)
-			ptesting.LogIfVerbose(t, "stderr", result.Stderr)
-			assert.True(t, result.Success)
-		})
+	// Skip provider and policy tests, there are no plans to support these in PCL.
+	if strings.HasPrefix(name, "provider-") {
+		t.Skip("Skipping provider tests")
+	}
+	if strings.HasPrefix(name, "policy-") {
+		t.Skip("Skipping policy tests")
+	}
+	if expected, ok := expectedFailures[name]; ok {
+		t.Skipf("Skipping known failure: %s", expected)
 	}
 
-	t.Cleanup(func() {
-		close(cancel)
-		require.NoError(t, <-handle.Done)
+	result, err := s.engine.RunLanguageTest(t.Context(), &testingrpc.RunLanguageTestRequest{
+		Token: s.token,
+		Test:  name,
 	})
+	require.NoError(t, err)
+	for _, msg := range result.Messages {
+		t.Log(msg)
+	}
+	ptesting.LogIfVerbose(t, "stdout", result.Stdout)
+	ptesting.LogIfVerbose(t, "stderr", result.Stderr)
+	assert.True(t, result.Success)
 }

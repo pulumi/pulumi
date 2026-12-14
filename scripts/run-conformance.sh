@@ -13,7 +13,7 @@ export PULUMI_LANGUAGE_TEST_SHOW_FULL_OUTPUT=true
 
 # Run *all* language tests
 if [ -z "${1+x}" ]; then
-    cd "$ROOT/sdk/pcl/cmd/pulumi-language-pcl" && go test . -v -count=1 -run "TestLanguage"
+    cd "$ROOT/sdk/pcl/cmd/pulumi-language-pcl" && go test . -v -count=1 -run '^[a-z]'
 
     cd "$ROOT/sdk/go/pulumi-language-go" && go test . -v -count=1 -run "TestLanguagePublished"
     cd "$ROOT/sdk/go/pulumi-language-go" && go test . -v -count=1 -run "TestLanguageLocal"
@@ -31,7 +31,7 @@ if [ -z "${1+x}" ]; then
 fi
 
 
-cd "$ROOT/sdk/pcl/cmd/pulumi-language-pcl" && go test . -v -count=1 -run "TestLanguage/$1"
+cd "$ROOT/sdk/pcl/cmd/pulumi-language-pcl" && go test . -v -count=1 -run "$1"
 
 cd "$ROOT/sdk/go/pulumi-language-go" && go test . -v -count=1 -run "TestLanguagePublished/$1"
 cd "$ROOT/sdk/go/pulumi-language-go" && go test . -v -count=1 -run "TestLanguageLocal/$1"
