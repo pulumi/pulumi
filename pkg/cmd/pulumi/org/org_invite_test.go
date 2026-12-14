@@ -226,7 +226,7 @@ func TestOrgInvite_FreePlanSuggestsStartTrial(t *testing.T) {
 
 	require.EqualError(t, err, "creating invitation for alice@example.com: [402] acme is on the Free plan, "+
 		"which has one member. To invite teammates, you can start a free trial or upgrade. "+
-		"To start a trial from the CLI, run `pulumi org start-trial --org acme`.")
+		"You can start a trial with `pulumi org start-trial --org acme`.")
 	assert.Equal(t, 0, c.sendCalls)
 }
 

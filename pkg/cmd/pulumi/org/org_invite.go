@@ -231,7 +231,7 @@ func runOrgInvite(
 		link, err := target.client.CreateOrgInviteLink(ctx, target.org, email, role)
 		if err != nil {
 			if isFreePlanInvitesError(err) {
-				return fmt.Errorf("%w To start a trial from the CLI, run `pulumi org start-trial --org %s`.",
+				return fmt.Errorf("%w You can start a trial with `pulumi org start-trial --org %s`.",
 					err, target.org)
 			}
 			if len(result.Invites) > 0 {
