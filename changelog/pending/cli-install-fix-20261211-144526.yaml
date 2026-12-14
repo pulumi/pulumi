@@ -1,0 +1,4 @@
+component: cli/install
+kind: fix
+body: Report dependency installation failures once
+time: 2026-12-11T14:45:26.702236+01:00
