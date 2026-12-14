@@ -15,86 +15,31 @@
 package main
 
 import (
-	"bufio"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	"io"
-	"os/exec"
+	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
 	gocodegen "github.com/pulumi/pulumi/pkg/v3/codegen/go"
+	"github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language/runner"
+	"github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language/testmain"
+	"github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language/tests"
 	"github.com/pulumi/pulumi/sdk/v3"
-
 	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 	testingrpc "github.com/pulumi/pulumi/sdk/v3/proto/go/testing"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
-func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
-	// We can't just go run the pulumi-test-language package because of
-	// https://github.com/golang/go/issues/39172, so we build it to a temp file then run that.
-	binary := t.TempDir() + "/pulumi-test-language"
-	cmd := exec.Command("go", "build", "-C", "../../../pkg", "-o", binary, "./testing/pulumi-test-language")
-	output, err := cmd.CombinedOutput()
-	t.Logf("build output: %s", output)
-	require.NoError(t, err)
-
-	cmd = exec.Command(binary)
-	stdout, err := cmd.StdoutPipe()
-	require.NoError(t, err)
-	stderr, err := cmd.StderrPipe()
-	require.NoError(t, err)
-	stderrReader := bufio.NewReader(stderr)
-
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		for {
-			text, err := stderrReader.ReadString('\n')
-			if err != nil {
-				wg.Done()
-				return
-			}
-			t.Log(text)
-		}
-	}()
-
-	err = cmd.Start()
-	require.NoError(t, err)
-
-	stdoutBytes, err := io.ReadAll(stdout)
-	require.NoError(t, err)
-
-	address := string(stdoutBytes)
-
-	conn, err := grpc.NewClient(
-		address,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithUnaryInterceptor(rpcutil.OpenTracingClientInterceptor()),
-		grpc.WithStreamInterceptor(rpcutil.OpenTracingStreamClientInterceptor()),
-		rpcutil.GrpcChannelOptions(),
-	)
-	require.NoError(t, err)
-
-	client := testingrpc.NewLanguageTestClient(conn)
-
-	t.Cleanup(func() {
-		require.NoError(t, cmd.Process.Kill())
-		wg.Wait()
-		// We expect this to error because we just killed it.
-		contract.IgnoreError(cmd.Wait())
-	})
-
-	return address, client
+func TestMain(m *testing.M) {
+	testmain.Register(m, &languageTests{})
 }
 
 // Add test names here that are expected to fail and the reason why they are failing
@@ -198,128 +143,143 @@ var programOverrides = map[string]*testingrpc.PrepareLanguageTestsRequest_Progra
 	},
 }
 
-// The conformance suite runs in three configurations, one top-level test
-// function per configuration: CI partitions this package's tests across jobs
-// by top-level test name (see scripts/get-job-matrix.py), so keeping each
-// configuration top level lets them run on separate runners.
-
-func TestLanguagePublished(t *testing.T) {
-	t.Parallel()
-	testLanguage(t, languageTestConfig{name: "published"})
-}
-
-func TestLanguageLocal(t *testing.T) {
-	t.Parallel()
-	testLanguage(t, languageTestConfig{name: "local", local: true})
-}
-
-func TestLanguageExtraTypes(t *testing.T) {
-	t.Parallel()
-	testLanguage(t, languageTestConfig{
-		name: "extra-types",
-		// We don't expect extra-types to interact with "local", so we
-		// don't believe it is worth it to test independently.
-		languageInfo: &gocodegen.GoPackageInfo{
-			GenerateResourceContainerTypes: true,
-		},
-	})
-}
-
 type languageTestConfig struct {
 	name         string
 	local        bool
 	languageInfo *gocodegen.GoPackageInfo
+	engine       runner.LanguageTestServer
+	cancel       chan bool
+	handle       rpcutil.ServeHandle
+	token        string
 }
 
-func testLanguage(t *testing.T, config languageTestConfig) {
+type languageTests struct {
+	rootDir string
+	configs []languageTestConfig
+}
+
+func (s *languageTests) Setup() error {
+	if testing.Short() {
+		return nil
+	}
+	var err error
+	s.rootDir, err = os.MkdirTemp("", "pulumi-go-conformance-*")
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	s.configs = []languageTestConfig{
+		{name: "published"},
+		{name: "local", local: true},
+		{
+			name: "extra-types",
+			// Extra types are independent of local SDK generation.
+			languageInfo: &gocodegen.GoPackageInfo{GenerateResourceContainerTypes: true},
+		},
+	}
+	for i := range s.configs {
+		config := &s.configs[i]
+		config.engine, err = runner.Start(ctx, tests.LanguageTestdata, tests.LanguageTests)
+		if err != nil {
+			return err
+		}
+		config.cancel = make(chan bool)
+		config.handle, err = rpcutil.ServeWithOptions(rpcutil.ServeOptions{
+			Init: func(srv *grpc.Server) error {
+				host := newLanguageHost(config.engine.Address(), "", "", "")
+				pulumirpc.RegisterLanguageRuntimeServer(srv, host)
+				return nil
+			},
+			Cancel: config.cancel,
+		})
+		if err != nil {
+			return err
+		}
+		rootDir := filepath.Join(s.rootDir, config.name)
+		var languageInfo string
+		if config.languageInfo != nil {
+			b, err := json.Marshal(config.languageInfo)
+			if err != nil {
+				return err
+			}
+			languageInfo = string(b)
+		}
+		prepare, err := config.engine.PrepareLanguageTests(ctx, &testingrpc.PrepareLanguageTestsRequest{
+			LanguagePluginName:   "go",
+			LanguagePluginTarget: fmt.Sprintf("127.0.0.1:%d", config.handle.Port),
+			TemporaryDirectory:   rootDir,
+			SnapshotDirectory:    filepath.Join("testdata", config.name),
+			CoreSdkDirectory:     "../..",
+			CoreSdkVersion:       sdk.Version.String(),
+			PolicyPackDirectory:  "./testdata/policies",
+			Local:                config.local,
+			SnapshotEdits: []*testingrpc.PrepareLanguageTestsRequest_Replacement{
+				{
+					Path:        "(.+/)?go\\.mod",
+					Pattern:     rootDir + "/",
+					Replacement: "/ROOT/",
+				},
+			},
+			ProgramOverrides: programOverrides,
+			LanguageInfo:     languageInfo,
+		})
+		if err != nil {
+			return fmt.Errorf("prepare %s: %w", config.name, err)
+		}
+		config.token = prepare.Token
+	}
+	return nil
+}
+
+func (s *languageTests) Close() error {
+	var err error
+	for _, config := range s.configs {
+		if config.handle.Done != nil {
+			close(config.cancel)
+			err = errors.Join(err, <-config.handle.Done)
+		}
+		if config.engine != nil {
+			config.engine.Cancel()
+			err = errors.Join(err, config.engine.Done())
+		}
+	}
+	if s.rootDir != "" {
+		err = errors.Join(err, os.RemoveAll(s.rootDir))
+	}
+	return err
+}
+
+func (s *languageTests) Run(t *testing.T, name string) {
 	if testing.Short() {
 		t.Skip("skipping language conformance tests in short mode")
 	}
-
-	engineAddress, engine := runTestingHost(t)
-
-	tests, err := engine.GetLanguageTests(t.Context(), &testingrpc.GetLanguageTestsRequest{})
-	require.NoError(t, err)
-
-	cancel := make(chan bool)
-	// Run the language plugin
-	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
-		Init: func(srv *grpc.Server) error {
-			host := newLanguageHost(engineAddress, "", "", "")
-			pulumirpc.RegisterLanguageRuntimeServer(srv, host)
-			return nil
-		},
-		Cancel: cancel,
-	})
-	require.NoError(t, err)
-
-	// Create a temp project dir for the test to run in
-	rootDir := t.TempDir()
-
-	snapshotDir := filepath.Join("./testdata", config.name)
-
-	// Prepare to run the tests
-	prepare, err := engine.PrepareLanguageTests(t.Context(), &testingrpc.PrepareLanguageTestsRequest{
-		LanguagePluginName:   "go",
-		LanguagePluginTarget: fmt.Sprintf("127.0.0.1:%d", handle.Port),
-		TemporaryDirectory:   rootDir,
-		SnapshotDirectory:    snapshotDir,
-		CoreSdkDirectory:     "../..",
-		CoreSdkVersion:       sdk.Version.String(),
-		PolicyPackDirectory:  "./testdata/policies",
-		Local:                config.local,
-		SnapshotEdits: []*testingrpc.PrepareLanguageTestsRequest_Replacement{
-			{
-				Path:        "(.+/)?go\\.mod",
-				Pattern:     rootDir + "/",
-				Replacement: "/ROOT/",
-			},
-		},
-		ProgramOverrides: programOverrides,
-		LanguageInfo: func() string {
-			if config.languageInfo == nil {
-				return ""
-			}
-			b, err := json.Marshal(*config.languageInfo)
-			require.NoError(t, err)
-			return string(b)
-		}(),
-	})
-	require.NoError(t, err)
-
-	for _, tt := range tests.Tests {
-		t.Run(tt, func(t *testing.T) {
+	t.Parallel()
+	for _, config := range s.configs {
+		t.Run(config.name, func(t *testing.T) {
 			t.Parallel()
 
 			// We can skip the l1- local tests without any SDK there's nothing new being tested here.
-			if config.local && strings.HasPrefix(tt, "l1-") {
+			if config.local && strings.HasPrefix(name, "l1-") {
 				t.Skip("Skipping l1- tests in local mode")
 			}
-
-			// TODO[https://github.com/pulumi/pulumi/issues/21292]: Skip provider tests for now, we test these
-			// with NodeJS and Python only.
-			if strings.HasPrefix(tt, "provider-") {
+			// TODO[https://github.com/pulumi/pulumi/issues/21292]: Provider tests run with NodeJS and Python only.
+			if strings.HasPrefix(name, "provider-") {
 				t.Skip("Skipping provider tests")
 			}
-
-			if expected, ok := expectedFailures[tt]; ok {
+			if expected, ok := expectedFailures[name]; ok {
 				t.Skipf("Skipping known failure: %s", expected)
 			}
-
-			if tt == "l2-resource-self-reference" &&
+			if name == "l2-resource-self-reference" &&
 				(config.languageInfo == nil || !config.languageInfo.GenerateResourceContainerTypes) {
 				t.Skip("Resource array and map inputs require generateResourceContainerTypes; tested in extra-types mode")
 			}
-
-			if _, has := programOverrides[tt]; config.local && has {
+			if _, has := programOverrides[name]; config.local && has {
 				t.Skip("Skipping override tests in local mode")
 			}
-
-			result, err := engine.RunLanguageTest(t.Context(), &testingrpc.RunLanguageTestRequest{
-				Token: prepare.Token,
-				Test:  tt,
+			result, err := config.engine.RunLanguageTest(t.Context(), &testingrpc.RunLanguageTestRequest{
+				Token: config.token,
+				Test:  name,
 			})
-
 			require.NoError(t, err)
 			for _, msg := range result.Messages {
 				t.Log(msg)
@@ -329,9 +289,4 @@ func testLanguage(t *testing.T, config languageTestConfig) {
 			assert.True(t, result.Success)
 		})
 	}
-
-	t.Cleanup(func() {
-		close(cancel)
-		require.NoError(t, <-handle.Done)
-	})
 }
