@@ -25,3 +25,7 @@ list = optional_primitive_ref.Resource("list",
         {},
     ])
 pulumi.export("listSplat", list.data_list.apply(lambda data_list: [__item.string for __item in typing.cast(typing.Iterable, data_list)]))
+empty_list = optional_primitive_ref.Resource("emptyList",
+    data={},
+    data_list=[])
+pulumi.export("emptyListSplat", empty_list.data_list.apply(lambda data_list: [__item.string for __item in typing.cast(typing.Iterable, data_list)]))

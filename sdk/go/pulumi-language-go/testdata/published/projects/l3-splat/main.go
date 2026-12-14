@@ -77,6 +77,20 @@ func main() {
 			}
 			return splat3, nil
 		}).(pulumi.ArrayOutput))
+		emptyList, err := optionalprimitiveref.NewResource(ctx, "emptyList", &optionalprimitiveref.ResourceArgs{
+			Data:     &optionalprimitiveref.DataArgs{},
+			DataList: optionalprimitiveref.DataArray{},
+		})
+		if err != nil {
+			return err
+		}
+		ctx.Export("emptyListSplat", emptyList.DataList.ApplyT(func(dataList []optionalprimitiveref.Data) ([]interface{}, error) {
+			splat4 := []interface{}{}
+			for _, val0 := range dataList {
+				splat4 = append(splat4, val0.String)
+			}
+			return splat4, nil
+		}).(pulumi.ArrayOutput))
 		return nil
 	})
 }

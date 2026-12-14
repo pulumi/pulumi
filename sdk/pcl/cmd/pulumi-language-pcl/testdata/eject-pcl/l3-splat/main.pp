@@ -35,3 +35,12 @@ resource "list" "optional-primitive-ref:index:Resource" {
 output "listSplat" {
   value = list.dataList[*].string
 }
+
+resource "emptyList" "optional-primitive-ref:index:Resource" {
+  data = {}
+  dataList = []
+}
+
+output "emptyListSplat" {
+  value = emptyList.dataList[*].string
+}

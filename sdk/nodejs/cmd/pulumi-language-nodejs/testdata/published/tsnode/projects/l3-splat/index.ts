@@ -26,3 +26,8 @@ const list = new optional_primitive_ref.Resource("list", {
     ],
 });
 export const listSplat = list.dataList.apply(dataList => dataList!.map(__item => __item.string));
+const emptyList = new optional_primitive_ref.Resource("emptyList", {
+    data: {},
+    dataList: [],
+});
+export const emptyListSplat = emptyList.dataList.apply(dataList => dataList!.map(__item => __item.string));
