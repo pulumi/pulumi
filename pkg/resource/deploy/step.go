@@ -499,8 +499,14 @@ func (s *CreateStep) Apply() (resource.Status, StepCompleteFunc, error) {
 			outs = resource.ToResourcePropertyMap(resp.Properties)
 			refreshBeforeUpdate = resp.RefreshBeforeUpdate
 
-			if err == nil && !s.deployment.opts.DryRun && id == "" {
-				return resourceStatus, nil, errors.New("provider did not return an ID from Create")
+			if !s.deployment.opts.DryRun && id == "" {
+				// A custom resource without an ID can't be committed; the engine leaves its pending create
+				// open instead.
+				missingID := errors.New("provider did not return an ID from Create, so it is unknown whether " +
+					"the resource was created. It has been recorded as a pending create: run `pulumi refresh` " +
+					"to import it if it exists in the cloud provider, or to clear it if it does not")
+				// err is nil on success, and errors.Join drops a nil error.
+				return resource.StatusPartialFailure, nil, errors.Join(err, missingID)
 			}
 		}
 	}
@@ -1886,11 +1892,15 @@ func (s *RefreshStep) Apply() (resource.Status, StepCompleteFunc, error) {
 }
 
 func (s *RefreshStep) Fail() {
-	// Nothing to do here.
+	if s.cts != nil {
+		s.cts.Reject(fmt.Errorf("refresh of %s failed", s.URN()))
+	}
 }
 
 func (s *RefreshStep) Skip() {
-	// Nothing to do here.
+	if s.cts != nil {
+		s.cts.MustFulfill(s.old)
+	}
 }
 
 // ExtensionParameterizeStep is an internal step that applies an extension

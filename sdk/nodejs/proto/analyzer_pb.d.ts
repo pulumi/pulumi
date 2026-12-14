@@ -599,6 +599,8 @@ export class PolicyInfo extends jspb.Message {
     setRemediationSteps(value: string): PolicyInfo;
     getUrl(): string;
     setUrl(value: string): PolicyInfo;
+    getId(): string;
+    setId(value: string): PolicyInfo;
 
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): PolicyInfo.AsObject;
@@ -624,6 +626,7 @@ export namespace PolicyInfo {
         tagsList: Array<string>,
         remediationSteps: string,
         url: string,
+        id: string,
     }
 }
 

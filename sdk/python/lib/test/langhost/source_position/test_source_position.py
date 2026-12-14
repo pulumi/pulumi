@@ -40,7 +40,8 @@ class SourcePositionTest(LanghostTest):
         self.assertTrue(
             source_position.uri.endswith("__main__.py"), source_position.uri
         )
-        self.assertEqual(source_position, stack_trace.frames[0].pc)
+        self.assertEqual("pulumi", stack_trace.frames[0].origin)
+        self.assertIn(source_position, [frame.pc for frame in stack_trace.frames])
         return {}
 
     def register_resource(
@@ -69,7 +70,8 @@ class SourcePositionTest(LanghostTest):
         self.assertTrue(
             source_position.uri.endswith("__main__.py"), source_position.uri
         )
-        self.assertEqual(source_position, stack_trace.frames[0].pc)
+        self.assertEqual("pulumi", stack_trace.frames[0].origin)
+        self.assertIn(source_position, [frame.pc for frame in stack_trace.frames])
 
         if name == "custom":
             self.assertEqual(source_position.line, 34)

@@ -1,0 +1,4 @@
+name: yaml-smoke
+runtime: yaml
+outputs:
+  greeting: hello, yaml

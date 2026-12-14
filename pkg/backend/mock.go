@@ -50,6 +50,7 @@ type MockBackend struct {
 	URLF                   func() string
 	SetCurrentProjectF     func(proj *workspace.Project)
 	GetDefaultOrgF         func(ctx context.Context) (string, error)
+	GetCurrentUserOrgF     func(ctx context.Context) (string, error)
 	GetPolicyPackF         func(ctx context.Context, policyPack string, d diag.Sink) (PolicyPack, error)
 	SupportsOrganizationsF func() bool
 	SupportsProgressF      func() bool
@@ -190,6 +191,14 @@ func (be *MockBackend) GetDefaultOrg(ctx context.Context) (string, error) {
 		return be.GetDefaultOrgF(ctx)
 	}
 	return "", nil
+}
+
+func (be *MockBackend) GetCurrentUserOrg(ctx context.Context) (string, error) {
+	if be.GetCurrentUserOrgF != nil {
+		return be.GetCurrentUserOrgF(ctx)
+	}
+	user, _, _, err := be.CurrentUser()
+	return user, err
 }
 
 func (be *MockBackend) ParseStackReference(s string) (StackReference, error) {

@@ -14,6 +14,11 @@
 
 package slice
 
+import (
+	"maps"
+	"slices"
+)
+
 // Preallocates a slice of type T of a given length. If the input length is 0 then the returned slice will be
 // nil. We prefer this over `make([]T, 0, length)` because nil is often treated semantically different from an
 // empty slice.
@@ -45,4 +50,27 @@ func MapError[T, U any](s []T, f func(T) (U, error)) ([]U, error) {
 		r = append(r, u)
 	}
 	return r, nil
+}
+
+// Cast returns a new slice whose elements are the input slice's elements converted to
+// U. T and U must share an underlying string type; the typical use is to move between
+// plain `string` and a named string type like `resource.PropertyKey` or `tokens.Name`
+// without a hand-rolled loop. Specify U explicitly at the call site; T is inferred from
+// the argument, e.g. `slice.Cast[resource.PropertyKey](names)`.
+func Cast[U, T ~string](s []T) []U {
+	r := Prealloc[U](len(s))
+	for _, v := range s {
+		r = append(r, U(v))
+	}
+	return r
+}
+
+// CloneMap returns a deep copy of the given map of slices. Each slice is copied individually to ensure that
+// modifications to the returned map do not affect the original map.
+func CloneMap[K comparable, V any](m map[K][]V) map[K][]V {
+	r := maps.Clone(m)
+	for k, v := range r {
+		r[k] = slices.Clone(v)
+	}
+	return r
 }

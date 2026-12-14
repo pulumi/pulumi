@@ -22,6 +22,7 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,12 +47,13 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/deploytest"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/iter"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
@@ -140,7 +142,7 @@ func pickURN(t *testing.T, urns []resource.URN, names []string, target string) r
 		}
 	}
 
-	t.Fatalf("Could not find target: %v in %v", target, names)
+	require.FailNowf(t, "could not find target", "%v in %v", target, names)
 	return ""
 }
 
@@ -1048,6 +1050,159 @@ func TestUpdateShowsWarningWithPendingOperations(t *testing.T) {
 	assert.Equal(t, urnB, createOperations[0].Resource.URN)
 }
 
+// TestCreatePartialFailureWithoutID checks that when the provider reports a partial failure from Create without
+// returning an ID, the resource is not committed to state (the engine can do nothing with a resource that has no ID)
+// and the create is instead left as a pending operation, so the user can import or clear it with `pulumi refresh`.
+//
+// Regression test for https://github.com/pulumi/pulumi/issues/25765.
+func TestCreatePartialFailureWithoutID(t *testing.T) {
+	t.Parallel()
+
+	failCreate := true
+	loaders := []*deploytest.ProviderLoader{
+		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
+			return &deploytest.Provider{
+				CreateF: func(context.Context, plugin.CreateRequest) (plugin.CreateResponse, error) {
+					if failCreate {
+						return plugin.CreateResponse{
+							Properties: property.NewMap(map[string]property.Value{
+								"output_prop": property.New(float64(42)),
+							}),
+							Status: resource.StatusPartialFailure,
+						}, errors.New("intentionally failed create, no id")
+					}
+					return plugin.CreateResponse{ID: "created-id", Status: resource.StatusOK}, nil
+				},
+			}, nil
+		}, deploytest.WithoutGrpc),
+	}
+
+	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, mon *deploytest.ResourceMonitor) error {
+		_, err := mon.RegisterResource("pkgA:m:typA", "resA", true, deploytest.ResourceOptions{
+			SupportsResultReporting: true,
+		})
+		return err
+	})
+
+	hostF := deploytest.NewPluginHostF(nil, nil, programF, nil, nil, loaders...)
+	p := &lt.TestPlan{Options: lt.TestUpdateOptions{T: t, HostF: hostF, SkipDisplayTests: true}}
+	project := p.GetProject()
+	resURN := p.NewURN("pkgA:m:typA", "resA", "")
+
+	// captureEvents returns a validate function that records the events of an operation.
+	captureEvents := func(into *[]Event) lt.ValidateFunc {
+		return func(_ workspace.Project, _ deploy.Target, _ JournalEntries, events []Event, err error) error {
+			*into = events
+			return err
+		}
+	}
+	diagsFor := func(events []Event, urn resource.URN) []DiagEventPayload {
+		var diags []DiagEventPayload
+		for _, e := range events {
+			if e.Type == DiagEvent {
+				if payload := e.Payload().(DiagEventPayload); payload.URN == urn {
+					diags = append(diags, payload)
+				}
+			}
+		}
+		return diags
+	}
+	maybeCorrupt := func(events []Event) bool {
+		for _, e := range events {
+			if e.Type == SummaryEvent {
+				return e.Payload().(SummaryEventPayload).MaybeCorrupt
+			}
+		}
+		return false
+	}
+
+	var events []Event
+	snap, err := lt.TestOp(Update).Run(
+		project, p.GetTarget(t, nil), p.Options, false, p.BackendClient, captureEvents(&events))
+	require.ErrorContains(t, err, "intentionally failed create, no id")
+	require.NotNil(t, snap)
+	for _, res := range snap.Resources {
+		assert.NotEqual(t, resURN, res.URN, "resource without an ID must not be committed to state")
+	}
+	require.Len(t, snap.PendingOperations, 1)
+	assert.Equal(t, pkgresource.OperationTypeCreating, snap.PendingOperations[0].Type)
+	assert.Equal(t, resURN, snap.PendingOperations[0].Resource.URN)
+
+	// The user sees a single diagnostic for the resource: the provider's error, with guidance on how to recover.
+	diags := diagsFor(events, resURN)
+	require.Len(t, diags, 1)
+	assert.Equal(t, diag.Error, diags[0].Severity)
+	assert.Contains(t, diags[0].Message, "intentionally failed create, no id")
+	assert.Contains(t, diags[0].Message, "recorded as a pending create")
+	// Recording a pending create is a safe outcome, so the update isn't flagged as possibly corrupt.
+	assert.False(t, maybeCorrupt(events), "update should not be flagged as possibly corrupt")
+
+	// The next update isn't blocked by the pending create: it warns about it, creates the resource, and keeps the
+	// pending create for the user to resolve with `pulumi refresh`.
+	failCreate = false
+	snap, err = lt.TestOp(Update).Run(
+		project, p.GetTarget(t, snap), p.Options, false, p.BackendClient, captureEvents(&events))
+	require.NoError(t, err)
+	var warnedAboutPending bool
+	for _, e := range events {
+		if e.Type == DiagEvent {
+			payload := e.Payload().(DiagEventPayload)
+			if payload.Severity == diag.Warning && strings.Contains(payload.Message, "pending operations") {
+				warnedAboutPending = true
+			}
+		}
+	}
+	assert.True(t, warnedAboutPending, "the next update should warn about the pending create")
+	var found *pkgresource.State
+	for _, res := range snap.Resources {
+		if res.URN == resURN {
+			found = res
+		}
+	}
+	require.NotNil(t, found)
+	assert.Equal(t, resource.ID("created-id"), found.ID)
+	require.Len(t, snap.PendingOperations, 1)
+	assert.Equal(t, pkgresource.OperationTypeCreating, snap.PendingOperations[0].Type)
+}
+
+// TestCreateSuccessWithoutID checks that when a buggy provider reports a successful Create but returns no ID, the
+// engine handles it the same way as a partial failure without an ID: the resource is not committed to state, and the
+// create is left as a pending operation for `pulumi refresh` to resolve.
+func TestCreateSuccessWithoutID(t *testing.T) {
+	t.Parallel()
+
+	loaders := []*deploytest.ProviderLoader{
+		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
+			return &deploytest.Provider{
+				CreateF: func(context.Context, plugin.CreateRequest) (plugin.CreateResponse, error) {
+					return plugin.CreateResponse{Status: resource.StatusOK}, nil
+				},
+			}, nil
+		}, deploytest.WithoutGrpc),
+	}
+
+	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, mon *deploytest.ResourceMonitor) error {
+		_, err := mon.RegisterResource("pkgA:m:typA", "resA", true, deploytest.ResourceOptions{
+			SupportsResultReporting: true,
+		})
+		return err
+	})
+
+	hostF := deploytest.NewPluginHostF(nil, nil, programF, nil, nil, loaders...)
+	p := &lt.TestPlan{Options: lt.TestUpdateOptions{T: t, HostF: hostF, SkipDisplayTests: true}}
+	resURN := p.NewURN("pkgA:m:typA", "resA", "")
+
+	snap, err := lt.TestOp(Update).Run(p.GetProject(), p.GetTarget(t, nil), p.Options, false, p.BackendClient, nil)
+	require.ErrorContains(t, err, "provider did not return an ID from Create")
+	require.NotNil(t, snap)
+	for _, res := range snap.Resources {
+		assert.NotEqual(t, resURN, res.URN, "resource without an ID must not be committed to state")
+	}
+	require.Len(t, snap.PendingOperations, 1)
+	assert.Equal(t, pkgresource.OperationTypeCreating, snap.PendingOperations[0].Type)
+	assert.Equal(t, resURN, snap.PendingOperations[0].Resource.URN)
+}
+
 // Tests that a failed partial update causes the engine to persist the resource's old inputs and new outputs.
 func TestUpdatePartialFailure(t *testing.T) {
 	t.Parallel()
@@ -1112,7 +1267,7 @@ func TestUpdatePartialFailure(t *testing.T) {
 						assert.Equal(t,
 							resource.NewProperty(42.0), outputs[resource.PropertyKey("output_prop")])
 					default:
-						t.Fatalf("unexpected journal operation: %d", entry.Kind)
+						require.FailNowf(t, "unexpected journal operation", "%d", entry.Kind)
 					}
 				}
 			}
@@ -1212,7 +1367,7 @@ func TestStackReference(t *testing.T) {
 					case deploy.OpRead:
 						// OK
 					default:
-						t.Fatalf("unexpected journal operation: %v", entry.Step.Op())
+						require.FailNow(t, "unexpected journal operation", entry.Step.Op())
 					}
 				}
 			}
@@ -1369,7 +1524,7 @@ func TestStackReferenceRegister(t *testing.T) {
 					case deploy.OpCreateReplacement, deploy.OpDeleteReplaced, deploy.OpReplace:
 						// OK
 					default:
-						t.Fatalf("unexpected journal operation: %v", entry.Step.Op())
+						require.FailNow(t, "unexpected journal operation", entry.Step.Op())
 					}
 				}
 			}
@@ -1895,7 +2050,7 @@ func TestReplaceOnChanges(t *testing.T) {
 			// To establish a observable difference between the provider and engine diff function,
 			// we treat 42 as an OpSame. We use this to check that the right diff function is being
 			// used.
-			for k, v := range req.NewInputs.All {
+			for k, v := range req.NewInputs.All() {
 				if v.Equals(property.New(42.0)) {
 					req.NewInputs = req.NewInputs.Set(k, req.OldOutputs.Get(k))
 				}
@@ -2104,10 +2259,7 @@ func TestProviderDiffMissingOldOutputs(t *testing.T) {
 				) (plugin.DiffResult, error) {
 					// Always require replacement if any diff exists.
 					if !req.OldOutputs.Equals(req.NewInputs) {
-						keys := slice.Prealloc[resource.PropertyKey](req.NewInputs.Len())
-						for k := range req.NewInputs.All {
-							keys = append(keys, resource.PropertyKey(k))
-						}
+						keys := slices.Collect(iter.Cast[resource.PropertyKey](req.NewInputs.Keys()))
 						return plugin.DiffResult{Changes: plugin.DiffSome, ReplaceKeys: keys}, nil
 					}
 					return plugin.DiffResult{Changes: plugin.DiffNone}, nil
@@ -2176,7 +2328,7 @@ func TestProviderDiffMissingOldOutputs(t *testing.T) {
 				case resURN:
 					replacedResource = true
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			assert.True(t, replacedProvider)
@@ -2746,9 +2898,7 @@ func TestLanguageClient(t *testing.T) {
 	}
 
 	update, err := startUpdate(t, deploytest.NewPluginHostF(nil, nil, nil, nil, nil, loaders...))
-	if err != nil {
-		t.Fatalf("failed to start update: %v", err)
-	}
+	require.NoError(t, err)
 
 	// Register resources, etc.
 	_, err = update.RegisterResource("pkgA:m:typA", "resA", true)
@@ -3420,9 +3570,9 @@ func TestEventSecrets(t *testing.T) {
 				continue
 			}
 
-			assert.True(t, step.Old.Inputs["webhooks"].IsSecret())
-			assert.True(t, step.Old.Outputs["webhooks"].IsSecret())
-			assert.True(t, step.New.Inputs["webhooks"].IsSecret())
+			assert.True(t, step.Old.Inputs.Get("webhooks").IsSecret())
+			assert.True(t, step.Old.Outputs.Get("webhooks").IsSecret())
+			assert.True(t, step.New.Inputs.Get("webhooks").IsSecret())
 		}
 		return err
 	}
@@ -4277,6 +4427,7 @@ func TestSourcePositions(t *testing.T) {
 	fileURL := func(path string) string { return "file://" + path }
 
 	const providerPos = "/test/provider/main#1,1"
+	const providerSDKPos = "/test/sdk/resource#8,9"
 	const providerRegPos = "/test/provider/positions#1,2"
 	const providerCallPos = "/test/provider/positions#3,4"
 	const providerReadPos = "/test/provider/positions#5,6"
@@ -4293,8 +4444,9 @@ func TestSourcePositions(t *testing.T) {
 						Inputs:         inputs,
 						SourcePosition: fileURL(providerRegPos),
 						StackTrace: []pkgresource.StackFrame{
-							{SourcePosition: fileURL(providerPos)},
+							{SourcePosition: fileURL(providerSDKPos)},
 							{SourcePosition: fileURL(providerRegPos)},
+							{SourcePosition: fileURL(providerPos)},
 						},
 						ParentStackTraceHandle: req.Info.StackTraceHandle,
 					})
@@ -4310,8 +4462,8 @@ func TestSourcePositions(t *testing.T) {
 						"",
 						fileURL(providerCallPos),
 						[]pkgresource.StackFrame{
-							{SourcePosition: fileURL(providerPos)},
 							{SourcePosition: fileURL(providerCallPos)},
+							{SourcePosition: fileURL(providerPos)},
 						}, req.Info.StackTraceHandle,
 					)
 					require.NoError(t, err)
@@ -4333,8 +4485,8 @@ func TestSourcePositions(t *testing.T) {
 						"",
 						fileURL(providerReadPos),
 						[]pkgresource.StackFrame{
-							{SourcePosition: fileURL(providerPos)},
 							{SourcePosition: fileURL(providerReadPos)},
+							{SourcePosition: fileURL(providerPos)},
 						},
 						req.Info.StackTraceHandle,
 						"",
@@ -4374,8 +4526,8 @@ func TestSourcePositions(t *testing.T) {
 			Inputs:         inputs,
 			SourcePosition: fileURL(regPos),
 			StackTrace: []pkgresource.StackFrame{
-				{SourcePosition: fileURL(progPos)},
 				{SourcePosition: fileURL(regPos)},
+				{SourcePosition: fileURL(progPos)},
 			},
 		})
 		require.NoError(t, err)
@@ -4390,8 +4542,8 @@ func TestSourcePositions(t *testing.T) {
 			"",
 			fileURL(readPos),
 			[]pkgresource.StackFrame{
-				{SourcePosition: fileURL(progPos)},
 				{SourcePosition: fileURL(readPos)},
+				{SourcePosition: fileURL(progPos)},
 			},
 			"",
 			"",
@@ -4403,8 +4555,8 @@ func TestSourcePositions(t *testing.T) {
 			Inputs:         inputs,
 			SourcePosition: fileURL(constructPos),
 			StackTrace: []pkgresource.StackFrame{
-				{SourcePosition: fileURL(progPos)},
 				{SourcePosition: fileURL(constructPos)},
+				{SourcePosition: fileURL(progPos)},
 			},
 		})
 		require.NoError(t, err)
@@ -4413,8 +4565,8 @@ func TestSourcePositions(t *testing.T) {
 		_, _, _, err = monitor.Call(
 			"pkgA:m:callA", callInputs, nil, "", "", "", fileURL(callPos),
 			[]pkgresource.StackFrame{
-				{SourcePosition: fileURL(progPos)},
 				{SourcePosition: fileURL(callPos)},
+				{SourcePosition: fileURL(progPos)},
 			}, "")
 		require.NoError(t, err)
 
@@ -4444,48 +4596,114 @@ func TestSourcePositions(t *testing.T) {
 	assert.Equal(t, regURN, reg.URN)
 	assert.Equal(t, projURL(regPos), reg.SourcePosition)
 	assert.Equal(t, []pkgresource.StackFrame{
+		{
+			SourcePosition: projURL(regPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:     apitype.StackTraceBoundaryKindProgram,
+				CallSite: projURL(regPos),
+			},
+		},
 		{SourcePosition: projURL(progPos)},
-		{SourcePosition: projURL(regPos)},
 	}, reg.StackTrace)
 
 	read := snap.Resources[2]
 	assert.Equal(t, readURN, read.URN)
 	assert.Equal(t, projURL(readPos), read.SourcePosition)
 	assert.Equal(t, []pkgresource.StackFrame{
+		{
+			SourcePosition: projURL(readPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:     apitype.StackTraceBoundaryKindProgram,
+				CallSite: projURL(readPos),
+			},
+		},
 		{SourcePosition: projURL(progPos)},
-		{SourcePosition: projURL(readPos)},
 	}, read.StackTrace)
 
 	reg2 := snap.Resources[3]
 	assert.Equal(t, reg2URN, reg2.URN)
 	assert.Equal(t, projURL(providerRegPos), reg2.SourcePosition)
 	assert.Equal(t, []pkgresource.StackFrame{
-		{SourcePosition: projURL(progPos)},
-		{SourcePosition: projURL(constructPos)},
-		{SourcePosition: projURL(providerPos)},
+		// RegisterResource inside Construct.
+		{
+			SourcePosition: projURL(providerSDKPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:         apitype.StackTraceBoundaryKindConstruct,
+				CallSite:     projURL(providerRegPos),
+				ResourceType: "pkgA:m:typB",
+				ResourceName: "resC",
+			},
+		},
 		{SourcePosition: projURL(providerRegPos)},
+		{SourcePosition: projURL(providerPos)},
+		// Program call that entered Construct.
+		{
+			SourcePosition: projURL(constructPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:     apitype.StackTraceBoundaryKindProgram,
+				CallSite: projURL(constructPos),
+			},
+		},
+		{SourcePosition: projURL(progPos)},
 	}, reg2.StackTrace)
 
 	read2 := snap.Resources[4]
 	assert.Equal(t, read2URN, read2.URN)
 	assert.Equal(t, projURL(providerReadPos), read2.SourcePosition)
 	assert.Equal(t, []pkgresource.StackFrame{
+		// ReadResource inside Call.
+		{
+			SourcePosition: projURL(providerReadPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:     apitype.StackTraceBoundaryKindCall,
+				CallSite: projURL(providerReadPos),
+			},
+		},
+		{SourcePosition: projURL(providerPos)},
+		// Call inside Construct.
+		{
+			SourcePosition: projURL(providerCallPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:         apitype.StackTraceBoundaryKindConstruct,
+				CallSite:     projURL(providerCallPos),
+				ResourceType: "pkgA:m:typB",
+				ResourceName: "resC",
+			},
+		},
+		{SourcePosition: projURL(providerPos)},
+		// Program call that entered Construct.
+		{
+			SourcePosition: projURL(constructPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:     apitype.StackTraceBoundaryKindProgram,
+				CallSite: projURL(constructPos),
+			},
+		},
 		{SourcePosition: projURL(progPos)},
-		{SourcePosition: projURL(constructPos)},
-		{SourcePosition: projURL(providerPos)},
-		{SourcePosition: projURL(providerCallPos)},
-		{SourcePosition: projURL(providerPos)},
-		{SourcePosition: projURL(providerReadPos)},
 	}, read2.StackTrace)
 
 	read3 := snap.Resources[5]
 	assert.Equal(t, read3URN, read3.URN)
 	assert.Equal(t, projURL(providerReadPos), read3.SourcePosition)
 	assert.Equal(t, []pkgresource.StackFrame{
-		{SourcePosition: projURL(progPos)},
-		{SourcePosition: projURL(callPos)},
+		// ReadResource inside Call.
+		{
+			SourcePosition: projURL(providerReadPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:     apitype.StackTraceBoundaryKindCall,
+				CallSite: projURL(providerReadPos),
+			},
+		},
 		{SourcePosition: projURL(providerPos)},
-		{SourcePosition: projURL(providerReadPos)},
+		// Program call that entered Call.
+		{
+			SourcePosition: projURL(callPos),
+			Boundary: &apitype.StackTraceBoundaryV1{
+				Kind:     apitype.StackTraceBoundaryKindProgram,
+				CallSite: projURL(callPos),
+			},
+		},
+		{SourcePosition: projURL(progPos)},
 	}, read3.StackTrace)
 }
 

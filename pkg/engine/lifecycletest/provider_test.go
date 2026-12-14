@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 
@@ -37,6 +38,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/iter"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
@@ -159,7 +161,7 @@ func TestSingleResourceDefaultProviderUpgrade(t *testing.T) {
 				}
 				assert.Equal(t, expect, entry.Step.Op())
 			default:
-				t.Fatalf("unexpected resource %v", urn)
+				require.FailNow(t, "unexpected resource", urn)
 			}
 		}
 		snap, err := entries.Snap(target.Snapshot)
@@ -195,7 +197,7 @@ func TestSingleResourceDefaultProviderUpgrade(t *testing.T) {
 					deleted[urn] = true
 					assert.Equal(t, deploy.OpDelete, entry.Step.Op())
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			require.Len(t, deleted, 2)
@@ -223,10 +225,7 @@ func TestSingleResourceDefaultProviderReplace(t *testing.T) {
 					req plugin.DiffConfigRequest,
 				) (plugin.DiffResult, error) {
 					// Always require replacement.
-					keys := slice.Prealloc[resource.PropertyKey](req.NewInputs.Len())
-					for k := range req.NewInputs.All {
-						keys = append(keys, resource.PropertyKey(k))
-					}
+					keys := slices.Collect(iter.Cast[resource.PropertyKey](req.NewInputs.Keys()))
 					return plugin.DiffResult{ReplaceKeys: keys}, nil
 				},
 			}, nil
@@ -277,7 +276,7 @@ func TestSingleResourceDefaultProviderReplace(t *testing.T) {
 				case resURN:
 					replacedResource = true
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			assert.True(t, replacedProvider)
@@ -305,10 +304,7 @@ func TestSingleResourceExplicitProviderReplace(t *testing.T) {
 					req plugin.DiffConfigRequest,
 				) (plugin.DiffResult, error) {
 					// Always require replacement.
-					keys := slice.Prealloc[resource.PropertyKey](req.NewInputs.Len())
-					for k := range req.NewInputs.All {
-						keys = append(keys, resource.PropertyKey(k))
-					}
+					keys := slices.Collect(iter.Cast[resource.PropertyKey](req.NewInputs.Keys()))
 					return plugin.DiffResult{ReplaceKeys: keys}, nil
 				},
 			}, nil
@@ -369,7 +365,7 @@ func TestSingleResourceExplicitProviderReplace(t *testing.T) {
 				case resURN:
 					replacedResource = true
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			assert.True(t, replacedProvider)
@@ -531,10 +527,7 @@ func TestSingleResourceExplicitProviderAliasReplace(t *testing.T) {
 					_ context.Context,
 					req plugin.DiffConfigRequest,
 				) (plugin.DiffResult, error) {
-					keys := slice.Prealloc[resource.PropertyKey](req.NewInputs.Len())
-					for k := range req.NewInputs.All {
-						keys = append(keys, resource.PropertyKey(k))
-					}
+					keys := slices.Collect(iter.Cast[resource.PropertyKey](req.NewInputs.Keys()))
 					return plugin.DiffResult{ReplaceKeys: keys}, nil
 				},
 				ConfigureF: configurable.configure,
@@ -593,9 +586,7 @@ func TestSingleResourceExplicitProviderAliasReplace(t *testing.T) {
 			_ []Event, err error,
 		) error {
 			for _, entry := range entries {
-				if entry.Step.Op() != deploy.OpSame {
-					t.Fatalf("update should contain no changes: %v", entry.Step.URN())
-				}
+				require.Equal(t, deploy.OpSame, entry.Step.Op(), "update should contain no changes: %v", entry.Step.URN())
 			}
 			return err
 		},
@@ -639,7 +630,7 @@ func TestSingleResourceExplicitProviderAliasReplace(t *testing.T) {
 				case resURN:
 					replacedResource = true
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			assert.True(t, replacedProvider)
@@ -678,10 +669,7 @@ func TestSingleResourceExplicitProviderDeleteBeforeReplace(t *testing.T) {
 					req plugin.DiffConfigRequest,
 				) (plugin.DiffResult, error) {
 					// Always require replacement.
-					keys := slice.Prealloc[resource.PropertyKey](req.NewInputs.Len())
-					for k := range req.NewInputs.All {
-						keys = append(keys, resource.PropertyKey(k))
-					}
+					keys := slices.Collect(iter.Cast[resource.PropertyKey](req.NewInputs.Keys()))
 					return plugin.DiffResult{ReplaceKeys: keys, DeleteBeforeReplace: true}, nil
 				},
 			}, nil
@@ -762,7 +750,7 @@ func TestSingleResourceExplicitProviderDeleteBeforeReplace(t *testing.T) {
 						createdResource = true
 					}
 				default:
-					t.Fatalf("unexpected resource %v", urn)
+					require.FailNow(t, "unexpected resource", urn)
 				}
 			}
 			assert.True(t, deletedProvider)
@@ -913,10 +901,7 @@ func TestDefaultProviderDiffReplacement(t *testing.T) {
 					_ context.Context,
 					req plugin.DiffConfigRequest,
 				) (plugin.DiffResult, error) {
-					keys := slice.Prealloc[resource.PropertyKey](req.NewInputs.Len())
-					for k := range req.NewInputs.All {
-						keys = append(keys, resource.PropertyKey(k))
-					}
+					keys := slices.Collect(iter.Cast[resource.PropertyKey](req.NewInputs.Keys()))
 					return plugin.DiffResult{
 						Changes:     plugin.DiffSome,
 						ReplaceKeys: keys,
@@ -1022,10 +1007,7 @@ func TestExplicitProviderDiffReplacement(t *testing.T) {
 					_ context.Context,
 					req plugin.DiffConfigRequest,
 				) (plugin.DiffResult, error) {
-					keys := slice.Prealloc[resource.PropertyKey](req.NewInputs.Len())
-					for k := range req.NewInputs.All {
-						keys = append(keys, resource.PropertyKey(k))
-					}
+					keys := slices.Collect(iter.Cast[resource.PropertyKey](req.NewInputs.Keys()))
 					return plugin.DiffResult{
 						Changes:     plugin.DiffSome,
 						ReplaceKeys: keys,
@@ -1374,7 +1356,7 @@ func TestPluginDownloadURLDefaultProvider(t *testing.T) {
 	foundDefaultProvider := false
 	for _, r := range snapshot.Resources {
 		if providers.IsDefaultProvider(r.URN) {
-			actualURL, err := pkgproviders.GetProviderDownloadURL(r.Inputs)
+			actualURL, err := pkgproviders.GetProviderDownloadURL(resource.FromResourcePropertyMap(r.Inputs))
 			require.NoError(t, err)
 			assert.Equal(t, url, actualURL)
 			foundDefaultProvider = true
@@ -2153,7 +2135,7 @@ func TestInternalFiltered(t *testing.T) {
 					if req.URN == nil ||
 						*req.URN != "urn:pulumi:test::test::pulumi:providers:pkgA::default_1_0_0" &&
 							*req.URN != "urn:pulumi:test::test::pulumi:providers:pkgA::provA" {
-						t.Fatalf("unexpected URN %v", req.URN)
+						require.FailNowf(t, "unexpected URN", "%v", req.URN)
 					}
 					assert.NotEmpty(t, req.ID)
 					assert.NotContains(t, req.Inputs.AsMap(), internalKey)
@@ -2178,7 +2160,7 @@ func TestInternalFiltered(t *testing.T) {
 					if req.URN == nil ||
 						*req.URN != "urn:pulumi:test::test::pulumi:providers:pkgA::default_1_1_0" &&
 							*req.URN != "urn:pulumi:test::test::pulumi:providers:pkgA::provA" {
-						t.Fatalf("unexpected URN %v", req.URN)
+						require.FailNowf(t, "unexpected URN", "%v", req.URN)
 					}
 					assert.NotEmpty(t, req.ID)
 					assert.NotContains(t, req.Inputs.AsMap(), internalKey)

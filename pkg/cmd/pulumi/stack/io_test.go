@@ -75,7 +75,7 @@ func TestCreateStack_InitialisesStateWithSecretsManager(t *testing.T) {
 	t.Parallel()
 
 	// Arrange.
-	_, expectedSm, err := passphrase.NewPassphraseSecretsManager("test-passphrase")
+	_, expectedSm, err := passphrase.NewPassphraseSecretsManager(t.Context(), "test-passphrase")
 	require.NoError(t, err)
 
 	var actualDeployment apitype.DeploymentV3

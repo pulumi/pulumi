@@ -542,7 +542,7 @@ func TestSendBatchesWaitsForInFlightBatches(t *testing.T) {
 
 	select {
 	case <-done:
-		t.Fatal("sendBatches returned before send completed")
+		require.FailNow(t, "sendBatches returned before send completed")
 	case <-time.After(10 * time.Millisecond):
 	}
 
@@ -553,7 +553,7 @@ func TestSendBatchesWaitsForInFlightBatches(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(100 * time.Millisecond):
-		t.Fatal("sendBatches did not return after send completed")
+		require.FailNow(t, "sendBatches did not return after send completed")
 	}
 }
 

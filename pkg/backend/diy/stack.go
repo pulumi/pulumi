@@ -121,8 +121,8 @@ func (s *diyStack) Tags() map[apitype.StackTagName]string {
 	return tags
 }
 
-func (s *diyStack) DefaultSecretManager(_ context.Context, info *workspace.ProjectStack) (secrets.Manager, error) {
-	return passphrase.NewPromptingPassphraseSecretsManager(info, false /* rotatePassphraseSecretsProvider */)
+func (s *diyStack) DefaultSecretManager(ctx context.Context, info *workspace.ProjectStack) (secrets.Manager, error) {
+	return passphrase.NewPromptingPassphraseSecretsManager(ctx, info, false /* rotatePassphraseSecretsProvider */)
 }
 
 type diyStackSummary struct {

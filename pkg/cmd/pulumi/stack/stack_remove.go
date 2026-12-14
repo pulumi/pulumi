@@ -93,11 +93,19 @@ func newStackRemoveCmd() *cobra.Command {
 			hasResources, err := backend.RemoveStack(ctx, s, force, removeBackups)
 			if err != nil {
 				if hasResources {
+					stackName := s.Ref().FullyQualifiedName()
+					removeCommand := fmt.Sprintf("pulumi stack rm --stack %s", stackName)
+					if preserveConfig {
+						removeCommand += " --preserve-config"
+					}
+					if removeBackups {
+						removeCommand += " --remove-backups"
+					}
 					return fmt.Errorf(
 						"'%s' still has resources; removal rejected. Possible actions:\n"+
 							"- Make sure that '%[1]s' is the stack that you want to destroy\n"+
-							"- Run `pulumi destroy` to delete the resources, then run `pulumi stack rm`\n"+
-							"- Run `pulumi stack rm --force` to override this error", s.Ref())
+							"- Run `pulumi destroy --stack %[2]s` to delete the resources, then run `%[3]s`\n"+
+							"- Run `%[3]s --force` to override this error", s.Ref(), stackName, removeCommand)
 				}
 				return err
 			}

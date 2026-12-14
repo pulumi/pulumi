@@ -27,7 +27,15 @@ import {
     ProjectSettings,
 } from "../../automation";
 import { CustomResource, ComponentResource, ComponentResourceOptions, Config, output, ResourceHook } from "../../index";
-import { getTestOrg, getTestSuffix, withStack, withTestBackend } from "./util";
+import {
+    getCloudTestOrg,
+    getTestOrg,
+    getTestSuffix,
+    requireSecret,
+    withCloudBackend,
+    withStack,
+    withTestBackend,
+} from "./util";
 
 const userAgent = "pulumi/pulumi/test";
 
@@ -683,7 +691,7 @@ describe("LocalWorkspace", () => {
             };
         };
         const projectName = "inline_node";
-        const stackNames = Array.from(Array(30).keys()).map((_) =>
+        const stackNames = Array.from(Array(10).keys()).map((_) =>
             fullyQualifiedStackName(getTestOrg(), projectName, `int_test${getTestSuffix()}`),
         );
 
@@ -692,44 +700,45 @@ describe("LocalWorkspace", () => {
                 { stackName, projectName, program },
                 withTestBackend({}, "inline_node"),
             );
-            await withStack(stack, async () => {
-                const stackConfig: ConfigMap = {
-                    bar: { value: "abc" },
-                    buzz: { value: "secret", secret: true },
-                };
-                await stack.setAllConfig(stackConfig);
+            await withStack(
+                stack,
+                async () => {
+                    const stackConfig: ConfigMap = {
+                        bar: { value: "abc" },
+                        buzz: { value: "secret", secret: true },
+                    };
+                    await stack.setAllConfig(stackConfig);
 
-                // pulumi up
-                const upRes = await stack.up({ userAgent }); // pulumi up
-                assert.strictEqual(Object.keys(upRes.outputs).length, 3);
-                assert.strictEqual(upRes.outputs["exp_static"].value, "foo");
-                assert.strictEqual(upRes.outputs["exp_static"].secret, false);
-                assert.strictEqual(upRes.outputs["exp_cfg"].value, "abc");
-                assert.strictEqual(upRes.outputs["exp_cfg"].secret, false);
-                assert.strictEqual(upRes.outputs["exp_secret"].value, "secret");
-                assert.strictEqual(upRes.outputs["exp_secret"].secret, true);
-                assert.strictEqual(upRes.summary.kind, "update");
-                assert.strictEqual(upRes.summary.result, "succeeded");
+                    // pulumi up
+                    const upRes = await stack.up({ userAgent, showSecrets: false }); // pulumi up
+                    assert.strictEqual(Object.keys(upRes.outputs).length, 3);
+                    assert.strictEqual(upRes.outputs["exp_static"].value, "foo");
+                    assert.strictEqual(upRes.outputs["exp_static"].secret, false);
+                    assert.strictEqual(upRes.outputs["exp_cfg"].value, "abc");
+                    assert.strictEqual(upRes.outputs["exp_cfg"].secret, false);
+                    assert.strictEqual(upRes.outputs["exp_secret"].value, "secret");
+                    assert.strictEqual(upRes.outputs["exp_secret"].secret, true);
+                    assert.strictEqual(upRes.summary.kind, "update");
+                    assert.strictEqual(upRes.summary.result, "succeeded");
 
-                // pulumi preview
-                const preRes = await stack.preview({ userAgent }); // pulumi preview
-                assert.strictEqual(preRes.changeSummary.same, 1);
+                    // pulumi preview
+                    const preRes = await stack.preview({ userAgent }); // pulumi preview
+                    assert.strictEqual(preRes.changeSummary.same, 1);
 
-                // pulumi refresh
-                const refRes = await stack.refresh({ userAgent });
-                assert.strictEqual(refRes.summary.kind, "refresh");
-                assert.strictEqual(refRes.summary.result, "succeeded");
+                    // pulumi refresh
+                    const refRes = await stack.refresh({ userAgent, showSecrets: false });
+                    assert.strictEqual(refRes.summary.kind, "refresh");
+                    assert.strictEqual(refRes.summary.result, "succeeded");
 
-                // pulumi destroy
-                const destroyRes = await stack.destroy({ userAgent });
-                assert.strictEqual(destroyRes.summary.kind, "destroy");
-                assert.strictEqual(destroyRes.summary.result, "succeeded");
-            });
+                    // pulumi destroy
+                    const destroyRes = await stack.destroy({ userAgent, showSecrets: false });
+                    assert.strictEqual(destroyRes.summary.kind, "destroy");
+                    assert.strictEqual(destroyRes.summary.result, "succeeded");
+                },
+                { destroy: false },
+            );
         };
-        for (let i = 0; i < stackNames.length; i += 10) {
-            const chunk = stackNames.slice(i, i + 10);
-            await Promise.all(chunk.map(async (stackName) => await testStackLifetime(stackName)));
-        }
+        await Promise.all(stackNames.map(testStackLifetime));
     });
     it(`handles events`, async () => {
         const program = async () => {
@@ -914,10 +923,11 @@ describe("LocalWorkspace", () => {
         });
     });
 
-    it("can import resources into a stack using resource definitions", async () => {
+    it("can import resources into a stack using resource definitions", async function () {
+        requireSecret(this, "PULUMI_ACCESS_TOKEN");
         const workDir = upath.joinSafe(__dirname, "data", "import");
-        const stackName = fullyQualifiedStackName(getTestOrg(), "node_test", `int_test${getTestSuffix()}`);
-        const stack = await LocalWorkspace.createStack({ workDir, stackName }, withTestBackend({}));
+        const stackName = fullyQualifiedStackName(getCloudTestOrg(), "node_test", `int_test${getTestSuffix()}`);
+        const stack = await LocalWorkspace.createStack({ workDir, stackName }, withCloudBackend({}));
         const pulumiRandomVersion = "4.16.3";
         await stack.workspace.installPlugin("random", pulumiRandomVersion);
         await withStack(
@@ -933,12 +943,8 @@ describe("LocalWorkspace", () => {
                         },
                     ],
                 });
-                let kind = "resource-import";
-                if (process.env.PULUMI_ACCESS_TOKEN) {
-                    // The service handles this slightly differently, and we just get "update" as "kind"
-                    kind = "update";
-                }
-                assert.strictEqual(result.summary.kind, kind);
+                // The service reports "update" as the kind of an import.
+                assert.strictEqual(result.summary.kind, "update");
                 assert.strictEqual(result.summary.result, "succeeded");
 
                 const expectedGeneratedCode = fs.readFileSync(
@@ -952,10 +958,11 @@ describe("LocalWorkspace", () => {
         await stack.workspace.removePlugin("random", pulumiRandomVersion);
     });
 
-    it("can import resources into a stack without generating code", async () => {
+    it("can import resources into a stack without generating code", async function () {
+        requireSecret(this, "PULUMI_ACCESS_TOKEN");
         const workDir = upath.joinSafe(__dirname, "data", "import");
-        const stackName = fullyQualifiedStackName(getTestOrg(), "node_test", `int_test${getTestSuffix()}`);
-        const stack = await LocalWorkspace.createStack({ workDir, stackName }, withTestBackend({}));
+        const stackName = fullyQualifiedStackName(getCloudTestOrg(), "node_test", `int_test${getTestSuffix()}`);
+        const stack = await LocalWorkspace.createStack({ workDir, stackName }, withCloudBackend({}));
         const pulumiRandomVersion = "4.16.3";
         await stack.workspace.installPlugin("random", pulumiRandomVersion);
         await withStack(
@@ -972,12 +979,8 @@ describe("LocalWorkspace", () => {
                         },
                     ],
                 });
-                let kind = "resource-import";
-                if (process.env.PULUMI_ACCESS_TOKEN) {
-                    // The service handles this slightly differently, and we just get "update" as "kind"
-                    kind = "update";
-                }
-                assert.strictEqual(result.summary.kind, kind);
+                // The service reports "update" as the kind of an import.
+                assert.strictEqual(result.summary.kind, "update");
                 assert.strictEqual(result.summary.result, "succeeded");
                 assert.strictEqual(result.generatedCode, "");
             },

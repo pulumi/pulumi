@@ -177,7 +177,7 @@ func TestResolveTaskTarget_OrgFlagOverridesDefault(t *testing.T) {
 	// backend's GetDefaultOrg hook must not be consulted at all.
 	be := newFakeBackend()
 	be.GetDefaultOrgF = func(context.Context) (string, error) {
-		t.Fatal("GetDefaultOrg should not be called when --org is provided")
+		require.FailNow(t, "GetDefaultOrg should not be called when --org is provided")
 		return "", nil
 	}
 
@@ -291,7 +291,7 @@ func TestResolveTaskTarget_StackFlagOwnerWinsOverDefaultOrg(t *testing.T) {
 	be := newFakeBackend()
 	be.ParseStackReferenceF = parseQualifiedStackRefF
 	be.GetDefaultOrgF = func(context.Context) (string, error) {
-		t.Fatal("GetDefaultOrg must not be consulted when the stack reference has an owner")
+		require.FailNow(t, "GetDefaultOrg must not be consulted when the stack reference has an owner")
 		return "", nil
 	}
 
@@ -320,7 +320,7 @@ func TestResolveTaskTarget_WorkspaceStackOwnerWinsOverDefaultOrg(t *testing.T) {
 		return &backend.MockStack{RefF: func() backend.StackReference { return ref }}, nil
 	}
 	be.GetDefaultOrgF = func(context.Context) (string, error) {
-		t.Fatal("GetDefaultOrg must not be consulted when the workspace stack has an owner")
+		require.FailNow(t, "GetDefaultOrg must not be consulted when the workspace stack has an owner")
 		return "", nil
 	}
 
@@ -539,7 +539,7 @@ func awaitClose(t *testing.T, ch <-chan struct{}, msg string) {
 	select {
 	case <-ch:
 	case <-time.After(2 * time.Second):
-		t.Fatalf("timed out waiting: %s", msg)
+		require.FailNowf(t, "timed out", "timed out waiting: %s", msg)
 	}
 }
 
@@ -756,7 +756,7 @@ func TestDispatchUserEvents_ContextCancelExits(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err, "ctx-cancel exit must return nil, not ctx.Err()")
 	case <-time.After(time.Second):
-		t.Fatal("dispatcher did not exit after ctx cancel")
+		require.FailNow(t, "dispatcher did not exit after ctx cancel")
 	}
 }
 
@@ -776,7 +776,7 @@ func TestDispatchUserEvents_ChannelCloseExits(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(time.Second):
-		t.Fatal("dispatcher did not exit after outCh close")
+		require.FailNow(t, "dispatcher did not exit after outCh close")
 	}
 }
 
@@ -849,10 +849,10 @@ func TestDispatchUserEvents_WarnsWhenTaskNotReady(t *testing.T) {
 	err := dispatchUserEvents(t.Context(), out, uiCh, false,
 		func() string { return "" }, // no task yet
 		func(string, client.NeoApprovalMode, client.NeoPermissionMode, bool) {
-			t.Fatal("spawn must not fire for non-user_message")
+			require.FailNow(t, "spawn must not fire for non-user_message")
 		},
 		func(context.Context, string, any) error {
-			t.Fatal("post must not fire when taskID is empty")
+			require.FailNow(t, "post must not fire when taskID is empty")
 			return nil
 		},
 		noopUpdateTask)
@@ -976,7 +976,7 @@ func TestDispatchUserEvents_RetriesCancelOnPostFailure(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(time.Second):
-		t.Fatal("dispatcher did not exit after ctx cancel")
+		require.FailNow(t, "dispatcher did not exit after ctx cancel")
 	}
 }
 
@@ -1028,7 +1028,8 @@ func TestDispatchUserEvents_CancelRetriesExhaustedEmitsUICancelFailed(t *testing
 				failed = &f
 			}
 		case <-deadline:
-			t.Fatalf("timed out waiting for UICancelFailed; attempts=%d", attempts.Load())
+			require.FailNowf(t, "timed out waiting for UICancelFailed",
+				"timed out waiting for UICancelFailed; attempts=%d", attempts.Load())
 		}
 	}
 	assert.Contains(t, failed.Message, "still parked")
@@ -1039,7 +1040,7 @@ func TestDispatchUserEvents_CancelRetriesExhaustedEmitsUICancelFailed(t *testing
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(time.Second):
-		t.Fatal("dispatcher did not exit after ctx cancel")
+		require.FailNow(t, "dispatcher did not exit after ctx cancel")
 	}
 }
 
@@ -1092,9 +1093,8 @@ func TestDispatchUserEvents_AbandonCancelStopsRetries(t *testing.T) {
 	for {
 		select {
 		case evt := <-uiCh:
-			if _, isFailed := evt.(UICancelFailed); isFailed {
-				t.Fatal("abandoned cancel must not surface UICancelFailed")
-			}
+			_, isFailed := evt.(UICancelFailed)
+			require.False(t, isFailed, "abandoned cancel must not surface UICancelFailed")
 			continue
 		default:
 		}
@@ -1106,7 +1106,7 @@ func TestDispatchUserEvents_AbandonCancelStopsRetries(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(time.Second):
-		t.Fatal("dispatcher did not exit after ctx cancel")
+		require.FailNow(t, "dispatcher did not exit after ctx cancel")
 	}
 }
 
@@ -1136,7 +1136,7 @@ func TestDispatchUserEvents_AbandonCancelBeforeTaskReadyIsSilent(t *testing.T) {
 
 	select {
 	case evt := <-uiCh:
-		t.Fatalf("abandonCancel with no task must be silent, got %T", evt)
+		require.FailNowf(t, "unexpected UI event", "abandonCancel with no task must be silent, got %T", evt)
 	case <-time.After(200 * time.Millisecond):
 	}
 
@@ -1145,7 +1145,7 @@ func TestDispatchUserEvents_AbandonCancelBeforeTaskReadyIsSilent(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(time.Second):
-		t.Fatal("dispatcher did not exit after ctx cancel")
+		require.FailNow(t, "dispatcher did not exit after ctx cancel")
 	}
 }
 
@@ -1207,9 +1207,8 @@ func TestDispatchUserEvents_UserMessageAbandonsStaleCancel(t *testing.T) {
 	for {
 		select {
 		case evt := <-uiCh:
-			if _, isFailed := evt.(UICancelFailed); isFailed {
-				t.Fatal("disarmed cancel must not surface UICancelFailed")
-			}
+			_, isFailed := evt.(UICancelFailed)
+			require.False(t, isFailed, "disarmed cancel must not surface UICancelFailed")
 			continue
 		default:
 		}
@@ -1221,7 +1220,7 @@ func TestDispatchUserEvents_UserMessageAbandonsStaleCancel(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(time.Second):
-		t.Fatal("dispatcher did not exit after ctx cancel")
+		require.FailNow(t, "dispatcher did not exit after ctx cancel")
 	}
 }
 
@@ -1266,7 +1265,8 @@ func TestDispatchUserEvents_RetriesUserMessageOnTransientPostFailure(t *testing.
 				sawReconnected = true
 			}
 		case <-deadline:
-			t.Fatalf("timed out waiting for reconnect events; attempts=%d", attempts.Load())
+			require.FailNowf(t, "timed out waiting for reconnect events",
+				"timed out waiting for reconnect events; attempts=%d", attempts.Load())
 		}
 	}
 	assert.Equal(t, int32(2), attempts.Load(), "message must be retried after transient post failure")
@@ -1276,7 +1276,7 @@ func TestDispatchUserEvents_RetriesUserMessageOnTransientPostFailure(t *testing.
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(time.Second):
-		t.Fatal("dispatcher did not exit after ctx cancel")
+		require.FailNow(t, "dispatcher did not exit after ctx cancel")
 	}
 }
 
@@ -1456,7 +1456,7 @@ func TestCreateNeoTaskWithEntityRetry(t *testing.T) {
 		_, err := createNeoTaskWithEntityRetry(
 			t.Context(), pc, "my-org", "hello", "my-stack", "my-project",
 			client.CreateNeoTaskOptions{},
-			func(error) { t.Fatal("onEntityDropped should not fire on unrelated errors") })
+			func(error) { require.FailNow(t, "onEntityDropped should not fire on unrelated errors") })
 		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Equal(t, 1, calls)
 	})
@@ -1477,7 +1477,7 @@ func TestCreateNeoTaskWithEntityRetry(t *testing.T) {
 		pc := client.NewClient(server.URL, "", false, nil)
 		_, err := createNeoTaskWithEntityRetry(
 			t.Context(), pc, "my-org", "hello", "", "", client.CreateNeoTaskOptions{},
-			func(error) { t.Fatal("onEntityDropped should not fire when no stack is attached") })
+			func(error) { require.FailNow(t, "onEntityDropped should not fire when no stack is attached") })
 		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Equal(t, 1, calls)
 	})
@@ -1504,7 +1504,7 @@ func TestDispatchUserEvents_RoutesUpdateToUpdateTask(t *testing.T) {
 		func() string { return "task-1" },
 		noopSpawn,
 		func(context.Context, string, any) error {
-			t.Fatal("postEvent must not fire for an update-only outboundEvent")
+			require.FailNow(t, "postEvent must not fire for an update-only outboundEvent")
 			return nil
 		},
 		func(_ context.Context, taskID string, opts client.UpdateNeoTaskOptions) error {
@@ -1538,7 +1538,7 @@ func TestDispatchUserEvents_DropsUpdateSilentlyWhenTaskNotReady(t *testing.T) {
 		noopSpawn,
 		noopPostEvent,
 		func(context.Context, string, client.UpdateNeoTaskOptions) error {
-			t.Fatal("updateTask must not fire when taskID is empty")
+			require.FailNow(t, "updateTask must not fire when taskID is empty")
 			return nil
 		})
 	require.NoError(t, err)
@@ -1546,7 +1546,8 @@ func TestDispatchUserEvents_DropsUpdateSilentlyWhenTaskNotReady(t *testing.T) {
 	close(uiCh)
 	for evt := range uiCh {
 		if w, ok := evt.(UIWarning); ok {
-			t.Fatalf("pre-task update must drop silently, got UIWarning: %s", w.Message)
+			require.FailNowf(t, "unexpected UIWarning",
+				"pre-task update must drop silently, got UIWarning: %s", w.Message)
 		}
 	}
 }

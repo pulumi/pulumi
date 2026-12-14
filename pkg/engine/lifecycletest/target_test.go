@@ -5704,5 +5704,5 @@ func TestTargetDependentsThroughReadResource(t *testing.T) {
 			return
 		}
 	}
-	t.Fatal("resC not found in snapshot")
+	require.FailNow(t, "resC not found in snapshot")
 }

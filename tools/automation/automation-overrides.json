@@ -19,6 +19,12 @@
             "flags": {}
         },
         {
+            "path": ["notifications"],
+            "propagate": true,
+            "exclude": true,
+            "flags": {}
+        },
+        {
             "path": ["about"],
             "propagate": false,
             "flags": {
@@ -56,7 +62,6 @@
         {
             "path": ["destroy"],
             "propagate": false,
-            "exclude": true,
             "flags": {
                 "skip-preview": { "omit": true, "preset": true },
                 "output": { "omit": true, "preset": "json" },
@@ -241,6 +246,14 @@
             "flags": {}
         },
         {
+            "path": ["delivery", "register"],
+            "propagate": false,
+            "flags": {
+                "output": { "omit": true, "preset": "json" },
+                "json": { "omit": true }
+            }
+        },
+        {
             "path": ["deployment"],
             "propagate": true,
             "flags": {
@@ -294,8 +307,9 @@
         {
             "path": ["insights"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
         },
         {
             "path": ["login"],
@@ -364,8 +378,10 @@
         {
             "path": ["preview"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" },
+                "json": { "omit": true }
+            }
         },
         {
             "path": ["project", "list"],
@@ -393,6 +409,13 @@
             "propagate": true,
             "exclude": true,
             "flags": {}
+        },
+        {
+            "path": ["skill", "list"],
+            "propagate": false,
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
         },
         {
             "path": ["state", "get"],

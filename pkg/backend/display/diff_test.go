@@ -26,6 +26,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pulumi/pulumi/pkg/v3/display"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
@@ -380,7 +381,7 @@ func TestCreateDiffDoesNotIndentBeneathHiddenParent(t *testing.T) {
 			URN:    urn,
 			Type:   urn.Type(),
 			Parent: parent,
-			Inputs: resource.PropertyMap{},
+			Inputs: property.Map{},
 		}
 	}
 
@@ -557,4 +558,15 @@ func TestRenderDiffPolicyViolationEvent_StackLevel(t *testing.T) {
 	resourceLevel.ResourceURN = "urn:pulumi:stack::project::aws:s3/bucket:Bucket::my-bucket"
 	resourceOut := renderDiffPolicyViolationEvent(resourceLevel, "", "", opts)
 	assert.Contains(t, resourceOut, "(aws:s3:Bucket: my-bucket)")
+}
+
+func TestRenderSummaryEventColorizesErroredAndAwaiting(t *testing.T) {
+	t.Parallel()
+
+	out := renderSummaryEvent(engine.SummaryEventPayload{
+		IsPreview:       true,
+		ResourceChanges: display.ResourceChanges{deploy.OpSame: 8},
+	}, 2, 9, true, Options{Color: colors.Never})
+
+	assert.Equal(t, "Resources:\n    8 unchanged\n    2 errored\n    9 awaiting\n", out)
 }

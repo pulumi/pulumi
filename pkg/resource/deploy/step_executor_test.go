@@ -97,7 +97,7 @@ func (w *pendingWriter) assertNotAcquired(t *testing.T) {
 
 	select {
 	case <-w.acquired:
-		t.Fatal("writer unexpectedly acquired the executor lock")
+		require.FailNow(t, "writer unexpectedly acquired the executor lock")
 	default:
 	}
 }
@@ -124,7 +124,7 @@ func TestStepExecutorWriterCannotOvertakeQueuedChain(t *testing.T) {
 
 	if executor.workerLock.TryLock() {
 		executor.workerLock.Unlock()
-		t.Fatal("writer overtook a queued chain")
+		require.FailNow(t, "writer overtook a queued chain")
 	}
 	// No worker exists in this test, so release the reservation it would own.
 	executor.workerLock.RUnlock()
@@ -194,7 +194,7 @@ func TestStepExecutorReservationSpansStepsWithinChain(t *testing.T) {
 		writer.assertNotAcquired(t)
 	case <-writer.acquired:
 		writer.finish(t)
-		t.Fatal("writer acquired the executor lock between steps in the same chain")
+		require.FailNow(t, "writer acquired the executor lock between steps in the same chain")
 	}
 	second.release()
 

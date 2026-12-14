@@ -1108,7 +1108,7 @@ func TestAnalyzeRunsInParallel(t *testing.T) {
 		select {
 		case <-arrived:
 		case err := <-done:
-			t.Fatalf("update completed before all analyzers arrived at the barrier: %v", err)
+			require.FailNowf(t, "update completed before all analyzers arrived at the barrier", "%v", err)
 		}
 	}
 	// All arrived — release the barrier.
@@ -1187,7 +1187,7 @@ func TestAnalyzeStackRunsInParallel(t *testing.T) {
 		select {
 		case <-arrived:
 		case err := <-done:
-			t.Fatalf("update completed before all analyzers arrived at the barrier: %v", err)
+			require.FailNowf(t, "update completed before all analyzers arrived at the barrier", "%v", err)
 		}
 	}
 	// All arrived — release the barrier.

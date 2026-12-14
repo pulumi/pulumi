@@ -1,0 +1,4 @@
+component: cli
+kind: fix
+body: Include the target stack and preserve removal options in stack removal recovery commands
+time: 2026-12-10T18:00:00+01:00

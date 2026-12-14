@@ -432,7 +432,7 @@ func TestReusingSecretsProvider_ReusesCachedManager(t *testing.T) {
 		StateF: func() json.RawMessage { return state },
 	}
 	fallback := (&secrets.MockProvider{}).Add("service", func(state json.RawMessage) (secrets.Manager, error) {
-		t.Fatal("fallback should not be called")
+		require.FailNow(t, "fallback should not be called")
 		return nil, nil
 	})
 

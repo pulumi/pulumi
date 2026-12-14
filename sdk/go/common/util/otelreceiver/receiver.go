@@ -87,7 +87,7 @@ func Start(exporter SpanExporter, logExporter otellog.LogExporter) (*Receiver, e
 }
 
 func (r *Receiver) Endpoint() string {
-	return fmt.Sprintf("localhost:%d", r.port)
+	return fmt.Sprintf("127.0.0.1:%d", r.port)
 }
 
 func (r *Receiver) Shutdown(ctx context.Context) error {

@@ -130,12 +130,8 @@ func parseAndBindProgram(t *testing.T,
 ) (*pcl.Program, hcl.Diagnostics, error) {
 	parser := syntax.NewParser()
 	err := parser.ParseFile(strings.NewReader(text), name)
-	if err != nil {
-		t.Fatalf("could not read %v: %v", name, err)
-	}
-	if parser.Diagnostics.HasErrors() {
-		t.Fatalf("failed to parse files: %v", parser.Diagnostics)
-	}
+	require.NoError(t, err, "could not read %v", name)
+	require.False(t, parser.Diagnostics.HasErrors(), "failed to parse files: %v", parser.Diagnostics)
 
 	return pcl.BindProgram(parser.Files, schema.NewPluginLoader(utils.NewContext(testdataPath)), options...)
 }

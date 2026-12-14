@@ -35,7 +35,7 @@ func findOption(t *testing.T, opts []acp.ConfigOption, id string) acp.ConfigOpti
 			return o
 		}
 	}
-	t.Fatalf("config option %q not advertised", id)
+	require.FailNowf(t, "config option not advertised", "config option %q not advertised", id)
 	return acp.ConfigOption{}
 }
 

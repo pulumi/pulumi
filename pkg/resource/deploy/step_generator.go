@@ -488,8 +488,14 @@ func (sg *stepGenerator) validateSteps(steps []Step) ([]Step, error) {
 	for _, s := range steps {
 		logging.V(5).Infof("Checking step %s for %s", s.Op(), s.URN())
 
+		// Untargeted same steps retain the old URN, but their plans use the aliased program URN.
+		urn, isAliased := sg.aliased[s.URN()]
+		if !isAliased {
+			urn = s.URN()
+		}
+
 		if sg.deployment.plan != nil {
-			if resourcePlan, ok := sg.deployment.plan.ResourcePlans[s.URN()]; ok {
+			if resourcePlan, ok := sg.deployment.plan.ResourcePlans[urn]; ok {
 				if len(resourcePlan.Ops) == 0 {
 					return nil, fmt.Errorf("%v is not allowed by the plan: no more steps were expected for this resource", s.Op())
 				}
@@ -510,15 +516,12 @@ func (sg *stepGenerator) validateSteps(steps []Step) ([]Step, error) {
 
 		// If we're generating plans add the operation to the plan being generated
 		if sg.deployment.opts.GeneratePlan {
-			// Resource plan might be aliased
-			urn, isAliased := sg.aliased[s.URN()]
-			if !isAliased {
-				urn = s.URN()
-			}
 			if resourcePlan, ok := sg.deployment.newPlans.get(urn); ok {
 				// If the resource is in the plan, add the operation to the plan.
 				resourcePlan.Ops = append(resourcePlan.Ops, s.Op())
-			} else if !ConstrainedTo(s.Op(), OpSame) {
+			} else if ConstrainedTo(s.Op(), OpSame) {
+				sg.deployment.newPlans.deferSame(urn)
+			} else {
 				return nil, fmt.Errorf("Expected a new resource plan for %v", urn)
 			}
 		}
@@ -847,6 +850,15 @@ func (sg *stepGenerator) generateResourceSteps(
 	if err := sg.deployment.normalizeStateMigrationGoal(goal); err != nil {
 		return nil, false, fmt.Errorf("normalizing resource goal for %s after state migration: %w", urn, err)
 	}
+
+	// source_eval stamps all per-property dependencies onto goal.Properties as OutputValue deps.
+	// Populate goal.PropertyDependencies from those values (it is the step generator's job to derive
+	// this map; source_eval does not set it), then downgrade to plain values so the rest of the engine
+	// (provider Check calls, state storage) continues to see the historical shape. Remote components
+	// do not reach the step generator; their OutputValues flow through Construct untouched.
+	goal.PropertyDependencies = extractPropertyDependencies(goal.Properties, goal.PropertyDependencies)
+	goal.Properties = downgradeOutputValues(goal.Properties)
+
 	old, invalid, alias := sg.getOldResource(urn, goal.Name, goal.Type, goal.Parent, goal.Aliases)
 
 	var aliasUrns []resource.URN
@@ -942,7 +954,7 @@ func (sg *stepGenerator) generateResourceSteps(
 			// but a goroutine blocked on Result and then posting to a channel is very cheap.
 			state, err := cts.Promise().Result(context.Background())
 			// alias this new "old" state in the dependency graph to it's original state.
-			if state != nil {
+			if state != nil && state != old {
 				// This mutates depGraph but this in a goroutine so might race other Alias calls so we need to lock around this.
 				sg.refreshAliasLock.Lock()
 				sg.deployment.depGraph.Alias(state, old)
@@ -1456,7 +1468,7 @@ func (sg *stepGenerator) continueStepsFromImport(
 		if recreating || wasExternal || sg.isTargetedReplace(urn, old) || old == nil {
 			oldInputs = nil
 		}
-		inputDiff := oldInputs.Diff(inputs)
+		inputDiff := resource.FromResourceObjectDiff(oldInputs.Diff(inputs))
 
 		// Generate the output goal plan, if we're recreating or imported this it should already exist
 		if recreating || imported {
@@ -1485,11 +1497,17 @@ func (sg *stepGenerator) continueStepsFromImport(
 		if !ok {
 			if old == nil {
 				// We could error here, but we'll trigger an error later on anyway that Create isn't valid here
-			} else if err := checkMissingPlan(old, inputs, goal, sg.deployment.opts.ShowSecrets); err != nil {
+			} else if err := checkMissingPlan(
+				old,
+				resource.FromResourcePropertyMap(inputs),
+				goal, sg.deployment.opts.ShowSecrets); err != nil {
 				return nil, false, fmt.Errorf("resource %s violates plan: %w", urn, err)
 			}
 		} else {
-			if err := resourcePlan.checkGoal(oldInputs, inputs, goal, sg.deployment.opts.ShowSecrets); err != nil {
+			if err := resourcePlan.checkGoal(
+				resource.FromResourcePropertyMap(oldInputs),
+				resource.FromResourcePropertyMap(inputs),
+				goal, sg.deployment.opts.ShowSecrets); err != nil {
 				return nil, false, fmt.Errorf("resource %s violates plan: %w", urn, err)
 			}
 		}
@@ -2212,7 +2230,8 @@ func (sg *stepGenerator) continueStepsFromDiff(diffEvent ContinueResourceDiffEve
 					// This resource might already be pending-delete
 					if dependentResource.Delete {
 						oldViews := sg.deployment.GetOldViews(dependentResource.URN)
-						steps = append(steps, NewDeleteStep(sg.deployment, sg.deletes, dependentResource, oldViews))
+						steps = append(steps, NewDeleteReplacementStep(
+							sg.deployment, sg.deletes, dependentResource, false, oldViews))
 					} else {
 						// Check if the resource is protected, if it is we can't do this replacement chain.
 						if dependentResource.Protect && !sg.deployment.opts.IgnoreProtect {
@@ -2991,9 +3010,9 @@ func (sg *stepGenerator) providerChanged(urn resource.URN, old, new *pkgresource
 
 	diff, err := newProv.DiffConfig(context.TODO(), plugin.DiffConfigRequest{
 		URN:           newRef.URN(),
-		OldInputs:     resource.FromResourcePropertyMap(providers.FilterProviderConfig(oldRes.Inputs)),
+		OldInputs:     providers.FilterProviderConfig(resource.FromResourcePropertyMap(oldRes.Inputs)),
 		OldOutputs:    resource.FromResourcePropertyMap(oldRes.Outputs),
-		NewInputs:     resource.FromResourcePropertyMap(providers.FilterProviderConfig(newRes.Inputs)),
+		NewInputs:     providers.FilterProviderConfig(resource.FromResourcePropertyMap(newRes.Inputs)),
 		AllowUnknowns: true,
 	})
 	if err != nil {
@@ -3183,7 +3202,15 @@ func unwrapResourcePropertySecretsAndOutputs(value resource.PropertyValue) resou
 func issueCheckErrors(deployment *Deployment, new *pkgresource.State, urn resource.URN,
 	failures []plugin.CheckFailure,
 ) bool {
-	return issueCheckFailures(deployment.Diag().Errorf, new, urn, failures, deployment.opts.ShowSecrets)
+	if len(failures) == 0 {
+		return false
+	}
+	sourceContext := renderSourceContext(deployment.sourceContextProjectRoot(), new.SourcePosition, new.StackTrace)
+	return issueCheckFailures(func(d *diag.Diag, args ...any) {
+		d.SourceContext = sourceContext
+		deployment.Diag().Errorf(d, args...)
+		sourceContext = nil
+	}, new, urn, failures, deployment.opts.ShowSecrets)
 }
 
 // issueCheckFailures prints any check failures to printf, redacting secret values unless showSecrets is set.
@@ -3848,7 +3875,7 @@ func unwrapSecretsAndOutputs(value property.Value) property.Value {
 
 	if value.IsArray() {
 		arr := []property.Value{}
-		for _, e := range value.AsArray().All {
+		for _, e := range value.AsArray().All() {
 			arr = append(arr, unwrapSecretsAndOutputs(e))
 		}
 		return property.New(arr)
@@ -3856,11 +3883,68 @@ func unwrapSecretsAndOutputs(value property.Value) property.Value {
 
 	if value.IsMap() {
 		obj := map[string]property.Value{}
-		for key, e := range value.AsMap().All {
+		for key, e := range value.AsMap().All() {
 			obj[key] = unwrapSecretsAndOutputs(e)
 		}
 		return property.New(obj)
 	}
 
 	return value
+}
+
+// extractPropertyDependencies returns the per-property dependency map derived from the OutputValue
+// deps carried on each top-level value in m, unioned with the entries already present in existing.
+// Returns nil if the result would be empty.
+func extractPropertyDependencies(
+	m property.Map, existing map[resource.PropertyKey][]resource.URN,
+) map[resource.PropertyKey][]resource.URN {
+	var result map[resource.PropertyKey][]resource.URN
+	add := func(k resource.PropertyKey, deps []resource.URN) {
+		if len(deps) == 0 {
+			return
+		}
+		if result == nil {
+			result = map[resource.PropertyKey][]resource.URN{}
+		}
+		result[k] = deps
+	}
+	for k, v := range m.All() {
+		pk := resource.PropertyKey(k)
+		add(pk, extendOutputDependencies(existing[pk], v))
+	}
+	for k, deps := range existing {
+		if _, has := result[k]; !has {
+			add(k, deps)
+		}
+	}
+	return result
+}
+
+// downgradeOutputValues recursively strips dependency information from a [property.Map].
+func downgradeOutputValues(m property.Map) property.Map {
+	result := map[string]property.Value{}
+	for k, v := range m.All() {
+		result[k] = downgradeOutputPropertyValue(v)
+	}
+	return property.NewMap(result)
+}
+
+func downgradeOutputPropertyValue(v property.Value) property.Value {
+	v = v.WithDependencies(nil)
+	switch {
+	case v.IsMap():
+		v = property.WithGoValue(v, downgradeOutputValues(v.AsMap()))
+	case v.IsArray():
+		arr := v.AsArray()
+		newArr := make([]property.Value, arr.Len())
+		for i, elem := range arr.All() {
+			newArr[i] = downgradeOutputPropertyValue(elem)
+		}
+		v = property.WithGoValue(v, property.NewArray(newArr))
+	case v.IsResourceReference():
+		ref := v.AsResourceReference()
+		ref.ID = downgradeOutputPropertyValue(ref.ID)
+		v = property.WithGoValue(v, ref)
+	}
+	return v
 }

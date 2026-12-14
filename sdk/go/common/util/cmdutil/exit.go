@@ -19,7 +19,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/hashicorp/go-multierror"
 	pkgerrors "github.com/pkg/errors"
 	"github.com/spf13/cobra"
 
@@ -158,24 +157,15 @@ func errorMessage(err error) string {
 	}
 }
 
-// Flattens an error into a slice of errors containing the supplied error and
-// all errors it wraps. If the set of wrapped errors is a tree (as e.g. produced
-// by errors.Join), the errors are flattened in a depth-first manner. This
-// function supports both native wrapped errors and those produced by the
-// multierror package.
+// flattenErrors expands errors with multiple children, such as those from errors.Join, in depth-first order.
 func flattenErrors(err error) []error {
+	multi, ok := err.(interface{ Unwrap() []error })
+	if !ok {
+		return []error{err}
+	}
 	var errs []error
-	switch multi := err.(type) {
-	case *multierror.Error:
-		for _, e := range multi.Errors {
-			errs = append(errs, flattenErrors(e)...)
-		}
-	case interface{ Unwrap() []error }:
-		for _, e := range multi.Unwrap() {
-			errs = append(errs, flattenErrors(e)...)
-		}
-	default:
-		errs = append(errs, err)
+	for _, e := range multi.Unwrap() {
+		errs = append(errs, flattenErrors(e)...)
 	}
 	return errs
 }

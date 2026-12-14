@@ -623,11 +623,7 @@ func TestRenameStack(t *testing.T) {
 
 	// Baseline. Can locate resource A.
 	resList := locateResource(deployment, a.URN)
-	require.Len(t, resList, 1)
-	assert.Contains(t, resList, a)
-	if t.Failed() {
-		t.Fatal("Unable to find expected resource in initial checkpoint.")
-	}
+	require.Equal(t, []apitype.ResourceV3{a}, resList, "Unable to find expected resource in initial checkpoint.")
 	baselineResourceURN := resList[0].URN
 
 	// The stack name and project are hard-coded in NewResource(...)
@@ -639,9 +635,7 @@ func TestRenameStack(t *testing.T) {
 	t.Run("JustTheStack", func(t *testing.T) {
 		err := RenameStack(deployment, tokens.MustParseStackName("new-stack"), tokens.PackageName(""),
 			RenameStackOptions{OldName: tokens.MustParseStackName("test"), OldProject: "test"})
-		if err != nil {
-			t.Fatalf("Error renaming stack: %v", err)
-		}
+		require.NoError(t, err)
 
 		// Confirm the previous resource by URN isn't found.
 		require.Len(t, locateResource(deployment, baselineResourceURN), 0)
@@ -660,9 +654,7 @@ func TestRenameStack(t *testing.T) {
 	t.Run("StackAndProject", func(t *testing.T) {
 		err := RenameStack(deployment, tokens.MustParseStackName("new-stack2"), tokens.PackageName("new-project"),
 			RenameStackOptions{OldName: tokens.MustParseStackName("new-stack"), OldProject: "test"})
-		if err != nil {
-			t.Fatalf("Error renaming stack: %v", err)
-		}
+		require.NoError(t, err)
 
 		// Lookup the resource by URN, with both stack and project updated.
 		updatedResourceURN := resource.NewURN(

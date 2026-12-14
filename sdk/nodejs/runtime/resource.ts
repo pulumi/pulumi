@@ -42,6 +42,7 @@ import { gatherExplicitDependencies, getAllTransitivelyReferencedResourceURNs } 
 import { invoke } from "./invoke";
 import {
     failPendingRegistration,
+    getParentStackTraceHandle,
     getPendingResourceRegistrations,
     getStore,
     PendingResourceRegistration,
@@ -80,38 +81,12 @@ import * as aliasproto from "../proto/alias_pb";
 import { Callback } from "../proto/callback_pb";
 import * as provproto from "../proto/provider_pb";
 import * as resproto from "../proto/resource_pb";
-import * as sourceproto from "../proto/source_pb";
+import { marshalSourcePosition, marshalStackTrace } from "./stackTrace";
 
 export interface SourcePosition {
     uri: string;
     line: number;
     column: number;
-}
-
-function marshalSourcePosition(sourcePosition?: SourcePosition) {
-    if (sourcePosition === undefined) {
-        return undefined;
-    }
-    const pos = new sourceproto.SourcePosition();
-    pos.setUri(sourcePosition.uri);
-    pos.setLine(sourcePosition.line);
-    pos.setColumn(sourcePosition.column);
-    return pos;
-}
-
-function marshalStackTrace(stackTrace?: (SourcePosition | undefined)[]) {
-    if (stackTrace === undefined) {
-        return undefined;
-    }
-    const trace = new sourceproto.StackTrace();
-    trace.setFramesList(
-        stackTrace.map((pos) => {
-            const frame = new sourceproto.StackFrame();
-            frame.setPc(marshalSourcePosition(pos)!);
-            return frame;
-        }),
-    );
-    return trace;
 }
 
 interface ResourceResolverOperation {
@@ -250,9 +225,7 @@ export function getResource(
                                             rpcError: grpc.ServiceError | null,
                                             innerResponse: resproto.ResourceInvokeResponse | undefined,
                                         ) => {
-                                            log.debug(
-                                                `getResource Invoke RPC finished: err: ${rpcError}, resp: ${innerResponse}`,
-                                            );
+                                            log.debug(`getResource Invoke RPC finished: err: ${rpcError}`);
                                             if (rpcError) {
                                                 if (
                                                     rpcError.code === grpc.status.UNAVAILABLE ||
@@ -264,6 +237,9 @@ export function getResource(
                                                     (<any>preallocError).code = rpcError.code;
                                                 }
 
+                                                Object.defineProperty(preallocError, "metadata", {
+                                                    value: rpcError.metadata,
+                                                });
                                                 preallocError.message = `failed to get resource:urn=${urn}: ${rpcError.message}`;
                                                 reject(new Error(rpcError.details));
                                             } else {
@@ -346,6 +322,7 @@ export function readResource(
     if (!opts.id) {
         throw new Error("Cannot read resource whose options are lacking an ID value");
     }
+    const parentStackTraceHandle = getParentStackTraceHandle();
     const id: Promise<Input<ID>> = output(opts.id).promise(true);
 
     const label = `resource:${name}[${t}]#...`;
@@ -391,6 +368,7 @@ export function readResource(
                 req.setAdditionalsecretoutputsList((<any>opts).additionalSecretOutputs || []);
                 req.setSourceposition(marshalSourcePosition(sourcePosition));
                 req.setStacktrace(marshalStackTrace(stackTrace));
+                req.setParentstacktracehandle(parentStackTraceHandle || "");
                 req.setPackageref(packageRefStr || "");
 
                 // Now run the operation, serializing the invocation if necessary.
@@ -409,9 +387,7 @@ export function readResource(
                                             rpcError: grpc.ServiceError | null,
                                             innerResponse: resproto.ReadResourceResponse | undefined,
                                         ) => {
-                                            log.debug(
-                                                `ReadResource RPC finished: ${label}; err: ${rpcError}, resp: ${innerResponse}`,
-                                            );
+                                            log.debug(`ReadResource RPC finished: ${label}; err: ${rpcError}`);
                                             if (rpcError) {
                                                 if (
                                                     rpcError.code === grpc.status.UNAVAILABLE ||
@@ -423,6 +399,9 @@ export function readResource(
                                                     (<any>preallocError).code = rpcError.code;
                                                 }
 
+                                                Object.defineProperty(preallocError, "metadata", {
+                                                    value: rpcError.metadata,
+                                                });
                                                 preallocError.message = `failed to read resource #${resolvedID} '${name}' [${t}]: ${rpcError.message}`;
                                                 reject(preallocError);
                                             } else {
@@ -676,6 +655,7 @@ export function registerResource(
     stackTrace?: (SourcePosition | undefined)[],
     packageRef?: Promise<string | undefined>,
 ): void {
+    const parentStackTraceHandle = getParentStackTraceHandle();
     const label = `resource:${name}[${t}]`;
     log.debug(`Registering resource: t=${t}, name=${name}, custom=${custom}, remote=${remote}`);
 
@@ -826,6 +806,7 @@ export function registerResource(
                 req.setAliasspecs(true);
                 req.setSourceposition(marshalSourcePosition(sourcePosition));
                 req.setStacktrace(marshalStackTrace(stackTrace));
+                req.setParentstacktracehandle(parentStackTraceHandle || "");
                 req.setTransformsList(callbacks);
                 req.setStateMigrationsList(stateMigrations);
                 req.setSupportsresultreporting(true);
@@ -896,15 +877,14 @@ export function registerResource(
                                                 }
 
                                                 // Node lets us hack the message as long as we do it before accessing the `stack` property.
-                                                log.debug(
-                                                    `RegisterResource RPC finished: ${label}; err: ${rpcErr}, resp: ${innerResponse}`,
-                                                );
+                                                log.debug(`RegisterResource RPC finished: ${label}; err: ${rpcErr}`);
+                                                Object.defineProperty(preallocError, "metadata", {
+                                                    value: rpcErr.metadata,
+                                                });
                                                 preallocError.message = `failed to register new resource ${name} [${t}]: ${rpcErr.message}`;
                                                 reject(preallocError);
                                             } else {
-                                                log.debug(
-                                                    `RegisterResource RPC finished: ${label}; err: ${rpcErr}, resp: ${innerResponse}`,
-                                                );
+                                                log.debug(`RegisterResource RPC finished: ${label}; err: ${rpcErr}`);
                                                 resolve(innerResponse);
                                             }
                                         },
@@ -1494,10 +1474,7 @@ export function registerResourceOutputs(res: Resource, outputs: Inputs | Promise
                             monitor.registerResourceOutputs(
                                 req,
                                 (err: grpc.ServiceError | null, innerResponse: gempty.Empty | undefined) => {
-                                    log.debug(
-                                        `RegisterResourceOutputs RPC finished: urn=${urn}; ` +
-                                            `err: ${err}, resp: ${innerResponse}`,
-                                    );
+                                    log.debug(`RegisterResourceOutputs RPC finished: urn=${urn}; ` + `err: ${err}`);
                                     if (err) {
                                         // If the monitor is unavailable, it is in the process of shutting down or has already
                                         // shut down. Don't emit an error and don't do any more RPCs, just exit.
@@ -1511,10 +1488,7 @@ export function registerResourceOutputs(res: Resource, outputs: Inputs | Promise
 
                                         reject(err);
                                     } else {
-                                        log.debug(
-                                            `RegisterResourceOutputs RPC finished: urn=${urn}; ` +
-                                                `err: ${err}, resp: ${innerResponse}`,
-                                        );
+                                        log.debug(`RegisterResourceOutputs RPC finished: urn=${urn}; ` + `err: ${err}`);
                                         resolve();
                                     }
                                 },
