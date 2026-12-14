@@ -100,6 +100,22 @@ class PartitioningTests(unittest.TestCase):
                 patterns["example/missing"])
             self.assertEqual(sorted(len(selected_tests(suite, weights)) for suite in missing), [2, 3])
 
+    def test_timing_normalization_is_limited_to_language_hosts(self):
+        packages = {package for package, _, _ in LANGUAGES}
+        self.assertEqual(MATRIX.LANGUAGE_CONFORMANCE_PACKAGES, packages)
+        patterns = {package: f"filtered/{index}/*.json" for index, package in enumerate(sorted(packages))}
+        items = [MATRIX.PartitionPackage(package, "unused", 2)
+                 for package in [*patterns, "example/ordinary"]]
+        with patch.object(MATRIX, "split_package_timings", return_value=patterns) as split, \
+             patch.object(MATRIX, "run_list_tests", return_value=["TestOrdinary"]), \
+             patch.object(MATRIX, "run_gotestsum_ci_matrix_single_package", return_value=[]) as partition:
+            MATRIX.get_matrix(MATRIX.JobKind.INTEGRATION_TEST, [], [], items, [], [])
+        self.assertEqual(split.call_args.args[0], packages)
+        self.assertEqual(
+            {call.args[0].package: call.args[3] for call in partition.call_args_list},
+            {**patterns, "example/ordinary": str(ROOT / "scripts" / ".." / "test-results" / "*.json")},
+        )
+
     def test_real_language_catalogs_partition_without_setup(self):
         # -list must work before SDKs and language executors have been built in the matrix job.
         with tempfile.TemporaryDirectory() as directory:

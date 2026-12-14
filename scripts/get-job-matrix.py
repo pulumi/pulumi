@@ -54,6 +54,13 @@ class PartitionPackage:
     partitions: int
 
 
+LANGUAGE_CONFORMANCE_PACKAGES = {
+    "github.com/pulumi/pulumi/sdk/go/pulumi-language-go/v3",
+    "github.com/pulumi/pulumi/sdk/pcl/v3/cmd/pulumi-language-pcl",
+    "github.com/pulumi/pulumi/sdk/nodejs/cmd/pulumi-language-nodejs/v3",
+    "github.com/pulumi/pulumi/sdk/python/cmd/pulumi-language-python/v3",
+}
+
 INTEGRATION_TEST_PACKAGES = {
     "github.com/pulumi/pulumi/pkg/v3/codegen/testing/utils",
     "github.com/pulumi/pulumi/pkg/v3/graph/dotconv",
@@ -331,6 +338,8 @@ def split_package_timings(
     packages: Set[str], reports_dir: str, output_dir: str
 ) -> Dict[str, str]:
     """Keep each partitioned package's timing history separate from unrelated reports."""
+    if not packages:
+        return {}
     directories = {package: os.path.join(output_dir, str(i)) for i, package in enumerate(sorted(packages))}
     for directory in directories.values():
         os.makedirs(directory, exist_ok=True)
@@ -482,11 +491,15 @@ def get_matrix(
     if partition_packages:
         reports_dir = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "test-results")
         with tempfile.TemporaryDirectory(prefix="pulumi-ci-timings-") as timing_dir:
-            timing_files = split_package_timings(partitioned_packages, reports_dir, timing_dir)
+            # Keep unrelated package partitioning unchanged while adopting native
+            # conformance-case timings for the language hosts.
+            timing_files = split_package_timings(
+                partitioned_packages & LANGUAGE_CONFORMANCE_PACKAGES, reports_dir, timing_dir
+            )
             for item in partition_packages:
                 pkg_tests = run_list_tests(item.package_dir, tags)
                 test_suites += run_gotestsum_ci_matrix_single_package(
-                    item, pkg_tests, tags, timing_files[item.package]
+                    item, pkg_tests, tags, timing_files.get(item.package, os.path.join(reports_dir, "*.json"))
                 )
 
     return {
