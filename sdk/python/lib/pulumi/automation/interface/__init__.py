@@ -3619,8 +3619,10 @@ class API:
         __final = []
         __final.append("destroy")
         __flags = []
-        __flags.append("--skip-preview")
-        __flags.append("--yes")
+        if not preview_only:
+            __flags.append("--skip-preview")
+        if not preview_only:
+            __flags.append("--yes")
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -10369,8 +10371,10 @@ class API:
         __final = []
         __final.append("import")
         __flags = []
-        __flags.append("--skip-preview")
-        __flags.append("--yes")
+        if not preview_only:
+            __flags.append("--skip-preview")
+        if not preview_only:
+            __flags.append("--yes")
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -14571,8 +14575,10 @@ class API:
         __final = []
         __final.append("refresh")
         __flags = []
-        __flags.append("--skip-preview")
-        __flags.append("--yes")
+        if not preview_only:
+            __flags.append("--skip-preview")
+        if not preview_only:
+            __flags.append("--yes")
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:

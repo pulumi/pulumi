@@ -44,21 +44,24 @@
             "path": ["refresh"],
             "propagate": false,
             "flags": {
-                "skip-preview": { "omit": true, "preset": true }
+                "yes": { "omit": true, "preset": true, "presetUnless": "preview-only" },
+                "skip-preview": { "omit": true, "preset": true, "presetUnless": "preview-only" }
             }
         },
         {
             "path": ["destroy"],
             "propagate": false,
             "flags": {
-                "skip-preview": { "omit": true, "preset": true }
+                "yes": { "omit": true, "preset": true, "presetUnless": "preview-only" },
+                "skip-preview": { "omit": true, "preset": true, "presetUnless": "preview-only" }
             }
         },
         {
             "path": ["import"],
             "propagate": false,
             "flags": {
-                "skip-preview": { "omit": true, "preset": true }
+                "yes": { "omit": true, "preset": true, "presetUnless": "preview-only" },
+                "skip-preview": { "omit": true, "preset": true, "presetUnless": "preview-only" }
             }
         },
         {

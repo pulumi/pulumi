@@ -3209,8 +3209,12 @@ export class API {
 
         const __flags: string[] = [];
 
-        __flags.push("--skip-preview");
-        __flags.push("--yes");
+        if (!options.previewOnly) {
+            __flags.push("--skip-preview");
+        }
+        if (!options.previewOnly) {
+            __flags.push("--yes");
+        }
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -9160,8 +9164,12 @@ export class API {
 
         const __flags: string[] = [];
 
-        __flags.push("--skip-preview");
-        __flags.push("--yes");
+        if (!options.previewOnly) {
+            __flags.push("--skip-preview");
+        }
+        if (!options.previewOnly) {
+            __flags.push("--yes");
+        }
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -12888,8 +12896,12 @@ export class API {
 
         const __flags: string[] = [];
 
-        __flags.push("--skip-preview");
-        __flags.push("--yes");
+        if (!options.previewOnly) {
+            __flags.push("--skip-preview");
+        }
+        if (!options.previewOnly) {
+            __flags.push("--yes");
+        }
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);

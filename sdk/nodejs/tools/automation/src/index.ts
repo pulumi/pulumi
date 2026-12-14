@@ -39,7 +39,7 @@ const reservedWords: string[] = ["options", "package", "any", "boolean", "number
  * via its own spec flags.
  */
 function baseFlag(flag: Flag): Flag {
-    const { omit, preset, ...rest } = flag;
+    const { omit, preset, presetUnless, ...rest } = flag;
     return rest;
 }
 
@@ -213,7 +213,11 @@ function emitPresetFlag(
         }
     }
 
-    if (wrapCondition) {
+    if (flag.presetUnless !== undefined) {
+        writer.writeLine(`if (!options.${sanitiseValueName(flag.presetUnless)}) {`);
+        writer.indent(emit);
+        writer.writeLine(`}`);
+    } else if (wrapCondition) {
         writer.writeLine(`if (options.${sanitiseValueName(flag.name)} == null) {`);
         writer.indent(emit);
         writer.writeLine(`}`);

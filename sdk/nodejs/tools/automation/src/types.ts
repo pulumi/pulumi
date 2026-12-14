@@ -37,6 +37,9 @@ export interface Flag {
 
     /** If set, this flag should be preset to this value when invoking the CLI. */
     preset?: PresetValue;
+
+    /** If set, names a boolean flag of the same command that disables the preset when passed. */
+    presetUnless?: string;
 }
 
 /** A positional argument to a command. */

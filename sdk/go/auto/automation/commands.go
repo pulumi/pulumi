@@ -3664,9 +3664,13 @@ func (a *API) Destroy(
 
 	final := []string{"destroy"}
 
-	final = append(final, "--skip-preview")
+	if !o.PreviewOnly {
+		final = append(final, "--skip-preview")
+	}
 
-	final = append(final, "--yes")
+	if !o.PreviewOnly {
+		final = append(final, "--yes")
+	}
 
 	if o.Client != "" {
 		final = append(final, "--client", fmt.Sprint(o.Client))
@@ -10212,9 +10216,13 @@ func (a *API) Import(
 
 	final := []string{"import"}
 
-	final = append(final, "--skip-preview")
+	if !o.PreviewOnly {
+		final = append(final, "--skip-preview")
+	}
 
-	final = append(final, "--yes")
+	if !o.PreviewOnly {
+		final = append(final, "--yes")
+	}
 
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
@@ -14466,9 +14474,13 @@ func (a *API) Refresh(
 
 	final := []string{"refresh"}
 
-	final = append(final, "--skip-preview")
+	if !o.PreviewOnly {
+		final = append(final, "--skip-preview")
+	}
 
-	final = append(final, "--yes")
+	if !o.PreviewOnly {
+		final = append(final, "--yes")
+	}
 
 	if o.ClearPendingCreates {
 		final = append(final, "--clear-pending-creates")
