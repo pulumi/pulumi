@@ -191,12 +191,11 @@ func (s *languageTests) Run(t *testing.T, name string) {
 		t.Skip("skipping language conformance tests in short mode")
 	}
 	t.Parallel()
+	// Synchronous variants contribute their elapsed time to the top-level case used by CI partitioning.
 	for _, config := range s.configs {
 		t.Run(config.name, func(t *testing.T) {
-			t.Parallel()
 			for _, local := range []bool{false, true} {
 				t.Run(fmt.Sprintf("local=%v", local), func(t *testing.T) {
-					t.Parallel()
 					// Local SDKs still fail to resolve the Node type definitions.
 					if local {
 						t.Skip("node doesn't currently work with local SDKs")
