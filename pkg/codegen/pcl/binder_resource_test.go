@@ -672,3 +672,39 @@ func (l *stubSchemaLoader) LoadPackageV2(
 ) (*schema.Package, error) {
 	return l.Package, nil
 }
+
+func TestResolveUnionOfObjectsNonStringDiscriminator(t *testing.T) {
+	t.Parallel()
+
+	cat := &schema.ObjectType{Token: "pkg:index:Cat"}
+	dog := &schema.ObjectType{Token: "pkg:index:Dog"}
+	union := &schema.UnionType{
+		ElementTypes:  []schema.Type{cat, dog},
+		Discriminator: "kind",
+		Mapping: map[string]string{
+			"cat": "pkg:index:Cat",
+			"dog": "pkg:index:Dog",
+		},
+	}
+
+	object := func(key, value cty.Value) *model.ObjectConsExpression {
+		return &model.ObjectConsExpression{
+			Items: []model.ObjectConsItem{{
+				Key:   &model.LiteralValueExpression{Value: key},
+				Value: &model.LiteralValueExpression{Value: value},
+			}},
+		}
+	}
+
+	// A string discriminator still picks the matching object type.
+	require.Equal(t, schema.Type(dog), resolveUnionOfObjects(object(cty.StringVal("kind"), cty.StringVal("dog")), union))
+
+	// Values that are not strings can't select a type, so the union is left as is
+	// instead of panicking with "not a string".
+	for _, value := range []cty.Value{cty.False, cty.NumberIntVal(1), cty.NullVal(cty.String)} {
+		require.Equal(t, schema.Type(union), resolveUnionOfObjects(object(cty.StringVal("kind"), value), union))
+	}
+
+	// A non-string key is skipped too.
+	require.Equal(t, schema.Type(union), resolveUnionOfObjects(object(cty.NumberIntVal(1), cty.StringVal("dog")), union))
+}
