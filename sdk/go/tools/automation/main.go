@@ -1033,8 +1033,14 @@ func argToMethodArg(a Argument) (methodArg, error) {
 	default:
 		return methodArg{}, fmt.Errorf("unsupported positional argument type: %s", a.Type)
 	}
+	goName := strcase.ToLowerCamel(a.Name)
+	// Avoid shadowing the locals of the generated method body.
+	switch goName {
+	case "a", "ctx", "opts", "o", "final", "args", "v":
+		goName += "Arg"
+	}
 	return methodArg{
-		GoName: strcase.ToLowerCamel(a.Name),
+		GoName: goName,
 		GoType: goType,
 	}, nil
 }
