@@ -56,32 +56,40 @@ For the NodeJS tests, for instance:
 (cd sdk/nodejs/cmd/pulumi-language-nodejs && go test ./... -count 1)
 ```
 
-To run a single test, you can use the `-run` flag:
+PCL, Go, NodeJS, and Python expose each conformance case as a top-level test
+under its original catalog name. List available cases with `go test -list .`,
+or select one case across every configuration with `-run`:
 
 ```bash
-(cd sdk/python/cmd/pulumi-language-python && go test ./... -count 1 -run 'TestLanguageDefault/.*/l1-output-string')
+(cd sdk/python/cmd/pulumi-language-python && go test . -count 1 -run '^l1-output-string$')
 ```
 
-Test names typically follow the pattern `TestLanguage/${VARIANT}/${TEST_NAME}`,
-where `TEST_NAME` is the name of the test and `VARIANT` represents
-language-specific variations in the conditions under which the test runs. For
-instance, Python can generate SDKs in multiple ways, either using `setup.py` or
-`pyproject.toml` to hold package metadata, or using different input types
-(`classes-and-dicts` or `classes`). Python supports mypy, Pyright, and Pyrefly
-as typecheckers. Each test is thus currently run three times, with the following
-variants:
+Configurations are subtests beneath the case. Go uses `published`, `local`,
+and `extra-types`. NodeJS uses `tsc`, `tsnode`, and `bun`, followed by
+`local=false` or `local=true`; local NodeJS SDK tests remain skipped.
+
+Python uses these variants, each followed by `local=false` or `local=true`:
 
 * `default`, which uses `setup.py`, Mypy, and the default input types.
 * `toml`, which uses `pyproject.toml`, Pyright, and `classes-and-dicts`.
 * `classes`, which uses `setup.py`, Pyrefly's `default` preset, and `classes`.
 
-Python tests can thus be run as `TestLanguageDefault/.*/${TEST_NAME}`,
-`TestLanguageTOML/.*/${TEST_NAME}`, and `TestLanguageClasses/.*/${TEST_NAME}`. For
-NodeJS, there are two variants: TypeScript (`forceTsc=false`) and plain
-JavaScript (`forceTsc=true`; so named because the test setup runs `tsc` on the
-project so it's runnable as plain JavaScript). Tests are thus named for example
-as `TestLanguage/forceTsc=true/${TEST_NAME}` or
-`TestLanguage/forceTsc=false/${TEST_NAME}`.
+For example, select only Python's default published configuration with:
+
+```bash
+(cd sdk/python/cmd/pulumi-language-python && go test . -count 1 -run '^l1-output-string$/^default$/^local=false$')
+```
+
+Cases run in parallel; variants within a case run synchronously so Go's
+top-level elapsed times include the work that CI partitions. To run a case
+across all four languages and their configurations, use:
+
+```bash
+./scripts/run-conformance.sh '^l1-output-string$'
+```
+
+Omit the argument to run every conformance case. The script does not select
+ordinary unit tests.
 
 To update the snapshots for a conformance test, run with the `PULUMI_ACCEPT`
 environment variable set to a truthy value:
@@ -92,10 +100,10 @@ PULUMI_ACCEPT=1 go test github.com/pulumi/pulumi/sdk/python/cmd/pulumi-language-
 
 ## Top-level test registration
 
-Language hosts can opt into [top-level conformance test registration](testmain/README.md)
+PCL, Go, NodeJS, and Python use [top-level conformance test registration](testmain/README.md)
 with `testmain.Register` in their `TestMain`. This exposes catalog names such as
 `l2-large-string` directly to `go test -list` and `go test -run`, without a
-`TestLanguage/` prefix. Existing hosts retain their current naming until migrated.
+`TestLanguage/` prefix.
 The helper relies on version-checked Go testing internals; its documentation
 covers compatibility and shared-fixture lifetime requirements.
 
