@@ -254,10 +254,9 @@ func (s *languageTests) Run(t *testing.T, name string) {
 		t.Skip("skipping language conformance tests in short mode")
 	}
 	t.Parallel()
+	// Synchronous variants contribute their elapsed time to the top-level case used by CI partitioning.
 	for _, config := range s.configs {
 		t.Run(config.name, func(t *testing.T) {
-			t.Parallel()
-
 			// We can skip the l1- local tests without any SDK there's nothing new being tested here.
 			if config.local && strings.HasPrefix(name, "l1-") {
 				t.Skip("Skipping l1- tests in local mode")
