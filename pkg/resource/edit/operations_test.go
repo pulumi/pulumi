@@ -299,7 +299,7 @@ func TestFailedDeletionProviderDependency(t *testing.T) {
 	})
 
 	err := DeleteResource(snap, pA, nil, false)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	depErr, ok := err.(ResourceHasDependenciesError)
 	if !assert.True(t, ok) {
 		t.FailNow()
@@ -327,7 +327,7 @@ func TestFailedDeletionRegularDependency(t *testing.T) {
 	})
 
 	err := DeleteResource(snap, a, nil, false)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	depErr, ok := err.(ResourceHasDependenciesError)
 	if !assert.True(t, ok) {
 		t.FailNow()
@@ -353,7 +353,7 @@ func TestFailedDeletionProtected(t *testing.T) {
 	})
 
 	err := DeleteResource(snap, a, nil, false)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	_, ok := err.(ResourceProtectedError)
 	assert.True(t, ok)
 }
@@ -472,7 +472,7 @@ func TestFailedDeletionParentDependency(t *testing.T) {
 	})
 
 	err := DeleteResource(snap, a, nil, false)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	depErr, ok := err.(ResourceHasDependenciesError)
 	if !assert.True(t, ok) {
 		t.FailNow()
@@ -623,11 +623,7 @@ func TestRenameStack(t *testing.T) {
 
 	// Baseline. Can locate resource A.
 	resList := locateResource(deployment, a.URN)
-	require.Len(t, resList, 1)
-	assert.Contains(t, resList, a)
-	if t.Failed() {
-		t.Fatal("Unable to find expected resource in initial checkpoint.")
-	}
+	require.Equal(t, []apitype.ResourceV3{a}, resList, "Unable to find expected resource in initial checkpoint.")
 	baselineResourceURN := resList[0].URN
 
 	// The stack name and project are hard-coded in NewResource(...)
@@ -639,9 +635,7 @@ func TestRenameStack(t *testing.T) {
 	t.Run("JustTheStack", func(t *testing.T) {
 		err := RenameStack(deployment, tokens.MustParseStackName("new-stack"), tokens.PackageName(""),
 			RenameStackOptions{OldName: tokens.MustParseStackName("test"), OldProject: "test"})
-		if err != nil {
-			t.Fatalf("Error renaming stack: %v", err)
-		}
+		require.NoError(t, err)
 
 		// Confirm the previous resource by URN isn't found.
 		require.Len(t, locateResource(deployment, baselineResourceURN), 0)
@@ -660,9 +654,7 @@ func TestRenameStack(t *testing.T) {
 	t.Run("StackAndProject", func(t *testing.T) {
 		err := RenameStack(deployment, tokens.MustParseStackName("new-stack2"), tokens.PackageName("new-project"),
 			RenameStackOptions{OldName: tokens.MustParseStackName("new-stack"), OldProject: "test"})
-		if err != nil {
-			t.Fatalf("Error renaming stack: %v", err)
-		}
+		require.NoError(t, err)
 
 		// Lookup the resource by URN, with both stack and project updated.
 		updatedResourceURN := resource.NewURN(
@@ -902,7 +894,7 @@ func TestRenameStack_InvalidProviderReference(t *testing.T) {
 
 	err := RenameStack(newDeployment(), tokens.MustParseStackName("renamed"), "",
 		RenameStackOptions{OldName: tokens.MustParseStackName("test"), OldProject: "test"})
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "parsing provider reference")
 
 	var warnings strings.Builder

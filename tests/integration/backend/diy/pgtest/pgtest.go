@@ -49,6 +49,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib" // PostgreSQL pgx driver
 	_ "github.com/lib/pq"              // PostgreSQL pq driver (for compatibility)
+	"github.com/stretchr/testify/require"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 	"github.com/testcontainers/testcontainers-go/wait"
@@ -86,45 +87,36 @@ func New(t *testing.T) *Database {
 		),
 		postgres.WithSQLDriver("pgx"),
 	)
-	if err != nil {
-		t.Fatalf("Failed to start PostgreSQL container: %v", err)
-	}
+	require.NoError(t, err, "Failed to start PostgreSQL container")
+	t.Cleanup(func() {
+		t.Helper()
+		t.Logf("Terminating PostgreSQL container")
+		if err := testcontainers.TerminateContainer(postgresContainer); err != nil {
+			t.Logf("Warning: failed to terminate container: %v", err)
+		}
+	})
 
 	// Get connection string
 	connStr, err := postgresContainer.ConnectionString(ctx, "sslmode=disable")
-	if err != nil {
-		if termErr := testcontainers.TerminateContainer(postgresContainer); termErr != nil {
-			t.Logf("Warning: failed to terminate container after connection string error: %v", termErr)
-		}
-		t.Fatalf("Failed to get connection string: %v", err)
-	}
+	require.NoError(t, err, "Failed to get connection string")
 
 	// Verify we can connect
 	db, err := sql.Open("pgx", connStr)
-	if err != nil {
-		if termErr := testcontainers.TerminateContainer(postgresContainer); termErr != nil {
-			t.Logf("Warning: failed to terminate container after connection failure: %v", termErr)
-		}
-		t.Fatalf("Failed to open database connection: %v", err)
-	}
+	require.NoError(t, err, "Failed to open database connection")
 	defer db.Close()
 
 	// Wait for database to be fully ready
 	pingCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	for i := range 30 {
-		if err := db.PingContext(pingCtx); err == nil {
+	var pingErr error
+	for range 30 {
+		if pingErr = db.PingContext(pingCtx); pingErr == nil {
 			break
-		}
-		if i == 29 {
-			if termErr := testcontainers.TerminateContainer(postgresContainer); termErr != nil {
-				t.Logf("Warning: failed to terminate container after ping failures: %v", termErr)
-			}
-			t.Fatalf("Database failed to become ready after 30 attempts: %v", err)
 		}
 		time.Sleep(time.Second)
 	}
+	require.NoError(t, pingErr, "Database failed to become ready after 30 attempts")
 
 	// Get connection details for logging
 	host, err := postgresContainer.Host(ctx)
@@ -138,15 +130,6 @@ func New(t *testing.T) *Database {
 
 	t.Logf("PostgreSQL 17 is ready. Connection: postgres://%s:****@%s:%s/%s?sslmode=disable",
 		user, host, port, dbName)
-
-	// Set up cleanup
-	t.Cleanup(func() {
-		t.Helper()
-		t.Logf("Terminating PostgreSQL container")
-		if err := testcontainers.TerminateContainer(postgresContainer); err != nil {
-			t.Logf("Warning: failed to terminate container: %v", err)
-		}
-	})
 
 	return &Database{
 		container:    postgresContainer,

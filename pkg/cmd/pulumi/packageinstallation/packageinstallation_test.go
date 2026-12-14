@@ -2294,7 +2294,7 @@ func TestInstallLocalPluginDependenciesFirst(t *testing.T) {
 				return i
 			}
 		}
-		t.Fatalf("no step starts with %q", prefix)
+		require.FailNowf(t, "no matching step", "no step starts with %q", prefix)
 		return -1
 	}
 	installA := stepIndex(`InstallPluginAt{ctx, "/work/plugin-a"`)

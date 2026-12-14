@@ -1,0 +1,3 @@
+component: cli/env
+kind: improvement
+body: Offer an Owner role in `pulumi env setup gcp` and `pulumi env setup azure` for Pulumi programs that manage IAM

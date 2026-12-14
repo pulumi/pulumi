@@ -45,13 +45,19 @@ var azurePolicyChoices = []policyChoice{
 		// Contributor - https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/privileged#contributor
 		name: "Contributor",
 		id:   "b24988ac-6180-42a0-ab88-20f7382dd24c",
-		desc: "write access (required for Deployments)",
+		desc: "create and manage resources, without role assignments (for Pulumi programs that don't manage IAM)",
+	},
+	{
+		// Owner - https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/privileged#owner
+		name: "Owner",
+		id:   "8e3af657-a8ff-443c-a75c-2fe8c4bcb635",
+		desc: "full access, including role assignments (for Pulumi programs that manage IAM)",
 	},
 	{
 		// Reader - https://learn.microsoft.com/azure/role-based-access-control/built-in-roles/general#reader
 		name: "Reader",
 		id:   "acdd72a7-3385-48ef-bd42-f606fba81ae7",
-		desc: "read-only access (required for Discovery)",
+		desc: "read-only access (for Pulumi Discovery)",
 	},
 }
 
@@ -458,15 +464,19 @@ func newSetupAzureCmd(setup *setupCommand) *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&policy, "policy", "",
-		"the role assigned per subscription: Contributor (required for Deployments), Reader "+
-			"(required for Discovery), or any other role definition ID; prompted for when omitted")
+		"the role assigned per subscription: Contributor for Pulumi programs that don't manage IAM, "+
+			"Owner for programs that do, Reader for Pulumi Discovery, or any other role definition ID; "+
+			"prompted for when omitted")
 	cmd.Flags().StringArrayVar(&subscriptionIDs, "subscription", nil,
 		"an Azure `subscription` to set up (repeatable; prompted for when omitted)")
 	cmd.Flags().StringVar(&tenantID, "tenant", "",
 		"the Azure tenant to configure, which only its own subscriptions are visible through "+
 			"(prompted for when omitted)")
 	cmd.Flags().BoolVar(&browserAuth, "browser", false, "force browser sign-in instead of using existing credentials")
+	cmd.Flags().StringVarP(&orgName, "organization", "o", "", "the Pulumi organization to configure OIDC for")
+	// Deprecated: use -o/--organization
 	cmd.Flags().StringVar(&orgName, "org", "", "the Pulumi organization to configure OIDC for")
+	_ = cmd.Flags().MarkHidden("org")
 	cmd.Flags().BoolVar(&yes, "yes", false, "skip all confirmation prompts")
 
 	cmd.Flags().StringVar(&projectName, "project", "azure-login",

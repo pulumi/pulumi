@@ -38,19 +38,18 @@ import (
 	"testing"
 	"time"
 
-	multierror "github.com/hashicorp/go-multierror"
+	git "github.com/go-git/go-git/v6"
+	"github.com/go-git/go-git/v6/config"
+	"github.com/go-git/go-git/v6/plumbing"
+	"github.com/go-git/go-git/v6/storage/memory"
 	"golang.org/x/mod/modfile"
 	"golang.org/x/mod/module"
 	"gopkg.in/yaml.v3"
 
-	"github.com/pulumi/pulumi/pkg/v3/backend/secrets"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
-	"github.com/pulumi/pulumi/pkg/v3/operations"
-	"github.com/pulumi/pulumi/pkg/v3/resource/stack"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
@@ -770,36 +769,6 @@ func init() {
 	os.Setenv("PIP_NO_CACHE_DIR", "1")
 }
 
-// GetLogs retrieves the logs for a given stack in a particular region making the query provided.
-//
-// [provider] should be one of "aws" or "azure"
-func GetLogs(
-	t *testing.T,
-	provider, region string,
-	stackInfo RuntimeValidationStackInfo,
-	query operations.LogQuery,
-) *[]operations.LogEntry {
-	snap, err := stack.DeserializeDeploymentV3(
-		t.Context(),
-		*stackInfo.Deployment,
-		secrets.DefaultProvider)
-	require.NoError(t, err)
-
-	tree := operations.NewResourceTree(snap.Resources)
-	require.NotNil(t, tree)
-
-	cfg := map[config.Key]string{
-		config.MustMakeKey(provider, "region"): region,
-	}
-	ops := tree.OperationsProvider(cfg)
-
-	// Validate logs from example
-	logs, err := ops.GetLogs(t.Context(), query)
-	require.NoError(t, err)
-
-	return logs
-}
-
 func prepareProgram(t *testing.T, opts *ProgramTestOptions) {
 	// If we're just listing tests, simply print this test's directory.
 	if listDirs {
@@ -1213,7 +1182,7 @@ func (pt *ProgramTester) runPulumiCommand(name string, args []string, wd string,
 	})
 	if postFn != nil {
 		if postErr := postFn(err); postErr != nil {
-			return multierror.Append(err, postErr)
+			return errors.Join(err, postErr)
 		}
 	}
 	return err
@@ -2931,6 +2900,37 @@ func GoPath() (string, error) {
 	return gopath, nil
 }
 
+// defaultBranchCommit returns the commit at the tip of the default branch of the Git repository at url.
+//
+// Dev releases are installed by commit instead of by branch. The Go module proxy must resolve a branch query
+// against GitHub, and for pulumi/pulumi that sometimes fails. Go then reports the misleading error
+// "module github.com/pulumi/pulumi@master found ..., but does not contain package github.com/pulumi/pulumi/sdk/v3".
+func defaultBranchCommit(url string) (string, error) {
+	remote := git.NewRemote(memory.NewStorage(), &config.RemoteConfig{
+		Name: "origin",
+		URLs: []string{url},
+	})
+	refs, err := remote.List(&git.ListOptions{})
+	if err != nil {
+		return "", err
+	}
+	byName := make(map[plumbing.ReferenceName]*plumbing.Reference, len(refs))
+	for _, ref := range refs {
+		byName[ref.Name()] = ref
+	}
+	head, ok := byName[plumbing.HEAD]
+	if !ok {
+		return "", errors.New("the remote has no HEAD")
+	}
+	if head.Type() == plumbing.SymbolicReference {
+		target := head.Target()
+		if head, ok = byName[target]; !ok {
+			return "", fmt.Errorf("the remote HEAD points to %s, which does not exist", target)
+		}
+	}
+	return head.Hash().String(), nil
+}
+
 // prepareGoProject runs setup necessary to get a Go project ready for `pulumi` commands.
 func (pt *ProgramTester) prepareGoProject(projinfo *engine.Projinfo) error {
 	// Go programs are compiled, so we will compile the project first.
@@ -2961,11 +2961,12 @@ func (pt *ProgramTester) prepareGoProject(projinfo *engine.Projinfo) error {
 
 	// install dev dependencies if requested
 	if pt.opts.InstallDevReleases {
-		// We're currently only installing pulumi/pulumi dependencies, which always have
-		// "master" as the default branch.
-		defaultBranch := "master"
+		commit, err := defaultBranchCommit("https://github.com/pulumi/pulumi")
+		if err != nil {
+			return fmt.Errorf("error resolving the pulumi/pulumi default branch commit: %w", err)
+		}
 		err = pt.runCommand("go-get-dev-deps", []string{
-			goBin, "get", "-u", "github.com/pulumi/pulumi/sdk/v3@" + defaultBranch,
+			goBin, "get", "-u", "github.com/pulumi/pulumi/sdk/v3@" + commit,
 		}, cwd)
 		if err != nil {
 			return fmt.Errorf("error installing dev dependencies: %w", err)
@@ -3228,7 +3229,7 @@ func setupComponent(t *testing.T, dir, runtime string) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for lock on %s", lockfile)
+			require.FailNowf(t, "timed out waiting for lock", "timed out waiting for lock on %s", lockfile)
 		}
 		time.Sleep(time.Second)
 	}

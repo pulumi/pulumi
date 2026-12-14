@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -35,7 +36,6 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 
 	"github.com/blang/semver"
-	multierror "github.com/hashicorp/go-multierror"
 	opentracing "github.com/opentracing/opentracing-go"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -480,7 +480,9 @@ func cloudCredentialEnvVars(ctx *Context) []string {
 	}
 	vars := make([]string, 0, len(ctx.CloudCredentialEnv))
 	for k, v := range ctx.CloudCredentialEnv {
-		vars = append(vars, k+"="+v)
+		if v != "" {
+			vars = append(vars, k+"="+v)
+		}
 	}
 	return vars
 }
@@ -511,6 +513,15 @@ func ExecPlugin(ctx *Context, bin, prefix string, kind apitype.PluginKind,
 		environment = append(environment, "PULUMI_LOG_OTLP_ENDPOINT="+logEP)
 	}
 
+	if ctx != nil {
+		// Empty overrides remove inherited credentials. A helper providing only headers without a token must not leave
+		// an ambient PULUMI_ACCESS_TOKEN available to plugins.
+		environment = slices.DeleteFunc(environment, func(entry string) bool {
+			k, _, _ := strings.Cut(entry, "=")
+			v, ok := ctx.CloudCredentialEnv[k]
+			return ok && v == ""
+		})
+	}
 	// Appended last to win over ambient values.
 	environment = append(environment, cloudCredentialEnvVars(ctx)...)
 
@@ -656,17 +667,7 @@ func ExecPlugin(ctx *Context, bin, prefix string, kind apitype.PluginKind,
 		}
 
 		// We failed to clean up the process within the allocated time.  Shut it down forcibly.
-		var result *multierror.Error
-
-		if err := cmdutil.KillChildren(cmd.Process.Pid); err != nil {
-			result = multierror.Append(result, err)
-		}
-
-		if err := cmd.Process.Kill(); err != nil {
-			result = multierror.Append(result, err)
-		}
-
-		return result.ErrorOrNil()
+		return errors.Join(cmdutil.KillChildren(cmd.Process.Pid), cmd.Process.Kill())
 	})
 
 	return &Plugin{

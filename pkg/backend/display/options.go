@@ -29,8 +29,6 @@ const (
 	DisplayProgress Type = iota
 	// DisplayDiff displays a rich diff.
 	DisplayDiff
-	// DisplayWatch displays watch output.
-	DisplayWatch
 )
 
 // Options controls how the output of events are rendered
@@ -38,6 +36,7 @@ type Options struct {
 	Color                    colors.Colorization // colorization to apply to events.
 	ShowConfig               bool                // true if we should show configuration information.
 	ShowPolicyRemediations   bool                // true if we should show detailed policy remediations.
+	ShowPolicyExceptions     bool                // true if we should show detailed exempted policy violations.
 	ShowResourceChanges      bool                // true if we should print detailed resource changes.
 	ShowReplacementSteps     bool                // true to show the replacement steps in the plan.
 	ShowSameResources        bool                // true to show the resources that aren't updated in addition to updates.
@@ -67,7 +66,8 @@ type Options struct {
 	ShowDiff bool // true to print the full diff after the preview and the update, and omit the "details" prompt choice.
 
 	// Neo options
-	ShowLinkToNeo       bool // true to display a 'explainFailure' link to Neo.
+	// OfferNeoLink, if non-nil, is called with a link and a terminal command to debug the diagnostics with Neo.
+	OfferNeoLink        func(link, debugCommand string)
 	ShowNeoFeatures     bool // true to display Neo features like summaries and explanations.
 	StartNeoTaskOnError bool // true to start a Neo task when an error occurs.
 	// Neo options that are ignored if ShowCopilotFeatures is false.

@@ -37,6 +37,12 @@ func diagf(severity hcl.DiagnosticSeverity, subject hcl.Range, f string, args ..
 }
 
 func labelsErrorf(block *hclsyntax.Block, f string, args ...any) *hcl.Diagnostic {
+	if len(block.LabelRanges) == 0 {
+		// A block with no labels (e.g. `config { ... }`) has no label range to point at, so report the
+		// diagnostic against the block header instead.
+		return errorf(block.DefRange(), f, args...)
+	}
+
 	startRange := block.LabelRanges[0]
 
 	diagRange := hcl.Range{
@@ -98,6 +104,10 @@ func missingRequiredAttribute(attrName string, missingRange hcl.Range) *hcl.Diag
 
 func tokenMustBeStringLiteral(tokenExpr model.Expression) *hcl.Diagnostic {
 	return errorf(tokenExpr.SyntaxNode().Range(), "invoke token must be a string literal")
+}
+
+func duplicateAttribute(attrName string, nameRange hcl.Range) *hcl.Diagnostic {
+	return errorf(nameRange, "duplicate attribute '%v'", attrName)
 }
 
 func duplicateBlock(blockType string, typeRange hcl.Range) *hcl.Diagnostic {

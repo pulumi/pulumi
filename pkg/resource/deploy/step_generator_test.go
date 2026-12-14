@@ -35,8 +35,10 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/promise"
 	sdkproviders "github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/urn"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 )
 
 func TestIgnoreChanges(t *testing.T) {
@@ -1039,8 +1041,9 @@ func TestStepGenerator(t *testing.T) {
 				providers:  registry,
 				panicErrs:  make(chan error, 1),
 			},
-			urns:   map[resource.URN]bool{},
-			events: eventsChan,
+			urns:           map[resource.URN]bool{},
+			extensionSteps: map[extensionStepKey]*promise.Promise[struct{}]{},
+			events:         eventsChan,
 		}
 
 		event := &testRegEvent{
@@ -1075,9 +1078,34 @@ func TestStepGenerator(t *testing.T) {
 			assert.Equal(t, expectedURN, cev.URN())
 			require.NoError(t, cev.Error())
 		case <-time.After(2 * time.Second):
-			t.Fatal("timed out waiting for continueExtensionEvent")
+			require.FailNow(t, "timed out waiting for continueExtensionEvent")
 		}
 	})
+}
+
+// newExtensionStepDeployment returns a deployment whose provider registry holds prov under the returned reference.
+func newExtensionStepDeployment(t *testing.T, prov plugin.Provider) (*Deployment, sdkproviders.Reference) {
+	host := &plugin.MockHost{
+		ProviderF: func(_ *plugin.Context, _ workspace.PluginDescriptor, _ env.Env) (plugin.Provider, error) {
+			return prov, nil
+		},
+	}
+	registry := providers.NewRegistry(newMockRegistryContext(host), false, nil)
+	providerURN := resource.URN("urn:pulumi:stack::project::pulumi:providers:k8s::default")
+	err := registry.Same(t.Context(), &pkgresource.State{
+		URN:    providerURN,
+		Custom: true,
+		Type:   tokens.Type("pulumi:providers:k8s"),
+		ID:     "id-1",
+		Inputs: resource.PropertyMap{"version": resource.NewProperty("1.0.0")},
+	}, false)
+	require.NoError(t, err)
+	providerRef, err := sdkproviders.NewReference(providerURN, "id-1")
+	require.NoError(t, err)
+	return &Deployment{
+		extensions: map[sdkproviders.Reference][]inFlightExtension{},
+		providers:  registry,
+	}, providerRef
 }
 
 func TestExtensionParameterizeStepApply_Success(t *testing.T) {
@@ -1097,9 +1125,10 @@ func TestExtensionParameterizeStepApply_Success(t *testing.T) {
 		},
 	}
 
+	d, providerRef := newExtensionStepDeployment(t, prov)
 	completionSource := &promise.CompletionSource[struct{}]{}
 	step := NewExtensionParameterizeStep(
-		&Deployment{}, prov, apitype.ExtensionRef("ref-success"), extension, completionSource)
+		d, providerRef, apitype.ExtensionRef("ref-success"), extension, completionSource)
 
 	status, _, err := step.Apply()
 	require.NoError(t, err)
@@ -1127,10 +1156,11 @@ func TestExtensionParameterizeStepApply_ProviderError(t *testing.T) {
 		},
 	}
 
+	d, providerRef := newExtensionStepDeployment(t, prov)
 	completionSource := &promise.CompletionSource[struct{}]{}
 	step := NewExtensionParameterizeStep(
-		&Deployment{},
-		prov,
+		d,
+		providerRef,
 		apitype.ExtensionRef("ref-err"),
 		apitype.Extension{Name: "x", Version: "1.0.0", Value: []byte{}},
 		completionSource,
@@ -1154,19 +1184,129 @@ func TestExtensionParameterizeStepApply_MalformedVersion(t *testing.T) {
 		},
 	}
 
+	d, providerRef := newExtensionStepDeployment(t, prov)
 	completionSource := &promise.CompletionSource[struct{}]{}
 	step := NewExtensionParameterizeStep(
-		&Deployment{},
-		prov,
+		d,
+		providerRef,
 		apitype.ExtensionRef("ref-badver"),
 		apitype.Extension{Name: "x", Version: "not-a-version", Value: nil},
 		completionSource,
 	)
 
 	_, _, err := step.Apply()
-	require.Error(t, err, "malformed version must fail Apply")
+	require.Error(t, err, "malformed version must fail Apply") //nolint:forbidigo // pre-existing
 	assert.False(t, called, "Apply must reject the blob without calling the provider")
 
 	_, err = completionSource.Promise().Result(t.Context())
-	assert.Error(t, err, "malformed version must reject the CompletionSource")
+	assert.Error(t, err, "malformed version must reject the CompletionSource") //nolint:forbidigo // pre-existing
+}
+
+func TestDowngradeOutputValues(t *testing.T) {
+	t.Parallel()
+
+	dep := urn.URN("urn:pulumi:stack::project::package:module:resource::dep")
+
+	cases := []struct {
+		name     string
+		input    property.Map
+		expected property.Map
+	}{
+		{
+			"plain",
+			property.NewMap(map[string]property.Value{
+				"foo": property.New("hello"),
+				"bar": property.New(42.0),
+			}),
+			property.NewMap(map[string]property.Value{
+				"foo": property.New("hello"),
+				"bar": property.New(42.0),
+			}),
+		},
+		{
+			"secret",
+			property.NewMap(map[string]property.Value{
+				"foo": property.New("hello").WithSecret(true),
+			}),
+			property.NewMap(map[string]property.Value{
+				"foo": property.New("hello").WithSecret(true),
+			}),
+		},
+		{
+			"value with dependencies",
+			property.NewMap(map[string]property.Value{
+				"foo": property.New("hello").WithDependencies([]urn.URN{dep}),
+			}),
+			property.NewMap(map[string]property.Value{
+				"foo": property.New("hello"),
+			}),
+		},
+		{
+			"secret value with dependencies",
+			property.NewMap(map[string]property.Value{
+				"foo": property.New("hello").WithSecret(true).WithDependencies([]urn.URN{dep}),
+			}),
+			property.NewMap(map[string]property.Value{
+				"foo": property.New("hello").WithSecret(true),
+			}),
+		},
+		{
+			"computed value with dependencies",
+			property.NewMap(map[string]property.Value{
+				"foo": property.New(property.Computed).WithDependencies([]urn.URN{dep}),
+			}),
+			property.NewMap(map[string]property.Value{
+				"foo": property.New(property.Computed),
+			}),
+		},
+		{
+			"nested array",
+			property.NewMap(map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New("hello").WithDependencies([]urn.URN{dep}),
+				}),
+			}),
+			property.NewMap(map[string]property.Value{
+				"foo": property.New([]property.Value{
+					property.New("hello"),
+				}),
+			}),
+		},
+		{
+			"nested map",
+			property.NewMap(map[string]property.Value{
+				"foo": property.New(property.NewMap(map[string]property.Value{
+					"bar": property.New("hello").WithDependencies([]urn.URN{dep}),
+				})),
+			}),
+			property.NewMap(map[string]property.Value{
+				"foo": property.New(property.NewMap(map[string]property.Value{
+					"bar": property.New("hello"),
+				})),
+			}),
+		},
+		{
+			"resource reference with computed id and dependencies",
+			property.NewMap(map[string]property.Value{
+				"foo": property.New(property.ResourceReference{
+					URN: "urn:pulumi:stack::project::package:module:resource::name",
+					ID:  property.New(property.Computed).WithDependencies([]urn.URN{dep}),
+				}).WithDependencies([]urn.URN{dep}),
+			}),
+			property.NewMap(map[string]property.Value{
+				"foo": property.New(property.ResourceReference{
+					URN: "urn:pulumi:stack::project::package:module:resource::name",
+					ID:  property.New(property.Computed),
+				}),
+			}),
+		},
+	}
+
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			actual := downgradeOutputValues(tt.input)
+			assert.True(t, tt.expected.Equals(actual), "expected %v, got %v", tt.expected, actual)
+		})
+	}
 }

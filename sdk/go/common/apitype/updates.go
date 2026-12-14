@@ -17,6 +17,8 @@ package apitype
 import (
 	"encoding/json"
 
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
+
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 )
 
@@ -42,6 +44,19 @@ type UpdateProgramRequest struct {
 	Metadata UpdateMetadata `json:"metadata"`
 
 	CoherenceWindow string `json:"coherenceWindow,omitempty"`
+
+	// Environment pins the managed ESC environment revision the update was evaluated against.
+	Environment *UpdateProgramEnvironment `json:"environment,omitempty"`
+}
+
+// UpdateProgramEnvironment identifies the managed ESC environment content an update was evaluated against.
+type UpdateProgramEnvironment struct {
+	// BaseRevision is the environment revision the stack's definition was compared with.
+	BaseRevision int `json:"baseRevision"`
+	// ChangeRequestID is the change request of the draft created when the definition differed.
+	ChangeRequestID string `json:"changeRequestID,omitempty"`
+	// DraftRevision is the draft revision that was evaluated. Meaningful only with ChangeRequestID; 0 is valid.
+	DraftRevision int `json:"draftRevision"`
 }
 
 // UpdateOptions is the set of operations for configuring the output of an update.
@@ -164,19 +179,19 @@ type UpdateEvent struct {
 }
 
 // UpdateStatus is an enum describing the current state during the lifecycle of an update.
-type UpdateStatus string
+type UpdateStatus = cloudapitype.AppUpdateStatus
 
 const (
 	// StatusNotStarted is returned when the Update has been created but not applied.
-	StatusNotStarted UpdateStatus = "not started"
+	StatusNotStarted = cloudapitype.AppUpdateStatusNotStarted
 	// StatusRequested is returned when the Update application has been requested but not started.
-	StatusRequested UpdateStatus = "requested"
+	StatusRequested = cloudapitype.AppUpdateStatusRequested
 	// StatusRunning is returned when the Update is in progress.
-	StatusRunning UpdateStatus = "running"
+	StatusRunning = cloudapitype.AppUpdateStatusRunning
 	// StatusFailed is returned when the update has failed.
-	StatusFailed UpdateStatus = "failed"
+	StatusFailed = cloudapitype.AppUpdateStatusFailed
 	// StatusSucceeded is returned when the update has succeeded.
-	StatusSucceeded UpdateStatus = "succeeded"
+	StatusSucceeded = cloudapitype.AppUpdateStatusSucceeded
 )
 
 // UpdateResults returns a series of events and the current status of an update. The events can be filtered. See
@@ -241,11 +256,11 @@ type RenewUpdateLeaseResponse struct {
 
 const (
 	// UpdateStatusSucceeded indicates that an update completed successfully.
-	UpdateStatusSucceeded UpdateStatus = "succeeded"
+	UpdateStatusSucceeded = cloudapitype.AppUpdateStatusSucceeded
 	// UpdateStatusFailed indicates that an update completed with one or more failures.
-	UpdateStatusFailed UpdateStatus = "failed"
+	UpdateStatusFailed = cloudapitype.AppUpdateStatusFailed
 	// UpdateStatusCancelled indicates that an update completed due to cancellation.
-	UpdateStatusCancelled UpdateStatus = "cancelled"
+	UpdateStatusCancelled = cloudapitype.AppUpdateStatusCancelled
 )
 
 // CompleteUpdateRequest defines the body of a request to the update completion endpoint of the service API.

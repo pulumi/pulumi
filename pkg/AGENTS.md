@@ -19,5 +19,6 @@
 ## If you change...
 
 - Anything in `pkg/codegen/` → run codegen tests: `cd pkg && go test -count=1 -tags all ./codegen/...`
+- Anything that calls a Pulumi Cloud API (e.g. `pkg/backend/httpstate/client/`) → use the request and response types from the Pulumi Cloud SDK, not new hand-written ones (see `sdk/go/AGENTS.md`)
 - Anything in `pkg/backend/display/` → add a test using pre-constructed, JSON-serialized engine events (ref. `testProgressEvents`)
 - Anything that adds or changes the engine, resource options, or the provider interface → add a test to `pkg/engine/lifecycletest/`

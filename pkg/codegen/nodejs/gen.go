@@ -50,9 +50,9 @@ import (
 
 const (
 	// The minimum version of @pulumi/pulumi compatible with the generated SDK.
-	MinimumValidSDKVersion string = "^3.142.0"
+	MinimumValidSDKVersion string = "^3.269.0"
 	// The minimum version of @pulumi/pulumi that supports parameterization.
-	MinimumValidParameterizationSDKVersion string = "^3.238.0"
+	MinimumValidParameterizationSDKVersion string = "^3.269.0"
 	MinimumTypescriptVersion               string = "^4.7.0"
 	MinimumNodeTypesVersion                string = "^20"
 )
@@ -378,6 +378,9 @@ func sanitizeComment(str string) string {
 // selfRef is set, refs within the same scope are returned unqualified.
 func (mod *modContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef) (string, bool) {
 	return func(ref schema.DocRef) (string, bool) {
+		if ref.Type == nil && ref.Function == nil {
+			return "", false
+		}
 		var base string
 		switch ref.Kind {
 		case schema.DocRefKindResource, schema.DocRefKindResourceProperty:
@@ -429,9 +432,9 @@ func (mod *modContext) printComment(w io.Writer, comment, deprecationMessage, in
 		return nil
 	}
 
-	comment, err := mod.pkg.InterpretPulumiRefs(comment, mod.docRefResolver(selfRef))
-	if err != nil {
-		return fmt.Errorf("error interpreting Pulumi references in comment %q: %w", comment, err)
+	comment, diags := mod.pkg.InterpretPulumiRefsWithDiagnostics(comment, mod.docRefResolver(selfRef))
+	if diags.HasErrors() {
+		return fmt.Errorf("error interpreting Pulumi references in comment %q: %w", comment, diags)
 	}
 
 	comment = sanitizeComment(comment)
@@ -706,6 +709,40 @@ func (mod *modContext) genResource(w io.Writer, r *schema.Resource) (resourceFil
 			fmt.Fprintf(w, "        pulumi.log.warn(\"%s is deprecated: %s\")\n", name, escape(r.DeprecationMessage))
 		}
 		fmt.Fprintf(w, "        return new %s(name, %s{ ...opts, id: id });\n", name, stateRef)
+		fmt.Fprintf(w, "    }\n")
+		fmt.Fprintf(w, "\n")
+	}
+
+	// Emit a static method to check if a resource exists unless this is a provider resource or ComponentResource.
+	if !r.IsProvider && !r.IsComponent {
+		fmt.Fprintf(w, "    /**\n")
+		fmt.Fprintf(w, "     * Check whether an existing %s resource with the given ID exists.\n", name)
+		fmt.Fprintf(w, "     *\n")
+		fmt.Fprintf(w, "     * @param id The _unique_ provider ID of the resource to check.\n")
+		if r.StateInputs != nil {
+			fmt.Fprintf(w, "     * @param state Any extra arguments used during the lookup.\n")
+		}
+		fmt.Fprintf(w, "     * @param opts Optional settings to control the behavior of the CustomResource.\n")
+		fmt.Fprintf(w, "     */\n")
+
+		stateParam, stateRef := "", "{}"
+		if r.StateInputs != nil {
+			stateParam, stateRef = fmt.Sprintf("state?: %s, ", stateType), "<any>state || {}"
+		}
+
+		def, err := r.PackageReference.Definition()
+		if err != nil {
+			return resourceFileInfo{}, err
+		}
+		existsPackageRef := "undefined"
+		if def.Parameterization != nil {
+			existsPackageRef = "utilities.getPackage()"
+		}
+
+		fmt.Fprintf(w, "    public static exists(id: pulumi.Input<string>, %sopts?: pulumi.%s): pulumi.Output<boolean> {\n",
+			stateParam, optionsType)
+		fmt.Fprintf(w, "        return pulumi.runtime.existsResource(\"%s\", id, %s, { ...opts }, %s);\n",
+			r.Token, stateRef, existsPackageRef)
 		fmt.Fprintf(w, "    }\n")
 		fmt.Fprintf(w, "\n")
 	}
@@ -1569,12 +1606,17 @@ func (mod *modContext) getTypeImportsForResource(t schema.Type, recurse bool, ex
 			modName = override
 		}
 		if modName != mod.mod {
-			mp, err := filepath.Rel(mod.mod, modName)
+			// Module directories are written in lower case, see gen.
+			mp, err := filepath.Rel(strings.ToLower(mod.mod), strings.ToLower(modName))
 			contract.AssertNoErrorf(err, "cannot make %q relative to %q", modName, mod.mod)
 			if path.Base(mp) == "." {
 				mp = path.Dir(mp)
 			}
 			modPath = filepath.ToSlash(mp)
+			// A bare path such as "mymodule" is a package name to TypeScript.
+			if !strings.HasPrefix(modPath, ".") {
+				modPath = "./" + modPath
+			}
 		}
 		if imports[modPath] == nil {
 			imports[modPath] = mapset.NewSet[string]()

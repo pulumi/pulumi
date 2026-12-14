@@ -18,8 +18,6 @@ package passphrase
 import (
 	"bufio"
 	"context"
-	cryptorand "crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,60 +31,12 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
 const Type = "passphrase"
 
 var ErrIncorrectPassphrase = errors.New("incorrect passphrase")
-
-// given a passphrase and an encryption state, construct a Crypter from it. Our encryption
-// state value is a version tag followed by version specific state information. Presently, we only have one version
-// we support (`v1`) which is AES-256-GCM using a key derived from a passphrase using 1,000,000 iterations of PDKDF2
-// using SHA256.
-func symmetricCrypterFromPhraseAndState(phrase string, state string) (config.Crypter, error) {
-	splits := strings.SplitN(state, ":", 3)
-	if len(splits) != 3 {
-		return nil, errors.New("malformed state value")
-	}
-
-	if splits[0] != "v1" {
-		return nil, errors.New("unknown state version")
-	}
-
-	salt, err := base64.StdEncoding.DecodeString(splits[1])
-	if err != nil {
-		return nil, err
-	}
-
-	decrypter := config.NewSymmetricCrypterFromPassphrase(phrase, salt)
-	// symmetricCrypter does not use ctx, safe to pass context.Background()
-	ignoredCtx := context.Background()
-	decrypted, err := decrypter.DecryptValue(ignoredCtx, state[indexN(state, ":", 2)+1:])
-	if err != nil || decrypted != "pulumi" {
-		logging.V(7).Infof("incorrect passphrase: %v", err)
-		return nil, ErrIncorrectPassphrase
-	}
-
-	return decrypter, nil
-}
-
-func indexN(s string, substr string, n int) int {
-	contract.Requiref(n > 0, "n", "must be greater than 0")
-	scratch := s
-
-	for i := n; i > 0; i-- {
-		idx := strings.Index(scratch, substr)
-		if i == -1 {
-			return -1
-		}
-
-		scratch = scratch[idx+1:]
-	}
-
-	return len(s) - (len(scratch) + len(substr))
-}
 
 type localSecretsManagerState struct {
 	Salt string `json:"salt"`
@@ -160,22 +110,12 @@ func setCachedSecretsManager(state string, sm secrets.Manager) {
 	cache[state] = sm
 }
 
-func NewPassphraseSecretsManager(phrase string) (string, secrets.Manager, error) {
-	// Produce a new salt.
-	salt := make([]byte, 8)
-	_, err := cryptorand.Read(salt)
-	contract.AssertNoErrorf(err, "could not read from system random")
+func NewPassphraseSecretsManager(ctx context.Context, phrase string) (string, secrets.Manager, error) {
+	state, crypter, err := newState(ctx, phrase)
+	if err != nil {
+		return "", nil, err
+	}
 
-	// Encrypt a message and store it with the salt so we can test if the password is correct later.
-	crypter := config.NewSymmetricCrypterFromPassphrase(phrase, salt)
-
-	// symmetricCrypter does not use ctx, safe to use context.Background()
-	ignoredCtx := context.Background()
-	msg, err := crypter.EncryptValue(ignoredCtx, "pulumi")
-	contract.AssertNoErrorf(err, "could not encrypt message")
-
-	// Encode the salt as the passphrase secrets manager state.
-	state := fmt.Sprintf("v1:%s:%s", base64.StdEncoding.EncodeToString(salt), msg)
 	jsonState, err := json.Marshal(localSecretsManagerState{
 		Salt: state,
 	})
@@ -191,14 +131,14 @@ func NewPassphraseSecretsManager(phrase string) (string, secrets.Manager, error)
 	return state, sm, nil
 }
 
-func GetPassphraseSecretsManager(phrase string, state string) (secrets.Manager, error) {
+func GetPassphraseSecretsManager(ctx context.Context, phrase string, state string) (secrets.Manager, error) {
 	// Check the cache first, if we have already seen this state before, return a cached value.
 	if cached, ok := getCachedSecretsManager(state); ok {
 		return cached, nil
 	}
 
 	// Wasn't in the cache so try to construct it and add it if there's no error.
-	crypter, err := symmetricCrypterFromPhraseAndState(phrase, state)
+	crypter, err := symmetricCrypterFromPhraseAndState(ctx, phrase, state)
 	if err != nil {
 		return nil, err
 	}
@@ -222,7 +162,9 @@ func GetPassphraseSecretsManager(phrase string, state string) (secrets.Manager, 
 // newPromptingPassphraseSecretsManagerFromState returns a new passphrase-based secrets manager, from the
 // given state. Will use the passphrase found in PULUMI_CONFIG_PASSPHRASE, the file specified by
 // PULUMI_CONFIG_PASSPHRASE_FILE, or otherwise will prompt for the passphrase if interactive.
-func newPromptingPassphraseSecretsManagerFromState(state, stackName string) (secrets.Manager, error) {
+func newPromptingPassphraseSecretsManagerFromState(
+	ctx context.Context, state, stackName string,
+) (secrets.Manager, error) {
 	// Check the cache first, if we have already seen this state before, return a cached value.
 	if cached, ok := getCachedSecretsManager(state); ok {
 		return cached, nil
@@ -242,7 +184,7 @@ func newPromptingPassphraseSecretsManagerFromState(state, stackName string) (sec
 			return nil, phraseErr
 		}
 
-		sm, smerr := GetPassphraseSecretsManager(phrase, state)
+		sm, smerr := GetPassphraseSecretsManager(ctx, phrase, state)
 		switch {
 		case interactive && smerr == ErrIncorrectPassphrase:
 			cmdutil.Diag().Errorf(diag.Message("", "incorrect passphrase"))
@@ -258,13 +200,15 @@ func newPromptingPassphraseSecretsManagerFromState(state, stackName string) (sec
 // NewPassphraseSecretsManager returns a new passphrase-based secrets manager, from the
 // given state. Will use the passphrase found in PULUMI_CONFIG_PASSPHRASE, the file specified by
 // PULUMI_CONFIG_PASSPHRASE_FILE, or otherwise will prompt for the passphrase if interactive.
-func NewPromptingPassphraseSecretsManagerFromState(state json.RawMessage) (secrets.Manager, error) {
+func NewPromptingPassphraseSecretsManagerFromState(
+	ctx context.Context, state json.RawMessage,
+) (secrets.Manager, error) {
 	var s localSecretsManagerState
 	if err := json.Unmarshal(state, &s); err != nil {
 		return nil, fmt.Errorf("unmarshalling state: %w", err)
 	}
 
-	sm, err := newPromptingPassphraseSecretsManagerFromState(s.Salt, "")
+	sm, err := newPromptingPassphraseSecretsManagerFromState(ctx, s.Salt, "")
 	switch {
 	case err == ErrIncorrectPassphrase:
 		return newLockedPasspharseSecretsManager(state), nil
@@ -280,14 +224,14 @@ func NewPromptingPassphraseSecretsManagerFromState(state json.RawMessage) (secre
 // PULUMI_CONFIG_PASSPHRASE_FILE, or otherwise will prompt for the passphrase if interactive.
 // It also takes a stack name to include in the prompt.
 func NewStackPromptingPassphraseSecretsManagerFromState(
-	state json.RawMessage, stackName string,
+	ctx context.Context, state json.RawMessage, stackName string,
 ) (secrets.Manager, error) {
 	var s localSecretsManagerState
 	if err := json.Unmarshal(state, &s); err != nil {
 		return nil, fmt.Errorf("unmarshalling state: %w", err)
 	}
 
-	sm, err := newPromptingPassphraseSecretsManagerFromState(s.Salt, stackName)
+	sm, err := newPromptingPassphraseSecretsManagerFromState(ctx, s.Salt, stackName)
 	switch {
 	case err == ErrIncorrectPassphrase:
 		return newLockedPasspharseSecretsManager(state), nil
@@ -298,7 +242,12 @@ func NewStackPromptingPassphraseSecretsManagerFromState(
 	}
 }
 
-func NewPromptingPassphraseSecretsManager(info *workspace.ProjectStack,
+// NewPromptingPassphraseSecretsManager returns a passphrase secrets manager for the given stack,
+// reusing info.EncryptionSalt if set, or otherwise minting a new one. If info is missing a salt only
+// because local config isn't available (e.g. Automation API, saved plans), this mints an unrelated
+// salt; set PULUMI_FALLBACK_TO_STATE_SECRETS_MANAGER=true to reuse the checkpoint's provider instead.
+// See https://github.com/pulumi/pulumi/issues/16412.
+func NewPromptingPassphraseSecretsManager(ctx context.Context, info *workspace.ProjectStack,
 	rotateSecretsProvider bool,
 ) (secrets.Manager, error) {
 	if rotateSecretsProvider {
@@ -312,11 +261,11 @@ func NewPromptingPassphraseSecretsManager(info *workspace.ProjectStack,
 
 	// If we have a salt, we can just use it.
 	if info.EncryptionSalt != "" {
-		return newPromptingPassphraseSecretsManagerFromState(info.EncryptionSalt, "")
+		return newPromptingPassphraseSecretsManagerFromState(ctx, info.EncryptionSalt, "")
 	}
 
 	// Otherwise, prompt the user for a new passphrase.
-	state, sm, err := promptForNewPassphrase(rotateSecretsProvider)
+	state, sm, err := promptForNewPassphrase(ctx, rotateSecretsProvider)
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +278,7 @@ func NewPromptingPassphraseSecretsManager(info *workspace.ProjectStack,
 }
 
 // promptForNewPassphrase prompts for a new passphrase, and returns the state and the secrets manager.
-func promptForNewPassphrase(rotate bool) (string, secrets.Manager, error) {
+func promptForNewPassphrase(ctx context.Context, rotate bool) (string, secrets.Manager, error) {
 	var phrase string
 
 	// Get a the passphrase from the user, ensuring that they match.
@@ -367,7 +316,7 @@ func promptForNewPassphrase(rotate bool) (string, secrets.Manager, error) {
 		cmdutil.Diag().Errorf(diag.Message("", "passphrases do not match"))
 	}
 
-	state, sm, err := NewPassphraseSecretsManager(phrase)
+	state, sm, err := NewPassphraseSecretsManager(ctx, phrase)
 	if err != nil {
 		return "", nil, err
 	}

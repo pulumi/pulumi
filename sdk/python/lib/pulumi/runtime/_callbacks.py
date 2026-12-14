@@ -53,6 +53,7 @@ from ._state_migration_context import _state_migration_callback
 if TYPE_CHECKING:
     from ..resource import (
         Alias,
+        Resource,
         ResourceOptions,
         ResourceTransform,
         StateMigration,
@@ -205,7 +206,9 @@ class _CallbackServicer(callback_pb2_grpc.CallbacksServicer):
                     options=request.options,
                 )
 
-            result_props = await serialize_properties(result.props, {})
+            result_props = await serialize_properties(
+                result.props, {}, keep_output_values=True
+            )
 
             result_opts = (
                 await self._transformation_resource_options(result.opts, request.name)
@@ -606,6 +609,12 @@ class _CallbackServicer(callback_pb2_grpc.CallbacksServicer):
         if opts.deleted_with:
             ropts.deleted_with = DependencyResource(opts.deleted_with)
 
+        replace_with: list[Resource] = [
+            DependencyResource(r) for r in opts.replace_with
+        ]
+        if replace_with:
+            ropts.replace_with = replace_with
+
         depends_on = [DependencyResource(d) for d in opts.depends_on]
         if depends_on:
             ropts.depends_on = depends_on
@@ -613,6 +622,10 @@ class _CallbackServicer(callback_pb2_grpc.CallbacksServicer):
         ignore_changes = list(opts.ignore_changes)
         if ignore_changes:
             ropts.ignore_changes = ignore_changes
+
+        hide_diffs = list(opts.hide_diff)
+        if hide_diffs:
+            ropts.hide_diffs = hide_diffs
 
         if request.parent:
             ropts.parent = DependencyResource(request.parent)
@@ -735,6 +748,7 @@ class _CallbackServicer(callback_pb2_grpc.CallbacksServicer):
             custom_timeouts=custom_timeouts,
             depends_on=depends_on or None,
             ignore_changes=ignore_changes,
+            hide_diff=opts.hide_diffs,
             replace_on_changes=replace_on_changes,
             additional_secret_outputs=additional_secret_outputs,
             hooks=hooks,

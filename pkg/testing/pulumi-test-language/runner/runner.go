@@ -57,9 +57,11 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/promise"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi-internal/gsync"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 	testingrpc "github.com/pulumi/pulumi/sdk/v3/proto/go/testing"
@@ -240,6 +242,10 @@ type languageTestServer struct {
 	// tests align and their combined memory demand can take down the runner.
 	runSlots chan struct{}
 
+	// Tests asserting runtime logs run exclusively. Logs share one endpoint, and
+	// a program can send an error without a resource URN or other test identity.
+	executionMu sync.RWMutex
+
 	// A map storing the paths to the generated package artifacts
 	artifactMap gsync.Map[string, string]
 
@@ -247,6 +253,8 @@ type languageTestServer struct {
 	DisableSnapshotWriting bool
 
 	logLock sync.Mutex
+	// Points at the active test's error log buffer during an exclusive run.
+	capturedErrors *[]string
 	// Used by the Log method to track the number of times a message has been repeated.
 	logRepeat int
 	// Used by the Log method to track the last message logged, this is so we can elide duplicate messages.
@@ -279,6 +287,10 @@ func (eng *languageTestServer) SetDisableSnapshotWriting(v bool) {
 func (eng *languageTestServer) Log(_ context.Context, req *pulumirpc.LogRequest) (*pbempty.Empty, error) {
 	eng.logLock.Lock()
 	defer eng.logLock.Unlock()
+
+	if eng.capturedErrors != nil && req.Severity == pulumirpc.LogSeverity_ERROR {
+		*eng.capturedErrors = append(*eng.capturedErrors, req.Message)
+	}
 
 	var sev diag.Severity
 	switch req.Severity {
@@ -513,6 +525,9 @@ func (eng *languageTestServer) PrepareLanguageTests(
 	ctx context.Context,
 	req *testingrpc.PrepareLanguageTestsRequest,
 ) (*testingrpc.PrepareLanguageTestsResponse, error) {
+	eng.executionMu.RLock()
+	defer eng.executionMu.RUnlock()
+
 	if req.LanguagePluginName == "" {
 		return nil, errors.New("language plugin name must be specified")
 	}
@@ -555,7 +570,7 @@ func (eng *languageTestServer) PrepareLanguageTests(
 		return nil, fmt.Errorf("setup plugin host: %w", err)
 	}
 	defer contract.IgnoreClose(pluginHost)
-	pctx, err := plugin.NewContextWithRoot(ctx, snk, snk, pluginHost, "", "", nil, false, nil, nil, nil, nil)
+	pctx, err := plugin.NewContextWithRoot(ctx, snk, snk, pluginHost, "", "", nil, false, nil, nil, nil, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("setup plugin context: %w", err)
 	}
@@ -697,13 +712,21 @@ func hasDependency(pkg *schema.Package, dep string) bool {
 func (eng *languageTestServer) RunLanguageTest(
 	ctx context.Context, req *testingrpc.RunLanguageTestRequest,
 ) (resp *testingrpc.RunLanguageTestResponse, err error) {
-	eng.runSlots <- struct{}{}
-	defer func() { <-eng.runSlots }()
-
 	test, has := eng.languageTests[req.Test]
 	if !has {
 		return nil, fmt.Errorf("unknown test %s", req.Test)
 	}
+
+	if test.AssertRuntimeErrors != nil {
+		eng.executionMu.Lock()
+		defer eng.executionMu.Unlock()
+	} else {
+		eng.executionMu.RLock()
+		defer eng.executionMu.RUnlock()
+	}
+
+	eng.runSlots <- struct{}{}
+	defer func() { <-eng.runSlots }()
 
 	// Decode the test token
 	tokenBytes, err := b64.StdEncoding.DecodeString(req.Token)
@@ -746,27 +769,52 @@ func (eng *languageTestServer) RunLanguageTest(
 		Color: colors.Never,
 	})
 
+	if test.AssertRuntimeErrors != nil {
+		var logs []string
+		eng.logLock.Lock()
+		eng.capturedErrors = &logs
+		eng.logLock.Unlock()
+		// Run after the plugin context closes to include provider teardown errors.
+		defer func() {
+			eng.logLock.Lock()
+			eng.capturedErrors = nil
+			eng.logLock.Unlock()
+			if resp == nil || !resp.Success {
+				return
+			}
+			stderrText := stderr.String()
+			result := tests.WithL(func(l *tests.L) {
+				test.AssertRuntimeErrors(l, logs, stderrText)
+			})
+			resp.Success = !result.Failed
+			resp.Messages = append(resp.Messages, result.Messages...)
+			resp.Stderr = stderrText
+		}()
+	}
+
 	// Connect to the language host
 	conn, err := grpc.NewClient(token.LanguagePluginTarget, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		return nil, fmt.Errorf("dial language plugin: %w", err)
 	}
+	defer contract.IgnoreClose(conn)
 
 	languageClient := plugin.NewLanguageRuntimeClient(
 		token.LanguagePluginName, pulumirpc.NewLanguageRuntimeClient(conn))
 
 	host := &testHost{
-		engine:          eng,
-		runtime:         languageClient,
-		runtimeName:     token.LanguagePluginName,
-		languageInfo:    token.LanguageInfo,
-		providers:       make(map[string]func() (plugin.Provider, error)),
-		connections:     make(map[plugin.Provider]io.Closer),
-		contextServices: make(map[*plugin.Context][]*plugin.GrpcServer),
+		engine:           eng,
+		runtime:          languageClient,
+		runtimeName:      token.LanguagePluginName,
+		languageInfo:     token.LanguageInfo,
+		providers:        make(map[string]func() (plugin.Provider, error)),
+		connections:      make(map[plugin.Provider]io.Closer),
+		contextServices:  make(map[*plugin.Context][]*plugin.GrpcServer),
+		contextProviders: make(map[*plugin.Context][]plugin.Provider),
 	}
 
 	pctx, err := plugin.NewContextWithRoot(
-		ctx, snk, snk, host, token.TemporaryDirectory, token.TemporaryDirectory, nil, false, nil, nil, nil, nil)
+		ctx, snk, snk, host, token.TemporaryDirectory, token.TemporaryDirectory, nil, false, nil, nil, nil, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("setup plugin context: %w", err)
 	}
@@ -799,7 +847,7 @@ func (eng *languageTestServer) RunLanguageTest(
 			targetDirectory := filepath.Join(token.TemporaryDirectory, "providers", pkg)
 			if eng.providersCache[cacheKey] {
 				host.providers[key] = func() (plugin.Provider, error) {
-					pluginProvider, err := plugin.NewProviderFromPath(host, pctx, targetDirectory)
+					pluginProvider, err := host.ProviderFromPath(pctx, targetDirectory, env.Global())
 					if err != nil {
 						return nil, fmt.Errorf("load provider %s from %s: %w", pkg, targetDirectory, err)
 					}
@@ -841,7 +889,7 @@ func (eng *languageTestServer) RunLanguageTest(
 				}
 
 				host.providers[key] = func() (plugin.Provider, error) {
-					pluginProvider, err := plugin.NewProviderFromPath(host, pctx, targetDirectory)
+					pluginProvider, err := host.ProviderFromPath(pctx, targetDirectory, env.Global())
 					if err != nil {
 						return nil, fmt.Errorf("load provider %s from %s: %w", pkg, targetDirectory, err)
 					}
@@ -851,7 +899,7 @@ func (eng *languageTestServer) RunLanguageTest(
 			}
 		} else {
 			host.providers[key] = func() (plugin.Provider, error) {
-				return provider(), nil
+				return host.serveProvider(provider())
 			}
 		}
 	}
@@ -1130,7 +1178,7 @@ func (eng *languageTestServer) RunLanguageTest(
 }
 
 func createStackReferences(
-	ctx context.Context, sm secrets.Manager, b diy.Backend, stackRefs map[string]resource.PropertyMap,
+	ctx context.Context, sm secrets.Manager, b diy.Backend, stackRefs map[string]property.Map,
 ) error {
 	for name, outputs := range stackRefs {
 		ref, err := b.ParseStackReference(name)
@@ -1157,7 +1205,7 @@ func createStackReferences(
 					Type: resource.RootStackType,
 					URN: resource.CreateURN(resourceName, string(resource.RootStackType), "",
 						string(projectName), stackName.String()),
-					Outputs: outputs,
+					Outputs: resource.ToResourcePropertyMap(outputs),
 				},
 			},
 		}
@@ -1661,6 +1709,38 @@ func runLanguageTests(
 			updateOptions.LocalPolicyPacks = append(updateOptions.LocalPolicyPacks, pack)
 		}
 
+		if run.AssertPolicyInfo != nil {
+			policyInfos := make(map[string]plugin.AnalyzerInfo, len(updateOptions.LocalPolicyPacks))
+			for _, pack := range updateOptions.LocalPolicyPacks {
+				name := filepath.Base(pack.Path)
+				analyzer, err := pctx.Host.PolicyAnalyzer(pctx, tokens.QName(name), pack.Path,
+					&plugin.PolicyAnalyzerOptions{
+						Project: string(project.Name),
+						Stack:   stackReference.Name().String(),
+					})
+				if err != nil {
+					return makeTestResponse(fmt.Sprintf("load policy pack %s: %v", name, err)), nil
+				}
+				info, err := analyzer.GetAnalyzerInfo(ctx)
+				if err != nil {
+					return makeTestResponse(fmt.Sprintf("get policy pack %s info: %v", name, err)), nil
+				}
+				policyInfos[name] = info
+			}
+
+			result = tests.WithL(func(l *tests.L) {
+				run.AssertPolicyInfo(l, policyInfos)
+			})
+			if result.Failed {
+				return &testingrpc.RunLanguageTestResponse{
+					Success:  !result.Failed,
+					Messages: result.Messages,
+					Stdout:   stdout.String(),
+					Stderr:   stderr.String(),
+				}, nil
+			}
+		}
+
 		// Set up the stack and engine configuration
 		opts := backend.UpdateOptions{
 			AutoApprove: true,
@@ -1927,6 +2007,7 @@ func (rtc roundTripClient) roundTrip(
 		SourceDirectory: tmpDir,
 		TargetDirectory: ejectDir,
 		LoaderTarget:    loaderTarget,
+		MapperTarget:    mapperTarget,
 	})
 	for _, diag := range resp.GetDiagnostics() {
 		diags = append(diags, plugin.RPCDiagnosticToHclDiagnostic(diag))

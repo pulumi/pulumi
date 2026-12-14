@@ -1137,6 +1137,9 @@ func (pkg *pkgContext) toOutputMethod(t schema.Type) string {
 // selfRef is set, refs within the same scope are returned unqualified.
 func (pkg *pkgContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef) (string, bool) {
 	return func(ref schema.DocRef) (string, bool) {
+		if ref.Type == nil && ref.Function == nil {
+			return "", false
+		}
 		var base string
 		switch ref.Kind {
 		case schema.DocRefKindResource, schema.DocRefKindResourceProperty:
@@ -1148,7 +1151,7 @@ func (pkg *pkgContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef)
 		case schema.DocRefKindFunctionInputProperty:
 			base = pkg.docRefFunctionName(ref.Function) + "Args"
 		case schema.DocRefKindFunctionOutputProperty:
-			base = pkg.docRefFunctionName(ref.Function)
+			base = pkg.docRefFunctionName(ref.Function) + "Result"
 		case schema.DocRefKindType, schema.DocRefKindTypeProperty:
 			base = pkg.tokenToType(ref.Type.String())
 		case schema.DocRefKindProvider, schema.DocRefKindProviderProperty:
@@ -1189,9 +1192,9 @@ func (pkg *pkgContext) printComment(w io.Writer, comment string, selfRef schema.
 	}
 	comment = codegen.FilterExamples(comment, "go")
 
-	comment, err := pkg.pkg.InterpretPulumiRefs(comment, pkg.docRefResolver(selfRef))
-	if err != nil {
-		return 0, fmt.Errorf("error interpreting Pulumi references in comment %q: %w", comment, err)
+	comment, diags := pkg.pkg.InterpretPulumiRefsWithDiagnostics(comment, pkg.docRefResolver(selfRef))
+	if diags.HasErrors() {
+		return 0, fmt.Errorf("error interpreting Pulumi references in comment %q: %w", comment, diags)
 	}
 
 	lines := strings.Split(comment, "\n")
@@ -2644,6 +2647,33 @@ func (pkg *pkgContext) genResource(
 
 		fmt.Fprintf(w, "func (%sState) ElementType() reflect.Type {\n", name)
 		fmt.Fprintf(w, "\treturn reflect.TypeOf((*%sState)(nil)).Elem()\n", cgstrings.Camel(name))
+		fmt.Fprintf(w, "}\n\n")
+	}
+
+	// Emit a factory function that checks whether an existing instance of this resource exists.
+	if !r.IsProvider && !r.IsComponent {
+		fmt.Fprintf(w, "// %[1]sExists checks whether an existing %[1]s resource with the given ID exists.\n", name)
+		fmt.Fprintf(w, "func %sExists(ctx *pulumi.Context,\n", name)
+		fmt.Fprintf(w, "\tid pulumi.StringInput, state *%sState, opts ...pulumi.ResourceOption) pulumi.BoolOutput {\n", name)
+
+		// If this is a parameterized resource we need the package ref.
+		def, err := pkg.pkg.Definition()
+		if err != nil {
+			return err
+		}
+		existsPackageRef := `""`
+		if def.Parameterization != nil {
+			existsPackageRef = "ref"
+			fmt.Fprintf(w, "\tref, err := %s.PkgGetPackageRef(ctx)\n", pkg.internalModuleName)
+			fmt.Fprintf(w, "\tif err != nil {\n")
+			fmt.Fprintf(w, "\t\treturn pulumi.Bool(false).ToBoolOutput().ApplyT(func(bool) (bool, error) {\n")
+			fmt.Fprintf(w, "\t\t\treturn false, err\n")
+			fmt.Fprintf(w, "\t\t}).(pulumi.BoolOutput)\n")
+			fmt.Fprintf(w, "\t}\n")
+		}
+
+		fmt.Fprintf(w, "\treturn ctx.ExistsResource(\"%s\", id, state, %s, opts...)\n",
+			r.Token, existsPackageRef)
 		fmt.Fprintf(w, "}\n\n")
 	}
 
@@ -4200,7 +4230,43 @@ func ExtractImportBasePath(extPkg schema.PackageReference) string {
 		return fmt.Sprintf("%s/%s", modpath, goPackage(name))
 	}
 
-	return fmt.Sprintf("%s/go/%s", modpath, name)
+	return fmt.Sprintf("%s/go/%s", modpath, goPackage(name))
+}
+
+// ModuleAndImportPath returns the Go module path and the root import path of the SDK that
+// GeneratePackage writes for pkg. The module path is the path of the module that holds the SDK. The
+// import path addresses the directory of the root package inside that module.
+//
+// ExtractModulePath and ExtractImportBasePath build both paths from the package reference alone, so
+// they disagree with the generated SDK when the schema sets modulePath or importBasePath. Use this
+// function when the paths must match an SDK that GeneratePackage wrote.
+//
+// The caller must import the Go language info of pkg first, with ImportLanguages. GeneratePackage
+// writes a go.mod file only for a package that supports packing, so pkg.SupportPack must be true.
+func ModuleAndImportPath(pkg *schema.Package) (string, string, error) {
+	if !pkg.SupportPack {
+		return "", "", fmt.Errorf(
+			"package %q does not support packing, so GeneratePackage writes no Go module for it", pkg.Name)
+	}
+
+	goInfo, _ := pkg.Language["go"].(GoPackageInfo)
+
+	modulePath := ExtractModulePath(pkg.Reference())
+	if goInfo.ModulePath != "" {
+		modulePath = goInfo.ModulePath
+	} else if goInfo.ImportBasePath != "" {
+		// The go.mod file sits one directory above the root package, so the module path is the
+		// import base path without its last element.
+		modulePath = path.Dir(goInfo.ImportBasePath)
+	}
+
+	if pkg.ExtensionParameterization != nil {
+		modulePath = pkg.Name
+	}
+
+	root, err := packageRoot(pkg.Reference())
+	contract.AssertNoErrorf(err, "We generated the ref from a pkg, so we know its a valid ref")
+	return modulePath, path.Join(modulePath, root), nil
 }
 
 func (pkg *pkgContext) getImports(member any, importsAndAliases map[string]string) {
@@ -5494,28 +5560,18 @@ func GeneratePackage(tool string,
 
 	// create a go.mod file with references to local dependencies
 	if pkg.SupportPack {
-		modulePath := ExtractModulePath(pkg.Reference())
-		if langInfo, found := pkg.Language["go"]; found {
-			goInfo, ok := langInfo.(GoPackageInfo)
-			if ok && goInfo.ModulePath != "" {
-				modulePath = goInfo.ModulePath
-			} else if ok && goInfo.ImportBasePath != "" {
-				// if support pack is enabled we can infer the module path from the
-				// import base path, which is one up from the import base (ie without the package name).
-				modulePath = path.Dir(goInfo.ImportBasePath)
-			}
-		}
-		if pkg.ExtensionParameterization != nil {
-			modulePath = pkg.Name
+		modulePath, _, err := ModuleAndImportPath(pkg)
+		if err != nil {
+			return nil, err
 		}
 
 		var gomod modfile.File
 		err = gomod.AddModuleStmt(modulePath)
 		contract.AssertNoErrorf(err, "could not add module statement to go.mod")
-		err = gomod.AddGoStmt("1.25")
+		err = gomod.AddGoStmt("1.26")
 		contract.AssertNoErrorf(err, "could not add Go statement to go.mod")
 		pulumiPackagePath := "github.com/pulumi/pulumi/sdk/v3"
-		pulumiVersion := "v3.256.0"
+		pulumiVersion := "v3.274.0"
 		err = gomod.AddRequire(pulumiPackagePath, pulumiVersion)
 		contract.AssertNoErrorf(err, "could not add require statement to go.mod")
 		if replacementPath, hasReplacement := localDependencies["pulumi"]; hasReplacement {

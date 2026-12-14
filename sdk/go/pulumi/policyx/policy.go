@@ -91,6 +91,8 @@ type Policy interface {
 	isPolicy()
 	// Name returns the name of the policy.
 	Name() string
+	// ID returns the policy's identifier, if any.
+	ID() string
 	// Description returns the description of the policy.
 	Description() string
 	// EnforcementLevel returns the enforcement level of the policy.
@@ -122,6 +124,8 @@ type StackValidationPolicy interface {
 
 // ResourceValidationPolicyArgs contains the arguments for creating a resource validation policy.
 type ResourceValidationPolicyArgs struct {
+	// ID optionally identifies the same check across policy packs and versions.
+	ID string
 	// Description is the description of the policy.
 	Description string
 	// EnforcementLevel is the enforcement level of the policy.
@@ -134,6 +138,8 @@ type ResourceValidationPolicyArgs struct {
 
 // ResourceRemediationArgs contains the arguments for creating a resource remediation policy.
 type ResourceRemediationPolicyArgs struct {
+	// ID optionally identifies the same check across policy packs and versions.
+	ID string
 	// Description is the description of the policy.
 	Description string
 	// ConfigSchema is the configuration schema for the policy, if any.
@@ -145,6 +151,7 @@ type ResourceRemediationPolicyArgs struct {
 // resourceValidationPolicy is an implementation of ResourceValidationPolicy.
 type resourceValidationPolicy struct {
 	name             string
+	id               string
 	description      string
 	enforcementLevel EnforcementLevel
 	configSchema     *ConfigSchema
@@ -157,6 +164,11 @@ func (p *resourceValidationPolicy) isPolicy() {}
 // Name returns the name of the policy.
 func (p *resourceValidationPolicy) Name() string {
 	return p.name
+}
+
+// ID returns the policy's identifier, if any.
+func (p *resourceValidationPolicy) ID() string {
+	return p.id
 }
 
 // Description returns the description of the policy.
@@ -189,6 +201,7 @@ func NewResourceValidationPolicy(
 ) ResourceValidationPolicy {
 	return &resourceValidationPolicy{
 		name:             name,
+		id:               args.ID,
 		description:      args.Description,
 		enforcementLevel: args.EnforcementLevel,
 		validateResource: args.ValidateResource,
@@ -199,6 +212,7 @@ func NewResourceValidationPolicy(
 // resourceRemediationPolicy is an implementation of ResourceRemediationPolicy.
 type resourceRemediationPolicy struct {
 	name              string
+	id                string
 	description       string
 	configSchema      *ConfigSchema
 	remediateResource func(ctx context.Context, args ResourceRemediationArgs) (*property.Map, error)
@@ -210,6 +224,11 @@ func (p *resourceRemediationPolicy) isPolicy() {}
 // Name returns the name of the policy.
 func (p *resourceRemediationPolicy) Name() string {
 	return p.name
+}
+
+// ID returns the policy's identifier, if any.
+func (p *resourceRemediationPolicy) ID() string {
+	return p.id
 }
 
 // Description returns the description of the policy.
@@ -244,6 +263,7 @@ func NewResourceRemediationPolicy(
 ) ResourceRemediationPolicy {
 	return &resourceRemediationPolicy{
 		name:              name,
+		id:                args.ID,
 		description:       args.Description,
 		remediateResource: args.RemediateResource,
 		configSchema:      args.ConfigSchema,
@@ -252,6 +272,8 @@ func NewResourceRemediationPolicy(
 
 // StackValidationPolicyArgs contains the arguments for creating a stack validation policy.
 type StackValidationPolicyArgs struct {
+	// ID optionally identifies the same check across policy packs and versions.
+	ID string
 	// Description is the description of the policy.
 	Description string
 	// EnforcementLevel is the enforcement level of the policy.
@@ -265,6 +287,7 @@ type StackValidationPolicyArgs struct {
 // stackValidationPolicy is an implementation of StackValidationPolicy.
 type stackValidationPolicy struct {
 	name             string
+	id               string
 	description      string
 	enforcementLevel EnforcementLevel
 	configSchema     *ConfigSchema
@@ -275,6 +298,10 @@ func (p *stackValidationPolicy) isPolicy() {}
 
 func (p *stackValidationPolicy) Name() string {
 	return p.name
+}
+
+func (p *stackValidationPolicy) ID() string {
+	return p.id
 }
 
 func (p *stackValidationPolicy) Description() string {
@@ -303,6 +330,7 @@ func NewStackValidationPolicy(
 ) StackValidationPolicy {
 	return &stackValidationPolicy{
 		name:             name,
+		id:               args.ID,
 		description:      args.Description,
 		enforcementLevel: args.EnforcementLevel,
 		validateStack:    args.ValidateStack,

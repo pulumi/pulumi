@@ -19,6 +19,16 @@ export class Resource extends pulumi.CustomResource {
         return new Resource(name, undefined as any, { ...opts, id: id });
     }
 
+    /**
+     * Check whether an existing Resource resource with the given ID exists.
+     *
+     * @param id The _unique_ provider ID of the resource to check.
+     * @param opts Optional settings to control the behavior of the CustomResource.
+     */
+    public static exists(id: pulumi.Input<string>, opts?: pulumi.CustomResourceOptions): pulumi.Output<boolean> {
+        return pulumi.runtime.existsResource("optional-primitive-ref:index:Resource", id, {}, { ...opts }, undefined);
+    }
+
     /** @internal */
     public static readonly __pulumiType = 'optional-primitive-ref:index:Resource';
 
@@ -34,6 +44,7 @@ export class Resource extends pulumi.CustomResource {
     }
 
     declare public readonly data: pulumi.Output<outputs.Data>;
+    declare public readonly dataList: pulumi.Output<outputs.Data[] | undefined>;
     declare public readonly optionalData: pulumi.Output<outputs.Data | undefined>;
 
     /**
@@ -51,9 +62,11 @@ export class Resource extends pulumi.CustomResource {
                 throw new Error("Missing required property 'data'");
             }
             resourceInputs["data"] = args?.data;
+            resourceInputs["dataList"] = args?.dataList;
             resourceInputs["optionalData"] = args?.optionalData;
         } else {
             resourceInputs["data"] = undefined /*out*/;
+            resourceInputs["dataList"] = undefined /*out*/;
             resourceInputs["optionalData"] = undefined /*out*/;
         }
         opts = pulumi.mergeOptions(utilities.resourceOptsDefaults(), opts);
@@ -66,5 +79,6 @@ export class Resource extends pulumi.CustomResource {
  */
 export interface ResourceArgs {
     data: pulumi.Input<inputs.DataArgs>;
+    dataList?: pulumi.Input<pulumi.Input<inputs.DataArgs>[] | undefined>;
     optionalData?: pulumi.Input<inputs.DataArgs | undefined>;
 }

@@ -1,0 +1,4 @@
+component: engine
+kind: fix
+body: Fix targeted update plans failing for resources with pending replacements
+time: 2026-12-09T15:29:17.560879+01:00

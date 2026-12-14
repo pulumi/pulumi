@@ -47,7 +47,6 @@ func defaultOpts() Options {
 		ShowSameResources:    true,
 		ShowReads:            true,
 		DeterministicOutput:  true,
-		ShowLinkToNeo:        false,
 		RenderOnDirty:        true,
 	}
 }
@@ -89,7 +88,8 @@ func TestProgressEventsNeoDiagnosticLink(t *testing.T) {
 			opts := defaultOpts()
 			opts.Color = colors.Never
 			opts.Stdout, opts.Stderr = &stdout, &stderr
-			opts.ShowLinkToNeo = true
+			var links [][2]string
+			opts.OfferNeoLink = func(link, debugCommand string) { links = append(links, [2]string{link, debugCommand}) }
 			opts.Debug = true
 			events := sliceToBufferedChan([]engine.Event{event, engine.NewCancelEvent()})
 			done := make(chan bool)
@@ -98,13 +98,12 @@ func TestProgressEventsNeoDiagnosticLink(t *testing.T) {
 			<-done
 
 			if tt.wantLink {
-				assert.Contains(t, stdout.String(), "link?explainFailure")
-				assert.Contains(t, stdout.String(), "pulumi neo --debug-update")
+				assert.Equal(t, [][2]string{{"link?explainFailure", "pulumi neo --debug-update"}}, links)
 			} else {
-				assert.NotContains(t, stdout.String(), "[Pulumi Neo]")
-				assert.NotContains(t, stdout.String(), "explainFailure")
-				assert.NotContains(t, stdout.String(), "pulumi neo --debug-update")
+				assert.Empty(t, links)
 			}
+			// The link is offered as a hint rather than printed with the diagnostics.
+			assert.NotContains(t, stdout.String(), "explainFailure")
 			if !tt.ephemeral {
 				assert.Contains(t, stdout.String(), "State migration applied (state entries: 2 before, 2 after).")
 			}
@@ -448,11 +447,13 @@ func TestStatusDisplayFlags(t *testing.T) {
 			doneStatus := d.getStepStatus(step,
 				true,  // done
 				false, // failed
+				false, // awaited
 				false, // interrupted
 			)
 			inProgressStatus := d.getStepStatus(step,
 				false, // done
 				false, // failed
+				false, // awaited
 				false, // interrupted
 			)
 			if tt.shouldRetain {
@@ -645,6 +646,77 @@ func TestSystemEventDoesNotDeadlockMessageRenderer(t *testing.T) {
 	case <-doneChannel:
 		// Success: display completed without deadlocking.
 	case <-time.After(10 * time.Second):
-		t.Fatal("display deadlocked processing system event with messageRenderer")
+		require.FailNow(t, "display deadlocked processing system event with messageRenderer")
 	}
+}
+
+func TestProgressPoliciesExemptedViolations(t *testing.T) {
+	t.Parallel()
+
+	resA := resource.NewURN("stack", "project", "", "pkgA:index:typA", "resA")
+	rootStack := resource.DefaultRootStackURN("stack", "project")
+	violation := func(urn resource.URN, policy string, level apitype.EnforcementLevel,
+		exceptions []apitype.PolicyEventException,
+	) engine.Event {
+		return engine.NewEvent(engine.PolicyViolationEventPayload{
+			ResourceURN:       urn,
+			Message:           policy + " failed",
+			PolicyName:        policy,
+			PolicyPackName:    "pack",
+			PolicyPackVersion: "1.0.0",
+			EnforcementLevel:  level,
+			Exceptions:        exceptions,
+		})
+	}
+
+	run := func(t *testing.T, showExceptions bool) string {
+		eventChannel, doneChannel := make(chan engine.Event), make(chan bool)
+		var stdout, stderr bytes.Buffer
+		go ShowProgressEvents(
+			"test", "update", tokens.MustParseStackName("stack"), "project", "", eventChannel, doneChannel,
+			Options{
+				Color:                colors.Never,
+				Stdout:               &stdout,
+				Stderr:               &stderr,
+				DeterministicOutput:  true,
+				ShowPolicyExceptions: showExceptions,
+			}, false)
+
+		eventChannel <- violation(resA, "versioning", apitype.Advisory, nil)
+		eventChannel <- violation(resA, "public-read", apitype.Mandatory,
+			[]apitype.PolicyEventException{{ID: "EXC-42", Reason: "Log target bucket"}, {ID: "EXC-50", Reason: "Old"}})
+		eventChannel <- violation(rootStack, "public-read", apitype.Mandatory,
+			[]apitype.PolicyEventException{{ID: "EXC-7", Reason: "Legacy stack"}})
+		eventChannel <- engine.NewEvent(engine.SummaryEventPayload{PolicyPacks: map[string]string{"pack": "1.0.0"}})
+		close(eventChannel)
+		<-doneChannel
+		return stdout.String()
+	}
+
+	t.Run("collapsed", func(t *testing.T) {
+		t.Parallel()
+		// The pack's status reflects only the advisory violation, and the exempted ones are summarized.
+		assert.Contains(t, run(t, false), ""+
+			"Policies:\n"+
+			"    ⚠️ pack@v1.0.0\n"+
+			"        - [advisory]  versioning  (pkgA:index:typA: resA)\n"+
+			"          versioning failed\n"+
+			"        · [exempted]  public-read  (2 violations)\n\n")
+	})
+
+	t.Run("expanded", func(t *testing.T) {
+		t.Parallel()
+		assert.Contains(t, run(t, true), ""+
+			"Policies:\n"+
+			"    ⚠️ pack@v1.0.0\n"+
+			"        - [advisory]  versioning  (pkgA:index:typA: resA)\n"+
+			"          versioning failed\n"+
+			"        · [exempted] [mandatory]  public-read  (pkgA:index:typA: resA)\n"+
+			"          public-read failed\n"+
+			"          EXC-42: Log target bucket\n"+
+			"          EXC-50: Old\n"+
+			"        · [exempted] [mandatory]  public-read  (pulumi:pulumi:Stack: project-stack)\n"+
+			"          public-read failed\n"+
+			"          EXC-7: Legacy stack\n\n")
+	})
 }
