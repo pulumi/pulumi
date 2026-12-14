@@ -78,7 +78,7 @@ func mockStdin(t *testing.T, input string) {
 func TestChangeSecretsProvider_NoSecrets(t *testing.T) {
 	var stdoutBuff bytes.Buffer
 	secretsProvider := b64.Base64SecretsProvider.Add("passphrase", func(state json.RawMessage) (secrets.Manager, error) {
-		return passphrase.NewPromptingPassphraseSecretsManagerFromState(state)
+		return passphrase.NewPromptingPassphraseSecretsManagerFromState(t.Context(), state)
 	})
 
 	cmd := stackChangeSecretsProviderCmd{
@@ -186,7 +186,7 @@ func TestChangeSecretsProvider_WithSecrets(t *testing.T) {
 	ctx := t.Context()
 
 	secretsProvider := b64.Base64SecretsProvider.Add("passphrase", func(state json.RawMessage) (secrets.Manager, error) {
-		return passphrase.NewPromptingPassphraseSecretsManagerFromState(state)
+		return passphrase.NewPromptingPassphraseSecretsManagerFromState(t.Context(), state)
 	})
 
 	var stdoutBuff bytes.Buffer
