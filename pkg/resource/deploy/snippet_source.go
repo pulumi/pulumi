@@ -219,7 +219,12 @@ func (s *snippet) run(resourceMonitorTarget string) *promise.Promise[struct{}] {
 func snippetReferenceValue(urn resource.URN, reg URNRegistration) property.Value {
 	obj := reg.Outputs.AsMap()
 	obj["urn"] = property.New(string(urn))
-	obj["id"] = property.New(string(reg.ID))
+	// Only custom resources have an ID. The PCL interpreter reads "__id" to rebuild a resource reference, so a
+	// component's own "id" output isn't mistaken for one.
+	if reg.ID != "" {
+		obj["id"] = property.New(string(reg.ID))
+		obj["__id"] = property.New(string(reg.ID))
+	}
 	obj["__name"] = property.New(urn.Name())
 	obj["__type"] = property.New(string(urn.Type()))
 	return property.New(obj).WithDependencies([]resource.URN{urn})
