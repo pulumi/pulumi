@@ -244,20 +244,51 @@ func (a Account) Save(key string, current bool) error {
 	return storeAccountAt(a.sourcePath, key, a, current)
 }
 
-// Information about the token that was used to authenticate the current user. One (or none) of Team or Organization
-// will be set, but not both.
+// Information about the token that was used to authenticate the current user. The values are display names for
+// showing to people, not identifiers. An organization token sets Organization. A team token sets Team and
+// Organization (older Pulumi Cloud versions set only Team, to the team's name). A service principal token sets
+// ServicePrincipal and Organization. A personal token has no token information. To tell the kind of token, check
+// ServicePrincipal first, then Team, then Organization.
 type TokenInformation struct {
-	Name         string     `json:"name"`                   // The name of the token.
-	Organization string     `json:"organization,omitempty"` //nolint:lll // If this was an organization token, the organization it was for.
-	Team         string     `json:"team,omitempty"`         // If this was a team token, the team it was for.
-	ExpiresAt    *time.Time `json:"expiresAt,omitempty"`    // The time when this token expires.
+	Name             string     `json:"name"`                       // The name of the token.
+	Organization     string     `json:"organization,omitempty"`     // The display name of the token's organization.
+	Team             string     `json:"team,omitempty"`             // For a team token, the team's display name.
+	ServicePrincipal string     `json:"servicePrincipal,omitempty"` // For a service principal token, its display name.
+	ExpiresAt        *time.Time `json:"expiresAt,omitempty"`        // The time when this token expires.
 }
 
-// Credentials hold the information necessary for authenticating Pulumi Cloud API requests.  It contains
-// a map from the backend URL to the associated account.
+// TypeDescription describes the kind of token for display, such as "personal" or "team: <name>". A nil
+// TokenInformation is a personal token.
+func (info *TokenInformation) TypeDescription() string {
+	switch {
+	case info == nil:
+		return "personal"
+	case info.ServicePrincipal != "":
+		if info.Organization != "" {
+			return "service principal: " + info.ServicePrincipal + " (organization: " + info.Organization + ")"
+		}
+		return "service principal: " + info.ServicePrincipal
+	case info.Team != "":
+		return "team: " + info.Team
+	case info.Organization != "":
+		return "organization: " + info.Organization
+	default:
+		return "unknown"
+	}
+}
+
+// CredentialHelper configures a local command that supplies backend credentials.
+type CredentialHelper struct {
+	Path string   `json:"path"`
+	Args []string `json:"args,omitempty"`
+}
+
+// Credentials hold backend accounts, the current backend, and optional helper configuration.
 type Credentials struct {
-	Current  string             `json:"current,omitempty"`  // the currently selected key.
-	Accounts map[string]Account `json:"accounts,omitempty"` // a map of backend URLs to account info.
+	Version          int                `json:"version,omitempty"`
+	CredentialHelper *CredentialHelper  `json:"credentialHelper,omitempty"`
+	Current          string             `json:"current,omitempty"`  // the currently selected key.
+	Accounts         map[string]Account `json:"accounts,omitempty"` // a map of backend URLs to account info.
 }
 
 func (c Credentials) MarshalJSON() ([]byte, error) {
@@ -269,10 +300,13 @@ func (c Credentials) MarshalJSON() ([]byte, error) {
 		accessTokens[key] = account.AccessToken
 	}
 	return json.Marshal(struct {
-		Current      string             `json:"current,omitempty"`
-		AccessTokens map[string]string  `json:"accessTokens,omitempty"`
-		Accounts     map[string]Account `json:"accounts,omitempty"`
+		Version          int                `json:"version,omitempty"`
+		CredentialHelper *CredentialHelper  `json:"credentialHelper,omitempty"`
+		Current          string             `json:"current,omitempty"`
+		AccessTokens     map[string]string  `json:"accessTokens,omitempty"`
+		Accounts         map[string]Account `json:"accounts,omitempty"`
 	}{
+		Version: c.Version, CredentialHelper: c.CredentialHelper,
 		Current:      c.Current,
 		AccessTokens: accessTokens,
 		Accounts:     c.Accounts,
@@ -455,7 +489,7 @@ func decryptCredentials(credsFile string, data []byte) ([]byte, error) {
 // Agent credentials go through here too — all agent processes share one OS
 // user and one key.
 func writeCredentialsFile(credsFile string, creds Credentials) error {
-	if len(creds.Accounts) == 0 {
+	if len(creds.Accounts) == 0 && creds.Current == "" && creds.CredentialHelper == nil {
 		err := os.Remove(credsFile)
 		if err != nil && !os.IsNotExist(err) {
 			return err
@@ -1080,6 +1114,13 @@ type BackendConfig struct {
 
 type PulumiConfig struct {
 	BackendConfig map[string]BackendConfig `json:"backends,omitempty"` // a map of arbitrary backends configs.
+	Hints         *HintsConfig             `json:"hints,omitempty"`    // settings for product hints.
+}
+
+// HintsConfig holds the settings for the product hints the CLI shows at the end of commands.
+type HintsConfig struct {
+	Disabled bool     `json:"disabled,omitempty"` // true to never show hints.
+	Skip     []string `json:"skip,omitempty"`     // the IDs of hints never to show.
 }
 
 func getConfigFilePath() (string, error) {

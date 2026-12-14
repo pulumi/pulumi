@@ -15,6 +15,7 @@
 package agentdetect
 
 import (
+	"cmp"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -98,6 +99,43 @@ func DetectMetadata(getEnv func(string) string) Metadata {
 		Name:  name,
 		Model: DetectModel(name, getEnv),
 	}
+}
+
+// Installed returns the AI coding agents that are installed for the user with the given home directory, mapped from
+// their normalized names (as returned by [Detect]) to their configuration directories. An agent counts as installed if
+// its configuration directory exists.
+func Installed(getEnv func(string) string, home string) map[string]string {
+	config := cmp.Or(strings.TrimSpace(getEnv("XDG_CONFIG_HOME")), filepath.Join(home, ".config"))
+	dirs := map[string]string{
+		"claude":         cmp.Or(strings.TrimSpace(getEnv("CLAUDE_CONFIG_DIR")), filepath.Join(home, ".claude")),
+		"codex":          cmp.Or(strings.TrimSpace(getEnv("CODEX_HOME")), filepath.Join(home, ".codex")),
+		"cursor":         filepath.Join(home, ".cursor"),
+		"gemini":         filepath.Join(home, ".gemini"),
+		"github-copilot": filepath.Join(home, ".copilot"),
+		"augment-cli":    filepath.Join(home, ".augment"),
+		"pi":             filepath.Join(home, ".pi"),
+		"cline":          filepath.Join(home, ".cline"),
+		"warp":           filepath.Join(home, ".warp"),
+		"qwen":           filepath.Join(home, ".qwen"),
+		"openhands":      filepath.Join(home, ".openhands"),
+		"junie":          filepath.Join(home, ".junie"),
+		"kiro":           filepath.Join(home, ".kiro"),
+		"factory":        filepath.Join(home, ".factory"),
+		"opencode":       filepath.Join(config, "opencode"),
+		"goose":          filepath.Join(config, "goose"),
+		"amp":            filepath.Join(config, "amp"),
+		"zed":            filepath.Join(config, "zed"),
+		"crush":          filepath.Join(config, "crush"),
+		"devin":          filepath.Join(config, "devin"),
+		"kilo":           filepath.Join(config, "kilo"),
+	}
+	installed := map[string]string{}
+	for name, dir := range dirs {
+		if info, err := os.Stat(dir); err == nil && info.IsDir() {
+			installed[name] = dir
+		}
+	}
+	return installed
 }
 
 // DetectModel returns best-effort model information for the detected agent.

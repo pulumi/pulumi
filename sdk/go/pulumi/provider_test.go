@@ -945,6 +945,22 @@ func TestConstructInputsCopyTo(t *testing.T) {
 			},
 		},
 		{
+			name:  "StringMapInputArgs computed no deps",
+			input: resource.MakeComputed(resource.NewProperty("")),
+			args:  &StringMapInputArgs{},
+			assert: func(t *testing.T, actual any) {
+				assertOutputEqual(t, nil, false, false, map[URN]struct{}{}, actual)
+			},
+		},
+		{
+			name:  "StringMapInputArgs secret computed no deps",
+			input: resource.MakeSecret(resource.MakeComputed(resource.NewProperty(""))),
+			args:  &StringMapInputArgs{},
+			assert: func(t *testing.T, actual any) {
+				assertOutputEqual(t, nil, false, true, map[URN]struct{}{}, actual)
+			},
+		},
+		{
 			name: "StringMapInputArgs no deps nested secret output",
 			input: resource.NewProperty(resource.PropertyMap{
 				"foo": resource.NewProperty("hello"),

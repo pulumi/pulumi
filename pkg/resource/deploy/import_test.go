@@ -296,7 +296,7 @@ func TestImporter(t *testing.T) {
 					},
 					providers: providers.NewRegistry(newMockRegistryContext(&plugin.MockHost{
 						ProviderF: func(_ *plugin.Context, descriptor workspace.PluginDescriptor, e env.Env) (plugin.Provider, error) {
-							t.Fatal("ProviderF should not be called for provider already in state")
+							require.FailNow(t, "ProviderF should not be called for provider already in state")
 							return nil, nil
 						},
 					}), true, nil),
@@ -485,6 +485,7 @@ func TestImporterParameterizedProvider(t *testing.T) {
 			ctx: ctx,
 		},
 		deployment: &Deployment{
+			opts:  &Options{},
 			goals: &gsync.Map[urn.URN, *pkgresource.Goal]{},
 			ctx:   &plugin.Context{Diag: &deploytest.NoopSink{}},
 			target: &Target{
@@ -556,6 +557,7 @@ func TestImporterParameterizedExplicitProvider(t *testing.T) {
 			ctx: ctx,
 		},
 		deployment: &Deployment{
+			opts:  &Options{},
 			goals: &gsync.Map[urn.URN, *pkgresource.Goal]{},
 			ctx:   &plugin.Context{Diag: &deploytest.NoopSink{}},
 			target: &Target{
@@ -626,6 +628,7 @@ func TestImporterParameterizedDeclaredProvider(t *testing.T) {
 			ctx: ctx,
 		},
 		deployment: &Deployment{
+			opts:  &Options{},
 			goals: &gsync.Map[urn.URN, *pkgresource.Goal]{},
 			ctx:   &plugin.Context{Diag: &deploytest.NoopSink{}},
 			target: &Target{

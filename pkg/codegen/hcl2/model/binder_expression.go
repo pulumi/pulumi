@@ -713,18 +713,18 @@ func (b *expressionBinder) bindScopeTraversalExpression(
 	return expr, diagnostics
 }
 
-// bindSplatExpression binds a splat expression. If the type being splatted is an list or any, the type of the
-// iteration variable is the element type of the list or any, respectively. Otherwise, the type of the iteration
-// variable is the type being splatted: in this case, the splat expression implicitly constructs a single-element
-// tuple. The type of the result is an list whose elements have the type of the each expression. If the value being
-// splatted is eventual or optional, the result type is eventual or optional.
+// bindSplatExpression binds a splat expression. If the type being splatted is a list, set, or tuple, the type of the
+// iteration variable is the element type of the collection. Otherwise, the splat applies to the value itself: the type
+// of the iteration variable is the type being splatted, and the splat gives a list of one element, or an empty list if
+// the value is null. The type of the result is a list whose elements have the type of the each expression. If the
+// value being splatted is eventual, the result type is eventual.
 func (b *expressionBinder) bindSplatExpression(syntax *hclsyntax.SplatExpr) (Expression, hcl.Diagnostics) {
 	source, sourceDiags := b.bindExpression(syntax.Source)
 
 	item := &SplatVariable{}
 	b.anonSymbols[syntax.Item] = item
 
-	source, item.VariableType = splatItemType(source, syntax)
+	item.VariableType = splatItemType(source.Type())
 
 	each, eachDiags := b.bindExpression(syntax.Each)
 

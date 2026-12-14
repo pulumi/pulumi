@@ -47,27 +47,29 @@ func byteStringDisplay(s string) string {
 // not true any secret values are replaced with "[secret]". Strings containing bytes that are not valid UTF-8 are
 // replaced with their b"<base64>" rendering.
 func massagePropertyValue(v property.Value, showSecrets bool) property.Value {
+	if v.IsSecret() {
+		if !showSecrets {
+			return property.New("[secret]")
+		}
+		v = v.WithSecret(false)
+	}
 	switch {
 	case v.IsString() && !utf8.ValidString(v.AsString()):
 		return property.New(byteStringDisplay(v.AsString()))
 	case v.IsArray():
 		arr := v.AsArray()
 		new := make([]property.Value, arr.Len())
-		for i, e := range arr.All {
+		for i, e := range arr.All() {
 			new[i] = massagePropertyValue(e, showSecrets)
 		}
 		return property.New(new)
 	case v.IsMap():
 		obj := v.AsMap()
 		new := make(map[string]property.Value, obj.Len())
-		for k, e := range obj.All {
+		for k, e := range obj.All() {
 			new[k] = massagePropertyValue(e, showSecrets)
 		}
 		return property.New(new)
-	case v.Secret() && showSecrets:
-		return massagePropertyValue(v.WithSecret(false), showSecrets)
-	case v.Secret():
-		return property.New("[secret]")
 	default:
 		return v
 	}
@@ -79,7 +81,7 @@ func massagePropertyValue(v property.Value, showSecrets bool) property.Value {
 // with the signature key and value.
 func MassageSecrets(m property.Map, showSecrets bool) property.Map {
 	new := make(map[string]property.Value, m.Len())
-	for k, e := range m.All {
+	for k, e := range m.All() {
 		new[k] = massagePropertyValue(e, showSecrets)
 	}
 	return property.NewMap(new)
@@ -189,10 +191,17 @@ func ShowPreviewDigest(events <-chan engine.Event, done chan<- bool, opts Option
 			// Skip any ephemeral or debug messages, and elide all colorization.
 			p := e.Payload().(engine.DiagEventPayload)
 			if !p.Ephemeral && p.Severity != diag.Debug {
+				sourceContext := p.SourceContext
+				if sourceContext != nil {
+					copy := *sourceContext
+					copy.Rendered = colors.Never.Colorize(copy.Rendered)
+					sourceContext = &copy
+				}
 				digest.Diagnostics = append(digest.Diagnostics, display.PreviewDiagnostic{
-					URN:      p.URN,
-					Message:  colors.Never.Colorize(p.Prefix + p.Message),
-					Severity: p.Severity,
+					URN:           p.URN,
+					Message:       colors.Never.Colorize(p.Prefix + p.Message),
+					Severity:      p.Severity,
+					SourceContext: sourceContext,
 				})
 			}
 		case engine.StartDebuggingEvent:

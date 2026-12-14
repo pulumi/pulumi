@@ -20,6 +20,7 @@ import (
 
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 )
@@ -131,7 +132,7 @@ func TestHasUnresolvedAwaitsRegistration(t *testing.T) {
 
 	select {
 	case <-gated:
-		t.Fatal("the tracker answered while a registration beneath the root was still in flight")
+		require.FailNow(t, "the tracker answered while a registration beneath the root was still in flight")
 	case <-time.After(100 * time.Millisecond):
 	}
 

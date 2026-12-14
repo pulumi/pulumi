@@ -17,7 +17,6 @@ package ints
 import (
 	"encoding/json"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -34,9 +33,7 @@ func TestPolicyWithConfig(t *testing.T) {
 	defer e.DeleteIfNotFailed()
 
 	// Confirm we have credentials.
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Fatal("PULUMI_ACCESS_TOKEN not found, aborting tests.")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	name, _ := e.RunCommand("pulumi", "whoami")
 	orgName := strings.TrimSpace(name)
@@ -105,9 +102,7 @@ func TestPolicyWithoutConfig(t *testing.T) {
 	defer e.DeleteIfNotFailed()
 
 	// Confirm we have credentials.
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Fatal("PULUMI_ACCESS_TOKEN not found, aborting tests.")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	name, _ := e.RunCommand("pulumi", "whoami")
 	orgName := strings.TrimSpace(name)

@@ -173,7 +173,14 @@ type ValidateFunc func(project workspace.Project, target deploy.Target, entries 
 func (op TestOp) Plan(project workspace.Project, target deploy.Target, opts TestUpdateOptions,
 	backendClient deploy.BackendClient, validate ValidateFunc,
 ) (*deploy.Plan, error) {
-	plan, _, err := op.runWithContext(context.Background(), project, target, opts, true, backendClient, validate, "")
+	return op.PlanWithContext(context.Background(), project, target, opts, backendClient, validate)
+}
+
+// PlanWithContext runs a preview and returns its plan using the supplied context.
+func (op TestOp) PlanWithContext(ctx context.Context, project workspace.Project, target deploy.Target,
+	opts TestUpdateOptions, backendClient deploy.BackendClient, validate ValidateFunc,
+) (*deploy.Plan, error) {
+	plan, _, err := op.runWithContext(ctx, project, target, opts, true, backendClient, validate, "")
 	return plan, err
 }
 
@@ -293,10 +300,14 @@ func (op TestOp) runWithContext(
 	ctx := &engine.Context{
 		Cancel:                      cancelCtx,
 		Events:                      events,
-		SnapshotManager:             combined,
 		BackendClient:               backendClient,
 		PluginManager:               pluginManager,
 		SnapshotManagerCapabilities: opts.SnapshotManagerCapabilities,
+	}
+	// Avoid storing a typed-nil interface value in SnapshotManager — the engine's preview actions
+	// now consult this field and would call methods on a nil receiver.
+	if combined != nil {
+		ctx.SnapshotManager = combined
 	}
 
 	updateOpts := opts.Options()
@@ -695,7 +706,6 @@ func assertDiffDisplay(
 		Stdout:               &stdout,
 		Stderr:               &stderr,
 		DeterministicOutput:  true,
-		ShowLinkToNeo:        false,
 	})
 
 	for _, e := range events {
@@ -751,7 +761,6 @@ func assertProgressDisplay(
 			Stdout:               &stdout,
 			Stderr:               &stderr,
 			DeterministicOutput:  true,
-			ShowLinkToNeo:        false,
 		}, false,
 	)
 
@@ -918,7 +927,7 @@ func (p *TestPlan) RunWithName(t TB, snapshot *deploy.Snapshot, name string) *de
 				fmt.Sprintf("%s-%d-%d-preview", name, i, p.run),
 			)
 			if step.ExpectFailure {
-				assert.Error(t, err)
+				assert.Error(t, err) //nolint:forbidigo // pre-existing
 				continue
 			}
 
@@ -930,7 +939,7 @@ func (p *TestPlan) RunWithName(t TB, snapshot *deploy.Snapshot, name string) *de
 		snap, err = step.Op.RunStep(project, target, p.Options, false, p.BackendClient, step.Validate,
 			fmt.Sprintf("%s-%d-%d", name, i, p.run))
 		if step.ExpectFailure {
-			assert.Error(t, err)
+			assert.Error(t, err) //nolint:forbidigo // pre-existing
 			continue
 		}
 

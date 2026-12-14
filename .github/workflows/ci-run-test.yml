@@ -91,6 +91,9 @@ env:
   SEGMENT_DOWNLOAD_TIMEOUT_MIN: 10
   ESC_ACTION_ENVIRONMENT: pulumi/github-secrets/pulumi-pulumi
   ESC_ACTION_EXPORT_ENVIRONMENT_VARIABLES: PULUMI_ACCESS_TOKEN=PULUMI_PROD_ACCESS_TOKEN,OTEL_EXPORTER_OTLP_ENDPOINT
+  # Pull requests from forks get no OIDC token, so they cannot fetch secrets from ESC. Tests that
+  # need a secret skip when this is true and fail when it is not.
+  PULUMI_CI_SECRETS_UNAVAILABLE: ${{ github.event.pull_request.head.repo.fork == true }}
 
 jobs:
   test:
@@ -116,14 +119,16 @@ jobs:
     steps:
       - name: Authenticate with Pulumi Cloud
         id: pulumi-auth
-        uses: pulumi/auth-actions@02d44afe1135b29046b54235b145ce7951ca1fd9 # main
+        if: env.PULUMI_CI_SECRETS_UNAVAILABLE != 'true'
+        uses: pulumi/auth-actions@40602447438aac90bca2b87b4528a81120a388b1 # main
         with:
           organization: pulumi
           requested-token-type: urn:pulumi:token-type:access_token:organization
           export-environment-variables: false
       - name: Fetch secrets from ESC
         id: esc-secrets
-        uses: pulumi/esc-action@ce885ce2ea6bf59194b7b0a3e94a4d3f7bacece0 # v4
+        if: env.PULUMI_CI_SECRETS_UNAVAILABLE != 'true'
+        uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
         with:
           pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
       # Create a coverage file to register a testing job was started.
@@ -290,6 +295,8 @@ jobs:
         uses: ./.github/actions/retry
         with:
           action: oven-sh/setup-bun@v2
+          with: |
+            bun-version: 1.4.3
       - name: Install Python deps
         run: |
           python -m pip install --upgrade pip requests wheel urllib3 chardet build
@@ -372,8 +379,10 @@ jobs:
 
           mkdir -p bin
 
-          # Extract files to temporary directory:
-          find "$PWD/artifacts/cli" -name '*.zip' -print0 -exec unzip {} -d "$TMPDIR" \;
+          # Extract files to temporary directory.
+          #
+          # TODO[https://github.com/actions/runner-images/issues/15504]: Windows runner images do not ship `unzip`.
+          find "$PWD/artifacts/cli" -name '*.zip' -print0 -exec python -m zipfile -e {} "$TMPDIR" \;
           find "$PWD/artifacts/cli" -name '*.tar.gz' -print0 -exec tar -xzvf {} -C "$TMPDIR" \;
 
           # Windows .zip files have an extra "bin" path part, support both:
@@ -486,7 +495,8 @@ jobs:
         with:
           directory: junit/
           fail_ci_if_error: false
-          override_branch: ${{ github.event_name == 'merge_group' && 'master' || github.head_ref }}
+          # Codecov accepts uploads without a token only for "<owner>:<branch>" branches.
+          override_branch: ${{ github.event_name == 'merge_group' && 'master' || (github.event.pull_request.head.repo.fork && github.event.pull_request.head.label) || github.head_ref }}
           verbose: true
           token: ${{ steps.esc-secrets.outputs.CODECOV_TOKEN }}
       - name: Summarize Test Time by Package

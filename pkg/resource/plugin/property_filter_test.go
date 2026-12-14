@@ -124,28 +124,32 @@ func TestFilterKeepSecrets(t *testing.T) {
 	// KeepSecrets=false strips the marker, retains the value.
 	out := filterMap(t, m, FilterOptions{KeepUnknowns: true, KeepResources: true})
 	v := out.Get("s")
-	assert.False(t, v.Secret())
+	assert.False(t, v.IsSecret())
 	assert.Equal(t, "secret-value", v.AsString())
 
 	// KeepSecrets=true preserves it.
 	out = filterMap(t, m, keepAll)
-	assert.True(t, out.Get("s").Secret())
+	assert.True(t, out.Get("s").IsSecret())
 }
 
 func TestFilterKeepResources(t *testing.T) {
 	t.Parallel()
 
-	refWithID := property.ResourceReference{
-		URN: urn.URN("urn:pulumi:stack::proj::type::name"),
-		ID:  property.New("abc123"),
-	}
-	refWithoutID := property.ResourceReference{
-		URN: urn.URN("urn:pulumi:stack::proj::type::other"),
-	}
-	refComputedID := property.ResourceReference{
-		URN: urn.URN("urn:pulumi:stack::proj::type::computed"),
-		ID:  property.New(property.Computed),
-	}
+	refWithID := property.NewResourceReference(
+		urn.URN("urn:pulumi:stack::proj::type::name"),
+		property.New("abc123"),
+		"",
+	)
+	refWithoutID := property.NewResourceReference(
+		urn.URN("urn:pulumi:stack::proj::type::other"),
+		property.Value{},
+		"",
+	)
+	refComputedID := property.NewResourceReference(
+		urn.URN("urn:pulumi:stack::proj::type::computed"),
+		property.New(property.Computed),
+		"",
+	)
 
 	m := property.NewMap(map[string]property.Value{
 		"with":    property.New(refWithID),
@@ -169,10 +173,11 @@ func TestFilterKeepResources(t *testing.T) {
 func TestFilterKeepResourcesPreservesSecretAndDeps(t *testing.T) {
 	t.Parallel()
 
-	ref := property.ResourceReference{
-		URN: urn.URN("urn:pulumi:stack::proj::type::name"),
-		ID:  property.New("abc"),
-	}
+	ref := property.NewResourceReference(
+		urn.URN("urn:pulumi:stack::proj::type::name"),
+		property.New("abc"),
+		"",
+	)
 	deps := []urn.URN{"urn:pulumi:stack::proj::type::dep"}
 	m := property.NewMap(map[string]property.Value{
 		"r": property.New(ref).WithSecret(true).WithDependencies(deps),
@@ -182,7 +187,7 @@ func TestFilterKeepResourcesPreservesSecretAndDeps(t *testing.T) {
 	out := filterMap(t, m, opts)
 	v := out.Get("r")
 	assert.Equal(t, "abc", v.AsString())
-	assert.True(t, v.Secret())
+	assert.True(t, v.IsSecret())
 	assert.Equal(t, deps, v.Dependencies())
 }
 

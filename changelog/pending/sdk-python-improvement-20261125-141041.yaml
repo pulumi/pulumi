@@ -1,0 +1,4 @@
+component: sdk/python
+kind: improvement
+body: Support Pyrefly as a Python project type checker
+time: 2026-11-25T14:10:41.95673+01:00

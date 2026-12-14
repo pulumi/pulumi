@@ -25,8 +25,10 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/display"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
+	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -248,6 +250,238 @@ func TestTapSummaryJSON_OmitsResourcesFieldWhenEmpty(t *testing.T) {
 	assert.NotContains(t, buf.String(), `"resources"`)
 }
 
+func TestDiffJSONFromStep(t *testing.T) {
+	t.Parallel()
+
+	props := func(kvs map[string]property.Value) property.Map { return property.NewMap(kvs) }
+	state := func(inputs, outputs property.Map) *engine.StepEventStateMetadata {
+		return &engine.StepEventStateMetadata{Inputs: inputs, Outputs: outputs}
+	}
+	private := props(map[string]property.Value{"acl": property.New("private")})
+	public := props(map[string]property.Value{"acl": property.New("public-read")})
+	aclUpdate := map[string]PropertyDiffJSON{"acl": {Kind: "update", Old: "private", New: "public-read"}}
+
+	tests := []struct {
+		name    string
+		step    engine.StepEventMetadata
+		refresh bool
+		want    map[string]PropertyDiffJSON
+	}{
+		{
+			name: "update diffs inputs at each changed path",
+			step: engine.StepEventMetadata{
+				Op: deploy.OpUpdate,
+				Old: state(props(map[string]property.Value{
+					"acl":    property.New("private"),
+					"tags":   property.New(map[string]property.Value{"env": property.New("dev")}),
+					"ports":  property.New([]property.Value{property.New(80.0)}),
+					"secret": property.New("hunter2").WithSecret(true),
+				}), property.Map{}),
+				New: state(props(map[string]property.Value{
+					"acl": property.New("public-read"),
+					"tags": property.New(map[string]property.Value{
+						"env": property.New("dev"), "team": property.New("infra"),
+					}),
+					"ports": property.New([]property.Value{property.New(80.0), property.New(443.0)}),
+				}), property.Map{}),
+			},
+			want: map[string]PropertyDiffJSON{
+				"acl":       {Kind: "update", Old: "private", New: "public-read"},
+				"tags.team": {Kind: "add", New: "infra"},
+				"ports[1]":  {Kind: "add", New: 443.0},
+				"secret":    {Kind: "delete", Old: "[secret]"},
+			},
+		},
+		{
+			name: "update limited to the keys the provider reported",
+			step: engine.StepEventMetadata{
+				Op:    deploy.OpUpdate,
+				Diffs: []resource.PropertyKey{"acl"},
+				Old: state(props(map[string]property.Value{
+					"acl": property.New("private"), "etag": property.New("abc"),
+				}), property.Map{}),
+				New: state(props(map[string]property.Value{
+					"acl": property.New("public-read"), "etag": property.New("def"),
+				}), property.Map{}),
+			},
+			want: aclUpdate,
+		},
+		{
+			name: "update with new outputs diffs outputs",
+			step: engine.StepEventMetadata{
+				Op:  deploy.OpUpdate,
+				Old: state(private, private),
+				New: state(private, public),
+			},
+			want: aclUpdate,
+		},
+		{
+			name: "import diffs inputs even with new outputs",
+			step: engine.StepEventMetadata{
+				Op:  deploy.OpImport,
+				Old: state(private, private),
+				New: state(public, private),
+			},
+			want: aclUpdate,
+		},
+		{
+			name: "hidden paths are left out",
+			step: engine.StepEventMetadata{
+				Op:  deploy.OpUpdate,
+				Old: state(private, property.Map{}),
+				New: &engine.StepEventStateMetadata{Inputs: public, HideDiffs: []resource.PropertyPath{{"acl"}}},
+			},
+			want: nil,
+		},
+		{
+			name: "detailed diff is used when the provider gives one",
+			step: engine.StepEventMetadata{
+				Op:           deploy.OpUpdate,
+				Old:          state(property.Map{}, private),
+				New:          state(public, property.Map{}),
+				DetailedDiff: map[string]plugin.PropertyDiff{"acl": {Kind: plugin.DiffUpdate}},
+			},
+			want: aclUpdate,
+		},
+		{
+			name: "refresh detailed diff reads new values from outputs",
+			step: engine.StepEventMetadata{
+				Op:           deploy.OpUpdate,
+				Old:          state(private, private),
+				New:          state(private, public),
+				DetailedDiff: map[string]plugin.PropertyDiff{"acl": {Kind: plugin.DiffUpdate}},
+			},
+			refresh: true,
+			want:    aclUpdate,
+		},
+		{
+			name: "create adds every input",
+			step: engine.StepEventMetadata{Op: deploy.OpCreate, New: state(private, property.Map{})},
+			want: map[string]PropertyDiffJSON{"acl": {Kind: "add", New: "private"}},
+		},
+		{
+			name: "delete removes every input",
+			step: engine.StepEventMetadata{Op: deploy.OpDelete, Old: state(private, property.Map{})},
+			want: map[string]PropertyDiffJSON{"acl": {Kind: "delete", Old: "private"}},
+		},
+		{
+			name: "same never has a diff",
+			step: engine.StepEventMetadata{
+				Op:  deploy.OpSame,
+				Old: state(private, property.Map{}),
+				New: state(public, property.Map{}),
+			},
+			want: nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got := diffJSONFromStep(tt.step, tt.refresh, false)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestTapSummaryJSON_Diff(t *testing.T) {
+	t.Parallel()
+
+	urn := resource.NewURN("dev", "myapp", "", "aws:s3/bucket:Bucket", "mybucket")
+	state := func(acl string) *engine.StepEventStateMetadata {
+		acls := property.NewMap(map[string]property.Value{"acl": property.New(acl)})
+		return &engine.StepEventStateMetadata{URN: urn, Inputs: acls, Outputs: acls}
+	}
+	step := func(op display.StepOp) engine.StepEventMetadata {
+		return engine.StepEventMetadata{Op: op, URN: urn, Old: state("private"), New: state("public-read")}
+	}
+	aclUpdate := map[string]PropertyDiffJSON{"acl": {Kind: "update", Old: "private", New: "public-read"}}
+
+	tests := []struct {
+		name   string
+		opts   Options
+		events []any
+		want   map[string]PropertyDiffJSON
+	}{
+		{
+			name:   "no diff without --diff",
+			events: []any{engine.ResourcePreEventPayload{Metadata: step(deploy.OpUpdate)}},
+			want:   nil,
+		},
+		{
+			name:   "update is diffed at its pre-event",
+			opts:   Options{Type: DisplayDiff},
+			events: []any{engine.ResourcePreEventPayload{Metadata: step(deploy.OpUpdate)}},
+			want:   aclUpdate,
+		},
+		{
+			name:   "replacement steps the diff display hides have no diff",
+			opts:   Options{Type: DisplayDiff},
+			events: []any{engine.ResourcePreEventPayload{Metadata: step(deploy.OpCreateReplacement)}},
+			want:   nil,
+		},
+		{
+			name:   "refresh has no diff until its outputs arrive",
+			opts:   Options{Type: DisplayDiff},
+			events: []any{engine.ResourcePreEventPayload{Metadata: step(deploy.OpRefresh)}},
+			want:   nil,
+		},
+		{
+			name: "refresh that found a change is diffed at its outputs event",
+			opts: Options{Type: DisplayDiff},
+			events: []any{
+				engine.ResourcePreEventPayload{Metadata: step(deploy.OpRefresh)},
+				engine.ResourceOutputsEventPayload{Metadata: step(deploy.OpUpdate)},
+			},
+			want: aclUpdate,
+		},
+		{
+			name: "refresh that found a deletion has no diff",
+			opts: Options{Type: DisplayDiff},
+			events: []any{
+				engine.ResourcePreEventPayload{Metadata: step(deploy.OpRefresh)},
+				engine.ResourceOutputsEventPayload{Metadata: step(deploy.OpDelete)},
+			},
+			want: nil,
+		},
+		{
+			name: "import is diffed at its outputs event",
+			opts: Options{Type: DisplayDiff},
+			events: []any{
+				engine.ResourcePreEventPayload{Metadata: step(deploy.OpImport)},
+				engine.ResourceOutputsEventPayload{Metadata: step(deploy.OpImport)},
+			},
+			want: aclUpdate,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			in := make(chan engine.Event, len(tt.events)+1)
+			for _, e := range tt.events {
+				switch e := e.(type) {
+				case engine.ResourcePreEventPayload:
+					in <- engine.NewEvent(e)
+				case engine.ResourceOutputsEventPayload:
+					in <- engine.NewEvent(e)
+				}
+			}
+			in <- engine.NewEvent(engine.SummaryEventPayload{Result: apitype.OperationResultSucceeded})
+			close(in)
+
+			var buf bytes.Buffer
+			tt.opts.Stdout = &buf
+			for range tapSummaryJSON(in, tt.opts) {
+			}
+
+			var summary SummaryJSON
+			require.NoError(t, json.Unmarshal(buf.Bytes(), &summary))
+			require.Len(t, summary.Resources, 1)
+			assert.Equal(t, tt.want, summary.Resources[0].Diff)
+		})
+	}
+}
+
 func TestTapSummaryJSON_ReturnsOnCancelEvent(t *testing.T) {
 	t.Parallel()
 
@@ -269,6 +503,6 @@ func TestTapSummaryJSON_ReturnsOnCancelEvent(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(2 * time.Second):
-		t.Fatal("tap did not return after CancelEvent")
+		require.FailNow(t, "tap did not return after CancelEvent")
 	}
 }

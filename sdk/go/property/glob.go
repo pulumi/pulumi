@@ -223,14 +223,14 @@ func (g Glob) Get(v Value) (map[Path]Value, error) {
 			case splat:
 				switch {
 				case e.val.IsMap():
-					for k, v := range e.val.AsMap().AllStable {
+					for k, v := range e.val.AsMap().AllStable() {
 						expansion = append(expansion, entry{
 							path: e.path.appendKey(k),
 							val:  v,
 						})
 					}
 				case e.val.IsArray():
-					for j, v := range e.val.AsArray().AsSlice() {
+					for j, v := range e.val.AsArray().All() {
 						expansion = append(expansion, entry{
 							path: e.path.appendIndex(uint64(j)),
 							val:  v,
@@ -297,7 +297,7 @@ func (splat) globApply(v Value) ([]Value, PathApplyFailure) {
 	switch {
 	case v.IsMap():
 		values := make([]Value, 0, v.AsMap().Len())
-		for _, v := range v.AsMap().AllStable {
+		for _, v := range v.AsMap().AllStable() {
 			values = append(values, v)
 		}
 		return values, nil

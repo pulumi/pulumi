@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 )
 
@@ -73,9 +74,18 @@ type DiagnosticEvent struct {
 	Message string `json:"message"`
 	Color   string `json:"color"`
 	// Severity is one of "info", "info#err", "warning", or "error".
-	Severity  string `json:"severity"`
-	StreamID  int    `json:"streamID,omitempty"`
-	Ephemeral bool   `json:"ephemeral,omitempty"`
+	Severity      string                   `json:"severity"`
+	StreamID      int                      `json:"streamID,omitempty"`
+	Ephemeral     bool                     `json:"ephemeral,omitempty"`
+	SourceContext *DiagnosticSourceContext `json:"sourceContext,omitempty"`
+}
+
+// DiagnosticSourceContext describes the program call associated with a diagnostic.
+type DiagnosticSourceContext struct {
+	SourcePosition string         `json:"sourcePosition,omitempty"`
+	StackTrace     []StackFrameV1 `json:"stackTrace,omitempty"`
+	// Rendered is the human-readable context with Pulumi color markup.
+	Rendered string `json:"rendered,omitempty"`
 }
 
 // StartDebuggingEvent is emitted to start a debugging session.
@@ -83,22 +93,11 @@ type StartDebuggingEvent struct {
 	Config map[string]any `json:"config,omitempty"`
 }
 
-// PolicyEvent is emitted whenever there is Policy violation.
-type PolicyEvent struct {
-	ResourceURN          string `json:"resourceUrn,omitempty"`
-	Message              string `json:"message"`
-	Color                string `json:"color"`
-	PolicyName           string `json:"policyName"`
-	PolicyPackName       string `json:"policyPackName"`
-	PolicyPackVersion    string `json:"policyPackVersion"`
-	PolicyPackVersionTag string `json:"policyPackVersionTag"`
+// PolicyEvent is the Cloud SDK's AppPolicyEvent.
+type PolicyEvent = cloudapitype.AppPolicyEvent
 
-	// EnforcementLevel is one of "warning", "mandatory", "remediate", or "none".
-	EnforcementLevel string `json:"enforcementLevel"`
-	// Severity is one of "low", "medium", "high", or "critical".
-	// An empty string is omitted and represents an unspecified severity.
-	Severity string `json:"severity,omitempty"`
-}
+// PolicyEventException is the Cloud SDK's AppPolicyEventException.
+type PolicyEventException = cloudapitype.AppPolicyEventException
 
 // PolicyRemediationEvent is emitted whenever there is Policy transformation.
 type PolicyRemediationEvent struct {
@@ -300,6 +299,10 @@ type ResOpFailedEvent struct {
 	Metadata StepEventMetadata `json:"metadata"`
 	Status   int               `json:"status"`
 	Steps    int               `json:"steps"`
+	// Awaited is true if the failure was caused by the provider returning AwaitError — i.e. the
+	// operation could not be awaited to completion. Consumers can use this to distinguish an
+	// await failure from a genuine resource failure.
+	Awaited bool `json:"awaited,omitempty"`
 }
 
 // PolicyLoadEvent is emitted when a policy starts loading

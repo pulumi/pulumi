@@ -113,7 +113,7 @@ func TestTerminate_gracefulShutdown_exitError(t *testing.T) {
 
 	ok, err := TerminateProcessGroup(cmd.Process, 1*time.Second)
 	assert.True(t, ok, "child process did not exit gracefully")
-	require.Error(t, err, "child process must exit with non-zero code")
+	require.Error(t, err, "child process must exit with non-zero code") //nolint:forbidigo // pre-existing
 
 	var exitErr *exec.ExitError
 	if assert.ErrorAs(t, err, &exitErr, "expected ExitError from child process") {
@@ -175,7 +175,7 @@ func TestTerminate_forceKill(t *testing.T) {
 			case <-time.After(200 * time.Millisecond):
 				// If the process is not killed,
 				// cmd.Wait() will block until it exits.
-				t.Fatal("Took too long to kill child process")
+				require.FailNow(t, "Took too long to kill child process")
 			}
 
 			require.NoError(t,
@@ -233,7 +233,7 @@ func TestTerminate_forceKill_processGroup(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 		// If the child process is not killed,
 		// cmd.Wait() will block until it exits.
-		t.Fatal("Took too long to kill child process")
+		require.FailNow(t, "Took too long to kill child process")
 	}
 
 	for _, pid := range []int{pid, childPid} {
@@ -284,7 +284,7 @@ func TestTerminate_unhandledInterrupt(t *testing.T) {
 
 				ok, err := TerminateProcessGroup(cmd.Process, 1*time.Second)
 				assert.True(t, ok, "child process did not exit gracefully")
-				assert.Error(t, err, "child process should have exited with an error")
+				assert.Error(t, err, "child process should have exited with an error") //nolint:forbidigo // pre-existing
 			}()
 
 			select {
@@ -293,7 +293,7 @@ func TestTerminate_unhandledInterrupt(t *testing.T) {
 
 			case <-time.After(2 * time.Second):
 				// Took too long to kill the child process.
-				t.Fatal("Took too long to kill child process")
+				require.FailNow(t, "Took too long to kill child process")
 			}
 
 			require.NoError(t,
@@ -409,7 +409,7 @@ func (p testProgram) Build(t *testing.T) (cmd *exec.Cmd) {
 		return exec.Command(pythonBin, append([]string{src}, p.args...)...)
 
 	default:
-		t.Fatalf("unknown test program kind: %v", p.kind)
+		require.FailNowf(t, "unknown test program kind", "kind: %v", p.kind)
 		return nil
 	}
 }

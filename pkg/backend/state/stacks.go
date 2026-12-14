@@ -27,7 +27,7 @@ import (
 // BackendURLKey returns the stable URL used to scope workspace stack selection.
 // For Pulumi Cloud backends this is the API URL (e.g. https://api.pulumi.com), matching
 // GetCurrentCloudURL / credentials.Current. Backend.URL() is wrong here: for the cloud
-// backend it returns a console URL that may include the current user.
+// backend it returns the console URL, not the API URL.
 func BackendURLKey(b backend.Backend) string {
 	type cloudURLer interface{ CloudURL() string }
 	if c, ok := b.(cloudURLer); ok {
@@ -54,7 +54,7 @@ func CurrentStackAt(
 		return nil, nil
 	}
 
-	qualifiedStackName, err := getStackNameWithLegacyOrgNameIfNeeded(b, stackName)
+	qualifiedStackName, err := getStackNameWithLegacyOrgNameIfNeeded(ctx, b, stackName)
 	if err != nil {
 		return nil, err
 	}
@@ -103,12 +103,12 @@ func getCurrentStackName(
 // Earlier versions of the Pulumi CLI did not always store the current selected stack with the fully qualified
 // stack name. Ensure backwards compatibility for these users when they upgrade that we qualify with the
 // correct org name.
-func getStackNameWithLegacyOrgNameIfNeeded(b backend.Backend, stackName string) (string, error) {
+func getStackNameWithLegacyOrgNameIfNeeded(ctx context.Context, b backend.Backend, stackName string) (string, error) {
 	// Check if only stack name is configured.
 	split := strings.Split(stackName, "/")
 	if len(split) == 1 {
 		// If so, see if we should qualify the stack with legacy default org behavior:
-		fallbackOrg, err := backend.GetLegacyDefaultOrgFallback(b, nil)
+		fallbackOrg, err := backend.GetLegacyDefaultOrgFallback(ctx, b, nil)
 		if err != nil {
 			return "", err
 		}

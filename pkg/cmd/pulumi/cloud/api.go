@@ -37,6 +37,7 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/agentdetect"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 )
 
@@ -237,8 +238,7 @@ func runAPI(cmd *cobra.Command, args []string, api *apiCommand) error {
 	// and returns a usable (anonymous) context when the user isn't logged in.
 	resolvedCtx, err := ResolveContext(cmd.Context())
 	if err != nil {
-		return NewAPIError(cmdutil.ExitInternalError, ErrToolError,
-			fmt.Sprintf("resolving cloud context: %v", err))
+		return resolveContextError(err)
 	}
 
 	idx, err := LoadIndex(cmd.Context(), resolvedCtx, cmd.ErrOrStderr(), api.refreshSpec)
@@ -250,6 +250,9 @@ func runAPI(cmd *cobra.Command, args []string, api *apiCommand) error {
 	method, mr, rawQuery, err := resolveAPIArg(idx, userArg, api, methodExplicit)
 	if err != nil {
 		return err
+	}
+	if agentdetect.Detect(os.Getenv) != "" {
+		writeCLICommandHint(cmd.ErrOrStderr(), mr.Op.OperationID)
 	}
 
 	fields, err := parseFields(api.fields, api.rawFields, os.Stdin)
@@ -382,7 +385,7 @@ func dumpRequestVerbose(
 ) {
 	fmt.Fprintf(errW, "> %s %s\n", method, fullURL)
 	fmt.Fprintf(errW, "> Authorization: token ***\n")
-	fmt.Fprintf(errW, "> Accept: %s, application/vnd.pulumi+8\n", accept)
+	fmt.Fprintf(errW, "> Accept: %s, %s\n", accept, client.AcceptAPIVersion())
 	if contentType != "" {
 		fmt.Fprintf(errW, "> Content-Type: %s\n", contentType)
 	}
@@ -969,7 +972,7 @@ func emitDryRun(
 	}
 	headers := map[string]string{
 		"Authorization": "token ***",
-		"Accept":        accept + ", application/vnd.pulumi+8",
+		"Accept":        accept + ", " + client.AcceptAPIVersion(),
 		"User-Agent":    client.UserAgent(),
 	}
 	if contentType != "" {

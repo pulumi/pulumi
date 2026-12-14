@@ -25,7 +25,9 @@ import (
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingPolicyPackWithArgsSpecifiedName(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)

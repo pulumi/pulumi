@@ -17,6 +17,7 @@ package python
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -319,7 +320,7 @@ func TestCalculateDeps(t *testing.T) {
 			// with packaging and semver formatted differently from Pulumi.
 			// Pulumi should not have a version.
 			{"packaging>=24.0", ""},
-			{"pulumi", ">=3.231.0,<4.0.0"},
+			{"pulumi", ">=3.269.0,<4.0.0"},
 			{"semver>=2.8.1"},
 		},
 	}, {
@@ -331,7 +332,7 @@ func TestCalculateDeps(t *testing.T) {
 		expected: [][2]string{
 			{"foobar", "7.10.8"},
 			{"packaging>=24.0", ""},
-			{"pulumi", ">=3.231.0,<4.0.0"},
+			{"pulumi", ">=3.269.0,<4.0.0"},
 			{"semver>=2.8.1"},
 		},
 	}, {
@@ -402,4 +403,68 @@ func TestPythonRequiresNotProvided(t *testing.T) {
 	setPythonRequires(schema, &pkg)
 	observed := *schema.Project.RequiresPython
 	assert.Equal(t, expected, observed, "Expected version %s but observed version %s", expected, observed)
+}
+
+func TestSetupPyQuotesSchemaMetadata(t *testing.T) {
+	t.Parallel()
+
+	const script = `
+import ast, json, sys
+tree = ast.parse(open(sys.argv[1], encoding='utf-8').read())
+setup = next(n.value for n in tree.body if isinstance(n, ast.Expr) and n.value.func.id == 'setup')
+skip = ('version', 'long_description', 'packages')
+out = {k.arg: ast.literal_eval(k.value) for k in setup.keywords if k.arg not in skip}
+readme = next(n for n in tree.body if isinstance(n, ast.FunctionDef))
+out['readme'] = ast.literal_eval(readme.body[0].handlers[0].body[0].value)
+json.dump(out, sys.stdout)
+`
+
+	for _, value := range []string{
+		`single'quote`,
+		`double"quote`,
+		`back\slash\'`,
+		"new\nline\r'",
+	} {
+		t.Run(value, func(t *testing.T) {
+			t.Parallel()
+
+			pkg := &schema.Package{
+				Name:        value,
+				Description: value,
+				Keywords:    []string{value, "kw"},
+				Homepage:    value,
+				Repository:  value,
+				License:     value,
+				Language: map[string]any{
+					"python": PackageInfo{PythonRequires: value},
+				},
+			}
+			setup, err := genPackageMetadata("test", pkg, value, map[string]string{value: value})
+			require.NoError(t, err)
+
+			path := filepath.Join(t.TempDir(), "setup.py")
+			require.NoError(t, os.WriteFile(path, []byte(setup), 0o600))
+			stdout, err := exec.Command("python3", "-c", script, path).Output()
+			require.NoError(t, err, setup)
+
+			var actual map[string]any
+			require.NoError(t, json.Unmarshal(stdout, &actual))
+			deps := actual["install_requires"].([]any)
+			assert.Contains(t, deps, value+value)
+			delete(actual, "install_requires")
+			assert.Equal(t, map[string]any{
+				"name":                          value,
+				"python_requires":               value,
+				"description":                   sanitizePackageDescription(value),
+				"long_description_content_type": "text/markdown",
+				"keywords":                      value + " kw",
+				"url":                           value,
+				"project_urls":                  map[string]any{"Repository": value},
+				"license":                       value,
+				"package_data":                  map[string]any{value: []any{"py.typed", "pulumi-plugin.json"}},
+				"zip_safe":                      false,
+				"readme":                        value + " Pulumi Package - Development Version",
+			}, actual)
+		})
+	}
 }
