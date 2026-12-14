@@ -385,6 +385,6 @@ function flagToPropertySignature(flag: Flag): PropertySignatureStructure {
         kind: StructureKind.PropertySignature,
         type: convertType(flag.type, flag.repeatable ?? false),
         hasQuestionToken: flag.required === true ? false : true,
-        docs: flag.description ? [flag.description] : undefined,
+        docs: flag.description ? [flag.description.replaceAll("*/", "*\\/")] : undefined,
     };
 }

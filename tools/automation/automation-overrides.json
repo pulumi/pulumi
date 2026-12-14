@@ -299,10 +299,11 @@
             "flags": {}
         },
         {
-            "path": ["stack"],
-            "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "path": ["stack", "select"],
+            "propagate": false,
+            "flags": {
+                "stack": { "omit": true }
+            }
         },
         {
             "path": ["view-trace"],
