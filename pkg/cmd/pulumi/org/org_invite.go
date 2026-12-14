@@ -34,6 +34,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/agentdetect"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
@@ -229,6 +230,10 @@ func runOrgInvite(
 	for _, email := range emails {
 		link, err := target.client.CreateOrgInviteLink(ctx, target.org, email, role)
 		if err != nil {
+			if isFreePlanInvitesError(err) {
+				return fmt.Errorf("%w To start a trial from the CLI, run `pulumi org start-trial --org %s`.",
+					err, target.org)
+			}
 			if len(result.Invites) > 0 {
 				return fmt.Errorf("%w (invitations already created for %s are pending; "+
 					"send them from %s)", err, joinEnglish(inviteEmails(result.Invites)), target.membersURL)
@@ -278,6 +283,20 @@ func runOrgInvite(
 	default:
 		return fmt.Errorf("unexpected send status %q from Pulumi Cloud", sendResp.Status)
 	}
+}
+
+// freePlanInvitesUnavailable is the error type Pulumi Cloud gives the 402 it returns
+// when an organization on the Free plan tries to invite someone.
+const freePlanInvitesUnavailable apitype.ErrorType = "free_plan_invites_unavailable"
+
+func isFreePlanInvitesError(err error) bool {
+	errResp, ok := errors.AsType[*apitype.ErrorResponse](err)
+	if !ok {
+		return false
+	}
+	return slices.ContainsFunc(errResp.Errors, func(e apitype.RequestError) bool {
+		return e.ErrorType == freePlanInvitesUnavailable
+	})
 }
 
 type orgInviteRenderFunc func(w io.Writer, result orgInviteResult) error

@@ -17,6 +17,7 @@ package org
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"testing"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 )
 
 type mockOrgInviteClient struct {
@@ -32,11 +34,15 @@ type mockOrgInviteClient struct {
 	sentIDs       []string
 	sendResp      client.SendOrgInvitesResponse
 	sendCalls     int
+	createErr     error
 }
 
 func (m *mockOrgInviteClient) CreateOrgInviteLink(
 	_ context.Context, _, email, role string,
 ) (client.OrgInviteLink, error) {
+	if m.createErr != nil {
+		return client.OrgInviteLink{}, fmt.Errorf("creating invitation for %s: %w", email, m.createErr)
+	}
 	m.createdEmails = append(m.createdEmails, email)
 	m.createdRoles = append(m.createdRoles, role)
 	id := "inv-" + email[:1]
@@ -202,4 +208,40 @@ func TestOrgInvite_Validation(t *testing.T) {
 	err = runOrgInvite(t.Context(), io.Discard, orgInviteEnv{}, stubOrgInviteFactory(c),
 		[]string{"alice@example.com"}, orgInviteArgs{role: "owner", outputFormat: defaultOrgInviteOutputFormat()})
 	require.ErrorContains(t, err, `invalid --role "owner"`)
+}
+
+func TestOrgInvite_FreePlanSuggestsStartTrial(t *testing.T) {
+	t.Parallel()
+
+	c := &mockOrgInviteClient{createErr: &apitype.ErrorResponse{
+		Code: 402,
+		Message: "acme is on the Free plan, which has one member. " +
+			"To invite teammates, you can start a free trial or upgrade.",
+		Errors: []apitype.RequestError{{Resource: "organization", ErrorType: freePlanInvitesUnavailable}},
+	}}
+	var buf bytes.Buffer
+	var opened []string
+	err := runOrgInvite(t.Context(), &buf, testOrgInviteEnv(&buf, &opened), stubOrgInviteFactory(c),
+		[]string{"alice@example.com"}, orgInviteArgs{role: "member", outputFormat: defaultOrgInviteOutputFormat()})
+
+	require.EqualError(t, err, "creating invitation for alice@example.com: [402] acme is on the Free plan, "+
+		"which has one member. To invite teammates, you can start a free trial or upgrade. "+
+		"To start a trial from the CLI, run `pulumi org start-trial --org acme`.")
+	assert.Equal(t, 0, c.sendCalls)
+}
+
+func TestOrgInvite_OtherPaymentRequiredHasNoTrialHint(t *testing.T) {
+	t.Parallel()
+
+	c := &mockOrgInviteClient{createErr: &apitype.ErrorResponse{
+		Code:    402,
+		Message: "payment required",
+		Errors:  []apitype.RequestError{{Resource: "organization", ErrorType: "workflow_minutes_cap_exhausted"}},
+	}}
+	var buf bytes.Buffer
+	var opened []string
+	err := runOrgInvite(t.Context(), &buf, testOrgInviteEnv(&buf, &opened), stubOrgInviteFactory(c),
+		[]string{"alice@example.com"}, orgInviteArgs{role: "member", outputFormat: defaultOrgInviteOutputFormat()})
+
+	require.EqualError(t, err, "creating invitation for alice@example.com: [402] payment required")
 }
