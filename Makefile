@@ -263,7 +263,7 @@ test_lifecycle_fuzz: GO_TEST_RACE = false
 test_lifecycle_fuzz: export PULUMI_LIFECYCLE_TEST_FUZZ := 1
 test_lifecycle_fuzz:
 	@cd pkg && go test github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest \
-		-run '^TestFuzz$$' \
+		-run '^TestFuzz(UpdatePlans)?$$' \
 		-tags all \
 		-timeout 0 \
 		-rapid.checks=$(LIFECYCLE_TEST_FUZZ_CHECKS)

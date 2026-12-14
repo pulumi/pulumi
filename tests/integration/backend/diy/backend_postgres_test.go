@@ -294,7 +294,7 @@ func TestPostgresBackend(t *testing.T) {
 	secretKey := config.MustMakeKey(string(projectName), "secret-value")
 
 	// Create a secrets manager for testing configuration
-	_, sm, err := passphrase.NewPassphraseSecretsManager("testpassphrase")
+	_, sm, err := passphrase.NewPassphraseSecretsManager(t.Context(), "testpassphrase")
 	require.NoError(t, err, "Failed to create secrets manager")
 
 	// Encrypt a secret value
