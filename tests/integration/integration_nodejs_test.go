@@ -872,7 +872,7 @@ func TestPasswordlessPassphraseSecretsProvider(t *testing.T) {
 			require.NotNil(t, secretsProvider)
 			assert.Equal(t, secretsProvider.Type, "passphrase")
 
-			_, err := passphrase.NewPromptingPassphraseSecretsManagerFromState(secretsProvider.State)
+			_, err := passphrase.NewPromptingPassphraseSecretsManagerFromState(t.Context(), secretsProvider.State)
 			require.NoError(t, err)
 
 			out, ok := stackInfo.Outputs["out"].(map[string]any)
@@ -889,7 +889,7 @@ func TestPasswordlessPassphraseSecretsProvider(t *testing.T) {
 			require.NotNil(t, secretsProvider)
 			assert.Equal(t, secretsProvider.Type, "passphrase")
 
-			_, err := passphrase.NewPromptingPassphraseSecretsManagerFromState(secretsProvider.State)
+			_, err := passphrase.NewPromptingPassphraseSecretsManagerFromState(t.Context(), secretsProvider.State)
 			assert.Error(t, err) //nolint:forbidigo // pre-existing
 		},
 	})

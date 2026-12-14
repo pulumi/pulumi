@@ -387,6 +387,15 @@ export async function createClosureInfoAsync(
                 return;
             }
 
+            // Only objects, functions and symbols have an identity worth recording.  Primitive
+            // values like `true` or `"x"` are compared by value in the cache, so registering a
+            // global that holds one would make every captured value equal to it serialize as a
+            // reference to that (likely unrelated) global instead of as a literal.
+            const valType = typeof val;
+            if (valType !== "object" && valType !== "function" && valType !== "symbol") {
+                return;
+            }
+
             // No need to add values twice.  Ths can happen as we walk the global namespace and
             // sometimes run into multiple names aliasing to the same value.
             if (seenGlobalObjects.has(val)) {

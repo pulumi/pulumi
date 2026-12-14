@@ -16,17 +16,24 @@ package display
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/pulumi/pulumi/pkg/v3/display"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
+	"github.com/pulumi/pulumi/pkg/v3/resource/stack"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 )
 
 // SummaryJSON is a one-line JSON summary of a stack operation, intended for
@@ -49,8 +56,8 @@ type SummaryJSON struct {
 }
 
 // ResourceJSON is the per-resource entry that appears in SummaryJSON.Resources.
-// It is intentionally compact: callers that need full diffs / property values
-// should use `--json` (the streaming event format) instead.
+// It is intentionally compact: property-level detail only appears when the
+// caller opts in with `--diff`.
 type ResourceJSON struct {
 	// URN is the canonical, globally-unique identifier of the resource.
 	URN string `json:"urn"`
@@ -62,6 +69,18 @@ type ResourceJSON struct {
 	Op apitype.OpType `json:"op"`
 	// Parent is the URN of this resource's parent, if any.
 	Parent string `json:"parent,omitempty"`
+	// Diff maps property paths to their changes; only populated with `--diff`.
+	Diff map[string]PropertyDiffJSON `json:"diff,omitempty"`
+}
+
+// PropertyDiffJSON is the change to a single property path in ResourceJSON.Diff.
+type PropertyDiffJSON struct {
+	// Kind is "add", "delete", or "update".
+	Kind string `json:"kind"`
+	// Old is the previous value; absent for adds.
+	Old any `json:"old,omitzero"`
+	// New is the new value; absent for deletes.
+	New any `json:"new,omitzero"`
 }
 
 // summaryJSONFromEvent extracts the summary JSON shape from a SummaryEventPayload.
@@ -112,6 +131,94 @@ func NewResourceJSON(urn resource.URN, op apitype.OpType, parent string) Resourc
 	}
 }
 
+// stepDiff returns the property diff that the diff display prints for a step. Creates and deletes, which the
+// diff display prints as whole objects, are every property added or deleted.
+func stepDiff(step engine.StepEventMetadata, refresh bool) *property.ObjectDiff {
+	if step.Op == deploy.OpSame {
+		return nil
+	}
+	if step.DetailedDiff != nil {
+		diff, _ := engine.TranslateDetailedDiff(&step, refresh)
+		return diff
+	}
+
+	var olds, news property.Map
+	var include []resource.PropertyKey
+	var hide []resource.PropertyPath
+	switch old, new := step.Old, step.New; {
+	case old == nil && new.Outputs.Len() > 0:
+		news = new.Outputs
+	case old == nil:
+		news = new.Inputs
+	case new == nil:
+		olds = old.Inputs
+	default:
+		olds, news, include = diffedProperties(step)
+		hide = new.HideDiffs
+	}
+
+	diff, _ := diffOldNew(olds, news, hide)
+	if diff != nil && include != nil {
+		excluded := func(k string) bool { return !slices.Contains(include, resource.PropertyKey(k)) }
+		maps.DeleteFunc(diff.Adds, func(k string, _ property.Value) bool { return excluded(k) })
+		maps.DeleteFunc(diff.Deletes, func(k string, _ property.Value) bool { return excluded(k) })
+		maps.DeleteFunc(diff.Updates, func(k string, _ property.ValueDiff) bool { return excluded(k) })
+	}
+	return diff
+}
+
+// diffJSONFromStep flattens a step's diff into a property path → change map.
+func diffJSONFromStep(step engine.StepEventMetadata, refresh, showSecrets bool) map[string]PropertyDiffJSON {
+	diff := stepDiff(step, refresh)
+	if diff == nil {
+		return nil
+	}
+	out := map[string]PropertyDiffJSON{}
+	flattenDiff(out, nil, diff.Adds, diff.Deletes, diff.Updates, showSecrets)
+	return out
+}
+
+func flattenDiff[K string | int](
+	out map[string]PropertyDiffJSON, parent resource.PropertyPath,
+	adds, deletes map[K]property.Value, updates map[K]property.ValueDiff, showSecrets bool,
+) {
+	path := func(k K) resource.PropertyPath { return append(slices.Clone(parent), k) }
+	for k, v := range adds {
+		out[path(k).String()] = PropertyDiffJSON{Kind: "add", New: propertyValueJSON(v, showSecrets)}
+	}
+	for k, v := range deletes {
+		out[path(k).String()] = PropertyDiffJSON{Kind: "delete", Old: propertyValueJSON(v, showSecrets)}
+	}
+	for k, u := range updates {
+		switch {
+		case u.Object != nil:
+			flattenDiff(out, path(k), u.Object.Adds, u.Object.Deletes, u.Object.Updates, showSecrets)
+		case u.Array != nil:
+			flattenDiff(out, path(k), u.Array.Adds, u.Array.Deletes, u.Array.Updates, showSecrets)
+		case u.Old.IsNull():
+			out[path(k).String()] = PropertyDiffJSON{Kind: "add", New: propertyValueJSON(u.New, showSecrets)}
+		case u.New.IsNull():
+			out[path(k).String()] = PropertyDiffJSON{Kind: "delete", Old: propertyValueJSON(u.Old, showSecrets)}
+		default:
+			out[path(k).String()] = PropertyDiffJSON{
+				Kind: "update",
+				Old:  propertyValueJSON(u.Old, showSecrets),
+				New:  propertyValueJSON(u.New, showSecrets),
+			}
+		}
+	}
+}
+
+func propertyValueJSON(v property.Value, showSecrets bool) any {
+	serialized, err := stack.SerializePropertyValue(context.Background(),
+		resource.ToResourcePropertyValue(massagePropertyValue(v, showSecrets)), config.NewPanicCrypter(), showSecrets)
+	if err != nil {
+		logging.V(7).Infof("failed to serialize property value for the summary diff: %v", err)
+		return nil
+	}
+	return serialized
+}
+
 // writeSummaryJSON encodes a SummaryJSON to w as a single line.
 func writeSummaryJSON(w io.Writer, s SummaryJSON) error {
 	var buf bytes.Buffer
@@ -145,12 +252,34 @@ func tapSummaryJSON(in <-chan engine.Event, opts Options) <-chan engine.Event {
 	go func() {
 		defer close(out)
 		var resources []ResourceJSON
+		showDiff := func(step engine.StepEventMetadata) bool {
+			return opts.Type == DisplayDiff && shouldShow(step, opts)
+		}
+		preOps := map[resource.URN]display.StepOp{}
 		for e := range in {
-			switch e.Type { //nolint:exhaustive // we only care about two event types here
+			switch e.Type { //nolint:exhaustive
 			case engine.ResourcePreEvent:
 				if payload, ok := e.Payload().(engine.ResourcePreEventPayload); ok {
+					step := payload.Metadata
+					preOps[step.URN] = step.Op
 					if r := resourceJSONFromEvent(payload, opts.ShowSameResources); r != nil {
+						if showDiff(step) && !diffWaitsForOutputs(step.Op) {
+							r.Diff = diffJSONFromStep(step, false, opts.ShowSecrets)
+						}
 						resources = append(resources, *r)
+					}
+				}
+			case engine.ResourceOutputsEvent:
+				if payload, ok := e.Payload().(engine.ResourceOutputsEventPayload); ok {
+					step := payload.Metadata
+					refresh := preOps[step.URN] == deploy.OpRefresh
+					if showDiff(step) && diffReadyAtOutputs(step.Op, refresh) {
+						for i, r := range slices.Backward(resources) {
+							if r.URN == string(step.URN) {
+								resources[i].Diff = diffJSONFromStep(step, refresh, opts.ShowSecrets)
+								break
+							}
+						}
 					}
 				}
 			case engine.SummaryEvent:
