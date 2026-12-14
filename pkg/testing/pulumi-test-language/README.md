@@ -107,6 +107,30 @@ with `testmain.Register` in their `TestMain`. This exposes catalog names such as
 The helper relies on version-checked Go testing internals; its documentation
 covers compatibility and shared-fixture lifetime requirements.
 
+## CI partitioning
+
+CI partitions individual catalog cases, keeping all configurations of a case in
+one job. Go, NodeJS, and Python each use eight partitions; PCL uses four. Ordinary
+tests in each host package are partitioned alongside the conformance cases.
+Increasing partitions repeats shared fixture setup, so compare measured job and
+workflow wall times rather than assuming a proportional speedup.
+
+The matrix uses the gotestsum revision pinned in `.github/workflows/ci.yml`; the
+stock release does not support `--partition-tests-in-package`. With that revision
+on `PATH`, run the discovery, coverage, timing, and run-script regression checks
+from the repository root:
+
+```bash
+python3 -m unittest discover -s scripts -p 'test_ci_partitioning.py' -v
+```
+
+Discovery requires Go but does not build SDKs or start language fixtures. The
+checks exercise the real catalogs and partitioner, asserting that every listed
+test is assigned exactly once and every language shard contains conformance
+cases. Timing history is separated by package before partitioning so unrelated
+reports cannot discard the package's duration estimates; a cold cache still
+balances cases by count.
+
 ## Debugging
 
 The simplest way to debug one or more conformance tests is probably to use

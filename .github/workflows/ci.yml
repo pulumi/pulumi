@@ -113,9 +113,9 @@ jobs:
           CACHE_KEY: "matrix-setup"
         run: echo "$CACHE_KEY" > .gocache.tmp
       - name: Setup Go Caching
-        uses: actions/setup-go@v6 # only used by gotestsum
+        uses: actions/setup-go@v6 # used by gotestsum and test discovery
         with:
-          go-version: '>=1.19.0' # decoupled from version sets, only used by gotestsum
+          go-version: '>=1.19.0' # decoupled from the build/test version sets
           cache: true
           cache-dependency-path: |
             pkg/go.sum
@@ -130,6 +130,8 @@ jobs:
       - run: |
           cd vendor/gotestsum
           go install .
+      - name: Verify individual-test partitioning
+        run: python3 -m unittest discover -s scripts -p 'test_ci_partitioning.py' -v
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: test-results
@@ -191,13 +193,13 @@ jobs:
             --partition-module pkg 1 \
             --partition-module sdk 1 \
             --partition-package github.com/pulumi/pulumi/sdk/go/pulumi-language-go/v3 \
-                sdk/go/pulumi-language-go 3 \
+                sdk/go/pulumi-language-go 8 \
             --partition-package github.com/pulumi/pulumi/sdk/pcl/v3/cmd/pulumi-language-pcl \
-                sdk/pcl/cmd/pulumi-language-pcl 2 \
+                sdk/pcl/cmd/pulumi-language-pcl 4 \
             --partition-package github.com/pulumi/pulumi/sdk/nodejs/cmd/pulumi-language-nodejs/v3 \
-                sdk/nodejs/cmd/pulumi-language-nodejs 3 \
+                sdk/nodejs/cmd/pulumi-language-nodejs 8 \
             --partition-package github.com/pulumi/pulumi/sdk/python/cmd/pulumi-language-python/v3 \
-                sdk/python/cmd/pulumi-language-python 4 \
+                sdk/python/cmd/pulumi-language-python 8 \
             --partition-module tests 4 \
             --partition-package github.com/pulumi/pulumi/tests/stack tests/stack 2 \
             --partition-package github.com/pulumi/pulumi/tests/smoke tests/smoke 4 \

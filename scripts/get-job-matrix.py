@@ -11,11 +11,14 @@ Uses `gotestsum tool ci-matrix` to divide up Go packages into partitions to redu
 
 
 import argparse
+from contextlib import ExitStack
+from glob import glob
 import itertools
 import json
 import os
 import subprocess as sp
 import sys
+import tempfile
 from dataclasses import dataclass
 from enum import Enum
 from pprint import pformat
@@ -196,7 +199,7 @@ def run_list_tests(pkg_dir: str, tags: List[str]) -> List[str]:
     # ok      github.com/pulumi/pulumi/tests/integration      0.093s
     # ```
     #
-    # That last line is emitted on stdout - so we skip any lines containing "ok".
+    # That last line is emitted on stdout, so stop at the package-result line.
     #
     # Neither relative paths nor package paths will work, as shown below:
     #
@@ -224,11 +227,11 @@ def run_list_tests(pkg_dir: str, tags: List[str]) -> List[str]:
 
     tests: List[str] = []
 
-    for line in cmd.stdout.split():
-        if line.startswith("ok"):
+    for line in cmd.stdout.splitlines():
+        if line.startswith(("ok\t", "ok ")):
             break
-
-        tests.append(line)
+        if line.strip():
+            tests.append(line)
 
     return tests
 
@@ -324,14 +327,38 @@ def run_gotestsum_ci_matrix_packages(go_packages: List[str], partition_module: P
     return test_suites
 
 
+def split_package_timings(
+    packages: Set[str], reports_dir: str, output_dir: str
+) -> Dict[str, str]:
+    """Keep each partitioned package's timing history separate from unrelated reports."""
+    directories = {package: os.path.join(output_dir, str(i)) for i, package in enumerate(sorted(packages))}
+    for directory in directories.values():
+        os.makedirs(directory, exist_ok=True)
+
+    # The pinned gotestsum returns no timings when any report lacks the requested
+    # package. Split once for all packages rather than repeatedly parsing every report.
+    for source in sorted(glob(os.path.join(reports_dir, "*.json"))):
+        with open(source, encoding="utf-8") as events, ExitStack() as stack:
+            outputs = {}
+            for line in events:
+                if not line.strip():
+                    continue
+                event = json.loads(line)
+                package = event.get("Package")
+                if package not in directories:
+                    continue
+                if package not in outputs:
+                    destination = os.path.join(directories[package], os.path.basename(source))
+                    outputs[package] = stack.enter_context(open(destination, "w", encoding="utf-8"))
+                outputs[package].write(line.rstrip("\n") + "\n")
+
+    return {package: os.path.join(directory, "*.json") for package, directory in directories.items()}
+
+
 def run_gotestsum_ci_matrix_single_package(
-    partition_pkg: PartitionPackage, tests: List[str], tags: List[str]
+    partition_pkg: PartitionPackage, tests: List[str], tags: List[str], timing_files: str
 ) -> List[TestSuite]:
     """Runs `gotestsum tool ci-matrix` to compute Go test partitions for a single package"""
-    script_dir = os.path.dirname(os.path.realpath(__file__))
-    test_reports_dir = os.path.join(script_dir, "..", "test-results")
-    os.makedirs(test_reports_dir, exist_ok=True)
-
     gotestsum_matrix_args = [
         "gotestsum",
         "tool",
@@ -339,7 +366,7 @@ def run_gotestsum_ci_matrix_single_package(
         "--partitions",
         f"{partition_pkg.partitions}",
         "--timing-files",
-        f"{test_reports_dir}/*.json",
+        timing_files,
         "--partition-tests-in-package",
         partition_pkg.package,
         "--debug",
@@ -452,10 +479,15 @@ def get_matrix(
 
         test_suites += run_gotestsum_ci_matrix_packages(list(go_packages), item, tags)
 
-    for item in partition_packages:
-        pkg_tests = run_list_tests(item.package_dir, tags)
-
-        test_suites += run_gotestsum_ci_matrix_single_package(item, pkg_tests, tags)
+    if partition_packages:
+        reports_dir = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "test-results")
+        with tempfile.TemporaryDirectory(prefix="pulumi-ci-timings-") as timing_dir:
+            timing_files = split_package_timings(partitioned_packages, reports_dir, timing_dir)
+            for item in partition_packages:
+                pkg_tests = run_list_tests(item.package_dir, tags)
+                test_suites += run_gotestsum_ci_matrix_single_package(
+                    item, pkg_tests, tags, timing_files[item.package]
+                )
 
     return {
         "test-suite": test_suites,
