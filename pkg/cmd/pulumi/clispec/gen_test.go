@@ -43,3 +43,25 @@ func TestExcludeMenuWithoutPropagateKeepsSubcommands(t *testing.T) {
 
 	assert.Nil(t, build(true))
 }
+
+func TestDeeperScopeOptsBackInToExcludedSubtree(t *testing.T) {
+	t.Parallel()
+
+	noop := func(*cobra.Command, []string) {}
+	stack := &cobra.Command{Use: "stack", Run: noop}
+	history := &cobra.Command{Use: "history", Run: noop}
+	history.AddCommand(&cobra.Command{Use: "events", Run: noop})
+	stack.AddCommand(&cobra.Command{Use: "graph", Run: noop}, &cobra.Command{Use: "rm", Run: noop}, history)
+
+	overrides := &Overrides{Scopes: []OverridesScope{
+		{Path: []string{"stack"}, Propagate: true, Exclude: true},
+		{Path: []string{"stack", "history"}, Exclude: true},
+		{Path: []string{"stack", "graph"}},
+	}}
+
+	menu, ok := buildStructure(stack, overrides, []string{"stack"}, nil).(Menu)
+	require.True(t, ok)
+	assert.False(t, menu.Executable)
+	require.Len(t, menu.Commands, 1)
+	assert.Contains(t, menu.Commands, "graph")
+}

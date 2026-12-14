@@ -168,6 +168,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optprojectnew"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optrefresh"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optschemacheck"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optstackgraph"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optstateedit"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optstateget"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optstatemove"
@@ -14743,6 +14744,133 @@ func (a *API) SchemaCheck(
 	for _, v := range providerParameter {
 		args = append(args, fmt.Sprint(v))
 	}
+	if len(args) > 0 {
+		final = append(final, "--")
+		final = append(final, args...)
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
+// StackGraph corresponds to `pulumi stack graph`.
+//
+// Export a stack's dependency graph to a file.
+//
+// This command can be used to view the dependency graph that a Pulumi program
+// emitted when it was run. This graph is output in the DOT format. This command operates
+// on your stack's most recent deployment.
+func (a *API) StackGraph(
+	ctx context.Context,
+	filename string,
+	opts ...optstackgraph.Option,
+) (base.CommandResult, error) {
+	o := optstackgraph.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"stack", "graph"}
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.DependencyEdgeColor != "" {
+		final = append(final, "--dependency-edge-color", fmt.Sprint(o.DependencyEdgeColor))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.DotFragment != "" {
+		final = append(final, "--dot-fragment", fmt.Sprint(o.DotFragment))
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.IgnoreDependencyEdges {
+		final = append(final, "--ignore-dependency-edges")
+	}
+
+	if o.IgnoreParentEdges {
+		final = append(final, "--ignore-parent-edges")
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Output != "" {
+		final = append(final, "--output", fmt.Sprint(o.Output))
+	}
+
+	if o.ParentEdgeColor != "" {
+		final = append(final, "--parent-edge-color", fmt.Sprint(o.ParentEdgeColor))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.ShortNodeName {
+		final = append(final, "--short-node-name")
+	}
+
+	if o.ShowIds {
+		final = append(final, "--show-ids")
+	}
+
+	if o.ShowName {
+		final = append(final, "--show-name")
+	}
+
+	if o.ShowSecrets {
+		final = append(final, "--show-secrets")
+	}
+
+	if o.ShowUrns {
+		final = append(final, "--show-urns")
+	}
+
+	if o.Stack != "" {
+		final = append(final, "--stack", fmt.Sprint(o.Stack))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	args := []string{}
+	args = append(args, fmt.Sprint(filename))
 	if len(args) > 0 {
 		final = append(final, "--")
 		final = append(final, args...)

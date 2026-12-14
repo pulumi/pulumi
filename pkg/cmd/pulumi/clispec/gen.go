@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -254,24 +255,17 @@ func applyOverrides(
 func buildStructure(
 	cmd *cobra.Command, overrides *Overrides, breadcrumbs []string, inherited map[string]Flag,
 ) any {
-	// Before doing any work, check if this command should be excluded by any
-	// matching scope. Exclusion applies to this command and, when the scope's
-	// Propagate is true, its entire subtree. Excluding only a menu keeps its
-	// subcommands but makes the menu itself non-executable.
-	excludeSelf := false
-	if overrides != nil && len(overrides.Scopes) > 0 {
+	// Check if this command should be excluded. The deepest matching scope
+	// decides, so a subcommand can opt back in to an excluded subtree. Exclusion
+	// applies to this command and, when the scope's Propagate is true, its
+	// entire subtree. Excluding only a menu keeps its subcommands but makes the
+	// menu itself non-executable.
+	excludeSelf, excludeTree := false, false
+	depth := -1
+	if overrides != nil {
 		for _, scope := range overrides.Scopes {
-			if len(scope.Path) > len(breadcrumbs) {
-				continue
-			}
-			match := true
-			for i := 0; i < len(scope.Path); i++ {
-				if scope.Path[i] != breadcrumbs[i] {
-					match = false
-					break
-				}
-			}
-			if !match {
+			if len(scope.Path) > len(breadcrumbs) || len(scope.Path) < depth ||
+				!slices.Equal(scope.Path, breadcrumbs[:len(scope.Path)]) {
 				continue
 			}
 			// Scope applies directly to this node if the paths are equal.
@@ -279,14 +273,21 @@ func buildStructure(
 			if len(scope.Path) < len(breadcrumbs) && !scope.Propagate {
 				continue
 			}
+			if len(scope.Path) > depth {
+				depth = len(scope.Path)
+				excludeSelf, excludeTree = false, false
+			}
 			if scope.Exclude {
 				if len(scope.Path) == len(breadcrumbs) && !scope.Propagate && cmd.HasSubCommands() {
 					excludeSelf = true
-					continue
+				} else {
+					excludeTree = true
 				}
-				return nil
 			}
 		}
+	}
+	if excludeTree && !cmd.HasSubCommands() {
+		return nil
 	}
 
 	localFlags := collectFlags(cmd)
@@ -301,7 +302,7 @@ func buildStructure(
 	if len(subcommands) > 0 {
 		menu := Menu{
 			Type:       "menu",
-			Executable: isExecutable(cmd) && !excludeSelf,
+			Executable: isExecutable(cmd) && !excludeSelf && !excludeTree,
 			Flags:      merged,
 		}
 
@@ -312,6 +313,9 @@ func buildStructure(
 			if processed != nil {
 				menu.Commands[subcmd.Name()] = processed
 			}
+		}
+		if len(menu.Commands) == 0 && !menu.Executable {
+			return nil
 		}
 
 		return menu

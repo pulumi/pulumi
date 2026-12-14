@@ -305,6 +305,11 @@
             "flags": {}
         },
         {
+            "path": ["stack", "graph"],
+            "propagate": false,
+            "flags": {}
+        },
+        {
             "path": ["view-trace"],
             "propagate": true,
             "exclude": true,

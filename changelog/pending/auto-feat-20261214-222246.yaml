@@ -1,0 +1,4 @@
+component: auto
+kind: feat
+body: Add `stack graph` to the generated automation APIs
+time: 2026-12-14T22:22:46.012671+01:00
