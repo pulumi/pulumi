@@ -24,7 +24,7 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-func TestLaunchConsole(t *testing.T) {
+func TestShowConsole(t *testing.T) {
 	t.Parallel()
 
 	const url = "https://app.pulumi.com/org/project/dev"
@@ -44,7 +44,7 @@ func TestLaunchConsole(t *testing.T) {
 
 			var output bytes.Buffer
 			opened := false
-			launchConsole(&output, url, tt.noBrowser, tt.color, func(got string) error {
+			showConsole(&output, url, tt.noBrowser, tt.color, func(got string) error {
 				opened = true
 				assert.Equal(t, url, got)
 				assert.Contains(t, output.String(), url, "print the URL before opening the browser")

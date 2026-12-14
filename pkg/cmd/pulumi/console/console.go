@@ -104,7 +104,7 @@ func NewConsoleCmd(ws pkgWorkspace.Context) *cobra.Command {
 					// console URL fails.
 					url = cloudBackend.URL()
 				}
-				launchConsole(cmd.OutOrStdout(), url, noBrowser, opts.Color, browser.OpenURL)
+				showConsole(cmd.OutOrStdout(), url, noBrowser, opts.Color, browser.OpenURL)
 				return nil
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), "This command is not available for your backend. "+
@@ -124,8 +124,8 @@ func NewConsoleCmd(ws pkgWorkspace.Context) *cobra.Command {
 	return cmd
 }
 
-// launchConsole prints the console URL and opens it in a browser unless noBrowser is set.
-func launchConsole(out io.Writer, url string, noBrowser bool, color colors.Colorization, openURL func(string) error) {
+// showConsole prints the console URL and opens it in a browser unless noBrowser is set.
+func showConsole(out io.Writer, url string, noBrowser bool, color colors.Colorization, openURL func(string) error) {
 	fmt.Fprintln(out, color.Hyperlink(url, url))
 	if noBrowser {
 		return
