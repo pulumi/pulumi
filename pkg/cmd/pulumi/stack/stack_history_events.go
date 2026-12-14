@@ -18,6 +18,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"iter"
@@ -70,6 +71,7 @@ type stackHistoryEventsArgs struct {
 	count               int
 	all                 bool
 	summary             bool
+	diff                bool
 	render              historyEventsRenderers
 }
 
@@ -118,10 +120,15 @@ func newStackHistoryEventsCmd(
 			"  pulumi stack history events <update-id> --all --output json\n\n" +
 			"  # Summarize the update as a single structured JSON document.\n" +
 			"  pulumi stack history events <update-id> --summary --output json\n\n" +
+			"  # Include what changed in each resource's properties.\n" +
+			"  pulumi stack history events <update-id> --summary --diff --output json\n\n" +
 			"  # Filter to a specific resource URN.\n" +
 			"  pulumi stack history events <update-id> \\\n" +
 			"      --urn urn:pulumi:dev::proj::aws:s3/bucket:Bucket::my-bucket",
 		RunE: func(cmd *cobra.Command, positional []string) error {
+			if args.diff && !args.summary {
+				return errors.New("--diff requires --summary")
+			}
 			args.updateID = positional[0]
 			args.render = outputFormat.Get()
 			sink := diag.DefaultSink(cmd.OutOrStdout(), cmd.ErrOrStderr(), diag.FormatOptions{
@@ -151,6 +158,8 @@ func newStackHistoryEventsCmd(
 		"Return every event for the update")
 	cmd.Flags().BoolVar(&args.summary, "summary", false,
 		"Reduce the update's events to a single summary document with error diagnostics; implies --all")
+	cmd.Flags().BoolVar(&args.diff, "diff", false,
+		"Include per-property diffs in the summary; requires --summary")
 	cmd.MarkFlagsMutuallyExclusive("count", "all")
 	cmd.MarkFlagsMutuallyExclusive("summary", "count")
 	cmd.MarkFlagsMutuallyExclusive("summary", "event-type")
@@ -188,7 +197,7 @@ func runStackHistoryEvents(
 
 	events := iterateEngineEvents(ctx, c, update, opts, args.all || args.summary, args.count)
 	if args.summary {
-		summary, err := buildUpdateSummary(events)
+		summary, err := buildUpdateSummary(events, args.diff)
 		if err != nil {
 			return err
 		}
