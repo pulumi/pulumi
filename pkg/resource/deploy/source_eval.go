@@ -596,6 +596,7 @@ func (rm *resmon) GetCallbacksClient(target string) (*CallbacksClient, error) {
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		rpcutil.GrpcChannelOptions(),
 	)
+	dialOpts = append(dialOpts, rpcutil.AuthDialOptions(plugin.RunToken())...)
 	if rm.grpcDialOptions != nil {
 		opts := rm.grpcDialOptions(map[string]any{
 			"mode": "client",

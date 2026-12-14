@@ -122,13 +122,17 @@ func newPCLCallbackServer() (*pclCallbackServer, error) {
 		functions: map[string]func(context.Context, []byte) (proto.Message, error){},
 		stop:      make(chan bool),
 	}
+	authOpts, err := rpcutil.AuthServerInterceptorsFromEnv()
+	if err != nil {
+		return nil, err
+	}
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: s.stop,
 		Init: func(srv *grpc.Server) error {
 			pulumirpc.RegisterCallbacksServer(srv, s)
 			return nil
 		},
-		Options: rpcutil.TracingServerInterceptorOptions(nil),
+		Options: append(rpcutil.TracingServerInterceptorOptions(nil), authOpts...),
 	})
 	if err != nil {
 		return nil, err
