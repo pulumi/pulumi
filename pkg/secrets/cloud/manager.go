@@ -213,7 +213,7 @@ func NewCloudSecretsManager(info *workspace.ProjectStack,
 	// if there is no key OR the secrets provider is changing
 	// then we need to generate the new key based on the new secrets provider
 	if info.EncryptedKey == "" || info.SecretsProvider != secretsProvider {
-		secretsProvider = pinAzureKeyVersion(context.Background(), secretsProvider, newAzureGetKeyClient)
+		secretsProvider = pinAzureKeyVersion(context.TODO(), secretsProvider, newAzureGetKeyClient)
 		dataKey, err := generateNewDataKey(secretsProvider)
 		if err != nil {
 			return nil, err

@@ -35,6 +35,10 @@ func newAzureGetKeyClient(vaultURI string) (azureGetKeyClient, error) {
 	return azurekeyvault.DefaultClientMaker(vaultURI)
 }
 
+// parseUnversionedAzureKeyURL parses url and returns it if it names an Azure Key Vault key without a key version,
+// i.e. azurekeyvault://{vault}.vault.azure.net/keys/{key-name}. The host must contain ".vault." because that is what
+// gocloud's azurekeyvault keeper accepts; any other URL is left for gocloud to handle (and reject) exactly as before,
+// and we never fetch Azure credentials or call Key Vault for a host that isn't a Key Vault.
 func parseUnversionedAzureKeyURL(url string) (*netUrl.URL, bool) {
 	u, err := netUrl.Parse(url)
 	if err != nil || u.Scheme != azurekeyvault.Scheme || !strings.Contains(u.Host, ".vault.") ||
@@ -44,6 +48,11 @@ func parseUnversionedAzureKeyURL(url string) (*netUrl.URL, bool) {
 	return u, true
 }
 
+// pinAzureKeyVersion returns url with the current version of its Azure Key Vault key appended, e.g.
+// azurekeyvault://{vault}.vault.azure.net/keys/{key-name}/{key-version}. Key Vault ciphertexts don't record which key
+// version produced them, and an unversioned URL always uses the latest version, so without pinning a key rotation
+// would leave the stack unable to decrypt its data key. url is returned unchanged if it isn't an unversioned Key Vault
+// key URL, or if the current version can't be determined (for example without the keys/get permission).
 func pinAzureKeyVersion(ctx context.Context, url string, makeClient func(string) (azureGetKeyClient, error)) string {
 	u, ok := parseUnversionedAzureKeyURL(url)
 	if !ok {
@@ -61,6 +70,8 @@ func pinAzureKeyVersion(ctx context.Context, url string, makeClient func(string)
 	return u.String()
 }
 
+// isPinnedVersionOf reports whether pinned is unversioned with a key version appended, i.e. both name the same Azure
+// Key Vault key and differ only in pinned naming a specific version.
 func isPinnedVersionOf(pinned, unversioned string) bool {
 	u, ok := parseUnversionedAzureKeyURL(unversioned)
 	if !ok {
