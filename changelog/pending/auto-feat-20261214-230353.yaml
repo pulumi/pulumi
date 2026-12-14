@@ -1,0 +1,4 @@
+component: auto
+kind: feat
+body: Add `events` commands to the generated automation APIs
+time: 2026-12-14T23:03:53.925595+01:00
