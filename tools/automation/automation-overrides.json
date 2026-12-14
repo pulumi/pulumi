@@ -252,12 +252,6 @@
             "flags": {}
         },
         {
-            "path": ["package"],
-            "propagate": true,
-            "exclude": true,
-            "flags": {}
-        },
-        {
             "path": ["plugin"],
             "propagate": true,
             "exclude": true,

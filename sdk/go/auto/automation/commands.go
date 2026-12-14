@@ -163,6 +163,16 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorgsetdefault"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorgusage"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorgusageget"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optpackageadd"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optpackagegensdk"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optpackagegetmapping"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optpackagegetschema"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optpackageinfo"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optpackagenew"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optpackagepacksdk"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optpackagepublish"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optpackagepublishsdk"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optpackageremove"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optpreview"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optprojectlist"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optprojectnew"
@@ -13918,6 +13928,1022 @@ func (a *API) OrgUsageGet(
 
 	if o.Verbose != 0 {
 		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
+// PackageAdd corresponds to `pulumi package add`.
+//
+// Add a package to your Pulumi project, plugin, or current directory.
+//
+// This command locally generates an SDK in the selected Pulumi language and
+// prints instructions on how to use it. The SDK is based on a Pulumi package
+// schema extracted from a given resource plugin or provided directly.
+//
+// When run inside a Pulumi project or plugin, the package is also recorded in
+// Pulumi.yaml or PulumiPlugin.yaml. To run outside one (e.g. for a
+// single-language component library or with the Automation API), pass
+// '--language LANG' to select the SDK language explicitly.
+//
+// The <provider> argument can be specified in one of the following ways:
+//
+//   - When <provider> is specified as a PLUGIN[@VERSION] reference, Pulumi attempts to
+//     resolve a resource plugin first, installing it on-demand, similarly to:
+//
+//     pulumi plugin install resource PLUGIN [VERSION]
+//
+//   - When <provider> is specified as a local path, Pulumi executes the provider
+//     binary to extract its package schema:
+//
+//     pulumi package add ./my-provider
+//
+//   - When <provider> is a path to a local file with a '.json', '.yml' or '.yaml'
+//     extension, Pulumi package schema is read from it directly:
+//
+//     pulumi package add ./my/schema.json
+//
+//   - When <provider> is a reference to a Git repo, Pulumi clones the repo and
+//     executes the source. Optionally a version can be specified.  It can either
+//     be a tag (in semver format), or a Git commit hash.  By default the latest
+//     tag (by semver version), or if not available the latest commit on the
+//     default branch is used. Paths can be disambiguated from the repo name by
+//     appending '.git' to the repo URL, followed by the path to the package:
+//
+//     pulumi package add example.org/org/repo.git/path[@<version>]
+//
+// For parameterized providers, parameters may be specified as additional
+// arguments. The exact format of parameters is provider-specific; consult the
+// provider's documentation for more information. If the parameters include flags
+// that begin with dashes, you may need to use '--' to separate the provider name
+// from the parameters, as in:
+//
+//	pulumi package add <provider> -- --provider-parameter-flag value
+//
+// Use '--extension' to add the package as an extension of its base provider
+// instead of a replacement. The extension's parameters are the flag's value,
+// quoted as a single shell-style string:
+//
+//	pulumi package add <provider> --extension "key=value ..."
+func (a *API) PackageAdd(
+	ctx context.Context,
+	provider string,
+	providerParameter []string,
+	opts ...optpackageadd.Option,
+) (base.CommandResult, error) {
+	o := optpackageadd.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"package", "add"}
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.Extension != "" {
+		final = append(final, "--extension", fmt.Sprint(o.Extension))
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.Language != "" {
+		final = append(final, "--language", fmt.Sprint(o.Language))
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.Server != "" {
+		final = append(final, "--server", fmt.Sprint(o.Server))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	args := []string{}
+	args = append(args, fmt.Sprint(provider))
+	for _, v := range providerParameter {
+		args = append(args, fmt.Sprint(v))
+	}
+	if len(args) > 0 {
+		final = append(final, "--")
+		final = append(final, args...)
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
+// PackageGenSdk corresponds to `pulumi package gen-sdk`.
+//
+// Generate SDK(s) from a package or schema.
+//
+// <schema_source> can be a package name or the path to a plugin binary or folder.
+// If a folder either the plugin binary must match the folder name (e.g. 'aws' and 'pulumi-resource-aws') or it must have a PulumiPlugin.yaml file specifying the runtime to use.
+func (a *API) PackageGenSdk(
+	ctx context.Context,
+	schemaSource string,
+	providerParameter []string,
+	opts ...optpackagegensdk.Option,
+) (base.CommandResult, error) {
+	o := optpackagegensdk.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"package", "gen-sdk"}
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.Extension != "" {
+		final = append(final, "--extension", fmt.Sprint(o.Extension))
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.Language != "" {
+		final = append(final, "--language", fmt.Sprint(o.Language))
+	}
+
+	if o.Local {
+		final = append(final, "--local")
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Out != "" {
+		final = append(final, "--out", fmt.Sprint(o.Out))
+	}
+
+	if o.Overlays != "" {
+		final = append(final, "--overlays", fmt.Sprint(o.Overlays))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.Server != "" {
+		final = append(final, "--server", fmt.Sprint(o.Server))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	if o.Version != "" {
+		final = append(final, "--version", fmt.Sprint(o.Version))
+	}
+
+	args := []string{}
+	args = append(args, fmt.Sprint(schemaSource))
+	for _, v := range providerParameter {
+		args = append(args, fmt.Sprint(v))
+	}
+	if len(args) > 0 {
+		final = append(final, "--")
+		final = append(final, args...)
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
+// PackageGetMapping corresponds to `pulumi package get-mapping`.
+//
+// Get the mapping information for a given key from a package.
+//
+// <schema_source> can be a package name or the path to a plugin binary. [provider key]
+// is the name of the source provider (e.g. "terraform", if a mapping was being requested
+// from Terraform to Pulumi). If you need to pass parameters, you must provide a provider
+// key. In the event that you wish to pass none, you must therefore explicitly pass an
+// empty string.
+func (a *API) PackageGetMapping(
+	ctx context.Context,
+	key string,
+	schemaSource string,
+	providerKey *string,
+	providerParameter []string,
+	opts ...optpackagegetmapping.Option,
+) (base.CommandResult, error) {
+	o := optpackagegetmapping.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"package", "get-mapping"}
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Out != "" {
+		final = append(final, "--out", fmt.Sprint(o.Out))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.Server != "" {
+		final = append(final, "--server", fmt.Sprint(o.Server))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	args := []string{}
+	args = append(args, fmt.Sprint(key))
+	args = append(args, fmt.Sprint(schemaSource))
+	if providerKey != nil {
+		args = append(args, fmt.Sprint(*providerKey))
+	}
+	for _, v := range providerParameter {
+		args = append(args, fmt.Sprint(v))
+	}
+	if len(args) > 0 {
+		final = append(final, "--")
+		final = append(final, args...)
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
+// PackageGetSchema corresponds to `pulumi package get-schema`.
+//
+// Get the schema.json from a package.
+//
+// <schema_source> can be a package name or the path to a plugin binary or folder.
+// If a folder either the plugin binary must match the folder name (e.g. 'aws' and 'pulumi-resource-aws') or it must have a PulumiPlugin.yaml file specifying the runtime to use.
+func (a *API) PackageGetSchema(
+	ctx context.Context,
+	schemaSource string,
+	providerParameter []string,
+	opts ...optpackagegetschema.Option,
+) (base.CommandResult, error) {
+	o := optpackagegetschema.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"package", "get-schema"}
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.Extension != "" {
+		final = append(final, "--extension", fmt.Sprint(o.Extension))
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.Server != "" {
+		final = append(final, "--server", fmt.Sprint(o.Server))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	args := []string{}
+	args = append(args, fmt.Sprint(schemaSource))
+	for _, v := range providerParameter {
+		args = append(args, fmt.Sprint(v))
+	}
+	if len(args) > 0 {
+		final = append(final, "--")
+		final = append(final, args...)
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
+// PackageInfo corresponds to `pulumi package info`.
+//
+// # Show information about a package
+//
+// This command shows information about a package, its modules and detailed resource info.
+//
+// The <provider> argument can be specified in the same way as in 'pulumi package add'.
+func (a *API) PackageInfo(
+	ctx context.Context,
+	provider string,
+	providerParameter []string,
+	opts ...optpackageinfo.Option,
+) (base.CommandResult, error) {
+	o := optpackageinfo.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"package", "info"}
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.Extension != "" {
+		final = append(final, "--extension", fmt.Sprint(o.Extension))
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.Function != "" {
+		final = append(final, "--function", fmt.Sprint(o.Function))
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.Module != "" {
+		final = append(final, "--module", fmt.Sprint(o.Module))
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.Resource != "" {
+		final = append(final, "--resource", fmt.Sprint(o.Resource))
+	}
+
+	if o.Server != "" {
+		final = append(final, "--server", fmt.Sprint(o.Server))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	args := []string{}
+	args = append(args, fmt.Sprint(provider))
+	for _, v := range providerParameter {
+		args = append(args, fmt.Sprint(v))
+	}
+	if len(args) > 0 {
+		final = append(final, "--")
+		final = append(final, args...)
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
+// PackageNew corresponds to `pulumi package new`.
+//
+// [EXPERIMENTAL] Create a new Pulumi package from a template.
+//
+// To create a package from a specific template, pass the template name (such as
+// `component-nodejs` or `component-python`). If no template name is provided, a list of
+// suggested templates will be presented which can be selected interactively.
+//
+// A path to a local template directory or a git URL may be passed instead.
+//
+// Once the package is generated, edit the example sources to implement your package.
+func (a *API) PackageNew(
+	ctx context.Context,
+	template *string,
+	opts ...optpackagenew.Option,
+) (base.CommandResult, error) {
+	o := optpackagenew.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"package", "new"}
+
+	final = append(final, "--yes")
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.Description != "" {
+		final = append(final, "--description", fmt.Sprint(o.Description))
+	}
+
+	if o.Dir != "" {
+		final = append(final, "--dir", fmt.Sprint(o.Dir))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.Force {
+		final = append(final, "--force")
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.GenerateOnly {
+		final = append(final, "--generate-only")
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.Name != "" {
+		final = append(final, "--name", fmt.Sprint(o.Name))
+	}
+
+	if o.Offline {
+		final = append(final, "--offline")
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	args := []string{}
+	if template != nil {
+		args = append(args, fmt.Sprint(*template))
+	}
+	if len(args) > 0 {
+		final = append(final, "--")
+		final = append(final, args...)
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
+// PackagePackSdk corresponds to `pulumi package pack-sdk`.
+//
+// Pack a package SDK to a language specific artifact.
+func (a *API) PackagePackSdk(
+	ctx context.Context,
+	language string,
+	path string,
+	opts ...optpackagepacksdk.Option,
+) (base.CommandResult, error) {
+	o := optpackagepacksdk.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"package", "pack-sdk"}
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	args := []string{}
+	args = append(args, fmt.Sprint(language))
+	args = append(args, fmt.Sprint(path))
+	if len(args) > 0 {
+		final = append(final, "--")
+		final = append(final, args...)
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
+// PackagePublish corresponds to `pulumi package publish`.
+//
+// Publish a package to the Private Registry.
+//
+// This command publishes a package to the Private Registry. The package can be a provider or a schema.
+//
+// When `<provider>` is specified as a `PLUGIN[@VERSION]` reference, Pulumi attempts to resolve a resource plugin first, installing it on-demand, similarly to:
+//
+//	pulumi plugin install resource PLUGIN [VERSION]
+//
+// When `<provider>` is specified as a local path, Pulumi executes the provider binary to extract its package schema.
+//
+// For parameterized providers, parameters may be specified as additional arguments. The exact format of parameters is provider-specific; consult the provider's documentation for more information. If the parameters include flags that begin with dashes, you may need to use `--` to separate the provider name from the parameters, as in:
+//
+//	pulumi package publish <provider> --readme ./README.md -- --provider-parameter-flag value
+//
+// When `<schema>` is a path to a local file with a `.json`, `.yml` or `.yaml` extension, Pulumi package schema is read from it directly:
+//
+//	pulumi package publish ./my/schema.json --readme ./README.md
+func (a *API) PackagePublish(
+	ctx context.Context,
+	provider string,
+	providerParameter []string,
+	opts ...optpackagepublish.Option,
+) (base.CommandResult, error) {
+	o := optpackagepublish.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"package", "publish"}
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.InstallationConfiguration != "" {
+		final = append(final, "--installation-configuration", fmt.Sprint(o.InstallationConfiguration))
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.Publisher != "" {
+		final = append(final, "--publisher", fmt.Sprint(o.Publisher))
+	}
+
+	if o.Readme != "" {
+		final = append(final, "--readme", fmt.Sprint(o.Readme))
+	}
+
+	if o.Server != "" {
+		final = append(final, "--server", fmt.Sprint(o.Server))
+	}
+
+	if o.Source != "" {
+		final = append(final, "--source", fmt.Sprint(o.Source))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	args := []string{}
+	args = append(args, fmt.Sprint(provider))
+	for _, v := range providerParameter {
+		args = append(args, fmt.Sprint(v))
+	}
+	if len(args) > 0 {
+		final = append(final, "--")
+		final = append(final, args...)
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
+// PackagePublishSdk corresponds to `pulumi package publish-sdk`.
+//
+// Publish a package SDK to supported package registries.
+func (a *API) PackagePublishSdk(
+	ctx context.Context,
+	language *string,
+	opts ...optpackagepublishsdk.Option,
+) (base.CommandResult, error) {
+	o := optpackagepublishsdk.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"package", "publish-sdk"}
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Path != "" {
+		final = append(final, "--path", fmt.Sprint(o.Path))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	args := []string{}
+	if language != nil {
+		args = append(args, fmt.Sprint(*language))
+	}
+	if len(args) > 0 {
+		final = append(final, "--")
+		final = append(final, args...)
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
+// PackageRemove corresponds to `pulumi package remove`.
+//
+// Delete a package version from the Pulumi Registry.
+//
+// The package version must be specified in the format:
+//
+//	[[<source>/]<publisher>/]<name>[@<version>]
+//
+// Example:
+//
+//	pulumi package remove private/myorg/my-package@1.0.0
+//
+// Warning: If this is the only version of the package, the entire package
+// will be removed. This action cannot be undone.
+//
+// You must have publish permissions for the package to delete it.
+func (a *API) PackageRemove(
+	ctx context.Context,
+	packageArg string,
+	opts ...optpackageremove.Option,
+) (base.CommandResult, error) {
+	o := optpackageremove.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"package", "remove"}
+
+	final = append(final, "--yes")
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	args := []string{}
+	args = append(args, fmt.Sprint(packageArg))
+	if len(args) > 0 {
+		final = append(final, "--")
+		final = append(final, args...)
 	}
 
 	return a.run(ctx, base.BaseOptions{
