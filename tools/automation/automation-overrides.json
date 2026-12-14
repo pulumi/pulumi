@@ -264,8 +264,8 @@
             "flags": {}
         },
         {
-            "path": ["policy"],
-            "propagate": true,
+            "path": ["policy", "group", "edit"],
+            "propagate": false,
             "exclude": true,
             "flags": {}
         },
