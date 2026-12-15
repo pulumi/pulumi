@@ -2381,3 +2381,44 @@ Excluding:
 	require.NoError(t, err)
 	require.Empty(t, sourceSnapshot.Resources)
 }
+
+func TestStageRejectsUnknownFields(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		contents string
+		err      string
+	}{
+		{"unknown top-level field", "version: 2\noperations: []\n", "field version not found"},
+		{"unknown operation", "operations:\n  - delete:\n      stack: a\n", "field delete not found"},
+		{
+			"unknown move field",
+			"operations:\n  - move:\n      source: a\n      dest: b\n      resources: [u]\n      newOption: true\n",
+			"field newOption not found",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx := t.Context()
+			tmpDir := t.TempDir()
+			b, err := diy.New(ctx, diagtest.LogSink(t), "file://"+filepath.ToSlash(tmpDir), nil)
+			require.NoError(t, err)
+			source := createStackWithResources(t, b, "organization/test/sourceStack", nil)
+			dest := createStackWithResources(t, b, "organization/test/destStack", nil)
+
+			path := filepath.Join(tmpDir, "moves.yaml")
+			require.NoError(t, os.WriteFile(path, []byte(c.contents), 0o600))
+
+			cmd := stateMoveCmd{Stdout: &bytes.Buffer{}, Colorizer: colors.Never}
+			err = cmd.Stage(path, source, dest, []string{"urn:pulumi:sourceStack::test::a:b:c::one"})
+			require.ErrorContains(t, err, c.err)
+
+			contents, err := os.ReadFile(path)
+			require.NoError(t, err)
+			require.Equal(t, c.contents, string(contents))
+		})
+	}
+}
