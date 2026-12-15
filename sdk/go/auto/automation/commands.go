@@ -927,8 +927,6 @@ func (a *API) ConfigCopy(
 
 	final := []string{"config", "copy"}
 
-	final = append(final, "--json")
-
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -1032,8 +1030,6 @@ func (a *API) ConfigEnvAdd(
 
 	final := []string{"config", "env", "add"}
 
-	final = append(final, "--json")
-
 	final = append(final, "--yes")
 
 	if o.Color != "" {
@@ -1129,8 +1125,6 @@ func (a *API) ConfigEnvInit(
 	}
 
 	final := []string{"config", "env", "init"}
-
-	final = append(final, "--json")
 
 	final = append(final, "--yes")
 
@@ -1310,8 +1304,6 @@ func (a *API) ConfigEnvRemove(
 	}
 
 	final := []string{"config", "env", "remove"}
-
-	final = append(final, "--json")
 
 	final = append(final, "--yes")
 
@@ -1509,8 +1501,6 @@ func (a *API) ConfigRefresh(
 
 	final = append(final, "--force")
 
-	final = append(final, "--json")
-
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -1599,8 +1589,6 @@ func (a *API) ConfigRemove(
 	}
 
 	final := []string{"config", "remove"}
-
-	final = append(final, "--json")
 
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
@@ -1702,8 +1690,6 @@ func (a *API) ConfigRemoveAll(
 	}
 
 	final := []string{"config", "remove-all"}
-
-	final = append(final, "--json")
 
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
@@ -1816,8 +1802,6 @@ func (a *API) ConfigSet(
 	}
 
 	final := []string{"config", "set"}
-
-	final = append(final, "--json")
 
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))

@@ -639,8 +639,6 @@ export class API {
 
         const __flags: string[] = [];
 
-        __flags.push("--json");
-
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -732,7 +730,6 @@ export class API {
 
         const __flags: string[] = [];
 
-        __flags.push("--json");
         __flags.push("--yes");
 
         if (options.color != null) {
@@ -818,7 +815,6 @@ export class API {
 
         const __flags: string[] = [];
 
-        __flags.push("--json");
         __flags.push("--yes");
 
         if (options.color != null) {
@@ -991,7 +987,6 @@ export class API {
 
         const __flags: string[] = [];
 
-        __flags.push("--json");
         __flags.push("--yes");
 
         if (options.color != null) {
@@ -1161,7 +1156,6 @@ export class API {
         const __flags: string[] = [];
 
         __flags.push("--force");
-        __flags.push("--json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -1241,8 +1235,6 @@ export class API {
         __final.push("remove");
 
         const __flags: string[] = [];
-
-        __flags.push("--json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -1327,8 +1319,6 @@ export class API {
         __final.push("remove-all");
 
         const __flags: string[] = [];
-
-        __flags.push("--json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -1415,8 +1405,6 @@ export class API {
         __final.push("set");
 
         const __flags: string[] = [];
-
-        __flags.push("--json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);

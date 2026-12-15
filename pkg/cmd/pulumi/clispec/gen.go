@@ -209,7 +209,7 @@ func getMergedRules(overrides *Overrides, commandPath []string) map[string]FlagR
 // inherited is the accumulated set of flags from parent nodes, used so that
 // command-specific overrides can target inherited flags.
 func applyOverrides(
-	flags map[string]Flag, inherited map[string]Flag, overrides *Overrides, commandPath []string,
+	cmd *cobra.Command, flags map[string]Flag, inherited map[string]Flag, overrides *Overrides, commandPath []string,
 ) map[string]Flag {
 	rules := getMergedRules(overrides, commandPath)
 	if len(rules) == 0 {
@@ -242,7 +242,10 @@ func applyOverrides(
 		if rule.Omit != nil && *rule.Omit {
 			base.Omit = true
 		}
-		if rule.Preset != nil {
+		if cmd.InheritedFlags().Lookup(name) == nil {
+			// inherited also holds the parents' non-persistent flags, which cmd rejects.
+			base.Preset = nil
+		} else if rule.Preset != nil {
 			base.Preset = rule.Preset
 		}
 		result[name] = base
@@ -290,7 +293,7 @@ func buildStructure(
 	}
 
 	localFlags := collectFlags(cmd)
-	merged := applyOverrides(localFlags, inherited, overrides, breadcrumbs)
+	merged := applyOverrides(cmd, localFlags, inherited, overrides, breadcrumbs)
 
 	// Accumulated flags for children = inherited + this node's local flags (unmodified).
 	childInherited := make(map[string]Flag, len(inherited)+len(localFlags))

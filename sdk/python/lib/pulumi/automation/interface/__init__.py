@@ -732,7 +732,6 @@ class API:
         __final.append("config")
         __final.append("copy")
         __flags = []
-        __flags.append("--json")
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -831,7 +830,6 @@ class API:
         __final.append("env")
         __final.append("add")
         __flags = []
-        __flags.append("--json")
         __flags.append("--yes")
         if color is not None:
             __flags.extend(["--color", str(color)])
@@ -931,7 +929,6 @@ class API:
         __final.append("env")
         __final.append("init")
         __flags = []
-        __flags.append("--json")
         __flags.append("--yes")
         if color is not None:
             __flags.extend(["--color", str(color)])
@@ -1123,7 +1120,6 @@ class API:
         __final.append("env")
         __final.append("remove")
         __flags = []
-        __flags.append("--json")
         __flags.append("--yes")
         if color is not None:
             __flags.extend(["--color", str(color)])
@@ -1316,7 +1312,6 @@ class API:
         __final.append("refresh")
         __flags = []
         __flags.append("--force")
-        __flags.append("--json")
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -1411,7 +1406,6 @@ class API:
         __final.append("config")
         __final.append("remove")
         __flags = []
-        __flags.append("--json")
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -1508,7 +1502,6 @@ class API:
         __final.append("config")
         __final.append("remove-all")
         __flags = []
-        __flags.append("--json")
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -1616,7 +1609,6 @@ class API:
         __final.append("config")
         __final.append("set")
         __flags = []
-        __flags.append("--json")
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
