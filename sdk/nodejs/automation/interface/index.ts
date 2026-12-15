@@ -13234,10 +13234,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -13278,6 +13274,8 @@ export class API {
         __final.push("list");
 
         const __flags: string[] = [];
+
+        __flags.push("--output", "" + "json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -13321,10 +13319,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -13375,6 +13369,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -13417,10 +13413,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -13506,10 +13498,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -13593,10 +13581,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -13644,6 +13628,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -13686,10 +13672,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -13775,10 +13757,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -13844,6 +13822,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -13888,10 +13868,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -13914,10 +13890,6 @@ export class API {
 
         if (options.fullDates) {
             __flags.push("--full-dates");
-        }
-
-        if (options.json) {
-            __flags.push("--json");
         }
 
         if (options.page != null) {
@@ -14016,10 +13988,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -14220,10 +14188,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -14325,10 +14289,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -14398,6 +14358,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -14440,10 +14402,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -14529,10 +14487,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -14616,10 +14570,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -14720,10 +14670,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -14764,6 +14710,8 @@ export class API {
         __final.push("edit");
 
         const __flags: string[] = [];
+
+        __flags.push("--output", "" + "json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -14807,10 +14755,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -14874,6 +14818,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -14916,10 +14862,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -14963,6 +14905,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -15005,10 +14949,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -15055,6 +14995,7 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
         __flags.push("--yes");
 
         if (options.color != null) {
@@ -15099,10 +15040,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -15215,10 +15152,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -15303,10 +15236,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -15388,10 +15317,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -15483,10 +15408,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -15660,10 +15581,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -15747,10 +15664,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -15838,10 +15751,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -15882,6 +15791,8 @@ export class API {
         __final.push("list");
 
         const __flags: string[] = [];
+
+        __flags.push("--output", "" + "json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -15925,10 +15836,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -15981,6 +15888,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -16023,10 +15932,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -16115,10 +16020,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -16158,6 +16059,8 @@ export class API {
         __final.push("edit");
 
         const __flags: string[] = [];
+
+        __flags.push("--output", "" + "json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -16201,10 +16104,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -16292,6 +16191,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -16334,10 +16235,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -16381,6 +16278,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -16425,10 +16324,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -16469,6 +16364,7 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
         __flags.push("--yes");
 
         if (options.color != null) {
@@ -16513,10 +16409,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -16591,6 +16483,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -16633,10 +16527,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -16726,10 +16616,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -16814,10 +16700,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -16855,6 +16737,8 @@ export class API {
         __final.push("stack");
 
         const __flags: string[] = [];
+
+        __flags.push("--output", "" + "json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -16898,10 +16782,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.showIds) {
@@ -23986,8 +23866,6 @@ export interface PulumiStackOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24024,8 +23902,6 @@ export interface PulumiStackChangeSecretsProviderOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24062,8 +23938,6 @@ export interface PulumiStackDriftOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24100,8 +23974,6 @@ export interface PulumiStackDriftListOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24142,8 +24014,6 @@ export interface PulumiStackDriftStatusOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24180,8 +24050,6 @@ export interface PulumiStackExportOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24222,8 +24090,6 @@ export interface PulumiStackGetOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24260,8 +24126,6 @@ export interface PulumiStackGraphOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24310,8 +24174,6 @@ export interface PulumiStackHistoryEventsOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24324,8 +24186,6 @@ export interface PulumiStackHistoryEventsOptions extends BaseOptions {
     stack?: string;
     /** Show full dates, instead of relative dates */
     fullDates?: boolean;
-    /** Emit output as JSON (alias for --output=json) */
-    json?: boolean;
     /** Used with 'page-size' to paginate results */
     page?: number;
     /** Used with 'page' to control number of results returned */
@@ -24368,8 +24228,6 @@ export interface PulumiStackImportOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24456,8 +24314,6 @@ export interface PulumiStackMigrateOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24503,8 +24359,6 @@ export interface PulumiStackNewOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24556,8 +24410,6 @@ export interface PulumiStackPolicyOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24594,8 +24446,6 @@ export interface PulumiStackPolicyListOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24632,8 +24482,6 @@ export interface PulumiStackRemoveOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24676,8 +24524,6 @@ export interface PulumiStackRenameOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24714,8 +24560,6 @@ export interface PulumiStackScheduleOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24752,8 +24596,6 @@ export interface PulumiStackScheduleEditOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24800,8 +24642,6 @@ export interface PulumiStackScheduleGetOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24838,8 +24678,6 @@ export interface PulumiStackScheduleListOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24878,8 +24716,6 @@ export interface PulumiStackScheduleNewOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24928,8 +24764,6 @@ export interface PulumiStackScheduleRemoveOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24966,8 +24800,6 @@ export interface PulumiStackSelectOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -25009,8 +24841,6 @@ export interface PulumiStackTagGetOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -25083,8 +24913,6 @@ export interface PulumiStackTagRemoveOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -25121,8 +24949,6 @@ export interface PulumiStackTagSetOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -25159,8 +24985,6 @@ export interface PulumiStackUnselectOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -25197,8 +25021,6 @@ export interface PulumiStackWebhookOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -25235,8 +25057,6 @@ export interface PulumiStackWebhookDeliveryOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -25273,8 +25093,6 @@ export interface PulumiStackWebhookDeliveryListOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -25313,8 +25131,6 @@ export interface PulumiStackWebhookDeliveryRedeliverOptions extends BaseOptions 
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -25351,8 +25167,6 @@ export interface PulumiStackWebhookEditOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -25407,8 +25221,6 @@ export interface PulumiStackWebhookGetOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -25445,8 +25257,6 @@ export interface PulumiStackWebhookListOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -25483,8 +25293,6 @@ export interface PulumiStackWebhookNewOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -25535,8 +25343,6 @@ export interface PulumiStackWebhookPingOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -25573,8 +25379,6 @@ export interface PulumiStackWebhookRemoveOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */

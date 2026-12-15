@@ -62,14 +62,6 @@
             }
         },
         {
-            "path": ["stack", "list"],
-            "propagate": false,
-            "flags": {
-                "output": { "omit": true, "preset": "json" },
-                "json": { "omit": true }
-            }
-        },
-        {
             "path": ["stack", "output"],
             "propagate": false,
             "exclude": true,
@@ -83,14 +75,6 @@
             "exclude": true,
             "flags": {
                 "json": { "omit": true, "preset": true }
-            }
-        },
-        {
-            "path": ["stack", "tag", "list"],
-            "propagate": false,
-            "flags": {
-                "output": { "omit": true, "preset": "json" },
-                "json": { "omit": true }
             }
         },
         {
@@ -297,6 +281,14 @@
             "propagate": true,
             "exclude": true,
             "flags": {}
+        },
+        {
+            "path": ["stack"],
+            "propagate": true,
+            "flags": {
+                "output": { "omit": true, "preset": "json" },
+                "json": { "omit": true }
+            }
         },
         {
             "path": ["stack", "select"],

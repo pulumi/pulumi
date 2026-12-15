@@ -46,8 +46,6 @@ type Options struct {
 	FullyQualifyStackNames bool
 	// Include events not yet marked as activated
 	IncludeNonActivated bool
-	// Emit output as JSON (alias for --output=json)
-	Json bool
 	// Flow log settings to child processes (like plugins)
 	Logflow bool
 	// Log to stderr instead of to files
@@ -56,8 +54,6 @@ type Options struct {
 	Memprofilerate int
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
-	// Output format. Supported values are: default and json
-	Output string
 	// Used with 'page-size' to paginate results
 	Page int
 	// Used with 'page' to control number of results returned
@@ -159,13 +155,6 @@ func IncludeNonActivated(v bool) Option {
 	}
 }
 
-// Json returns an Option that sets Json.
-func Json(v bool) Option {
-	return func(o *Options) {
-		o.Json = v
-	}
-}
-
 // Logflow returns an Option that sets Logflow.
 func Logflow(v bool) Option {
 	return func(o *Options) {
@@ -191,13 +180,6 @@ func Memprofilerate(v int) Option {
 func OtelTraces(v string) Option {
 	return func(o *Options) {
 		o.OtelTraces = v
-	}
-}
-
-// Output returns an Option that sets Output.
-func Output(v string) Option {
-	return func(o *Options) {
-		o.Output = v
 	}
 }
 

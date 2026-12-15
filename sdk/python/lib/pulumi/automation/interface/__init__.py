@@ -14782,7 +14782,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -14806,7 +14805,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -14842,8 +14840,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -14882,7 +14878,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -14908,7 +14903,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -14925,6 +14919,7 @@ class API:
         __final.append("drift")
         __final.append("list")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -14947,8 +14942,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -14990,7 +14983,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -15014,7 +15006,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -15029,6 +15020,7 @@ class API:
         __final.append("drift")
         __final.append("status")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -15051,8 +15043,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -15090,7 +15080,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -15114,7 +15103,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -15150,8 +15138,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -15189,7 +15175,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -15215,7 +15200,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Emit secrets in plaintext in exported stack. Defaults to `false`
@@ -15253,8 +15237,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -15296,7 +15278,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -15320,7 +15301,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -15334,6 +15314,7 @@ class API:
         __final.append("stack")
         __final.append("get")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -15356,8 +15337,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -15396,7 +15375,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -15426,7 +15404,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -15468,8 +15445,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -15521,14 +15496,12 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
         show_urns: bool = False,
         stack: Optional[str] = None,
         full_dates: bool = False,
-        json: bool = False,
         page: Optional[int] = None,
         page_size: Optional[int] = None,
         all: bool = False,
@@ -15555,14 +15528,12 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Show secret values when listing config instead of displaying blinded values
         :param show_urns: Display each resource's Pulumi-assigned globally unique URN
         :param stack: The name of the stack to operate on. Defaults to the current stack
         :param full_dates: Show full dates, instead of relative dates
-        :param json: Emit output as JSON (alias for --output=json)
         :param page: Used with 'page-size' to paginate results
         :param page_size: Used with 'page' to control number of results returned
         :param all: Return every event for the update
@@ -15580,6 +15551,7 @@ class API:
         __final.append("history")
         __final.append("events")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -15602,8 +15574,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -15616,8 +15586,6 @@ class API:
             __flags.extend(["--stack", str(stack)])
         if full_dates:
             __flags.append("--full-dates")
-        if json:
-            __flags.append("--json")
         if page is not None:
             __flags.extend(["--page", str(page)])
         if page_size is not None:
@@ -15662,7 +15630,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -15689,7 +15656,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -15728,8 +15694,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -15887,7 +15851,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -15914,7 +15877,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -15955,8 +15917,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -16004,7 +15964,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -16034,7 +15993,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -16078,8 +16036,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -16131,7 +16087,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -16155,7 +16110,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -16170,6 +16124,7 @@ class API:
         __final.append("policy")
         __final.append("list")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -16192,8 +16147,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -16231,7 +16184,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -16255,7 +16207,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -16291,8 +16242,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -16331,7 +16280,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -16358,7 +16306,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -16398,8 +16345,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -16446,7 +16391,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -16470,7 +16414,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -16506,8 +16449,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -16547,7 +16488,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -16576,7 +16516,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -16596,6 +16535,7 @@ class API:
         __final.append("schedule")
         __final.append("edit")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -16618,8 +16558,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -16669,7 +16607,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -16693,7 +16630,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -16708,6 +16644,7 @@ class API:
         __final.append("schedule")
         __final.append("get")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -16730,8 +16667,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -16770,7 +16705,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -16795,7 +16729,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -16811,6 +16744,7 @@ class API:
         __final.append("schedule")
         __final.append("list")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -16833,8 +16767,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -16874,7 +16806,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -16904,7 +16835,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -16925,6 +16855,7 @@ class API:
         __final.append("schedule")
         __final.append("new")
         __flags = []
+        __flags.extend(["--output", "json"])
         __flags.append("--yes")
         if color is not None:
             __flags.extend(["--color", str(color)])
@@ -16948,8 +16879,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -17000,7 +16929,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -17024,7 +16952,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -17062,8 +16989,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -17102,7 +17027,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -17126,7 +17050,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -17162,8 +17085,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -17202,7 +17123,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -17227,7 +17147,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -17265,8 +17184,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -17309,7 +17226,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -17333,7 +17249,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -17370,8 +17285,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -17508,7 +17421,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -17532,7 +17444,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -17569,8 +17480,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -17611,7 +17520,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -17635,7 +17543,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -17672,8 +17579,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -17713,7 +17618,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -17737,7 +17641,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -17773,8 +17676,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -17813,7 +17714,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -17838,7 +17738,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -17855,6 +17754,7 @@ class API:
         __final.append("delivery")
         __final.append("list")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -17877,8 +17777,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -17921,7 +17819,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -17945,7 +17842,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -17961,6 +17857,7 @@ class API:
         __final.append("delivery")
         __final.append("redeliver")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -17983,8 +17880,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -18024,7 +17919,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -18048,7 +17942,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -18085,8 +17978,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -18125,7 +18016,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -18158,7 +18048,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -18182,6 +18071,7 @@ class API:
         __final.append("webhook")
         __final.append("edit")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -18204,8 +18094,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -18263,7 +18151,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -18287,7 +18174,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -18302,6 +18188,7 @@ class API:
         __final.append("webhook")
         __final.append("get")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -18324,8 +18211,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -18364,7 +18249,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -18388,7 +18272,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -18403,6 +18286,7 @@ class API:
         __final.append("webhook")
         __final.append("list")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -18425,8 +18309,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -18464,7 +18346,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -18495,7 +18376,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -18517,6 +18397,7 @@ class API:
         __final.append("webhook")
         __final.append("new")
         __flags = []
+        __flags.extend(["--output", "json"])
         __flags.append("--yes")
         if color is not None:
             __flags.extend(["--color", str(color)])
@@ -18540,8 +18421,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -18594,7 +18473,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -18618,7 +18496,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -18633,6 +18510,7 @@ class API:
         __final.append("webhook")
         __final.append("ping")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -18655,8 +18533,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -18696,7 +18572,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -18720,7 +18595,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -18758,8 +18632,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -18798,7 +18670,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -18822,7 +18693,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -18858,8 +18728,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -18897,7 +18765,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
@@ -18921,7 +18788,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
@@ -18934,6 +18800,7 @@ class API:
         __final = []
         __final.append("stack")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -18956,8 +18823,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:

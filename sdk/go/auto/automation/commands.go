@@ -14808,6 +14808,8 @@ func (a *API) Stack(
 
 	final := []string{"stack"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -14834,10 +14836,6 @@ func (a *API) Stack(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -14940,10 +14938,6 @@ func (a *API) StackChangeSecretsProvider(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
-	}
-
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -15036,10 +15030,6 @@ func (a *API) StackDrift(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
-	}
-
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -15106,6 +15096,8 @@ func (a *API) StackDriftList(
 
 	final := []string{"stack", "drift", "list"}
 
+	final = append(final, "--output", "json")
+
 	if o.All {
 		final = append(final, "--all")
 	}
@@ -15140,10 +15132,6 @@ func (a *API) StackDriftList(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -15208,6 +15196,8 @@ func (a *API) StackDriftStatus(
 
 	final := []string{"stack", "drift", "status"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -15234,10 +15224,6 @@ func (a *API) StackDriftStatus(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -15336,10 +15322,6 @@ func (a *API) StackExport(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
-	}
-
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -15408,6 +15390,8 @@ func (a *API) StackGet(
 
 	final := []string{"stack", "get"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -15434,10 +15418,6 @@ func (a *API) StackGet(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -15548,10 +15528,6 @@ func (a *API) StackGraph(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
-	}
-
 	if o.ParentEdgeColor != "" {
 		final = append(final, "--parent-edge-color", fmt.Sprint(o.ParentEdgeColor))
 	}
@@ -15638,6 +15614,8 @@ func (a *API) StackHistoryEvents(
 
 	final := []string{"stack", "history", "events"}
 
+	final = append(final, "--output", "json")
+
 	if o.All {
 		final = append(final, "--all")
 	}
@@ -15670,10 +15648,6 @@ func (a *API) StackHistoryEvents(
 		final = append(final, "--include-non-activated")
 	}
 
-	if o.Json {
-		final = append(final, "--json")
-	}
-
 	if o.Logflow {
 		final = append(final, "--logflow")
 	}
@@ -15688,10 +15662,6 @@ func (a *API) StackHistoryEvents(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Page != 0 {
@@ -15818,10 +15788,6 @@ func (a *API) StackImport(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -16062,10 +16028,6 @@ func (a *API) StackMigrate(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
-	}
-
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -16214,10 +16176,6 @@ func (a *API) StackNew(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
-	}
-
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -16324,10 +16282,6 @@ func (a *API) StackPolicy(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
-	}
-
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -16395,6 +16349,8 @@ func (a *API) StackPolicyList(
 
 	final := []string{"stack", "policy", "list"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -16421,10 +16377,6 @@ func (a *API) StackPolicyList(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -16524,10 +16476,6 @@ func (a *API) StackRemove(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.PreserveConfig {
@@ -16643,10 +16591,6 @@ func (a *API) StackRename(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
-	}
-
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -16739,10 +16683,6 @@ func (a *API) StackSchedule(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
-	}
-
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -16809,6 +16749,8 @@ func (a *API) StackScheduleEdit(
 
 	final := []string{"stack", "schedule", "edit"}
 
+	final = append(final, "--output", "json")
+
 	if o.AutoRemediate {
 		final = append(final, "--auto-remediate")
 	}
@@ -16855,10 +16797,6 @@ func (a *API) StackScheduleEdit(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -16928,6 +16866,8 @@ func (a *API) StackScheduleGet(
 
 	final := []string{"stack", "schedule", "get"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -16954,10 +16894,6 @@ func (a *API) StackScheduleGet(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -17026,6 +16962,8 @@ func (a *API) StackScheduleList(
 
 	final := []string{"stack", "schedule", "list"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -17056,10 +16994,6 @@ func (a *API) StackScheduleList(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -17136,6 +17070,8 @@ func (a *API) StackScheduleNew(
 
 	final := []string{"stack", "schedule", "new"}
 
+	final = append(final, "--output", "json")
+
 	final = append(final, "--yes")
 
 	if o.AutoRemediate {
@@ -17188,10 +17124,6 @@ func (a *API) StackScheduleNew(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -17284,10 +17216,6 @@ func (a *API) StackScheduleRemove(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -17395,10 +17323,6 @@ func (a *API) StackSelect(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
-	}
-
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -17494,10 +17418,6 @@ func (a *API) StackTagGet(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -17684,10 +17604,6 @@ func (a *API) StackTagRemove(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
-	}
-
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -17782,10 +17698,6 @@ func (a *API) StackTagSet(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -17886,10 +17798,6 @@ func (a *API) StackUnselect(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
-	}
-
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -17973,10 +17881,6 @@ func (a *API) StackWebhook(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -18064,10 +17968,6 @@ func (a *API) StackWebhookDelivery(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
-	}
-
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -18134,6 +18034,8 @@ func (a *API) StackWebhookDeliveryList(
 
 	final := []string{"stack", "webhook", "delivery", "list"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -18164,10 +18066,6 @@ func (a *API) StackWebhookDeliveryList(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -18245,6 +18143,8 @@ func (a *API) StackWebhookDeliveryRedeliver(
 
 	final := []string{"stack", "webhook", "delivery", "redeliver"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -18271,10 +18171,6 @@ func (a *API) StackWebhookDeliveryRedeliver(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -18353,6 +18249,8 @@ func (a *API) StackWebhookEdit(
 
 	final := []string{"stack", "webhook", "edit"}
 
+	final = append(final, "--output", "json")
+
 	if o.Active {
 		final = append(final, "--active")
 	}
@@ -18399,10 +18297,6 @@ func (a *API) StackWebhookEdit(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -18491,6 +18385,8 @@ func (a *API) StackWebhookGet(
 
 	final := []string{"stack", "webhook", "get"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -18517,10 +18413,6 @@ func (a *API) StackWebhookGet(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -18593,6 +18485,8 @@ func (a *API) StackWebhookList(
 
 	final := []string{"stack", "webhook", "list"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -18619,10 +18513,6 @@ func (a *API) StackWebhookList(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -18694,6 +18584,8 @@ func (a *API) StackWebhookNew(
 
 	final := []string{"stack", "webhook", "new"}
 
+	final = append(final, "--output", "json")
+
 	final = append(final, "--yes")
 
 	if o.Active {
@@ -18742,10 +18634,6 @@ func (a *API) StackWebhookNew(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -18826,6 +18714,8 @@ func (a *API) StackWebhookPing(
 
 	final := []string{"stack", "webhook", "ping"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -18852,10 +18742,6 @@ func (a *API) StackWebhookPing(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -18958,10 +18844,6 @@ func (a *API) StackWebhookRemove(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
