@@ -37,7 +37,7 @@ class History:
 
 
 def read_history(reports: Iterable[Path], profile: str) -> History:
-    """Read successful invocations, keeping filtered runs out of whole-package costs.
+    """Read completed tests, keeping filtered/incomplete runs out of package costs.
 
     Legacy reports bootstrap estimates until context-labelled observations exist.
     Bad or interrupted reports must never prevent CI from scheduling current tests.
@@ -55,9 +55,7 @@ def read_history(reports: Iterable[Path], profile: str) -> History:
             if manifest is not None and not isinstance(manifest, dict):
                 raise ValueError("invalid invocation manifest")
             if manifest and (
-                manifest["profile"] != profile
-                or manifest["attempt"] != 1
-                or manifest.get("returncode") != 0
+                manifest["profile"] != profile or manifest["attempt"] != 1
             ):
                 continue
             events = [
@@ -73,7 +71,9 @@ def read_history(reports: Iterable[Path], profile: str) -> History:
                     or float(event["Elapsed"]) < 0
                 ):
                     raise ValueError("invalid elapsed time")
-            # Failed packages and interrupted executions don't measure completed work.
+            # Only completed packages calibrate execution/setup costs. Successful
+            # individual tests remain useful even if another test fails or times
+            # out; discarding them would leave an oversized package stuck whole.
             passed = {
                 e["Package"]
                 for e in events
@@ -82,7 +82,7 @@ def read_history(reports: Iterable[Path], profile: str) -> History:
             starts, pauses, paused, finishes, durations = {}, {}, {}, {}, {}
             for event in events:
                 package = event.get("Package")
-                if package not in passed:
+                if not package:
                     continue
                 test = event.get("Test", "")
                 action = event.get("Action")
@@ -273,9 +273,13 @@ def plan(
     fallback = statistics.median(history.packages.values()) if history.packages else 1.0
 
     def execution_cost(package):
-        if package in history.scale and history.tests.get(package):
+        if history.tests.get(package) and (
+            package in history.scale or package not in history.packages
+        ):
             durations = history.tests[package]
-            return history.setup.get(package, 0) + history.scale[package] * test_cost(
+            return history.setup.get(package, 0) + history.scale.get(
+                package, 1
+            ) * test_cost(
                 list(durations),
                 durations,
                 history.parallel.get(package, set()),
@@ -309,6 +313,10 @@ def plan(
         setup = history.overhead.get(whole.package, 0) + history.setup.get(
             whole.package, max(0, execution - raw)
         )
+        # Discovery can reveal new tests (or remove old ones). Compare splits
+        # against the same current inventory, not the historical subset.
+        whole.seconds = setup + scale * raw
+        buckets = coalesce(assign(work, count, package_parallelism))
         best_work, best_buckets = work, buckets
         for splits in range(2, min(count, len(names)) + 1):
             groups = assign(

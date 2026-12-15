@@ -41,7 +41,10 @@ them together when uploading, caching, or copying results. The metadata records 
 execution profile, actual selection, attempt, parallelism, wall time, and exit status.
 Filtered package timings are never treated as full-package observations.
 
-Successful first attempts feed the model. Top-level test intervals include their
+Completed tests from first attempts feed the model, including successful tests in
+failed or interrupted packages. Only completed packages calibrate execution/setup
+costs. Context is written before launching tests so timeouts retain useful feedback.
+Top-level test intervals include their
 parallel descendants and exclude their own pause wait. Observed package execution
 calibrates a serial/parallel model; invocation overhead and residual package setup
 are charged for each fragment. This lets fragment observations update estimates
@@ -51,7 +54,11 @@ resources, and cold caches can still make predictions inaccurate.
 Context-labelled observations take precedence over legacy observations for each
 measurement. Legacy JSON bootstraps the model during migration, but lacks platform
 and selection context. Missing or malformed history must not prevent tests from
-running. CI retains roughly seven days of reports. Planning restarts from whole
+running. CI retains roughly seven days of reports. The planner only restores timing
+caches; the collector saves a new immutable cache for each run attempt. A full rerun
+therefore replans using the previous attempt's results, rather than restoring a
+cached planner input. Retrying failed jobs alone does not regenerate the matrix.
+Planning restarts from whole
 packages each time, so previously split packages can merge again without manual
 configuration.
 

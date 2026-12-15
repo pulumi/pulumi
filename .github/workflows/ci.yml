@@ -122,10 +122,10 @@ jobs:
             .gocache.tmp
       - name: Test CI matrix partitioning
         run: python3 -m unittest discover -s scripts -p "test_ci_matrix.py"
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: test-results
-          key: read-gotestsum-timing-${{ github.run_number }}
+          key: gotestsum-timing-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: gotestsum-timing-
       - name: build matrix
         id: matrix
@@ -463,7 +463,7 @@ jobs:
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: test-results
-          key: gotestsum-timing-${{ github.run_number }}
+          key: gotestsum-timing-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: gotestsum-timing-
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
         continue-on-error: true

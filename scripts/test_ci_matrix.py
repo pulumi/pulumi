@@ -210,7 +210,7 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(history.tests, {"p": {"TestA": 10}})
         self.assertEqual(history.scale, {"p": 1})
 
-    def test_ignore_retries_failures_and_malformed_data(self):
+    def test_keep_completed_tests_from_incomplete_packages(self):
         reports = [
             self.report("retry", self.events(), self.manifest(attempt=2)),
             self.report(
@@ -222,8 +222,24 @@ class HistoryTests(unittest.TestCase):
         reports[-1].write_text("not json")
         with contextlib.redirect_stderr(io.StringIO()):
             history = read_history(reports, "linux")
-        self.assertEqual(history.tests, {})
+        self.assertEqual(history.tests, {"p": {"TestA": 1}})
         self.assertEqual(history.packages, {})
+        self.assertEqual(history.scale, {})
+
+    def test_incomplete_context_can_trigger_split(self):
+        events = [
+            {"Package": "p", "Test": test, "Action": "pass", "Elapsed": 100}
+            for test in ("TestA", "TestB")
+        ]
+        report = self.report(
+            "partial", events, self.manifest(returncode=None, wall_seconds=0)
+        )
+        history = read_history([report], "linux")
+        buckets = plan(["p"], 2, history, lambda _: ["TestA", "TestB", "TestNew"])
+        self.assertEqual(len(buckets), 2)
+        self.assertTrue(all(w.tests is not None for b in buckets for w in b))
+        self.assertEqual(history.overhead, {})
+        self.assertEqual(read_history([report], "windows").tests, {})
 
     def test_descendants_and_pause_wait(self):
         def event(action, test, time, **extra):

@@ -101,10 +101,23 @@ else:
 
 if not dryrun:
     invocation_start = time.monotonic()
-    returncode = 0
+    returncode = None
+    manifest = None
+    if json_file is not None and os.environ.get("PULUMI_TEST_PROFILE"):
+        manifest = {
+            **json.loads(os.environ["PULUMI_TEST_SELECTION"]),
+            "profile": os.environ["PULUMI_TEST_PROFILE"],
+            "attempt": int(os.environ.get("PULUMI_TEST_ATTEMPT", "1")),
+            "parallelism": int(os.environ.get("GO_TEST_PARALLELISM", "8")),
+            "wall_seconds": 0,
+            "returncode": None,
+        }
+        # Preserve context even when a runner timeout kills us before finally.
+        pathlib.Path(json_file).with_suffix(".meta").write_text(json.dumps(manifest), encoding="utf-8")
     try:
         print("Running: " + ' '.join(args))
         sp.check_call(args, shell=False)
+        returncode = 0
         print("Completed: " + ' '.join(args))
     except sp.CalledProcessError as e:
         returncode = e.returncode
@@ -134,16 +147,9 @@ if not dryrun:
                 print(json_err, file=sys.stderr)
         raise e
     finally:
-        if json_file is not None and os.environ.get("PULUMI_TEST_PROFILE"):
-            selection = json.loads(os.environ["PULUMI_TEST_SELECTION"])
-            manifest = {
-                **selection,
-                "profile": os.environ["PULUMI_TEST_PROFILE"],
-                "attempt": int(os.environ.get("PULUMI_TEST_ATTEMPT", "1")),
-                "parallelism": int(os.environ.get("GO_TEST_PARALLELISM", "8")),
-                "wall_seconds": time.monotonic() - invocation_start + float(os.environ.get("PULUMI_TEST_PREPARATION_SECONDS", "0")),
-                "returncode": returncode,
-            }
+        if manifest is not None:
+            manifest["wall_seconds"] = time.monotonic() - invocation_start + float(os.environ.get("PULUMI_TEST_PREPARATION_SECONDS", "0"))
+            manifest["returncode"] = returncode
             pathlib.Path(json_file).with_suffix(".meta").write_text(json.dumps(manifest), encoding="utf-8")
 else:
     print("Would have run: " + ' '.join(args))
