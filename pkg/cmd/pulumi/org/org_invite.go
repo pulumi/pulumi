@@ -169,19 +169,15 @@ func defaultOrgInviteClientFactory(ctx context.Context, orgFlag string) (orgInvi
 		return orgInviteTarget{}, err
 	}
 
-	org := orgFlag
-	if org == "" {
-		if org, err = cloudBackend.GetDefaultOrg(ctx); err != nil {
+	defaultOrg := ""
+	if orgFlag == "" {
+		if defaultOrg, err = cloudBackend.GetDefaultOrg(ctx); err != nil {
 			return orgInviteTarget{}, err
 		}
 	}
-	if org == "" || org == userName {
-		return orgInviteTarget{}, errors.New(
-			"pass --org, or set a default organization with `pulumi org set-default`; " +
-				"you can't invite people to your personal account")
-	}
-	if !slices.Contains(orgs, org) {
-		return orgInviteTarget{}, fmt.Errorf("user %s is not a member of organization %s", userName, org)
+	org, err := resolveOrgInviteOrg(orgFlag, defaultOrg, userName, orgs)
+	if err != nil {
+		return orgInviteTarget{}, err
 	}
 
 	membersURL := client.CloudConsoleURL(cloudBackend.CloudURL(), org, "members")
@@ -189,6 +185,23 @@ func defaultOrgInviteClientFactory(ctx context.Context, orgFlag string) (orgInvi
 		membersURL = "the organization's Members page in Pulumi Cloud"
 	}
 	return orgInviteTarget{client: cloudBackend.Client(), org: org, membersURL: membersURL}, nil
+}
+
+// resolveOrgInviteOrg picks the organization to invite people to. A personal account is a Free organization, so
+// naming it with --org is allowed and Pulumi Cloud explains the plan limit; only falling back to it by default is
+// refused, since that's rarely the organization the user meant.
+func resolveOrgInviteOrg(orgFlag, defaultOrg, userName string, orgs []string) (string, error) {
+	org := orgFlag
+	if org == "" {
+		if defaultOrg == "" || defaultOrg == userName {
+			return "", errors.New("pass --org, or set a default organization with `pulumi org set-default`")
+		}
+		org = defaultOrg
+	}
+	if !slices.Contains(orgs, org) {
+		return "", fmt.Errorf("user %s is not a member of organization %s", userName, org)
+	}
+	return org, nil
 }
 
 // orgInviteResult is the final state of a run, rendered as text or JSON.

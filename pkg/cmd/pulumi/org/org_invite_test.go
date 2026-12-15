@@ -245,3 +245,36 @@ func TestOrgInvite_OtherPaymentRequiredHasNoTrialHint(t *testing.T) {
 
 	require.EqualError(t, err, "creating invitation for alice@example.com: [402] payment required")
 }
+
+func TestResolveOrgInviteOrg(t *testing.T) {
+	t.Parallel()
+
+	orgs := []string{"alice", "acme"}
+	cases := []struct {
+		name, orgFlag, defaultOrg string
+		want, wantErr             string
+	}{
+		{name: "flag", orgFlag: "acme", want: "acme"},
+		{name: "personal account by flag", orgFlag: "alice", want: "alice"},
+		{name: "default", defaultOrg: "acme", want: "acme"},
+		{
+			name: "personal account by default", defaultOrg: "alice",
+			wantErr: "pass --org, or set a default organization with `pulumi org set-default`",
+		},
+		{name: "no default", wantErr: "pass --org, or set a default organization with `pulumi org set-default`"},
+		{name: "not a member", orgFlag: "other", wantErr: "user alice is not a member of organization other"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := resolveOrgInviteOrg(tc.orgFlag, tc.defaultOrg, "alice", orgs)
+			if tc.wantErr != "" {
+				require.EqualError(t, err, tc.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}
