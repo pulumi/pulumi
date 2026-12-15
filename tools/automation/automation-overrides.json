@@ -62,11 +62,11 @@
             }
         },
         {
-            "path": ["stack", "ls"],
+            "path": ["stack", "list"],
             "propagate": false,
-            "exclude": true,
             "flags": {
-                "json": { "omit": true, "preset": true }
+                "output": { "omit": true, "preset": "json" },
+                "json": { "omit": true }
             }
         },
         {
@@ -86,11 +86,11 @@
             }
         },
         {
-            "path": ["stack", "tag", "ls"],
+            "path": ["stack", "tag", "list"],
             "propagate": false,
-            "exclude": true,
             "flags": {
-                "json": { "omit": true, "preset": true }
+                "output": { "omit": true, "preset": "json" },
+                "json": { "omit": true }
             }
         },
         {

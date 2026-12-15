@@ -14073,6 +14073,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -14117,10 +14119,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -14143,10 +14141,6 @@ export class API {
 
         if (options.all) {
             __flags.push("--all");
-        }
-
-        if (options.json) {
-            __flags.push("--json");
         }
 
         if (options.organization != null) {
@@ -15536,6 +15530,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -15580,10 +15576,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showIds) {
             __flags.push("--show-ids");
         }
@@ -15602,10 +15594,6 @@ export class API {
 
         if (options.stack != null) {
             __flags.push("--stack", "" + options.stack);
-        }
-
-        if (options.json) {
-            __flags.push("--json");
         }
 
         __final.push(...__flags);
@@ -24424,8 +24412,6 @@ export interface PulumiStackListOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -24438,8 +24424,6 @@ export interface PulumiStackListOptions extends BaseOptions {
     stack?: string;
     /** List all stacks instead of just stacks for the current project */
     all?: boolean;
-    /** Emit output as JSON (alias for --output=json) */
-    json?: boolean;
     /** Filter returned stacks to those in a specific organization */
     organization?: string;
     /** Filter returned stacks to those with a specific project name */
@@ -25063,8 +25047,6 @@ export interface PulumiStackTagListOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Display each resource's provider-assigned unique ID */
     showIds?: boolean;
     /** Display only the stack name */
@@ -25075,8 +25057,6 @@ export interface PulumiStackTagListOptions extends BaseOptions {
     showUrns?: boolean;
     /** The name of the stack to operate on. Defaults to the current stack */
     stack?: string;
-    /** Emit output as JSON (alias for --output=json) */
-    json?: boolean;
 }
 
 /** Options for the `pulumi stack tag remove` command. */

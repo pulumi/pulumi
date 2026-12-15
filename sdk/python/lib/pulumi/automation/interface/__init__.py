@@ -15773,14 +15773,12 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
         show_urns: bool = False,
         stack: Optional[str] = None,
         all: bool = False,
-        json: bool = False,
         organization: Optional[str] = None,
         project: Optional[str] = None,
         tag: Optional[str] = None,
@@ -15802,14 +15800,12 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
         :param show_urns: Display each resource's Pulumi-assigned globally unique URN
         :param stack: The name of the stack to operate on. Defaults to the current stack
         :param all: List all stacks instead of just stacks for the current project
-        :param json: Emit output as JSON (alias for --output=json)
         :param organization: Filter returned stacks to those in a specific organization
         :param project: Filter returned stacks to those with a specific project name
         :param tag: Filter returned stacks to those in a specific tag (tag-name or tag-name=tag-value)
@@ -15821,6 +15817,7 @@ class API:
         __final.append("stack")
         __final.append("list")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -15843,8 +15840,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -15857,8 +15852,6 @@ class API:
             __flags.extend(["--stack", str(stack)])
         if all:
             __flags.append("--all")
-        if json:
-            __flags.append("--json")
         if organization is not None:
             __flags.extend(["--organization", str(organization)])
         if project is not None:
@@ -17417,13 +17410,11 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         show_ids: bool = False,
         show_name: bool = False,
         show_secrets: bool = False,
         show_urns: bool = False,
         stack: Optional[str] = None,
-        json: bool = False,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -17442,13 +17433,11 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param show_ids: Display each resource's provider-assigned unique ID
         :param show_name: Display only the stack name
         :param show_secrets: Display stack outputs which are marked as secret in plaintext
         :param show_urns: Display each resource's Pulumi-assigned globally unique URN
         :param stack: The name of the stack to operate on. Defaults to the current stack
-        :param json: Emit output as JSON (alias for --output=json)
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -17458,6 +17447,7 @@ class API:
         __final.append("tag")
         __final.append("list")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -17480,8 +17470,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_ids:
             __flags.append("--show-ids")
         if show_name:
@@ -17492,8 +17480,6 @@ class API:
             __flags.append("--show-urns")
         if stack is not None:
             __flags.extend(["--stack", str(stack)])
-        if json:
-            __flags.append("--json")
         __final.extend(__flags)
         __arguments: list[str] = []
         if __arguments:
