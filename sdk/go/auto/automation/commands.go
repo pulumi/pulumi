@@ -14150,6 +14150,8 @@ func (a *API) PolicyComplianceList(
 
 	final := []string{"policy", "compliance", "list"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -14188,10 +14190,6 @@ func (a *API) PolicyComplianceList(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -14239,6 +14237,8 @@ func (a *API) PolicyDisable(
 
 	final := []string{"policy", "disable"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -14265,10 +14265,6 @@ func (a *API) PolicyDisable(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.PolicyGroup != "" {
@@ -14334,6 +14330,8 @@ func (a *API) PolicyEnable(
 
 	final := []string{"policy", "enable"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -14364,10 +14362,6 @@ func (a *API) PolicyEnable(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.PolicyGroup != "" {
@@ -14818,6 +14812,8 @@ func (a *API) PolicyExceptionApprovalGet(
 
 	final := []string{"policy", "exception", "approval", "get"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -14848,10 +14844,6 @@ func (a *API) PolicyExceptionApprovalGet(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -14903,6 +14895,8 @@ func (a *API) PolicyExceptionApprovalList(
 
 	final := []string{"policy", "exception", "approval", "list"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -14933,10 +14927,6 @@ func (a *API) PolicyExceptionApprovalList(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -14984,6 +14974,8 @@ func (a *API) PolicyExceptionApprovalLog(
 
 	final := []string{"policy", "exception", "approval", "log"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -15014,10 +15006,6 @@ func (a *API) PolicyExceptionApprovalLog(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -15152,6 +15140,8 @@ func (a *API) PolicyExceptionGet(
 
 	final := []string{"policy", "exception", "get"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -15182,10 +15172,6 @@ func (a *API) PolicyExceptionGet(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -15241,6 +15227,8 @@ func (a *API) PolicyExceptionList(
 
 	final := []string{"policy", "exception", "list"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -15271,10 +15259,6 @@ func (a *API) PolicyExceptionList(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Policy != "" {
@@ -15362,6 +15346,8 @@ func (a *API) PolicyExceptionNew(
 
 	final := []string{"policy", "exception", "new"}
 
+	final = append(final, "--output", "json")
+
 	final = append(final, "--yes")
 
 	if o.Color != "" {
@@ -15410,10 +15396,6 @@ func (a *API) PolicyExceptionNew(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	for _, v := range o.Policy {
@@ -15493,6 +15475,8 @@ func (a *API) PolicyExceptionRemove(
 
 	final := []string{"policy", "exception", "remove"}
 
+	final = append(final, "--output", "json")
+
 	final = append(final, "--yes")
 
 	if o.Color != "" {
@@ -15525,10 +15509,6 @@ func (a *API) PolicyExceptionRemove(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -15588,6 +15568,8 @@ func (a *API) PolicyGet(
 
 	final := []string{"policy", "get"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -15614,10 +15596,6 @@ func (a *API) PolicyGet(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -15690,6 +15668,8 @@ func (a *API) PolicyGroupGet(
 
 	final := []string{"policy", "group", "get"}
 
+	final = append(final, "--output", "json")
+
 	if o.Accounts {
 		final = append(final, "--accounts")
 	}
@@ -15732,10 +15712,6 @@ func (a *API) PolicyGroupGet(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -15801,6 +15777,8 @@ func (a *API) PolicyGroupList(
 
 	final := []string{"policy", "group", "list"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -15811,10 +15789,6 @@ func (a *API) PolicyGroupList(
 
 	if o.FullyQualifyStackNames {
 		final = append(final, "--fully-qualify-stack-names")
-	}
-
-	if o.Json {
-		final = append(final, "--json")
 	}
 
 	if o.Logflow {
@@ -15831,10 +15805,6 @@ func (a *API) PolicyGroupList(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -15916,6 +15886,8 @@ func (a *API) PolicyGroupNew(
 
 	final := []string{"policy", "group", "new"}
 
+	final = append(final, "--output", "json")
+
 	final = append(final, "--yes")
 
 	if o.AccountRule != "" {
@@ -15964,10 +15936,6 @@ func (a *API) PolicyGroupNew(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -16028,6 +15996,8 @@ func (a *API) PolicyGroupRemove(
 
 	final := []string{"policy", "group", "remove"}
 
+	final = append(final, "--output", "json")
+
 	final = append(final, "--yes")
 
 	if o.Color != "" {
@@ -16060,10 +16030,6 @@ func (a *API) PolicyGroupRemove(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -16262,6 +16228,8 @@ func (a *API) PolicyIssueEdit(
 
 	final := []string{"policy", "issue", "edit"}
 
+	final = append(final, "--output", "json")
+
 	if o.Assignee != "" {
 		final = append(final, "--assignee", fmt.Sprint(o.Assignee))
 	}
@@ -16296,10 +16264,6 @@ func (a *API) PolicyIssueEdit(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Priority != "" {
@@ -16503,6 +16467,8 @@ func (a *API) PolicyIssueGet(
 
 	final := []string{"policy", "issue", "get"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -16533,10 +16499,6 @@ func (a *API) PolicyIssueGet(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -16594,6 +16556,8 @@ func (a *API) PolicyIssueList(
 
 	final := []string{"policy", "issue", "list"}
 
+	final = append(final, "--output", "json")
+
 	for _, v := range o.Account {
 		final = append(final, "--account", fmt.Sprint(v))
 	}
@@ -16648,10 +16612,6 @@ func (a *API) PolicyIssueList(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	for _, v := range o.Pack {
@@ -16730,6 +16690,8 @@ func (a *API) PolicyList(
 
 	final := []string{"policy", "list"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -16740,10 +16702,6 @@ func (a *API) PolicyList(
 
 	if o.FullyQualifyStackNames {
 		final = append(final, "--fully-qualify-stack-names")
-	}
-
-	if o.Json {
-		final = append(final, "--json")
 	}
 
 	if o.Logflow {
@@ -16760,10 +16718,6 @@ func (a *API) PolicyList(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -16928,6 +16882,8 @@ func (a *API) PolicyPublish(
 
 	final := []string{"policy", "publish"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -16954,10 +16910,6 @@ func (a *API) PolicyPublish(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -17015,6 +16967,8 @@ func (a *API) PolicyRemove(
 
 	final := []string{"policy", "remove"}
 
+	final = append(final, "--output", "json")
+
 	final = append(final, "--yes")
 
 	if o.Color != "" {
@@ -17043,10 +16997,6 @@ func (a *API) PolicyRemove(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -17103,6 +17053,8 @@ func (a *API) PolicyValidateConfig(
 
 	final := []string{"policy", "validate-config"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -17131,10 +17083,6 @@ func (a *API) PolicyValidateConfig(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {

@@ -14110,7 +14110,6 @@ class API:
         count: Optional[int] = None,
         group_by: Optional[str] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -14132,7 +14131,6 @@ class API:
         :param count: Maximum number of rows to display (default: all)
         :param group_by: How to group results: stack, account, or severity
         :param org: The organization to fetch compliance results for
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -14142,6 +14140,7 @@ class API:
         __final.append("compliance")
         __final.append("list")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -14170,8 +14169,6 @@ class API:
             __flags.extend(["--group-by", str(group_by)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         if __arguments:
@@ -14275,7 +14272,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         policy_group: Optional[str] = None,
         version: Optional[str] = None,
         cwd: Optional[str] = None,
@@ -14296,7 +14292,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param policy_group: The Policy Group for which the Policy Pack will be disabled; if not specified, the default Policy Group is used
         :param version: The version of the Policy Pack that will be disabled; if not specified, any enabled version of the Policy Pack will be disabled
         :param cwd: Working directory to run the command in.
@@ -14307,6 +14302,7 @@ class API:
         __final.append("policy")
         __final.append("disable")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -14329,8 +14325,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if policy_group is not None:
             __flags.extend(["--policy-group", str(policy_group)])
         if version is not None:
@@ -14366,7 +14360,6 @@ class API:
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
         config: Optional[str] = None,
-        output: Optional[str] = None,
         policy_group: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
@@ -14387,7 +14380,6 @@ class API:
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
         :param config: The file path for the Policy Pack configuration file; ESC environments listed in its "environments" key are attached to the Policy Pack
-        :param output: Output format. Supported values are: default and json
         :param policy_group: The Policy Group for which the Policy Pack will be enabled; if not specified, the default Policy Group is used
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
@@ -14397,6 +14389,7 @@ class API:
         __final.append("policy")
         __final.append("enable")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -14421,8 +14414,6 @@ class API:
             __flags.extend(["--verbose", str(verbose)])
         if config is not None:
             __flags.extend(["--config", str(config)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if policy_group is not None:
             __flags.extend(["--policy-group", str(policy_group)])
         __final.extend(__flags)
@@ -14723,7 +14714,6 @@ class API:
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -14743,7 +14733,6 @@ class API:
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
         :param org: The organization that owns the request
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -14754,6 +14743,7 @@ class API:
         __final.append("approval")
         __final.append("get")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -14778,8 +14768,6 @@ class API:
             __flags.extend(["--verbose", str(verbose)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         __arguments.append(str(id))
@@ -14809,7 +14797,6 @@ class API:
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         status: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
@@ -14830,7 +14817,6 @@ class API:
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
         :param org: The organization that owns the request
-        :param output: Output format. Supported values are: default and json
         :param status: Only list requests with this status: open (draft, pending or ready), applied, closed, or all
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
@@ -14842,6 +14828,7 @@ class API:
         __final.append("approval")
         __final.append("list")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -14866,8 +14853,6 @@ class API:
             __flags.extend(["--verbose", str(verbose)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if status is not None:
             __flags.extend(["--status", str(status)])
         __final.extend(__flags)
@@ -14899,7 +14884,6 @@ class API:
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -14919,7 +14903,6 @@ class API:
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
         :param org: The organization that owns the request
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -14930,6 +14913,7 @@ class API:
         __final.append("approval")
         __final.append("log")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -14954,8 +14938,6 @@ class API:
             __flags.extend(["--verbose", str(verbose)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         __arguments.append(str(id))
@@ -15145,7 +15127,6 @@ class API:
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -15165,7 +15146,6 @@ class API:
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
         :param org: The organization that owns the exception
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -15175,6 +15155,7 @@ class API:
         __final.append("exception")
         __final.append("get")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -15199,8 +15180,6 @@ class API:
             __flags.extend(["--verbose", str(verbose)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         __arguments.append(str(exception_id))
@@ -15231,7 +15210,6 @@ class API:
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         policy: Optional[str] = None,
         stack: Optional[str] = None,
         status: Optional[list[str]] = None,
@@ -15254,7 +15232,6 @@ class API:
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
         :param org: The organization to list policy exceptions for
-        :param output: Output format. Supported values are: default and json
         :param policy: Only list exceptions that name this policy
         :param stack: Only list exceptions with targets in this stack, as <project>/<stack>
         :param status: Only list exceptions with this status: active (default) or removed; may be repeated
@@ -15267,6 +15244,7 @@ class API:
         __final.append("exception")
         __final.append("list")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -15291,8 +15269,6 @@ class API:
             __flags.extend(["--verbose", str(verbose)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if policy is not None:
             __flags.extend(["--policy", str(policy)])
         if stack is not None:
@@ -15334,7 +15310,6 @@ class API:
         expires_in: Optional[str] = None,
         file: Optional[str] = None,
         level: Optional[list[str]] = None,
-        output: Optional[str] = None,
         policy: Optional[list[str]] = None,
         preview: Optional[str] = None,
         reason: Optional[str] = None,
@@ -15364,7 +15339,6 @@ class API:
         :param expires_in: Expire the exception this long after it's created, in days (7d) or hours (12h); by default it never expires
         :param file: Read the exception from this JSON or YAML file, or from stdin with -; its policyPack is the default
         :param level: Only exempt violations of this enforcement level (mandatory, advisory, remediate or all); may be repeated
-        :param output: Output format. Supported values are: default and json
         :param policy: Only exempt violations of this policy; may be repeated
         :param preview: Read the violations of a preview, as --preview=<id> (default: the latest)
         :param reason: Why it's safe to exempt the violations
@@ -15380,6 +15354,7 @@ class API:
         __final.append("exception")
         __final.append("new")
         __flags = []
+        __flags.extend(["--output", "json"])
         __flags.append("--yes")
         if color is not None:
             __flags.extend(["--color", str(color)])
@@ -15413,8 +15388,6 @@ class API:
             __flags.extend(["--file", str(file)])
         for __item in level or []:
             __flags.extend(["--level", str(__item)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         for __item in policy or []:
             __flags.extend(["--policy", str(__item)])
         if preview is not None:
@@ -15458,7 +15431,6 @@ class API:
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -15478,7 +15450,6 @@ class API:
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
         :param org: The organization that owns the exception
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -15488,6 +15459,7 @@ class API:
         __final.append("exception")
         __final.append("remove")
         __flags = []
+        __flags.extend(["--output", "json"])
         __flags.append("--yes")
         if color is not None:
             __flags.extend(["--color", str(color)])
@@ -15513,8 +15485,6 @@ class API:
             __flags.extend(["--verbose", str(verbose)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         __arguments.append(str(exception_id))
@@ -15620,7 +15590,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -15639,7 +15608,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -15648,6 +15616,7 @@ class API:
         __final.append("policy")
         __final.append("get")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -15670,8 +15639,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         __arguments.append(str(policy_pack))
@@ -15707,7 +15674,6 @@ class API:
         all: bool = False,
         count: Optional[int] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         show_config: bool = False,
         source: Optional[str] = None,
         stacks: bool = False,
@@ -15733,7 +15699,6 @@ class API:
         :param all: With --stacks or --accounts, return every member you can read; mutually exclusive with --count
         :param count: With --stacks or --accounts, the maximum number of members to return (default 100)
         :param org: The organization that owns the Policy Group
-        :param output: Output format. Supported values are: default and json
         :param show_config: List each policy pack's configured policies under the pack
         :param source: With --stacks or --accounts, list only members that were added individually (explicit) or matched by the match rule (rule)
         :param stacks: List the stacks in the group that you can read, added individually or matched by its match rule
@@ -15746,6 +15711,7 @@ class API:
         __final.append("group")
         __final.append("get")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -15776,8 +15742,6 @@ class API:
             __flags.extend(["--count", str(count)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if show_config:
             __flags.append("--show-config")
         if source is not None:
@@ -15813,8 +15777,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        json: bool = False,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -15833,8 +15795,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param json: Emit output as JSON (alias for --output=json)
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -15844,6 +15804,7 @@ class API:
         __final.append("group")
         __final.append("list")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -15866,10 +15827,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if json:
-            __flags.append("--json")
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         if org_name is not None:
@@ -15905,7 +15862,6 @@ class API:
         entity_type: Optional[str] = None,
         mode: Optional[str] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         stack_rule: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
@@ -15930,7 +15886,6 @@ class API:
         :param entity_type: The type of entities: stacks or accounts
         :param mode: The enforcement mode: audit or preventative
         :param org: The organization to create the Policy Group in
-        :param output: Output format. Supported values are: default and json
         :param stack_rule: Stack match rule: tag conditions such as 'env=prod,team!=web OR owner', or a JSON expression
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
@@ -15941,6 +15896,7 @@ class API:
         __final.append("group")
         __final.append("new")
         __flags = []
+        __flags.extend(["--output", "json"])
         __flags.append("--yes")
         if color is not None:
             __flags.extend(["--color", str(color)])
@@ -15974,8 +15930,6 @@ class API:
             __flags.extend(["--mode", str(mode)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if stack_rule is not None:
             __flags.extend(["--stack-rule", str(stack_rule)])
         __final.extend(__flags)
@@ -16008,7 +15962,6 @@ class API:
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -16028,7 +15981,6 @@ class API:
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
         :param org: The organization that owns the Policy Group
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -16038,6 +15990,7 @@ class API:
         __final.append("group")
         __final.append("remove")
         __flags = []
+        __flags.extend(["--output", "json"])
         __flags.append("--yes")
         if color is not None:
             __flags.extend(["--color", str(color)])
@@ -16063,8 +16016,6 @@ class API:
             __flags.extend(["--verbose", str(verbose)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         __arguments.append(str(name))
@@ -16175,7 +16126,6 @@ class API:
         verbose: Optional[int] = None,
         assignee: Optional[str] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         priority: Optional[str] = None,
         status: Optional[str] = None,
         unassign: bool = False,
@@ -16199,7 +16149,6 @@ class API:
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
         :param assignee: Assign to the Pulumi login of an organization member
         :param org: The organization that owns the issue
-        :param output: Output format. Supported values are: default and json
         :param priority: Set the priority (p0, p1, p2, p3, p4)
         :param status: Set the status (open, in_progress, ignored)
         :param unassign: Clear the assignee
@@ -16212,6 +16161,7 @@ class API:
         __final.append("issue")
         __final.append("edit")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -16238,8 +16188,6 @@ class API:
             __flags.extend(["--assignee", str(assignee)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if priority is not None:
             __flags.extend(["--priority", str(priority)])
         if status is not None:
@@ -16412,7 +16360,6 @@ class API:
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -16432,7 +16379,6 @@ class API:
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
         :param org: The organization that owns the issue
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -16442,6 +16388,7 @@ class API:
         __final.append("issue")
         __final.append("get")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -16466,8 +16413,6 @@ class API:
             __flags.extend(["--verbose", str(verbose)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         __arguments.append(str(issue_id))
@@ -16503,7 +16448,6 @@ class API:
         count: Optional[int] = None,
         group: Optional[list[str]] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         pack: Optional[list[str]] = None,
         policy: Optional[list[str]] = None,
         priority: Optional[list[str]] = None,
@@ -16538,7 +16482,6 @@ class API:
         :param count: Maximum number of issues to return (default 100)
         :param group: Filter by policy group (repeatable)
         :param org: The organization to list policy issues for
-        :param output: Output format. Supported values are: default and json
         :param pack: Filter by policy pack (repeatable)
         :param policy: Filter by policy name (repeatable)
         :param priority: Filter by priority (repeatable). One of: p0, p1, p2, p3, p4
@@ -16557,6 +16500,7 @@ class API:
         __final.append("issue")
         __final.append("list")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -16593,8 +16537,6 @@ class API:
             __flags.extend(["--group", str(__item)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         for __item in pack or []:
             __flags.extend(["--pack", str(__item)])
         for __item in policy or []:
@@ -16716,8 +16658,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        json: bool = False,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -16736,8 +16676,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param json: Emit output as JSON (alias for --output=json)
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -16746,6 +16684,7 @@ class API:
         __final.append("policy")
         __final.append("list")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -16768,10 +16707,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if json:
-            __flags.append("--json")
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         if org_name is not None:
@@ -16900,7 +16835,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -16919,7 +16853,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -16928,6 +16861,7 @@ class API:
         __final.append("policy")
         __final.append("publish")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -16950,8 +16884,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         if org_name is not None:
@@ -16983,7 +16915,6 @@ class API:
         tracing: Optional[str] = None,
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -17002,7 +16933,6 @@ class API:
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -17011,6 +16941,7 @@ class API:
         __final.append("policy")
         __final.append("remove")
         __flags = []
+        __flags.extend(["--output", "json"])
         __flags.append("--yes")
         if color is not None:
             __flags.extend(["--color", str(color)])
@@ -17034,8 +16965,6 @@ class API:
             __flags.extend(["--tracing-header", str(tracing_header)])
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         __arguments.append(str(policy_pack))
@@ -17068,7 +16997,6 @@ class API:
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
         config: str,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -17088,7 +17016,6 @@ class API:
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
         :param config: The file path for the Policy Pack configuration file
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -17097,6 +17024,7 @@ class API:
         __final.append("policy")
         __final.append("validate-config")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -17120,8 +17048,6 @@ class API:
         if verbose is not None:
             __flags.extend(["--verbose", str(verbose)])
         __flags.extend(["--config", str(config)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         __arguments.append(str(policy_pack))

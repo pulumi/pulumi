@@ -12518,6 +12518,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -12572,10 +12574,6 @@ export class API {
 
         if (options.org != null) {
             __flags.push("--org", "" + options.org);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         __final.push(...__flags);
@@ -12660,6 +12658,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -12704,10 +12704,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.policyGroup != null) {
             __flags.push("--policy-group", "" + options.policyGroup);
         }
@@ -12735,6 +12731,8 @@ export class API {
         __final.push("enable");
 
         const __flags: string[] = [];
+
+        __flags.push("--output", "" + "json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -12782,10 +12780,6 @@ export class API {
 
         if (options.config != null) {
             __flags.push("--config", "" + options.config);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.policyGroup != null) {
@@ -13054,6 +13048,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -13100,10 +13096,6 @@ export class API {
 
         if (options.org != null) {
             __flags.push("--org", "" + options.org);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         __final.push(...__flags);
@@ -13128,6 +13120,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -13174,10 +13168,6 @@ export class API {
 
         if (options.org != null) {
             __flags.push("--org", "" + options.org);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.status != null) {
@@ -13205,6 +13195,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -13251,10 +13243,6 @@ export class API {
 
         if (options.org != null) {
             __flags.push("--org", "" + options.org);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         __final.push(...__flags);
@@ -13415,6 +13403,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -13461,10 +13451,6 @@ export class API {
 
         if (options.org != null) {
             __flags.push("--org", "" + options.org);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         __final.push(...__flags);
@@ -13488,6 +13474,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -13534,10 +13522,6 @@ export class API {
 
         if (options.org != null) {
             __flags.push("--org", "" + options.org);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.policy != null) {
@@ -13577,6 +13561,7 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
         __flags.push("--yes");
 
         if (options.color != null) {
@@ -13645,10 +13630,6 @@ export class API {
             }
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         for (const __item of options.policy ?? []) {
             if (__item != null) {
                 __flags.push("--policy", "" + __item);
@@ -13702,6 +13683,7 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
         __flags.push("--yes");
 
         if (options.color != null) {
@@ -13750,10 +13732,6 @@ export class API {
 
         if (options.org != null) {
             __flags.push("--org", "" + options.org);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         __final.push(...__flags);
@@ -13839,6 +13817,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -13883,10 +13863,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         __final.push(...__flags);
 
         const __arguments: string[] = [];
@@ -13910,6 +13886,8 @@ export class API {
         __final.push("get");
 
         const __flags: string[] = [];
+
+        __flags.push("--output", "" + "json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -13971,10 +13949,6 @@ export class API {
             __flags.push("--org", "" + options.org);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.showConfig) {
             __flags.push("--show-config");
         }
@@ -14007,6 +13981,8 @@ export class API {
         __final.push("list");
 
         const __flags: string[] = [];
+
+        __flags.push("--output", "" + "json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -14052,14 +14028,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.json) {
-            __flags.push("--json");
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         __final.push(...__flags);
 
         const __arguments: string[] = [];
@@ -14083,6 +14051,7 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
         __flags.push("--yes");
 
         if (options.color != null) {
@@ -14149,10 +14118,6 @@ export class API {
             __flags.push("--org", "" + options.org);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.stackRule != null) {
             __flags.push("--stack-rule", "" + options.stackRule);
         }
@@ -14178,6 +14143,7 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
         __flags.push("--yes");
 
         if (options.color != null) {
@@ -14226,10 +14192,6 @@ export class API {
 
         if (options.org != null) {
             __flags.push("--org", "" + options.org);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         __final.push(...__flags);
@@ -14320,6 +14282,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -14370,10 +14334,6 @@ export class API {
 
         if (options.org != null) {
             __flags.push("--org", "" + options.org);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.priority != null) {
@@ -14557,6 +14517,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -14605,10 +14567,6 @@ export class API {
             __flags.push("--org", "" + options.org);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         __final.push(...__flags);
 
         const __arguments: string[] = [];
@@ -14629,6 +14587,8 @@ export class API {
         __final.push("list");
 
         const __flags: string[] = [];
+
+        __flags.push("--output", "" + "json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -14706,10 +14666,6 @@ export class API {
 
         if (options.org != null) {
             __flags.push("--org", "" + options.org);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         for (const __item of options.pack ?? []) {
@@ -14848,6 +14804,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -14890,14 +14848,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.json) {
-            __flags.push("--json");
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         __final.push(...__flags);
@@ -15010,6 +14960,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -15054,10 +15006,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         __final.push(...__flags);
 
         const __arguments: string[] = [];
@@ -15080,6 +15028,7 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
         __flags.push("--yes");
 
         if (options.color != null) {
@@ -15126,10 +15075,6 @@ export class API {
             __flags.push("--verbose", "" + options.verbose);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         __final.push(...__flags);
 
         const __arguments: string[] = [];
@@ -15154,6 +15099,8 @@ export class API {
         __final.push("validate-config");
 
         const __flags: string[] = [];
+
+        __flags.push("--output", "" + "json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -15200,10 +15147,6 @@ export class API {
         }
 
         __flags.push("--config", "" + options.config);
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
 
         __final.push(...__flags);
 
@@ -22778,8 +22721,6 @@ export interface PulumiPolicyComplianceListOptions extends BaseOptions {
     groupBy?: string;
     /** The organization to fetch compliance results for */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi policy disable` command. */
@@ -22806,8 +22747,6 @@ export interface PulumiPolicyDisableOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** The Policy Group for which the Policy Pack will be disabled; if not specified, the default Policy Group is used */
     policyGroup?: string;
     /** The version of the Policy Pack that will be disabled; if not specified, any enabled version of the Policy Pack will be disabled */
@@ -22840,8 +22779,6 @@ export interface PulumiPolicyEnableOptions extends BaseOptions {
     verbose?: number;
     /** The file path for the Policy Pack configuration file; ESC environments listed in its "environments" key are attached to the Policy Pack */
     config?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** The Policy Group for which the Policy Pack will be enabled; if not specified, the default Policy Group is used */
     policyGroup?: string;
 }
@@ -23016,8 +22953,6 @@ export interface PulumiPolicyExceptionApprovalGetOptions extends BaseOptions {
     verbose?: number;
     /** The organization that owns the request */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi policy exception approval list` command. */
@@ -23046,8 +22981,6 @@ export interface PulumiPolicyExceptionApprovalListOptions extends BaseOptions {
     verbose?: number;
     /** The organization that owns the request */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Only list requests with this status: open (draft, pending or ready), applied, closed, or all */
     status?: string;
 }
@@ -23078,8 +23011,6 @@ export interface PulumiPolicyExceptionApprovalLogOptions extends BaseOptions {
     verbose?: number;
     /** The organization that owns the request */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi policy exception approval unapprove` command. */
@@ -23136,8 +23067,6 @@ export interface PulumiPolicyExceptionGetOptions extends BaseOptions {
     verbose?: number;
     /** The organization that owns the exception */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi policy exception list` command. */
@@ -23166,8 +23095,6 @@ export interface PulumiPolicyExceptionListOptions extends BaseOptions {
     verbose?: number;
     /** The organization to list policy exceptions for */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Only list exceptions that name this policy */
     policy?: string;
     /** Only list exceptions with targets in this stack, as <project>/<stack> */
@@ -23210,8 +23137,6 @@ export interface PulumiPolicyExceptionNewOptions extends BaseOptions {
     file?: string;
     /** Only exempt violations of this enforcement level (mandatory, advisory, remediate or all); may be repeated */
     level?: string[];
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Only exempt violations of this policy; may be repeated */
     policy?: string[];
     /** Read the violations of a preview, as --preview=<id> (default: the latest) */
@@ -23252,8 +23177,6 @@ export interface PulumiPolicyExceptionRemoveOptions extends BaseOptions {
     verbose?: number;
     /** The organization that owns the exception */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi policy get` command. */
@@ -23280,8 +23203,6 @@ export interface PulumiPolicyGetOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi policy group get` command. */
@@ -23316,8 +23237,6 @@ export interface PulumiPolicyGroupGetOptions extends BaseOptions {
     count?: number;
     /** The organization that owns the Policy Group */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** List each policy pack's configured policies under the pack */
     showConfig?: boolean;
     /** With --stacks or --accounts, list only members that were added individually (explicit) or matched by the match rule (rule) */
@@ -23350,10 +23269,6 @@ export interface PulumiPolicyGroupListOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Emit output as JSON (alias for --output=json) */
-    json?: boolean;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi policy group new` command. */
@@ -23390,8 +23305,6 @@ export interface PulumiPolicyGroupNewOptions extends BaseOptions {
     mode?: string;
     /** The organization to create the Policy Group in */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Stack match rule: tag conditions such as 'env=prod,team!=web OR owner', or a JSON expression */
     stackRule?: string;
 }
@@ -23422,8 +23335,6 @@ export interface PulumiPolicyGroupRemoveOptions extends BaseOptions {
     verbose?: number;
     /** The organization that owns the Policy Group */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi policy install` command. */
@@ -23508,8 +23419,6 @@ export interface PulumiPolicyIssueEditOptions extends BaseOptions {
     assignee?: string;
     /** The organization that owns the issue */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Set the priority (p0, p1, p2, p3, p4) */
     priority?: string;
     /** Set the status (open, in_progress, ignored) */
@@ -23600,8 +23509,6 @@ export interface PulumiPolicyIssueGetOptions extends BaseOptions {
     verbose?: number;
     /** The organization that owns the issue */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi policy issue list` command. */
@@ -23642,8 +23549,6 @@ export interface PulumiPolicyIssueListOptions extends BaseOptions {
     group?: string[];
     /** The organization to list policy issues for */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** Filter by policy pack (repeatable) */
     pack?: string[];
     /** Filter by policy name (repeatable) */
@@ -23688,10 +23593,6 @@ export interface PulumiPolicyListOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Emit output as JSON (alias for --output=json) */
-    json?: boolean;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi policy new` command. */
@@ -23754,8 +23655,6 @@ export interface PulumiPolicyPublishOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi policy remove` command. */
@@ -23782,8 +23681,6 @@ export interface PulumiPolicyRemoveOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi policy validate-config` command. */
@@ -23812,8 +23709,6 @@ export interface PulumiPolicyValidateConfigOptions extends BaseOptions {
     verbose?: number;
     /** The file path for the Policy Pack configuration file */
     config: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi preview` command. */
