@@ -449,14 +449,14 @@ func TestRename(t *testing.T) {
 		require.NoError(t, err, "failed to remove stack.")
 	}()
 
-	args := renameOptsToCmd(
+	args, positionals := renameOptsToCmd(
 		&optrename.Options{
 			StackName: "test-rename",
 		},
-		&stack,
 	)
 
-	assert.Equal(t, args, []string{"stack", "rename", "test-rename"})
+	assert.Equal(t, []string{"stack", "rename"}, args)
+	assert.Equal(t, []string{"test-rename"}, positionals)
 }
 
 func TestPreviewImportResources(t *testing.T) {
@@ -509,10 +509,11 @@ func TestRunPulumiCmdSyncStackFlagBeforeSeparator(t *testing.T) {
 	s, err := NewStack(ctx, "organization/testproj/teststack", ws)
 	require.NoError(t, err)
 
-	_, _, _, err = s.runPulumiCmdSync(ctx, nil, nil, "import", "--from", "converter", "--", "state.json")
+	args := []string{"import", "--message", "--", "--from", "converter"}
+	_, _, _, err = s.runPulumiCmdSync(ctx, nil, nil, args, "state.json")
 	require.NoError(t, err)
 	assert.Equal(t, []string{
-		"import", "--from", "converter",
+		"import", "--message", "--", "--from", "converter",
 		"--stack", "organization/testproj/teststack",
 		"--", "state.json",
 	}, m.capturedArgs)

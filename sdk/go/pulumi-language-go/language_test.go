@@ -155,6 +155,14 @@ var expectedFailures = map[string]string{
 
 // Add program overrides here for programs that can't yet be generated correctly due to programgen bugs.
 var programOverrides = map[string]*testingrpc.PrepareLanguageTestsRequest_ProgramOverride{
+	// config.Require panics. We override the test with one that has a defer to capture the panic and return it
+	// as an error so we can assert on it.
+	"l1-config-missing": {
+		Paths: []string{
+			filepath.Join("testdata", "overrides", "l1-config-missing"),
+			filepath.Join("testdata", "overrides", "l1-config-missing"),
+		},
+	},
 	// TODO[pulumi/pulumi#18202]: Delete this override when the programgen issue is addressed.
 	"l2-component-property-deps": {
 		Paths: []string{
