@@ -1,0 +1,4 @@
+component: cli
+kind: fix
+body: Show the temporary agent account and its claim link in `pulumi whoami` instead of reporting that no one is logged in
+time: 2026-12-15T23:33:00.293185+01:00

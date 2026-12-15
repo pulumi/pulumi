@@ -793,3 +793,60 @@ func TestCurrentWithoutAgentSignupIgnoresRejectedAgentCredentials(t *testing.T) 
 	assert.Nil(t, account)
 	assert.Equal(t, 0, signupCalls)
 }
+
+func TestCurrentWithoutNewAgentAccountReusesValidAgentCredentials(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+	t.Setenv("PULUMI_ENABLE_AUTOMATIC_AGENT_SIGNUP", "true")
+
+	signupCalls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/api/agents/signup" {
+			signupCalls++
+		}
+		rw.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(server.Close)
+
+	expiresAt := time.Now().Add(time.Hour)
+	err := workspace.StoreAgentAccount(server.URL, workspace.Account{
+		AccessToken:     "valid-agent-token",
+		Username:        "agent-user",
+		LastValidatedAt: time.Now(),
+		TokenInformation: &workspace.TokenInformation{
+			ExpiresAt: &expiresAt,
+		},
+	}, true)
+	require.NoError(t, err)
+
+	ctx := ContextWithAgentCredentialUse(ContextWithoutNewAgentAccount(t.Context()))
+	account, err := defaultLoginManager{}.currentOrSignupAgentAccount(ctx, server.URL, false, true, "codex", nil)
+	require.NoError(t, err)
+	require.NotNil(t, account)
+	assert.Equal(t, "valid-agent-token", account.AccessToken)
+	assert.True(t, AgentCredentialsUsed(ctx, server.URL))
+	assert.Equal(t, 0, signupCalls)
+}
+
+func TestCurrentWithoutNewAgentAccountNeverSignsUp(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+	t.Setenv("PULUMI_ENABLE_AUTOMATIC_AGENT_SIGNUP", "true")
+
+	signupCalls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/api/agents/signup" {
+			signupCalls++
+		}
+		rw.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(server.Close)
+
+	ctx := ContextWithoutNewAgentAccount(t.Context())
+	account, err := defaultLoginManager{}.currentOrSignupAgentAccount(ctx, server.URL, false, true, "codex", nil)
+	require.NoError(t, err)
+	assert.Nil(t, account)
+	assert.Equal(t, 0, signupCalls)
+
+	fromAgent, err := workspace.GetAgentAccount(server.URL)
+	require.NoError(t, err)
+	assert.False(t, fromAgent.HasCredential())
+}

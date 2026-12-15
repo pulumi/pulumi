@@ -54,6 +54,21 @@ func revalidatedClaim(ctx context.Context, claim workspace.AgentClaim) workspace
 	return claim
 }
 
+// ActiveClaim returns the stored claim for the shared agent account at cloudURL,
+// and whether a person can still claim that account.
+func ActiveClaim(ctx context.Context, cloudURL string, now time.Time) (workspace.AgentClaim, bool) {
+	claim, err := workspace.GetAgentClaim()
+	if err != nil {
+		slog.InfoContext(ctx, "Could not read agent claim", "err", err)
+		return workspace.AgentClaim{}, false
+	}
+	if claim.CloudURL != cloudURL {
+		return workspace.AgentClaim{}, false
+	}
+	claim = revalidatedClaim(ctx, claim)
+	return claim, claim.Active(now)
+}
+
 // MaybePrintClaimWarning reminds detected coding agents to tell the user about
 // a claim URL for shared agent credentials used by this CLI process.
 func MaybePrintClaimWarning(ctx context.Context, stderr io.Writer) {
