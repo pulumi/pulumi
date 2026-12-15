@@ -148,6 +148,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorgauditlogexport"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorgauditloglist"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorggetdefault"
+	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorginvite"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorgmember"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorgmemberedit"
 	"github.com/pulumi/pulumi/sdk/v3/go/auto/automation/optorgmemberlist"
@@ -12626,6 +12627,112 @@ func (a *API) OrgGetDefault(
 
 	if o.Verbose != 0 {
 		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	return a.run(ctx, base.BaseOptions{
+		Cwd:           o.Cwd,
+		AdditionalEnv: o.AdditionalEnv,
+		Stdout:        o.Stdout,
+		Stderr:        o.Stderr,
+		Stdin:         o.Stdin,
+	}, final)
+}
+
+// OrgInvite corresponds to `pulumi org invite`.
+//
+// [EXPERIMENTAL] Invite people to an organization by email.
+//
+// Each organization can email a limited number of invitations directly from
+// the CLI. Past that allowance, the invitations are created but not emailed:
+// the CLI prints a link, and opens your browser if it can, where you confirm
+// the send. The command doesn't wait for that.
+//
+// With --link, no email is sent: the CLI prints an invitation link for each
+// address for you to share yourself. It can only be accepted by an account
+// using that email address.
+func (a *API) OrgInvite(
+	ctx context.Context,
+	email []string,
+	opts ...optorginvite.Option,
+) (base.CommandResult, error) {
+	o := optorginvite.Options{}
+	for _, opt := range opts {
+		opt(&o)
+	}
+
+	final := []string{"org", "invite"}
+
+	if o.Color != "" {
+		final = append(final, "--color", fmt.Sprint(o.Color))
+	}
+
+	if o.DisableIntegrityChecking {
+		final = append(final, "--disable-integrity-checking")
+	}
+
+	if o.FullyQualifyStackNames {
+		final = append(final, "--fully-qualify-stack-names")
+	}
+
+	if o.Link {
+		final = append(final, "--link")
+	}
+
+	if o.Logflow {
+		final = append(final, "--logflow")
+	}
+
+	if o.Logtostderr {
+		final = append(final, "--logtostderr")
+	}
+
+	if o.Memprofilerate != 0 {
+		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.NoBrowser {
+		final = append(final, "--no-browser")
+	}
+
+	if o.Org != "" {
+		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelTraces != "" {
+		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
+	}
+
+	if o.Output != "" {
+		final = append(final, "--output", fmt.Sprint(o.Output))
+	}
+
+	if o.Profiling != "" {
+		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
+	}
+
+	if o.Role != "" {
+		final = append(final, "--role", fmt.Sprint(o.Role))
+	}
+
+	if o.Tracing != "" {
+		final = append(final, "--tracing", fmt.Sprint(o.Tracing))
+	}
+
+	if o.TracingHeader != "" {
+		final = append(final, "--tracing-header", fmt.Sprint(o.TracingHeader))
+	}
+
+	if o.Verbose != 0 {
+		final = append(final, "--verbose", fmt.Sprint(o.Verbose))
+	}
+
+	args := []string{}
+	for _, v := range email {
+		args = append(args, fmt.Sprint(v))
+	}
+	if len(args) > 0 {
+		final = append(final, "--")
+		final = append(final, args...)
 	}
 
 	return a.run(ctx, base.BaseOptions{
