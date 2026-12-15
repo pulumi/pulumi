@@ -1,0 +1,4 @@
+component: cli/new
+kind: improvement
+body: Suggest `pulumi delivery register` after `pulumi new` creates a Pulumi Delivery pipeline
+time: 2026-12-11T16:59:10.2135-06:00
