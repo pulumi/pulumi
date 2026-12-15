@@ -415,13 +415,6 @@
             }
         },
         {
-            "path": ["stack", "select"],
-            "propagate": false,
-            "flags": {
-                "stack": { "omit": true }
-            }
-        },
-        {
             "path": ["skill", "list"],
             "propagate": false,
             "flags": {
