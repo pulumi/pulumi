@@ -1,6 +1,7 @@
 env:
   ESC_ACTION_ENVIRONMENT: pulumi/github-secrets/pulumi-pulumi
   ESC_ACTION_EXPORT_ENVIRONMENT_VARIABLES: false
+# Temporary unchanged-scheduler baseline for the evaluation of PR #26156.
 name: CI
 
 permissions:
