@@ -535,13 +535,14 @@ export class LocalWorkspace implements Workspace {
      * @param stackName The stack to create.
      */
     async createStack(stackName: string): Promise<void> {
-        const args = ["stack", "init", stackName];
+        const args = ["stack", "init"];
         if (this.secretsProvider) {
             args.push("--secrets-provider", this.secretsProvider);
         }
         if (this.isRemote) {
             args.push("--no-select");
         }
+        args.push("--", stackName);
         await this.runPulumiCmd(args);
     }
 
@@ -579,7 +580,7 @@ export class LocalWorkspace implements Workspace {
             args.push("--preserve-config");
         }
 
-        args.push(stackName);
+        args.push("--", stackName);
 
         await this.runPulumiCmd(args);
     }
@@ -607,7 +608,7 @@ export class LocalWorkspace implements Workspace {
             throw new Error(`addEnvironments requires Pulumi version >= 3.95.0`);
         }
 
-        await this.runPulumiCmd(["config", "env", "add", ...environments, "--stack", stackName, "--yes"]);
+        await this.runPulumiCmd(["config", "env", "add", "--stack", stackName, "--yes", "--", ...environments]);
     }
 
     /**
@@ -651,7 +652,7 @@ export class LocalWorkspace implements Workspace {
             throw new Error(`removeEnvironments requires Pulumi version >= 3.95.0`);
         }
 
-        await this.runPulumiCmd(["config", "env", "rm", environment, "--stack", stackName, "--yes"]);
+        await this.runPulumiCmd(["config", "env", "rm", "--stack", stackName, "--yes", "--", environment]);
     }
 
     /**
@@ -671,7 +672,7 @@ export class LocalWorkspace implements Workspace {
         if (path) {
             args.push("--path");
         }
-        args.push(key, "--json", "--stack", stackName);
+        args.push("--json", "--stack", stackName, "--", key);
         const result = await this.runPulumiCmd(args);
         return JSON.parse(result.stdout);
     }
@@ -709,7 +710,7 @@ export class LocalWorkspace implements Workspace {
             args.push("--path");
         }
         const secretArg = value.secret ? "--secret" : "--plaintext";
-        args.push(key, "--stack", stackName, secretArg, "--non-interactive", "--", value.value);
+        args.push("--stack", stackName, secretArg, "--non-interactive", "--", key, value.value);
         await this.runPulumiCmd(args);
     }
 
@@ -767,10 +768,11 @@ export class LocalWorkspace implements Workspace {
      *  The key contains a path to a property in a map or list to remove
      */
     async removeConfig(stackName: string, key: string, path?: boolean): Promise<void> {
-        const args = ["config", "rm", key, "--stack", stackName];
+        const args = ["config", "rm", "--stack", stackName];
         if (path) {
             args.push("--path");
         }
+        args.push("--", key);
         await this.runPulumiCmd(args);
     }
 
@@ -791,7 +793,7 @@ export class LocalWorkspace implements Workspace {
         if (path) {
             args.push("--path");
         }
-        args.push(...keys);
+        args.push("--", ...keys);
         await this.runPulumiCmd(args);
     }
 
@@ -818,7 +820,7 @@ export class LocalWorkspace implements Workspace {
      *  The key to use for the tag lookup.
      */
     async getTag(stackName: string, key: string): Promise<string> {
-        const result = await this.runPulumiCmd(["stack", "tag", "get", key, "--stack", stackName]);
+        const result = await this.runPulumiCmd(["stack", "tag", "get", "--stack", stackName, "--", key]);
         return result.stdout.trim();
     }
 
@@ -833,7 +835,7 @@ export class LocalWorkspace implements Workspace {
      *  The tag value to set.
      */
     async setTag(stackName: string, key: string, value: string): Promise<void> {
-        await this.runPulumiCmd(["stack", "tag", "set", key, value, "--stack", stackName]);
+        await this.runPulumiCmd(["stack", "tag", "set", "--stack", stackName, "--", key, value]);
     }
 
     /**
@@ -845,7 +847,7 @@ export class LocalWorkspace implements Workspace {
      *  The tag key to remove.
      */
     async removeTag(stackName: string, key: string): Promise<void> {
-        await this.runPulumiCmd(["stack", "tag", "rm", key, "--stack", stackName]);
+        await this.runPulumiCmd(["stack", "tag", "rm", "--stack", stackName, "--", key]);
     }
 
     /**
@@ -962,7 +964,7 @@ export class LocalWorkspace implements Workspace {
      *  The kind of plugin, defaults to "resource"
      */
     async installPlugin(name: string, version: string, kind = "resource"): Promise<void> {
-        await this.runPulumiCmd(["plugin", "install", kind, name, version]);
+        await this.runPulumiCmd(["plugin", "install", "--", kind, name, version]);
     }
 
     /**
@@ -976,7 +978,7 @@ export class LocalWorkspace implements Workspace {
      *  The server to install the plugin from
      */
     async installPluginFromServer(name: string, version: string, server: string): Promise<void> {
-        await this.runPulumiCmd(["plugin", "install", "resource", name, version, "--server", server]);
+        await this.runPulumiCmd(["plugin", "install", "--server", server, "--", "resource", name, version]);
     }
 
     /**
@@ -991,14 +993,13 @@ export class LocalWorkspace implements Workspace {
      *  The kind of plugin, defaults to "resource".
      */
     async removePlugin(name?: string, versionRange?: string, kind = "resource"): Promise<void> {
-        const args = ["plugin", "rm", kind];
+        const args = ["plugin", "rm", "--yes", "--", kind];
         if (name) {
             args.push(name);
         }
         if (versionRange) {
             args.push(versionRange);
         }
-        args.push("--yes");
         await this.runPulumiCmd(args);
     }
 
@@ -1128,6 +1129,11 @@ export class LocalWorkspace implements Workspace {
         return !!this.remote;
     }
 
+    /** @internal */
+    remoteUrl(): string | undefined {
+        return this.isRemote ? this.remoteGitProgramArgs?.url : undefined;
+    }
+
     /**
      * @internal
      */
@@ -1139,10 +1145,7 @@ export class LocalWorkspace implements Workspace {
 
         args.push("--remote");
         if (this.remoteGitProgramArgs) {
-            const { url, projectPath, branch, commitHash, auth } = this.remoteGitProgramArgs;
-            if (url) {
-                args.push(url);
-            }
+            const { projectPath, branch, commitHash, auth } = this.remoteGitProgramArgs;
             if (projectPath) {
                 args.push("--remote-git-repo-dir", projectPath);
             }
