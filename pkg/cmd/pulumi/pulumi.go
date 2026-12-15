@@ -218,7 +218,9 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 	var tracingFlag string
 	var tracingHeaderFlag string
 	var otelTracesFlag string
+	var otelMetricsFlag string
 	var profiling string
+	var closeRSSProfiling func() error
 	var verbose int
 	var color string
 	var memProfileRate int
@@ -232,6 +234,12 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 
 	var cmd *cobra.Command
 	cleanup := func() {
+		if closeRSSProfiling != nil {
+			if err := closeRSSProfiling(); err != nil {
+				slog.Warn("could not finish RSS profiling", "err", err)
+			}
+		}
+
 		// Logger.Close is a no-op when autoLogger is nil.
 		if err := autoLogger.Close(); err != nil {
 			slog.Info("automatic log close error", "err", err)
@@ -423,6 +431,14 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 				}
 			}
 
+			if otelMetricsFlag != "" || profiling != "" {
+				closeRSS, err := cmdutil.InitRSSProfiling(ctx, otelMetricsFlag, profiling != "")
+				if err != nil {
+					slog.WarnContext(ctx, "could not initialize RSS profiling", "err", err)
+				}
+				closeRSSProfiling = closeRSS
+			}
+
 			if env.SkipUpdateCheck.Value() {
 				slog.InfoContext(ctx, "skipping update check")
 			} else {
@@ -497,6 +513,8 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 	cmd.PersistentFlags().StringVar(&otelTracesFlag, "otel-traces", "",
 		"Export OpenTelemetry traces to the specified endpoint. "+
 			"Use file:// for local JSON files, grpc:// or https:// for remote collectors")
+	cmd.PersistentFlags().StringVar(&otelMetricsFlag, "otel-metrics", "",
+		"Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)")
 	cmd.PersistentFlags().StringVar(&profiling, "profiling", "",
 		"Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively")
 	cmd.PersistentFlags().IntVar(&memProfileRate, "memprofilerate", 0,
