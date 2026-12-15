@@ -253,9 +253,8 @@ class LocalWorkspace(Workspace):
 
         # 3.95 added this command (https://github.com/pulumi/pulumi/releases/tag/v3.95.0)
         if ver >= VersionInfo(3, 95):
-            args = ["config", "env", "add"]
+            args = ["config", "env", "add", "--yes", "--stack", stack_name, "--"]
             args.extend(environment_names)
-            args.extend(["--yes", "--stack", stack_name])
             self._run_pulumi_cmd_sync(args)
         else:
             raise InvalidVersionError(
@@ -293,10 +292,11 @@ class LocalWorkspace(Workspace):
                 "config",
                 "env",
                 "rm",
-                environment_name,
                 "--yes",
                 "--stack",
                 stack_name,
+                "--",
+                environment_name,
             ]
             self._run_pulumi_cmd_sync(args)
         else:
@@ -311,7 +311,7 @@ class LocalWorkspace(Workspace):
         args = ["config", "get"]
         if path:
             args.append("--path")
-        args.extend([key, "--json", "--stack", stack_name])
+        args.extend(["--json", "--stack", stack_name, "--", key])
         result = self._run_pulumi_cmd_sync(args)
         val = json.loads(result.stdout)
         return ConfigValue(value=val["value"], secret=val["secret"])
@@ -338,12 +338,12 @@ class LocalWorkspace(Workspace):
         secret_arg = "--secret" if value.secret else "--plaintext"
         args.extend(
             [
-                key,
                 secret_arg,
                 "--stack",
                 stack_name,
                 "--non-interactive",
                 "--",
+                key,
                 value.value,
             ]
         )
@@ -367,9 +367,10 @@ class LocalWorkspace(Workspace):
         self._run_pulumi_cmd_sync(args)
 
     def remove_config(self, stack_name: str, key: str, *, path: bool = False) -> None:
-        args = ["config", "rm", key, "--stack", stack_name]
+        args = ["config", "rm", "--stack", stack_name]
         if path:
             args.append("--path")
+        args.extend(["--", key])
         self._run_pulumi_cmd_sync(args)
 
     def remove_all_config(
@@ -378,7 +379,7 @@ class LocalWorkspace(Workspace):
         args = ["config", "rm-all", "--stack", stack_name]
         if path:
             args.append("--path")
-        args.extend(keys)
+        args.extend(["--", *keys])
         self._run_pulumi_cmd_sync(args)
 
     def refresh_config(self, stack_name: str) -> None:
@@ -389,17 +390,19 @@ class LocalWorkspace(Workspace):
 
     def get_tag(self, stack_name: str, key: str) -> str:
         result = self._run_pulumi_cmd_sync(
-            ["stack", "tag", "get", key, "--stack", stack_name]
+            ["stack", "tag", "get", "--stack", stack_name, "--", key]
         )
         return result.stdout.strip()
 
     def set_tag(self, stack_name: str, key: str, value: str) -> None:
         self._run_pulumi_cmd_sync(
-            ["stack", "tag", "set", key, value, "--stack", stack_name]
+            ["stack", "tag", "set", "--stack", stack_name, "--", key, value]
         )
 
     def remove_tag(self, stack_name: str, key: str) -> None:
-        self._run_pulumi_cmd_sync(["stack", "tag", "rm", key, "--stack", stack_name])
+        self._run_pulumi_cmd_sync(
+            ["stack", "tag", "rm", "--stack", stack_name, "--", key]
+        )
 
     def list_tags(self, stack_name: str) -> TagMap:
         result = self._run_pulumi_cmd_sync(
@@ -469,11 +472,12 @@ class LocalWorkspace(Workspace):
         return None
 
     def create_stack(self, stack_name: str) -> None:
-        args = ["stack", "init", stack_name]
+        args = ["stack", "init"]
         if self.secrets_provider:
             args.extend(["--secrets-provider", self.secrets_provider])
         if self._remote:
             args.append("--no-select")
+        args.extend(["--", stack_name])
         self._run_pulumi_cmd_sync(args)
 
     def select_stack(self, stack_name: str) -> None:
@@ -497,7 +501,7 @@ class LocalWorkspace(Workspace):
             args.append("--force")
         if preserve_config:
             args.append("--preserve-config")
-        args.append(stack_name)
+        args.extend(["--", stack_name])
         self._run_pulumi_cmd_sync(args)
 
     def list_stacks(self, include_all: Optional[bool] = None) -> list[StackSummary]:
@@ -638,11 +642,11 @@ class LocalWorkspace(Workspace):
         )
 
     def install_plugin(self, name: str, version: str, kind: str = "resource") -> None:
-        self._run_pulumi_cmd_sync(["plugin", "install", kind, name, version])
+        self._run_pulumi_cmd_sync(["plugin", "install", "--", kind, name, version])
 
     def install_plugin_from_server(self, name: str, version: str, server: str) -> None:
         self._run_pulumi_cmd_sync(
-            ["plugin", "install", "resource", name, version, "--server", server]
+            ["plugin", "install", "--server", server, "--", "resource", name, version]
         )
 
     def remove_plugin(
@@ -651,12 +655,11 @@ class LocalWorkspace(Workspace):
         version_range: Optional[str] = None,
         kind: str = "resource",
     ) -> None:
-        args = ["plugin", "rm", kind]
+        args = ["plugin", "rm", "--yes", "--", kind]
         if name:
             args.append(name)
         if version_range:
             args.append(version_range)
-        args.append("--yes")
         self._run_pulumi_cmd_sync(args)
 
     def list_plugins(self) -> list[PluginInfo]:
@@ -750,8 +753,6 @@ class LocalWorkspace(Workspace):
             return args
 
         args.append("--remote")
-        if self._remote_git_url:
-            args.append(self._remote_git_url)
         if self._remote_git_project_path:
             args.append("--remote-git-repo-dir")
             args.append(self._remote_git_project_path)

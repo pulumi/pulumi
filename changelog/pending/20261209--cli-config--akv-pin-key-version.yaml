@@ -1,0 +1,4 @@
+component: cli/config
+kind: improvement
+body: Pin azkeyvault key versions, so key rotation doesn't break stacks
+time: 2026-12-09T10:18:28.351396984+01:00

@@ -329,7 +329,6 @@ export function debuggablePromise<T>(p: Promise<T>, ctx: any): Promise<T> {
         })
         .catch((err: any) => {
             localStore.leakCandidates.delete(p);
-            err.promise = p;
             throw err;
         });
 }

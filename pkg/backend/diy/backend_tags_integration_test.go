@@ -50,7 +50,7 @@ func TestStackTagsWithFileBackend(t *testing.T) {
 
 	// Create a stack reference
 	ref := &diyBackendReference{
-		project: tokens.Name("integration-test"),
+		project: tokens.MustParseProjectName("integration-test"),
 		name:    tokens.MustParseStackName("test-stack"),
 		store:   backend.store,
 	}
@@ -182,7 +182,7 @@ func TestStackTagsFilteringIntegration(t *testing.T) {
 	// Create stacks and set their tags
 	for _, s := range stacks {
 		ref := &diyBackendReference{
-			project: tokens.Name("filter-test"),
+			project: tokens.MustParseProjectName("filter-test"),
 			name:    tokens.MustParseStackName(s.name),
 			store:   backend.store,
 		}
@@ -194,12 +194,13 @@ func TestStackTagsFilteringIntegration(t *testing.T) {
 
 	// Test filtering by environment=development
 	// We'll test the filtering logic directly by simulating the tag check
+	filterTest := tokens.MustParseProjectName("filter-test")
 	allRefs := []*diyBackendReference{
-		{project: "filter-test", name: tokens.MustParseStackName("dev-api"), store: backend.store},
-		{project: "filter-test", name: tokens.MustParseStackName("dev-ui"), store: backend.store},
-		{project: "filter-test", name: tokens.MustParseStackName("prod-api"), store: backend.store},
-		{project: "filter-test", name: tokens.MustParseStackName("staging-db"), store: backend.store},
-		{project: "filter-test", name: tokens.MustParseStackName("no-tags"), store: backend.store},
+		{project: filterTest, name: tokens.MustParseStackName("dev-api"), store: backend.store},
+		{project: filterTest, name: tokens.MustParseStackName("dev-ui"), store: backend.store},
+		{project: filterTest, name: tokens.MustParseStackName("prod-api"), store: backend.store},
+		{project: filterTest, name: tokens.MustParseStackName("staging-db"), store: backend.store},
+		{project: filterTest, name: tokens.MustParseStackName("no-tags"), store: backend.store},
 	}
 
 	// Filter by environment=development
@@ -263,7 +264,7 @@ func TestStackTagsWithLegacyBackend(t *testing.T) {
 
 	// Create a legacy stack reference (no project)
 	ref := &diyBackendReference{
-		project: "", // Empty for legacy
+		project: tokens.ProjectName{}, // Empty for legacy
 		name:    tokens.MustParseStackName("legacy-stack"),
 		store:   backend.store,
 	}
@@ -314,7 +315,7 @@ func TestStackDeletionCleansUpTags(t *testing.T) {
 
 	// Create a stack reference
 	ref := &diyBackendReference{
-		project: tokens.Name("deletion-test"),
+		project: tokens.MustParseProjectName("deletion-test"),
 		name:    tokens.MustParseStackName("temp-stack"),
 		store:   backend.store,
 	}
