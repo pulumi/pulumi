@@ -99,8 +99,8 @@ This only has an effect on DIY backends.
 			// If we're in interactive mode, prompt for the project name
 			// for each stack that doesn't have one.
 			if cmdutil.Interactive() {
-				opts.ProjectsForDetachedStacks = func(stacks []tokens.StackName) ([]tokens.Name, error) {
-					projects := make([]tokens.Name, len(stacks))
+				opts.ProjectsForDetachedStacks = func(stacks []tokens.StackName) ([]tokens.ProjectName, error) {
+					projects := make([]tokens.ProjectName, len(stacks))
 					err := (&stateUpgradeProjectNameWidget{
 						Stdin:  stdin,
 						Stdout: stdout,
@@ -134,7 +134,7 @@ type stateUpgradeProjectNameWidget struct {
 // and stores the result in the corresponding index of projects.
 //
 // The length of projects must be equal to the length of stacks.
-func (w *stateUpgradeProjectNameWidget) Prompt(stacks []tokens.StackName, projects []tokens.Name) error {
+func (w *stateUpgradeProjectNameWidget) Prompt(stacks []tokens.StackName, projects []tokens.ProjectName) error {
 	contract.Assertf(len(stacks) == len(projects),
 		"length of stacks (%d) must equal length of projects (%d)", len(stacks), len(projects))
 
@@ -168,7 +168,12 @@ func (w *stateUpgradeProjectNameWidget) Prompt(stacks []tokens.StackName, projec
 			return fmt.Errorf("prompt for %q: %w", stack, err)
 		}
 
-		projects[i] = tokens.Name(project)
+		if project == "" {
+			// User chose to skip this stack; leave projects[i] as the zero value.
+			continue
+		}
+		projects[i], err = tokens.ParseProjectName(project)
+		contract.AssertNoErrorf(err, "validateProject should have ensured a valid project name")
 	}
 
 	return nil

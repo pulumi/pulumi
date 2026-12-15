@@ -364,12 +364,13 @@ func GetProviderParameterization(
 type Registry struct {
 	plugin.NotForwardCompatibleProvider
 
-	pctx      *plugin.Context
-	isPreview bool
-	providers map[providers.Reference]plugin.Provider
-	builtins  plugin.Provider
-	aliases   map[resource.URN]resource.URN
-	m         sync.RWMutex
+	qualifiedStackName string
+	pctx               *plugin.Context
+	isPreview          bool
+	providers          map[providers.Reference]plugin.Provider
+	builtins           plugin.Provider
+	aliases            map[resource.URN]resource.URN
+	m                  sync.RWMutex
 }
 
 var _ plugin.Provider = (*Registry)(nil)
@@ -468,14 +469,22 @@ func FilterProviderConfig(inputs property.Map) property.Map {
 }
 
 // NewRegistry creates a new provider registry using the given plugin context.
-func NewRegistry(pctx *plugin.Context, isPreview bool, builtins plugin.Provider) *Registry {
+func NewRegistry(
+	pctx *plugin.Context, qualifiedStackName string, isPreview bool, builtins plugin.Provider,
+) *Registry {
 	return &Registry{
-		pctx:      pctx,
-		isPreview: isPreview,
-		providers: make(map[providers.Reference]plugin.Provider),
-		builtins:  builtins,
-		aliases:   make(map[resource.URN]resource.URN),
+		pctx:               pctx,
+		qualifiedStackName: qualifiedStackName,
+		isPreview:          isPreview,
+		providers:          make(map[providers.Reference]plugin.Provider),
+		builtins:           builtins,
+		aliases:            make(map[resource.URN]resource.URN),
 	}
+}
+
+func (r *Registry) configureProvider(ctx context.Context, provider plugin.Provider, req plugin.ConfigureRequest) error {
+	_, err := provider.Configure(ctx, req)
+	return plugin.ConfigureError(err, r.qualifiedStackName)
 }
 
 // GetProvider returns the provider plugin that is currently registered under the given reference, if any.
@@ -869,7 +878,7 @@ func (r *Registry) Same(ctx context.Context, res *pkgresource.State, fromCheck b
 	typ := urn.Type()
 
 	filteredInputs := FilterProviderConfig(inputs)
-	if _, err := provider.Configure(context.Background(), plugin.ConfigureRequest{
+	if err := r.configureProvider(context.Background(), provider, plugin.ConfigureRequest{
 		URN:    &urn,
 		Name:   &name,
 		Type:   &typ,
@@ -970,7 +979,7 @@ func (r *Registry) Create(ctx context.Context, req plugin.CreateRequest) (plugin
 	typ := req.URN.Type()
 
 	filteredProperties := FilterProviderConfig(req.Properties)
-	if _, err := provider.Configure(context.Background(), plugin.ConfigureRequest{
+	if err := r.configureProvider(context.Background(), provider, plugin.ConfigureRequest{
 		URN:    &req.URN,
 		Name:   &name,
 		Type:   &typ,
@@ -1006,7 +1015,7 @@ func (r *Registry) Update(ctx context.Context, req plugin.UpdateRequest) (plugin
 	typ := req.URN.Type()
 
 	filteredProperties := FilterProviderConfig(req.NewInputs)
-	_, err := provider.Configure(ctx, plugin.ConfigureRequest{
+	err := r.configureProvider(ctx, provider, plugin.ConfigureRequest{
 		URN:    &req.URN,
 		Name:   &name,
 		Type:   &typ,

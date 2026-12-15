@@ -35,6 +35,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
@@ -49,11 +50,12 @@ func credentialsCheckEnabled(args newArgs) bool {
 // credentialsPreflight holds what the per-package credentials check needs beyond the
 // package itself.
 type credentialsPreflight struct {
-	host   plugin.Host
-	pctx   *plugin.Context
-	cfg    config.Map
-	stdout io.Writer
-	opts   display.Options
+	host      plugin.Host
+	pctx      *plugin.Context
+	cfg       config.Map
+	stackName tokens.QName
+	stdout    io.Writer
+	opts      display.Options
 
 	// confirm asks the user a yes-or-no question. It is nil when the preflight must not stop to
 	// ask, as under --yes, and then no remediation is offered.
@@ -96,7 +98,10 @@ func preflightCloudCredentials(
 	}
 	defer contract.IgnoreClose(pctx)
 
-	pf := credentialsPreflight{host: host, pctx: pctx, cfg: cfg, stdout: args.stdout, opts: opts, run: runRemediation}
+	pf := credentialsPreflight{
+		host: host, pctx: pctx, cfg: cfg, stackName: s.Ref().FullyQualifiedName(),
+		stdout: args.stdout, opts: opts, run: runRemediation,
+	}
 	if !args.yes {
 		pf.confirm = func(prompt string) bool {
 			return ui.PromptUser(prompt, []string{"yes", "no"}, "yes", opts.Color) == "yes"
@@ -167,7 +172,9 @@ func (pf credentialsPreflight) check(
 		request.SubpackageVersion = &resp.Version
 	}
 
-	target := &deploy.Target{Config: plaintextConfig(pf.cfg), Decrypter: config.NopDecrypter}
+	target := &deploy.Target{
+		QualifiedStackName: pf.stackName, Config: plaintextConfig(pf.cfg), Decrypter: config.NopDecrypter,
+	}
 	return credentialcheck.Check(ctx, prov, request, target)
 }
 
