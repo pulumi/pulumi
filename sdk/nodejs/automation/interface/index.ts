@@ -12527,6 +12527,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -12569,14 +12571,6 @@ export class API {
 
         if (options.verbose != null) {
             __flags.push("--verbose", "" + options.verbose);
-        }
-
-        if (options.json) {
-            __flags.push("--json");
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         if (options.project) {
@@ -20280,10 +20274,6 @@ export interface PulumiPluginListOptions extends BaseOptions {
     tracingHeader?: string;
     /** Enable verbose logging (e.g., v=3); anything >3 is very verbose */
     verbose?: number;
-    /** Emit output as JSON (alias for --output=json) */
-    json?: boolean;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** List only the plugins used by the current project */
     project?: boolean;
 }
