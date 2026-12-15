@@ -24,6 +24,87 @@ import { withTestBackend } from "./util";
 const versionRegex = /(\d+\.)(\d+\.)(\d+)(-.*)?/;
 
 describe("LocalWorkspace - PulumiCommand", () => {
+    it("separates workspace positionals from flags", async () => {
+        const recorded: string[][] = [];
+        const pulumiCommand = {
+            command: "pulumi",
+            version: semver.parse("3.200.0"),
+            run: async (args: string[]) => {
+                recorded.push(args);
+                return new CommandResult("", "", 0);
+            },
+        };
+        const ws = await LocalWorkspace.create(withTestBackend({ pulumiCommand, secretsProvider: "passphrase" }));
+
+        await ws.createStack("-stack");
+        await ws.setConfig("-stack", "-key", { value: "-value", secret: true }, true);
+        await ws.setTag("-stack", "-key", "-value");
+
+        assert.deepStrictEqual(recorded, [
+            ["stack", "init", "--secrets-provider", "passphrase", "--", "-stack"],
+            ["config", "set", "--path", "--stack", "-stack", "--secret", "--non-interactive", "--", "-key", "-value"],
+            ["stack", "tag", "set", "--stack", "-stack", "--", "-key", "-value"],
+        ]);
+    });
+
+    it("keeps stack flags before converter arguments", async () => {
+        const recorded: string[][] = [];
+        const pulumiCommand = {
+            command: "pulumi",
+            version: semver.parse("3.200.0"),
+            run: async (args: string[]) => {
+                recorded.push(args);
+                return new CommandResult("[]", "", 0);
+            },
+        };
+        const ws = await LocalWorkspace.create(withTestBackend({ pulumiCommand }));
+        const stack = await Stack.select("dev", ws);
+
+        await stack.import({ generateCode: false, converter: "terraform", converterArgs: ["-literal"] });
+
+        assert.deepStrictEqual(recorded[1], [
+            "import",
+            "--yes",
+            "--skip-preview",
+            "--generate-code=false",
+            "--from",
+            "terraform",
+            "--stack",
+            "dev",
+            "--",
+            "-literal",
+        ]);
+    });
+
+    it("passes the remote repository URL after the option separator", async () => {
+        const recorded: string[][] = [];
+        const pulumiCommand = {
+            command: "pulumi",
+            version: semver.parse("3.200.0"),
+            run: async (args: string[]) => {
+                recorded.push(args);
+                const stdout = args[0] === "preview" ? "--remote" : args[1] === "history" ? "[]" : "{}";
+                return new CommandResult(stdout, "", 0);
+            },
+        };
+        const url = "https://example.test/repo.git";
+        const ws = await LocalWorkspace.create(
+            withTestBackend({
+                pulumiCommand,
+                remote: true,
+                remoteGitProgramArgs: { url, stackName: "dev", branch: "main" },
+            }),
+        );
+        const stack = await Stack.select("dev", ws);
+
+        await stack.up();
+
+        const update = recorded.find((args) => args[0] === "up");
+        assert.ok(update);
+        assert.deepStrictEqual(update.slice(-4), ["--stack", "dev", "--", url]);
+        assert.ok(update.slice(0, -4).includes("--remote"));
+    });
+
     it(`sets pulumi version`, async () => {
         const ws = await LocalWorkspace.create(withTestBackend({}));
         assert(ws.pulumiVersion);

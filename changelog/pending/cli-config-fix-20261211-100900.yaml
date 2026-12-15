@@ -1,0 +1,4 @@
+component: cli/config
+kind: fix
+body: Include the target stack in recovery commands for missing provider configuration
+time: 2026-12-11T10:09:00.219803+01:00

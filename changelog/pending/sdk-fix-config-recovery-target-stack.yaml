@@ -1,0 +1,4 @@
+component: sdk
+kind: fix
+body: Include the target stack in missing configuration recovery commands in Go, Node.js, and Python
+time: 2026-12-11T08:46:19+01:00
