@@ -17,6 +17,7 @@ package cmd
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -28,7 +29,9 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/agentauth"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
+	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
@@ -256,4 +259,32 @@ func TestProcessCmdErrorsDoesNotPrintAgentAuthRequiredInstructionForAPINonUnauth
 
 	assert.Same(t, inputErr, err)
 	assert.NotContains(t, output.String(), "PULUMI_EPHEMERAL_AGENT_ACCOUNT")
+}
+
+func TestProcessCmdErrorsPrintsBrowserLoginIncompleteDespiteAgentClaim(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+	t.Setenv("AI_AGENT", "claude-code")
+
+	cloudURL := "https://api.example.com"
+	expiresAt := time.Now().Add(time.Hour)
+	require.NoError(t, workspace.StoreAgentAccount(cloudURL, workspace.Account{
+		AccessToken:      "agent-token",
+		TokenInformation: &workspace.TokenInformation{ExpiresAt: &expiresAt},
+	}, true))
+	require.NoError(t, workspace.StoreAgentClaim(workspace.AgentClaim{
+		ClaimURL:   "https://app.example.com/claim/abc123",
+		CloudURL:   cloudURL,
+		ValidUntil: time.Now().Add(24 * time.Hour),
+	}))
+	require.NotEmpty(t, agentauth.AuthRequiredMessage(t.Context(), time.Now()),
+		"the claim fixture should produce the agent auth-required instruction")
+
+	inputErr := fmt.Errorf("could not log in to the state backend %q: %w", cloudURL,
+		backenderr.BrowserLoginIncompleteError{Message: "login in the browser did not complete within 1m30s"})
+	var output bytes.Buffer
+	err := processCmdErrors(t.Context(), inputErr, &output)
+
+	assert.Same(t, inputErr, err)
+	assert.Empty(t, output.String())
+	assert.Equal(t, ExitAuthenticationError, ExitCodeFor(err))
 }

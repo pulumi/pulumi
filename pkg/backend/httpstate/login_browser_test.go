@@ -17,6 +17,7 @@ package httpstate
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -29,29 +30,45 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 )
 
 const testCloudURL = "https://api.example.com"
 
+var noRedirectClient = &http.Client{
+	Timeout: 5 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
+
 type browserLoginResult struct {
 	accessToken string
 	err         error
 }
 
-func setupBrowserLoginTest(t *testing.T, opener func(string) error, timeout time.Duration) {
+// setupBrowserLoginTest isolates credentials and replaces the browser, the prompt and the agent timeout. An
+// interactive session answers the login prompt with <ENTER>, choosing the browser.
+func setupBrowserLoginTest(t *testing.T, interactive bool, opener func(string) error, timeout time.Duration) {
 	ptesting.IsolateCredentials(t)
-	t.Setenv(client.ConsoleDomainEnvVar, "")
 	oldOpener, oldTimeout := openBrowser, agentBrowserLoginTimeout
+	oldInteractive, oldRead := isInteractive, readConsoleNoEcho
 	openBrowser, agentBrowserLoginTimeout = opener, timeout
-	t.Cleanup(func() { openBrowser, agentBrowserLoginTimeout = oldOpener, oldTimeout })
+	isInteractive = func() bool { return interactive }
+	readConsoleNoEcho = func(string) (string, error) { return "", nil }
+	t.Cleanup(func() {
+		openBrowser, agentBrowserLoginTimeout = oldOpener, oldTimeout
+		isInteractive, readConsoleNoEcho = oldInteractive, oldRead
+	})
 }
 
-func startBrowserLogin(ctx context.Context, cloudURL string) <-chan browserLoginResult {
+func startLogin(ctx context.Context, cloudURL string) <-chan browserLoginResult {
 	done := make(chan browserLoginResult, 1)
 	go func() {
-		account, err := loginWithBrowser(ctx, cloudURL, false, "pulumi", nil, true, display.Options{})
+		account, err := NewLoginManager().Login(ContextWithoutAgentSignup(ctx), cloudURL, false, "pulumi",
+			"Pulumi Cloud", nil, true, display.Options{Color: colors.Never})
 		var tok string
 		if account != nil {
 			tok = account.AccessToken
@@ -61,71 +78,108 @@ func startBrowserLogin(ctx context.Context, cloudURL string) <-chan browserLogin
 	return done
 }
 
-func awaitBrowserLogin(t *testing.T, done <-chan browserLoginResult) browserLoginResult {
+func awaitLogin(t *testing.T, done <-chan browserLoginResult) browserLoginResult {
 	select {
 	case res := <-done:
 		return res
 	case <-time.After(10 * time.Second):
-		require.FailNow(t, "loginWithBrowser did not return")
+		require.FailNow(t, "Login did not return")
 		return browserLoginResult{}
 	}
 }
 
-func TestLoginWithBrowserAgentFailsFastWhenBrowserCannotOpen(t *testing.T) {
-	setupBrowserLoginTest(t, func(string) error { return errors.New("no browser") }, time.Hour)
-	t.Setenv("AI_AGENT", "claude-code")
-
-	res := awaitBrowserLogin(t, startBrowserLogin(t.Context(), testCloudURL))
-
-	require.ErrorIs(t, res.err, backenderr.LoginRequiredError{})
-	assert.True(t, backenderr.IsAuthError(res.err), "want an auth error (exit code 3), got %v", res.err)
-	assert.Contains(t, res.err.Error(), "could not open a web browser")
-	assert.Contains(t, res.err.Error(), "PULUMI_ACCESS_TOKEN")
-	assert.Contains(t, res.err.Error(), "https://app.example.com/user/settings/tokens")
+func requireBrowserLoginIncomplete(t *testing.T, err error, reason, tokensURL string) {
+	incomplete, ok := errors.AsType[backenderr.BrowserLoginIncompleteError](err)
+	require.True(t, ok, "want a BrowserLoginIncompleteError, got %v", err)
+	assert.True(t, backenderr.IsAuthError(err), "want an auth error (exit code 3)")
+	assert.NotErrorIs(t, err, backenderr.LoginRequiredError{})
+	assert.Equal(t, reason+".\n\n"+
+		"Ask the person you are working with to run `pulumi login` in their own terminal, "+
+		"or to set PULUMI_ACCESS_TOKEN in this environment to an access token created at:\n\n"+
+		"    "+tokensURL, incomplete.Message)
 }
 
-func TestLoginWithBrowserAgentTimesOut(t *testing.T) {
-	setupBrowserLoginTest(t, func(string) error { return nil }, 50*time.Millisecond)
+func TestLoginNonInteractiveAgentFailsFastWhenBrowserCannotOpen(t *testing.T) {
+	setupBrowserLoginTest(t, false, func(string) error { return errors.New("no browser") }, time.Hour)
 	t.Setenv("AI_AGENT", "claude-code")
+	t.Setenv(client.ConsoleDomainEnvVar, "")
 
-	res := awaitBrowserLogin(t, startBrowserLogin(t.Context(), testCloudURL))
+	res := awaitLogin(t, startLogin(t.Context(), testCloudURL))
 
-	require.ErrorIs(t, res.err, backenderr.LoginRequiredError{})
-	assert.True(t, backenderr.IsAuthError(res.err), "want an auth error (exit code 3), got %v", res.err)
-	assert.Contains(t, res.err.Error(), "did not complete")
-	assert.Contains(t, res.err.Error(), "PULUMI_ACCESS_TOKEN")
-	assert.Contains(t, res.err.Error(), "https://app.example.com/user/settings/tokens")
+	requireBrowserLoginIncomplete(t, res.err, "could not open a web browser to log in",
+		"https://app.example.com/user/settings/tokens")
 }
 
-func assertBrowserLoginWaitsUntilCancelled(t *testing.T) {
+func TestLoginNonInteractiveAgentTokensURLUsesConsoleDomain(t *testing.T) {
+	setupBrowserLoginTest(t, false, func(string) error { return errors.New("no browser") }, time.Hour)
+	t.Setenv("AI_AGENT", "claude-code")
+	t.Setenv(client.ConsoleDomainEnvVar, "console.pulumi.internal.example")
+
+	res := awaitLogin(t, startLogin(t.Context(), "https://pulumi.internal.example"))
+
+	requireBrowserLoginIncomplete(t, res.err, "could not open a web browser to log in",
+		"https://console.pulumi.internal.example/user/settings/tokens")
+}
+
+func TestLoginNonInteractiveAgentTimesOutAndClosesListener(t *testing.T) {
+	ports := make(chan string, 1)
+	opener := func(loginURL string) error {
+		u, err := url.Parse(loginURL)
+		if err != nil {
+			return err
+		}
+		ports <- u.Query().Get("cliSessionPort")
+		return nil
+	}
+	setupBrowserLoginTest(t, false, opener, 50*time.Millisecond)
+	t.Setenv("AI_AGENT", "claude-code")
+	t.Setenv(client.ConsoleDomainEnvVar, "")
+
+	res := awaitLogin(t, startLogin(t.Context(), testCloudURL))
+
+	requireBrowserLoginIncomplete(t, res.err, "login in the browser did not complete within 50ms",
+		"https://app.example.com/user/settings/tokens")
+	conn, err := net.DialTimeout("tcp", "127.0.0.1:"+<-ports, time.Second)
+	if err == nil {
+		contract.IgnoreClose(conn)
+	}
+	var opErr *net.OpError
+	require.ErrorAs(t, err, &opErr, "the callback port should be closed after the login gives up")
+}
+
+func assertLoginWaitsUntilCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
-	done := startBrowserLogin(ctx, testCloudURL)
+	done := startLogin(ctx, testCloudURL)
 
 	select {
 	case res := <-done:
-		require.FailNow(t, "loginWithBrowser returned without an agent", "err: %v", res.err)
+		require.FailNow(t, "Login returned while a person was at the prompt", "err: %v", res.err)
 	case <-time.After(500 * time.Millisecond):
 	}
 
 	cancel()
-	res := awaitBrowserLogin(t, done)
+	res := awaitLogin(t, done)
 	require.ErrorIs(t, res.err, context.Canceled)
 }
 
-func TestLoginWithBrowserWithoutAgentWaitsWhenBrowserOpens(t *testing.T) {
-	t.Setenv("AI_AGENT", "")
-	setupBrowserLoginTest(t, func(string) error { return nil }, 10*time.Millisecond)
-	assertBrowserLoginWaitsUntilCancelled(t)
+func TestLoginInteractiveWithAgentEnvWaitsWhenBrowserOpens(t *testing.T) {
+	setupBrowserLoginTest(t, true, func(string) error { return nil }, 10*time.Millisecond)
+	t.Setenv("AI_AGENT", "claude-code")
+	t.Setenv(client.ConsoleDomainEnvVar, "")
+
+	assertLoginWaitsUntilCancelled(t)
 }
 
-func TestLoginWithBrowserWithoutAgentWaitsWhenBrowserCannotOpen(t *testing.T) {
-	t.Setenv("AI_AGENT", "")
-	setupBrowserLoginTest(t, func(string) error { return errors.New("no browser") }, 10*time.Millisecond)
-	assertBrowserLoginWaitsUntilCancelled(t)
+func TestLoginInteractiveWithAgentEnvWaitsWhenBrowserCannotOpen(t *testing.T) {
+	setupBrowserLoginTest(t, true, func(string) error { return errors.New("no browser") }, 10*time.Millisecond)
+	t.Setenv("AI_AGENT", "claude-code")
+	t.Setenv(client.ConsoleDomainEnvVar, "")
+
+	assertLoginWaitsUntilCancelled(t)
 }
 
-func TestLoginWithBrowserAgentCompletesOnCallback(t *testing.T) {
+func TestLoginNonInteractiveAgentCompletesOnCallback(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
 		if req.URL.Path != "/api/user" {
 			rw.WriteHeader(http.StatusNotFound)
@@ -139,9 +193,6 @@ func TestLoginWithBrowserAgentCompletesOnCallback(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	noRedirect := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
-		return http.ErrUseLastResponse
-	}}
 	callbackStatus := make(chan int, 1)
 	callback := func(loginURL string) error {
 		u, err := url.Parse(loginURL)
@@ -155,7 +206,7 @@ func TestLoginWithBrowserAgentCompletesOnCallback(t *testing.T) {
 			RawQuery: url.Values{"accessToken": {"callback-token"}, "nonce": {q.Get("cliSessionNonce")}}.Encode(),
 		}
 		go func() {
-			resp, err := noRedirect.Get(cb.String())
+			resp, err := noRedirectClient.Get(cb.String())
 			if err != nil {
 				callbackStatus <- 0
 				return
@@ -165,13 +216,30 @@ func TestLoginWithBrowserAgentCompletesOnCallback(t *testing.T) {
 		}()
 		return nil
 	}
-	setupBrowserLoginTest(t, callback, 5*time.Second)
+	setupBrowserLoginTest(t, false, callback, 5*time.Second)
 	t.Setenv("AI_AGENT", "claude-code")
 	t.Setenv(client.ConsoleDomainEnvVar, "app.example.com")
 
-	res := awaitBrowserLogin(t, startBrowserLogin(t.Context(), server.URL))
+	res := awaitLogin(t, startLogin(t.Context(), server.URL))
 
 	require.NoError(t, res.err)
 	assert.Equal(t, "callback-token", res.accessToken)
 	assert.Equal(t, http.StatusTemporaryRedirect, <-callbackStatus)
+}
+
+func TestServeBrowserLoginServerAnswersCallbacksNobodyReceives(t *testing.T) {
+	t.Parallel()
+
+	l, err := net.Listen("tcp", "127.0.0.1:")
+	require.NoError(t, err)
+	t.Cleanup(func() { contract.IgnoreClose(l) })
+	c := make(chan string, 1)
+	go serveBrowserLoginServer(l, "nonce", "https://app.example.com/welcome/cli", c)
+
+	for range 2 {
+		resp, err := noRedirectClient.Get("http://" + l.Addr().String() + "/?accessToken=tok&nonce=nonce")
+		require.NoError(t, err)
+		contract.IgnoreClose(resp.Body)
+		assert.Equal(t, http.StatusTemporaryRedirect, resp.StatusCode)
+	}
 }
