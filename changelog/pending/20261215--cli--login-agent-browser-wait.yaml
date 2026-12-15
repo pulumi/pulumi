@@ -1,0 +1,4 @@
+component: cli
+kind: fix
+body: Stop `pulumi login` from waiting forever for the browser when a coding agent runs it
+time: 2026-12-15T23:18:56.401281+01:00

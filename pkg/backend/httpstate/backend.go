@@ -350,6 +350,26 @@ func storeUserAccount(cloudURL string, account workspace.Account, setCurrent boo
 	return nil
 }
 
+// agentBrowserLoginTimeout bounds how long a browser login waits for its callback when a coding agent runs the CLI.
+var agentBrowserLoginTimeout = 90 * time.Second
+
+var openBrowser = browser.OpenURL
+
+// browserLoginError reports a browser login that a coding agent could not complete. It unwraps to
+// [backenderr.LoginRequiredError], so the CLI exits with its authentication exit code.
+type browserLoginError string
+
+func (e browserLoginError) Error() string { return string(e) }
+
+func (browserLoginError) Unwrap() error { return backenderr.LoginRequiredError{} }
+
+func newBrowserLoginError(cloudURL, reason string) error {
+	return browserLoginError(fmt.Sprintf(
+		"%s.\n\nTo log in without a browser, set %s to a Pulumi access token and run the command again. "+
+			"Ask the person you are working with for a token; tokens are created at:\n\n    %s\n",
+		reason, env.AccessToken.Var().Name(), client.CloudConsoleURL(cloudURL, "user", "settings", "tokens")))
+}
+
 // loginWithBrowser uses a web-browser to log into the cloud and returns the cloud backend for it.
 func loginWithBrowser(
 	ctx context.Context,
@@ -420,8 +440,13 @@ func loginWithBrowser(
 	// Start the webserver to listen to handle the response
 	go serveBrowserLoginServer(l, nonce, finalWelcomeURL, c)
 
+	isAgent := agentdetect.Detect(os.Getenv) != ""
+
 	// Launch the web browser and navigate to the login URL.
-	if openErr := browser.OpenURL(u.String()); openErr != nil {
+	if openErr := openBrowser(u.String()); openErr != nil {
+		if isAgent {
+			return nil, newBrowserLoginError(cloudURL, "could not open a web browser to log in")
+		}
 		fmt.Printf("We couldn't launch your web browser for some reason. Please visit:\n\n%s\n\n"+
 			"to finish the login process.", u)
 	} else {
@@ -430,7 +455,23 @@ func loginWithBrowser(
 
 	fmt.Println("\nWaiting for login to complete...")
 
-	accessToken := <-c
+	// A person at a terminal can take as long as they need; a coding agent can't wait forever.
+	var timeout <-chan time.Time
+	if isAgent {
+		timer := time.NewTimer(agentBrowserLoginTimeout)
+		defer timer.Stop()
+		timeout = timer.C
+	}
+
+	var accessToken string
+	select {
+	case accessToken = <-c:
+	case <-timeout:
+		return nil, newBrowserLoginError(cloudURL,
+			fmt.Sprintf("login in the browser did not complete within %v", agentBrowserLoginTimeout))
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 
 	username, organizations, tokenInfo, err := getAccountDetails(ctx, cloudURL, insecure, accessToken, "", nil)
 	if err != nil {
