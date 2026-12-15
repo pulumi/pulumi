@@ -45,8 +45,11 @@ Completed tests from first attempts feed the model, including successful tests i
 failed or interrupted packages. Only completed packages calibrate execution/setup
 costs. Context is written before launching tests so timeouts retain useful feedback.
 Top-level test intervals include their
-parallel descendants and exclude their own pause wait. Observed package execution
-calibrates a serial/parallel model; invocation overhead and residual package setup
+parallel descendants and exclude their own pause wait. For parents with direct
+parallel leaf subtests, the model schedules those leaves against the shared Go
+parallelism limit, rather than treating each parent's wall duration as independent.
+Other subtree shapes retain conservative parent-duration estimates.
+Observed package execution calibrates this model; invocation overhead and residual package setup
 are charged for each fragment. This lets fragment observations update estimates
 without needing periodic unfiltered package runs. Nested parallelism, shared
 resources, and cold caches can still make predictions inaccurate.

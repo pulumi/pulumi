@@ -75,6 +75,22 @@ class PlannerTests(unittest.TestCase):
         self.assertEqual(len(buckets), 1)
         self.assertIsNone(buckets[0][0].tests)
 
+    def test_parallel_parents_share_subtest_slots(self):
+        children = {name: {"one": 8, "two": 8} for name in ("TestA", "TestB")}
+        history = History(
+            packages={"p": 16},
+            tests={"p": {"TestA": 16, "TestB": 16}},
+            parallel={"p": {"TestA", "TestB"}},
+            children={"p": children},
+            scale={"p": 1},
+        )
+        buckets = plan(["p"], 2, history, lambda _: ["TestA", "TestB"], parallelism=2)
+        self.assertEqual(len(buckets), 2)
+        self.assertEqual(makespan(buckets), 8)
+        self.assertEqual(
+            test_cost(["TestA", "TestB"], history.tests["p"], set(), 2, children), 16
+        )
+
     def test_setup_cost_discourages_splits(self):
         history = History(packages={"a": 100}, tests={"a": {"TestA": 2, "TestB": 2}})
         buckets = plan(["a"], 2, history, lambda _: ["TestA", "TestB"])
@@ -263,6 +279,41 @@ class HistoryTests(unittest.TestCase):
         history = read_history([self.report("parallel", events)], "linux")
         self.assertEqual(history.tests["p"]["TestA"], 11)
         self.assertEqual(history.parallel, {"p": {"TestA"}})
+
+    def test_parallel_leaf_history(self):
+        events = []
+        for parent in ("TestA", "TestB"):
+            events += [
+                {
+                    "Package": "p",
+                    "Test": parent,
+                    "Action": "pause",
+                    "Time": "2026-01-01T00:00:00Z",
+                }
+            ]
+            for leaf in ("one", "two"):
+                events += [
+                    {"Package": "p", "Test": parent + "/" + leaf, "Action": "pause"},
+                    {
+                        "Package": "p",
+                        "Test": parent + "/" + leaf,
+                        "Action": "pass",
+                        "Elapsed": 8,
+                    },
+                ]
+            events += [{"Package": "p", "Test": parent, "Action": "pass", "Elapsed": 0}]
+        events += [{"Package": "p", "Action": "pass", "Elapsed": 16}]
+        history = read_history(
+            [self.report("nested", events, self.manifest(parallelism=2))], "linux"
+        )
+        self.assertEqual(history.scale["p"], 1)
+        self.assertEqual(history.setup["p"], 0)
+        self.assertEqual(history.own["p"], {"TestA": 0, "TestB": 0})
+        self.assertEqual(
+            history.children["p"]["TestA"], {"TestA/one": 8, "TestA/two": 8}
+        )
+        buckets = plan(["p"], 2, history, lambda _: ["TestA", "TestB"], parallelism=2)
+        self.assertEqual(makespan(buckets), 8)
 
     def test_invalid_shapes_and_nonfinite_timings(self):
         reports = [

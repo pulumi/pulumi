@@ -34,6 +34,8 @@ class History:
     parallel: Dict[str, set] = field(default_factory=dict)
     scale: Dict[str, float] = field(default_factory=dict)
     setup: Dict[str, float] = field(default_factory=dict)
+    children: Dict[str, Dict[str, Dict[str, float]]] = field(default_factory=dict)
+    own: Dict[str, Dict[str, float]] = field(default_factory=dict)
 
 
 def read_history(reports: Iterable[Path], profile: str) -> History:
@@ -107,6 +109,36 @@ def read_history(reports: Iterable[Path], profile: str) -> History:
                         finishes[key] = max(finishes.get(key, time), time)
                 if test == top and action == "pass":
                     durations[key] = float(event["Elapsed"])
+            # Parallel children share Go's slots with other parents. Parent wall
+            # times alone therefore hide the benefit of moving parents apart.
+            own = durations.copy()
+            leaf_parallel = {
+                (e.get("Package"), e.get("Test"))
+                for e in events
+                if e.get("Action") == "pause"
+            }
+            descendants = {}
+            for event in events:
+                name = event.get("Test", "")
+                if "/" in name and event.get("Action") == "pass":
+                    descendants.setdefault((event["Package"], name.split("/")[0]), {})[
+                        name
+                    ] = float(event["Elapsed"])
+            children = {}
+            for (package, test), leaves in descendants.items():
+                if (package, test) not in own or not all(
+                    name.count("/") == 1 and (package, name) in leaf_parallel
+                    for name in leaves
+                ):
+                    continue
+                children.setdefault(package, {})[test] = leaves
+                samples.setdefault(("own", package, test, bool(manifest)), []).append(
+                    own[package, test]
+                )
+                for name, duration in leaves.items():
+                    samples.setdefault(
+                        ("child", package, name, bool(manifest)), []
+                    ).append(duration)
             for (package, test), duration in durations.items():
                 key = (package, test)
                 # Include parallel descendants, but exclude the parent's pause wait.
@@ -130,6 +162,12 @@ def read_history(reports: Iterable[Path], profile: str) -> History:
                         observed,
                         parallel.get(package, set()),
                         manifest.get("parallelism", 8) if manifest else 8,
+                        children.get(package, {}),
+                        {
+                            test: duration
+                            for (pkg, test), duration in own.items()
+                            if pkg == package
+                        },
                     )
                     elapsed = next(
                         e["Elapsed"]
@@ -193,6 +231,12 @@ def read_history(reports: Iterable[Path], profile: str) -> History:
             history.scale[package] = estimate
         elif kind == "setup":
             history.setup[package] = estimate
+        elif kind == "own":
+            history.own.setdefault(package, {})[test] = estimate
+        elif kind == "child":
+            history.children.setdefault(package, {}).setdefault(test.split("/")[0], {})[
+                test
+            ] = estimate
     return history
 
 
@@ -204,16 +248,37 @@ class Work:
 
 
 def test_cost(
-    names: List[str], durations: Dict[str, float], parallel: set, slots: int
+    names: List[str],
+    durations: Dict[str, float],
+    parallel: set,
+    slots: int,
+    children=None,
+    own=None,
 ) -> float:
-    serial = sum(durations[name] for name in names if name not in parallel)
-    lanes = [0.0] * slots
-    for name in sorted(
-        (n for n in names if n in parallel), key=lambda n: (-durations[n], n)
-    ):
-        lane = min(range(slots), key=lambda i: (lanes[i], i))
-        lanes[lane] += durations[name]
-    return serial + max(lanes)
+    children, own = children or {}, own or {}
+
+    def schedule(costs):
+        lanes = [0.0] * slots
+        for cost in sorted(costs, reverse=True):
+            lane = min(range(slots), key=lambda i: (lanes[i], i))
+            lanes[lane] += cost
+        return max(lanes)
+
+    def leaves(name):
+        return list(children[name].values()) if name in children else [durations[name]]
+
+    serial = sum(
+        own.get(name, 0) + schedule(leaves(name))
+        if name in children
+        else durations[name]
+        for name in names
+        if name not in parallel
+    )
+    parents = [name for name in names if name in parallel]
+    startup = max((own.get(name, 0) for name in parents if name in children), default=0)
+    return (
+        serial + startup + schedule([cost for name in parents for cost in leaves(name)])
+    )
 
 
 def assign(work: List[Work], count: int, slots: int = 1) -> List[List[Work]]:
@@ -284,6 +349,8 @@ def plan(
                 durations,
                 history.parallel.get(package, set()),
                 parallelism,
+                history.children.get(package, {}),
+                history.own.get(package, {}),
             )
         return max(history.packages.get(package, fallback), 0.001)
 
@@ -306,7 +373,13 @@ def plan(
         default = statistics.median(known.values()) if known else 1.0
         durations = {name: max(known.get(name, default), 0.001) for name in names}
         parallel = history.parallel.get(whole.package, set())
-        raw = test_cost(names, durations, parallel, parallelism)
+        children, own = (
+            history.children.get(whole.package, {}),
+            history.own.get(whole.package, {}),
+        )
+        raw = max(
+            test_cost(names, durations, parallel, parallelism, children, own), 0.001
+        )
         # Preserve observed package cost while modelling the concurrency of subsets.
         execution = max(history.packages.get(whole.package, raw), 0.001)
         scale = history.scale.get(whole.package, min(1.0, execution / raw))
@@ -326,7 +399,7 @@ def plan(
             for group in groups:
                 tests = sorted(item.package for item in group)
                 cost = setup + scale * test_cost(
-                    tests, durations, parallel, parallelism
+                    tests, durations, parallel, parallelism, children, own
                 )
                 fragments.append(Work(whole.package, tests, cost))
             candidate = [
