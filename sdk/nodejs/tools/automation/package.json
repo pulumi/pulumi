@@ -23,7 +23,7 @@
         "nyc": "18.0.0",
         "pascalcase": "^2.0.0",
         "to-camel-case": "^1.0.0",
-        "ts-morph": "^24.0.0",
+        "ts-morph": "^28.0.0",
         "tsx": "4.19.3",
         "typescript": "3.8.3"
     },
