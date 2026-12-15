@@ -83,7 +83,7 @@ func NewWhoAmICmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) *cobra.Co
 			"When a coding agent is using a temporary agent account, the command says so " +
 			"and shows the link to claim the account.",
 
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (err error) {
 			ctx := cmd.Context()
 			stdout := cmd.OutOrStdout()
 
@@ -107,6 +107,22 @@ func NewWhoAmICmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) *cobra.Co
 			}
 			if b == nil {
 				return backenderr.LoginRequiredError{}
+			}
+			cloudURL := ""
+			if cloud, ok := b.(interface{ CloudURL() string }); ok {
+				cloudURL = cloud.CloudURL()
+			}
+			if httpstate.AgentCredentialsUsed(backendCtx, cloudURL) {
+				// When whoami fails, it can't show the claim link, so leave that to the command's claim block.
+				defer func() {
+					if err != nil {
+						httpstate.MarkAgentCredentialsUsed(ctx, cloudURL)
+					}
+				}()
+			}
+			temporary, err := currentTemporaryAccount(backendCtx, cloudURL, time.Now())
+			if err != nil {
+				return err
 			}
 
 			name, orgs, tokenInfo, err := b.CurrentUser()
@@ -141,13 +157,11 @@ func NewWhoAmICmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) *cobra.Co
 				fmt.Fprintf(stdout, "Access token source: %s\n", source)
 			}
 
-			now := time.Now()
-			temporary := currentTemporaryAccount(backendCtx, b, now)
 			if err := output.Get()(stdout, b, name, orgs, tokenInfo, temporary); err != nil {
 				return err
 			}
 			if temporary != nil && !verbose && output.String() == "default" {
-				fmt.Fprintln(cmd.ErrOrStderr(), temporary.message(now))
+				fmt.Fprintln(cmd.ErrOrStderr(), temporary.notice())
 			}
 			return nil
 		},
@@ -173,55 +187,94 @@ type whoAmIRenderFunc func(
 // temporaryAccount describes a temporary agent account that this command is using.
 type temporaryAccount struct {
 	// ClaimURL is empty when the account can no longer be claimed or its claim is unknown.
-	ClaimURL       string
-	ClaimExpiresAt *time.Time
+	ClaimURL        string
+	ClaimExpiresAt  *time.Time
+	AccessExpiresAt *time.Time
+	now             time.Time
 }
 
-// currentTemporaryAccount returns the temporary agent account that b was opened with, if any.
-func currentTemporaryAccount(ctx context.Context, b backend.Backend, now time.Time) *temporaryAccount {
-	cloud, ok := b.(interface{ CloudURL() string })
-	if !ok || !httpstate.AgentCredentialsUsed(ctx, cloud.CloudURL()) {
-		return nil
+// currentTemporaryAccount returns the temporary agent account that the backend for cloudURL was opened
+// with, if any.
+func currentTemporaryAccount(ctx context.Context, cloudURL string, now time.Time) (*temporaryAccount, error) {
+	if !httpstate.AgentCredentialsUsed(ctx, cloudURL) {
+		return nil, nil
 	}
-	claim, active := agentauth.ActiveClaim(ctx, cloud.CloudURL(), now)
-	if !active {
-		return &temporaryAccount{}
+	// The lookup fell back to agent credentials, but the backend opens with the stored account when there
+	// is one, even one the service rejected. Report that as not logged in, not as the temporary account.
+	account, fromAgent, err := workspace.GetAccountWithAgentFallback(cloudURL)
+	if err != nil {
+		return nil, err
 	}
-	temporary := &temporaryAccount{ClaimURL: claim.ClaimURL}
-	if !claim.ValidUntil.IsZero() {
-		temporary.ClaimExpiresAt = &claim.ValidUntil
+	if !fromAgent {
+		return nil, backenderr.LoginRequiredError{}
 	}
-	return temporary
+	temporary := &temporaryAccount{now: now}
+	if info := account.TokenInformation; info != nil && info.ExpiresAt != nil && info.ExpiresAt.After(now) {
+		temporary.AccessExpiresAt = info.ExpiresAt
+	}
+	if claim, active := agentauth.ActiveClaim(ctx, cloudURL, now); active {
+		temporary.ClaimURL = claim.ClaimURL
+		if !claim.ValidUntil.IsZero() {
+			temporary.ClaimExpiresAt = &claim.ValidUntil
+		}
+	}
+	return temporary, nil
 }
 
-func (t *temporaryAccount) message(now time.Time) string {
+const noClaimLinkNotice = "This is a temporary account, and no claim link is available for it. " +
+	"To use your own account, run `pulumi login`."
+
+// notice returns the short note that whoami prints about a temporary account.
+func (t *temporaryAccount) notice() string {
 	if t.ClaimURL == "" {
-		return "Temporary account. No claim link is available for it."
+		return noClaimLinkNotice
 	}
-	msg := "Temporary account, not yet claimed. Share this link with the person you're working with " +
-		"so they can keep its stacks: " + t.ClaimURL
-	if t.ClaimExpiresAt != nil {
-		msg += fmt.Sprintf(" (expires in %s)", approximateDuration(t.ClaimExpiresAt.Sub(now)))
+	msg := "This is a temporary account. To keep its stacks, claim it"
+	switch {
+	case t.AccessExpiresAt != nil && (t.ClaimExpiresAt == nil || t.AccessExpiresAt.Before(*t.ClaimExpiresAt)):
+		msg += fmt.Sprintf(" within %s, before its access expires", approximateDuration(t.AccessExpiresAt.Sub(t.now)))
+	case t.ClaimExpiresAt != nil:
+		msg += fmt.Sprintf(" within %s, before the link expires", approximateDuration(t.ClaimExpiresAt.Sub(t.now)))
 	}
-	return msg
+	return msg + ": " + t.ClaimURL
 }
 
+func (t *temporaryAccount) renderVerbose(w io.Writer) {
+	if t.ClaimURL == "" {
+		fmt.Fprintln(w, "Temporary account: yes, no claim link available")
+		fmt.Fprintln(w, noClaimLinkNotice)
+		return
+	}
+	fmt.Fprintln(w, "Temporary account: yes, not yet claimed")
+	fmt.Fprintf(w, "Claim URL: %s\n", t.ClaimURL)
+	if t.AccessExpiresAt != nil {
+		fmt.Fprintf(w, "Access expires: in %s\n", approximateDuration(t.AccessExpiresAt.Sub(t.now)))
+	}
+	if t.ClaimExpiresAt != nil {
+		fmt.Fprintf(w, "Claim URL expires: in %s\n", approximateDuration(t.ClaimExpiresAt.Sub(t.now)))
+	}
+	fmt.Fprintln(w, "Claiming locks the account's organization while its stacks move, so finish running work first.")
+}
+
+// approximateDuration rounds d to days or hours, or down to minutes under two hours.
 func approximateDuration(d time.Duration) string {
-	plural := func(n int, unit string) string {
+	plural := func(n time.Duration, unit string) string {
 		if n == 1 {
 			return "1 " + unit
 		}
 		return fmt.Sprintf("%d %ss", n, unit)
 	}
 	switch {
-	case d >= 24*time.Hour:
-		return plural(int(d/(24*time.Hour)), "day")
-	case d >= time.Hour:
-		return plural(int(d/time.Hour), "hour")
+	case d >= 48*time.Hour:
+		return plural(d.Round(24*time.Hour)/(24*time.Hour), "day")
+	case d >= 2*time.Hour:
+		return plural(d.Round(time.Hour)/time.Hour, "hour")
 	case d >= time.Minute:
-		return plural(int(d/time.Minute), "minute")
-	default:
+		return plural(d/time.Minute, "minute")
+	case d > 0:
 		return "less than a minute"
+	default:
+		return "no time"
 	}
 }
 
@@ -242,7 +295,7 @@ func renderWhoAmIText(
 		fmt.Fprintf(w, "Token name: %s\n", tokenInfo.Name)
 	}
 	if temporary != nil {
-		fmt.Fprintln(w, temporary.message(time.Now()))
+		temporary.renderVerbose(w)
 	}
 	return nil
 }

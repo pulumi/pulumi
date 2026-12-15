@@ -65,9 +65,15 @@ func ActiveClaim(ctx context.Context, cloudURL string, now time.Time) (workspace
 	if claim.CloudURL != cloudURL {
 		return workspace.AgentClaim{}, false
 	}
-	claim = revalidatedClaim(ctx, claim)
+	recheckCtx, cancel := context.WithTimeout(ctx, claimRecheckTimeout)
+	defer cancel()
+	claim = revalidatedClaim(recheckCtx, claim)
 	return claim, claim.Active(now)
 }
+
+// claimRecheckTimeout bounds ActiveClaim's check with the service, so an unreachable service can't hold up
+// a command that only reports the claim.
+var claimRecheckTimeout = 5 * time.Second
 
 // MaybePrintClaimWarning reminds detected coding agents to tell the user about
 // a claim URL for shared agent credentials used by this CLI process.

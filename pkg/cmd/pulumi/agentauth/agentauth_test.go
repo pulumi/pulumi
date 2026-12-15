@@ -633,3 +633,33 @@ func clearAgentEnv(t *testing.T) {
 		t.Setenv(name, "")
 	}
 }
+
+func TestActiveClaimGivesUpOnSlowRecheck(t *testing.T) {
+	t.Setenv("PULUMI_TEST_AGENT_PULUMI_DIR", t.TempDir())
+	cloudURL := "https://api.slow-claim-check.example.com"
+	unavailableAt := time.Now().Add(-time.Hour)
+	require.NoError(t, workspace.StoreAgentClaim(workspace.AgentClaim{
+		ClaimURL:           "https://app.example.com/claim/abc123",
+		ClaimToken:         "claim-token",
+		ValidUntil:         time.Now().Add(time.Hour),
+		CloudURL:           cloudURL,
+		ClaimUnavailableAt: &unavailableAt,
+	}))
+
+	oldValidate, oldTimeout := validateAgentClaim, claimRecheckTimeout
+	t.Cleanup(func() { validateAgentClaim, claimRecheckTimeout = oldValidate, oldTimeout })
+	claimRecheckTimeout = 10 * time.Millisecond
+	validateAgentClaim = func(ctx context.Context, _, _ string) (bool, error) {
+		<-ctx.Done()
+		return false, ctx.Err()
+	}
+
+	start := time.Now()
+	_, active := ActiveClaim(t.Context(), cloudURL, time.Now())
+	assert.False(t, active)
+	assert.Less(t, time.Since(start), 5*time.Second)
+
+	claim, err := workspace.GetAgentClaim()
+	require.NoError(t, err)
+	require.NotNil(t, claim.ClaimUnavailableAt)
+}

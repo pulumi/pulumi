@@ -796,6 +796,8 @@ func TestCurrentWithoutAgentSignupIgnoresRejectedAgentCredentials(t *testing.T) 
 
 func TestCurrentWithoutNewAgentAccountReusesValidAgentCredentials(t *testing.T) {
 	ptesting.IsolateCredentials(t)
+	t.Setenv("PULUMI_TEST_ALLOW_AGENT_FALLBACK", "true")
+	t.Setenv("CODEX_SANDBOX", "1")
 	t.Setenv("PULUMI_ENABLE_AUTOMATIC_AGENT_SIGNUP", "true")
 
 	signupCalls := 0
@@ -829,6 +831,8 @@ func TestCurrentWithoutNewAgentAccountReusesValidAgentCredentials(t *testing.T) 
 
 func TestCurrentWithoutNewAgentAccountNeverSignsUp(t *testing.T) {
 	ptesting.IsolateCredentials(t)
+	t.Setenv("PULUMI_TEST_ALLOW_AGENT_FALLBACK", "true")
+	t.Setenv("CODEX_SANDBOX", "1")
 	t.Setenv("PULUMI_ENABLE_AUTOMATIC_AGENT_SIGNUP", "true")
 
 	signupCalls := 0
@@ -849,4 +853,33 @@ func TestCurrentWithoutNewAgentAccountNeverSignsUp(t *testing.T) {
 	fromAgent, err := workspace.GetAgentAccount(server.URL)
 	require.NoError(t, err)
 	assert.False(t, fromAgent.HasCredential())
+}
+
+func TestCurrentWithoutNewAgentAccountIgnoresAgentCredentialsWithoutFallback(t *testing.T) {
+	// IsolateCredentials sets PULUMI_HOME, which turns the agent fallback off.
+	ptesting.IsolateCredentials(t)
+	t.Setenv("CODEX_SANDBOX", "1")
+
+	userCalls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		if req.URL.Path == "/api/user" {
+			userCalls++
+		}
+		rw.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(server.Close)
+
+	err := workspace.StoreAgentAccount(server.URL, workspace.Account{
+		AccessToken:     "valid-agent-token",
+		Username:        "agent-user",
+		LastValidatedAt: time.Now().Add(-2 * time.Hour),
+	}, true)
+	require.NoError(t, err)
+
+	ctx := ContextWithAgentCredentialUse(ContextWithoutNewAgentAccount(t.Context()))
+	account, err := defaultLoginManager{}.currentOrSignupAgentAccount(ctx, server.URL, false, true, "codex", nil)
+	require.NoError(t, err)
+	assert.Nil(t, account)
+	assert.False(t, AgentCredentialsUsed(ctx, server.URL))
+	assert.Equal(t, 0, userCalls)
 }
