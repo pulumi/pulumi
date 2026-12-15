@@ -18,6 +18,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -83,4 +84,100 @@ func TestValidateProjectName(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestParseProjectName_AcceptsValidInput(t *testing.T) {
+	t.Parallel()
+
+	tests := []string{
+		"my-project",
+		"project",
+		"p-92",
+		"project_foo",
+		"foo_bar_123",
+		"SampleProject",
+	}
+
+	for _, tt := range tests {
+		pn, err := ParseProjectName(tt)
+		require.NoError(t, err)
+		assert.Equal(t, tt, pn.String())
+		assert.Equal(t, PackageName(tt), pn.Package())
+		assert.False(t, pn.IsEmpty())
+	}
+}
+
+func TestParseProjectName_RejectsInvalidInput(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		desc  string
+		input string
+		err   string
+	}{
+		{
+			desc:  "empty",
+			input: "",
+			err:   "project names may not be empty",
+		},
+		{
+			desc:  "too long",
+			input: strings.Repeat("a", 101),
+			err:   "project names are limited to 100 characters",
+		},
+		{
+			desc:  "invalid start",
+			input: "!my project!",
+			err: "project names may only contain alphanumerics, hyphens, underscores, and periods: " +
+				"invalid character '!' at position 0",
+		},
+		{
+			desc:  "invalid middle",
+			input: "my bad",
+			err: "project names may only contain alphanumerics, hyphens, underscores, and periods: " +
+				"invalid character ' ' at position 2",
+		},
+		{
+			desc:  "invalid end",
+			input: "mybad%",
+			err: "project names may only contain alphanumerics, hyphens, underscores, and periods: " +
+				"invalid character '%' at position 5",
+		},
+		{
+			desc:  "slash",
+			input: "foo/bar",
+			err: "project names may only contain alphanumerics, hyphens, underscores, and periods: " +
+				"invalid character '/' at position 3",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.desc, func(t *testing.T) {
+			t.Parallel()
+
+			_, err := ParseProjectName(tt.input)
+			assert.EqualError(t, err, tt.err)
+		})
+	}
+}
+
+func TestProjectNameValidation_AssertsNonEmpty(t *testing.T) {
+	t.Parallel()
+
+	pn := &ProjectName{}
+
+	assert.PanicsWithValue(t, "fatal: An assertion has failed: project name must not be empty", func() {
+		contract.Ignore(pn.String())
+	})
+}
+
+func TestProjectNameValidation_CanBeDisabled(t *testing.T) {
+	t.Setenv("PULUMI_DISABLE_VALIDATION", "true")
+
+	pn1 := ProjectName{}
+	pn2, err := ParseProjectName("")
+
+	require.NoError(t, err)
+	assert.Equal(t, "", pn1.String())
+	assert.Equal(t, "", pn2.String())
 }
