@@ -333,6 +333,48 @@ func TestParsePropertyPathStrictAcceptsBareSpecialChars(t *testing.T) {
 	}
 }
 
+// TestPropertyPathStringRoundTrip checks that ParsePropertyPath(p.String()) returns p, including for keys that are
+// empty or contain backslashes. The engine relies on this when it parses DetailedDiff keys.
+func TestPropertyPathStringRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		path     PropertyPath
+		expected string
+	}{
+		{PropertyPath{"a", ""}, `a[""]`},
+		{PropertyPath{"", "a"}, `[""].a`},
+		{PropertyPath{""}, `[""]`},
+		{PropertyPath{"a", "", 0}, `a[""][0]`},
+		{PropertyPath{"a", `b\`}, `a["b\\"]`},
+		{PropertyPath{`C:\data\`, "x"}, `["C:\\data\\"].x`},
+		{PropertyPath{"a", `x\y`}, `a["x\\y"]`},
+		{PropertyPath{"a", `x\"y`}, `a["x\\\"y"]`},
+		{PropertyPath{"a", `"`}, `a["\""]`},
+	}
+	for _, c := range cases {
+		t.Run(c.expected, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, c.expected, c.path.String())
+
+			parsed, err := ParsePropertyPath(c.path.String())
+			require.NoError(t, err)
+			assert.Equal(t, c.path, parsed)
+
+			parsed, err = ParsePropertyPathStrict(c.path.String())
+			require.NoError(t, err)
+			assert.Equal(t, c.path, parsed)
+		})
+	}
+
+	// A backslash that does not start an escape sequence is kept as is, so paths written before backslashes were
+	// escaped still parse.
+	parsed, err := ParsePropertyPath(`a["x\y"]`)
+	require.NoError(t, err)
+	assert.Equal(t, PropertyPath{"a", `x\y`}, parsed)
+}
+
 func TestPropertyPathContains(t *testing.T) {
 	t.Parallel()
 

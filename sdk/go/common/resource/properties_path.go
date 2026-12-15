@@ -35,7 +35,7 @@ type PropertyPath []any
 // Valid property paths obey the following EBNF-ish grammar:
 //
 //	propertyName := [a-zA-Z_$] { [a-zA-Z0-9_$] }
-//	quotedPropertyName := '"' ( '\' '"' | [^"] ) { ( '\' '"' | [^"] ) } '"'
+//	quotedPropertyName := '"' { ( '\' '"' | '\' '\' | [^"] ) } '"'
 //	arrayIndex := { [0-9] }
 //
 //	propertyIndex := '[' ( quotedPropertyName | arrayIndex ) ']'
@@ -69,7 +69,7 @@ func parsePropertyPath(path string, strict bool) (PropertyPath, error) {
 	// We interpret the grammar above a little loosely in order to keep things simple. Specifically, we will accept
 	// something close to the following:
 	// pathElement := { '.' } [a-zA-Z_$][a-zA-Z0-9_$]
-	// pathIndex := '[' ( [0-9]+ | '"' ('\' '"' | [^"] )+ '"' ']'
+	// pathIndex := '[' ( [0-9]+ | '"' ('\' '"' | '\' '\' | [^"] )* '"' ']'
 	// path := { pathElement | pathIndex }
 	var elements []any
 	if len(path) > 0 && path[0] == '.' {
@@ -100,8 +100,8 @@ func parsePropertyPath(path string, strict bool) (PropertyPath, error) {
 					} else if path[i] == '"' {
 						i++
 						break
-					} else if path[i] == '\\' && i+1 < len(path) && path[i+1] == '"' {
-						propertyKey = append(propertyKey, '"')
+					} else if path[i] == '\\' && i+1 < len(path) && (path[i+1] == '"' || path[i+1] == '\\') {
+						propertyKey = append(propertyKey, path[i+1])
 						i += 2
 					} else {
 						propertyKey = append(propertyKey, path[i])
@@ -585,11 +585,12 @@ func (p PropertyPath) String() string {
 		switch k := k.(type) {
 		case string:
 			var keyBuf bytes.Buffer
-			quoted := false
+			// An empty key has to be quoted, or it would be written as nothing at all.
+			quoted := k == ""
 			for _, c := range k {
 				if requiresQuote(c) {
 					quoted = true
-					if c == '"' {
+					if c == '"' || c == '\\' {
 						keyBuf.WriteByte('\\')
 					}
 				}
