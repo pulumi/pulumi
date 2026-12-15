@@ -59,6 +59,8 @@ const (
 	SucceededResult = cloudapitype.AppUpdateResultSucceeded
 	// FailedResult is for updates that have failed.
 	FailedResult = cloudapitype.AppUpdateResultFailed
+	// AwaitingResult is for updates that ended with only awaiting resources.
+	AwaitingResult = cloudapitype.AppUpdateResultAwaiting
 )
 
 // OpType describes the type of operation performed to a resource managed by Pulumi.
