@@ -13,9 +13,14 @@
 // limitations under the License.
 
 import { RunError } from "./errors";
-import { getProject as metadataGetProject } from "./metadata";
+import {
+    getOrganization as metadataGetOrganization,
+    getProject as metadataGetProject,
+    getStack as metadataGetStack,
+} from "./metadata";
 import { Output } from "./output";
 import { allConfig, getConfig as runtimeGetConfig } from "./runtime/config";
+import { getMonitor } from "./runtime/settings";
 
 function makeSecret<T>(value: T): Output<T> {
     const output = require("./output");
@@ -532,7 +537,31 @@ class ConfigMissingError extends RunError {
             `Missing required configuration variable '${key}'\n` +
                 `\tplease set a value using the command \`pulumi config set${
                     secret ? " --secret " : " "
-                }${key} <value>\``,
+                }${key} <value>${missingConfigStackArg()}\``,
         );
     }
 }
+
+function missingConfigStackArg(): string {
+    const stack = metadataGetStack();
+    const project = metadataGetProject();
+    if (!getMonitor() || !stack || !project) {
+        return "";
+    }
+
+    let organization: string;
+    try {
+        organization = metadataGetOrganization();
+    } catch {
+        return "";
+    }
+
+    const stackRef = [organization, project, stack].join("/");
+    return ` --stack ${stackRef}`;
+}
+
+// A serialized Config needs only the stack argument, so capture its value while the monitor is available.
+(<any>missingConfigStackArg).captureReplacement = () => {
+    const stackArg = missingConfigStackArg();
+    return () => stackArg;
+};
