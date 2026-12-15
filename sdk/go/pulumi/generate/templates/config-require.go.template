@@ -38,9 +38,13 @@ func requireConfig(ctx *pulumi.Context, key string, secret bool, use, insteadOf 
 	}
 
 	if !ok {
+		stackArg := ""
+		if stack, project := ctx.Stack(), ctx.Project(); stack != "" && project != "" {
+			stackArg = " --stack " + ctx.Organization() + "/" + project + "/" + stack
+		}
 		failf("Missing required configuration variable '%s'\n"+
-			"\tplease set a value using the command `pulumi config set%s%s <value>`",
-			key, secretText, key)
+			"\tplease set a value using the command `pulumi config set%s%s <value>%s`",
+			key, secretText, key, stackArg)
 	}
 	return v
 }
