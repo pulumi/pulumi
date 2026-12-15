@@ -214,12 +214,9 @@ func TestOrgInvite_Validation(t *testing.T) {
 	_, err := normalizeInviteEmails([]string{"not-an-email"})
 	require.ErrorContains(t, err, `"not-an-email" doesn't look like an email address`)
 
-	many := make([]string, 21)
-	for i := range many {
-		many[i] = string(rune('a'+i)) + "@example.com"
-	}
-	_, err = normalizeInviteEmails(many)
-	require.ErrorContains(t, err, "at most 20")
+	emails, err := normalizeInviteEmails([]string{" Alice <alice@example.com> ", "ALICE@example.com", "bob@example.com"})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"alice@example.com", "bob@example.com"}, emails)
 
 	c := &mockOrgInviteClient{}
 	err = runOrgInvite(t.Context(), io.Discard, orgInviteEnv{}, stubOrgInviteFactory(c),
@@ -316,7 +313,7 @@ func TestOrgInvite_PartialCreateFailure(t *testing.T) {
 		orgInviteArgs{role: "member", outputFormat: defaultOrgInviteOutputFormat()})
 	require.EqualError(t, err, "creating invitation for carol@example.com: [429] Too Many Requests "+
 		"(invitations already created for alice@example.com and bob@example.com are pending; "+
-		"send them from https://app.pulumi.com/acme/members)")
+		"send them from https://app.pulumi.com/acme/members, or rerun the command)")
 	assert.Equal(t, 0, c.sendCalls)
 	assert.Empty(t, buf.String())
 }
@@ -348,7 +345,7 @@ func TestOrgInvite_SendFailureJSON(t *testing.T) {
 	err := runOrgInvite(t.Context(), &stdout, orgInviteEnv{progress: io.Discard}, stubOrgInviteFactory(c),
 		[]string{"alice@example.com"}, args)
 	require.EqualError(t, err, "sending invitations: [503] Service Unavailable "+
-		"(the invitations are pending; send them from https://app.pulumi.com/acme/members)")
+		"(the invitations are pending; send them from https://app.pulumi.com/acme/members, or rerun the command)")
 	assert.JSONEq(t, `{
 		"organization": "acme",
 		"status": "pending",

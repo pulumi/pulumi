@@ -20,6 +20,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/mail"
 	"os"
 	"slices"
 	"strings"
@@ -40,8 +41,6 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/agentdetect"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 )
-
-const maxOrgInvitesPerRun = 20
 
 // orgInviteClient is the subset of cloud-API operations `pulumi org invite` needs.
 type orgInviteClient interface {
@@ -264,7 +263,8 @@ func runOrgInvite(
 			}
 			if len(result.Invites) > 0 {
 				err = fmt.Errorf("%w (invitations already created for %s are pending; "+
-					"send them from %s)", err, joinEnglish(inviteEmails(result.Invites)), target.membersURL)
+					"send them from %s, or rerun the command)", err, joinEnglish(inviteEmails(result.Invites)),
+					target.membersURL)
 				return renderPendingOrgInvites(w, jsonOutput, args, result, err)
 			}
 			return err
@@ -287,7 +287,8 @@ func runOrgInvite(
 
 	sendResp, err := target.client.SendOrgInvites(ctx, target.org, ids)
 	if err != nil {
-		err = fmt.Errorf("%w (the invitations are pending; send them from %s)", err, target.membersURL)
+		err = fmt.Errorf("%w (the invitations are pending; send them from %s, or rerun the command)",
+			err, target.membersURL)
 		return renderPendingOrgInvites(w, jsonOutput, args, result, err)
 	}
 
@@ -362,12 +363,8 @@ type orgInviteRenderFunc func(w io.Writer, result orgInviteResult) error
 
 func renderOrgInviteText(w io.Writer, result orgInviteResult) error {
 	if result.Status == "link" {
-		linkWord := "links"
-		if len(result.Invites) == 1 {
-			linkWord = "link"
-		}
 		fmt.Fprintf(w, "Created %d invitation %s for %s. No email was sent.\n\n",
-			len(result.Invites), linkWord, result.Organization)
+			len(result.Invites), pluralize(len(result.Invites), "link", "links"), result.Organization)
 		for _, inv := range result.Invites {
 			fmt.Fprintln(w, inv.Email)
 			fmt.Fprintf(w, "  %s\n", inv.AcceptInviteURL)
@@ -379,7 +376,7 @@ func renderOrgInviteText(w io.Writer, result orgInviteResult) error {
 
 	if result.Status == client.OrgInviteSendStatusConfirmationRequired {
 		fmt.Fprintf(w, "Created %s for %s. To email %s, confirm in your browser:\n",
-			pluralInvitations(len(result.Invites)), result.Organization, themOrIt(len(result.Invites)))
+			pluralInvitations(len(result.Invites)), result.Organization, pluralize(len(result.Invites), "it", "them"))
 		fmt.Fprintf(w, "  %s\n", result.ConfirmationURL)
 		return nil
 	}
@@ -387,7 +384,7 @@ func renderOrgInviteText(w io.Writer, result orgInviteResult) error {
 	fmt.Fprintf(w, "Emailed invitations to %s.\n", joinEnglish(inviteEmails(result.Invites)))
 	if result.FreeInvitesRemaining != nil {
 		fmt.Fprintf(w, "You can email %d more %s from the CLI before needing browser confirmation.\n",
-			*result.FreeInvitesRemaining, pluralWord(*result.FreeInvitesRemaining))
+			*result.FreeInvitesRemaining, pluralize(*result.FreeInvitesRemaining, "invitation", "invitations"))
 	}
 	return nil
 }
@@ -399,27 +396,22 @@ func renderOrgInviteJSON(w io.Writer, result orgInviteResult) error {
 	return enc.Encode(result)
 }
 
-// normalizeInviteEmails trims, loosely validates, and case-insensitively dedupes
-// the addresses, keeping the first spelling of each.
+// normalizeInviteEmails parses the addresses, so a typo fails before any invitation is created, and
+// case-insensitively dedupes them, keeping the first spelling of each.
 func normalizeInviteEmails(raw []string) ([]string, error) {
 	seen := map[string]bool{}
 	var emails []string
 	for _, r := range raw {
-		email := strings.TrimSpace(r)
-		local, domain, ok := strings.Cut(email, "@")
-		if !ok || local == "" || !strings.Contains(domain, ".") || strings.ContainsAny(domain, "@") ||
-			strings.ContainsAny(email, " \t<>,;") || strings.HasPrefix(domain, ".") || strings.HasSuffix(domain, ".") {
+		addr, err := mail.ParseAddress(strings.TrimSpace(r))
+		if err != nil {
 			return nil, fmt.Errorf("%q doesn't look like an email address", r)
 		}
-		key := strings.ToLower(email)
+		key := strings.ToLower(addr.Address)
 		if seen[key] {
 			continue
 		}
 		seen[key] = true
-		emails = append(emails, email)
-	}
-	if len(emails) > maxOrgInvitesPerRun {
-		return nil, fmt.Errorf("you can invite at most %d people at a time; got %d", maxOrgInvitesPerRun, len(emails))
+		emails = append(emails, addr.Address)
 	}
 	return emails, nil
 }
@@ -445,20 +437,13 @@ func joinEnglish(items []string) string {
 	}
 }
 
-func pluralWord(n int) string {
+func pluralize(n int, singular, plural string) string {
 	if n == 1 {
-		return "invitation"
+		return singular
 	}
-	return "invitations"
-}
-
-func themOrIt(n int) string {
-	if n == 1 {
-		return "it"
-	}
-	return "them"
+	return plural
 }
 
 func pluralInvitations(n int) string {
-	return fmt.Sprintf("%d %s", n, pluralWord(n))
+	return fmt.Sprintf("%d %s", n, pluralize(n, "invitation", "invitations"))
 }
