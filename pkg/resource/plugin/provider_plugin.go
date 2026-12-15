@@ -1180,9 +1180,8 @@ func (p *provider) Configure(ctx context.Context, req ConfigureRequest) (Configu
 	if err != nil {
 		rpcError := rpcerror.Convert(err)
 		logging.V(7).Infof("%s failed: err=%v", label, rpcError.Message())
-		err = createConfigureError(rpcError)
-		p.configSource.MustReject(err)
-		return ConfigureResponse{}, err
+		p.configSource.MustReject(rpcError)
+		return ConfigureResponse{}, rpcError
 	}
 
 	if p.protocol == nil {
@@ -2583,30 +2582,52 @@ func (p *provider) Close() error {
 	return p.plug.Close()
 }
 
-// createConfigureError creates a nice error message from an RPC error that
-// originated from `Configure`.
-//
-// If we requested that a resource configure itself but omitted required configuration
-// variables, resource providers will respond with a list of missing variables and their descriptions.
-// If that is what occurred, we'll use that information here to construct a nice error message.
-func createConfigureError(rpcerr *rpcerror.Error) error {
-	var errs []error
-	for _, detail := range rpcerr.Details() {
-		if missingKeys, ok := detail.(*pulumirpc.ConfigureErrorMissingKeys); ok {
-			for _, missingKey := range missingKeys.MissingKeys {
-				singleError := fmt.Errorf("missing required configuration key \"%s\": %s\n"+
-					"Set a value using the command `pulumi config set %s <value>`.",
-					missingKey.Name, missingKey.Description, missingKey.Name)
-				errs = append(errs, singleError)
+// MissingConfigKey describes one configuration key required by a provider.
+type MissingConfigKey struct {
+	Name        string
+	Description string
+}
+
+func (k MissingConfigKey) String() string {
+	return fmt.Sprintf("missing required configuration key %q: %s", k.Name, k.Description)
+}
+
+// MissingConfigKeys returns the keys a provider reported missing during Configure.
+func MissingConfigKeys(err error) []MissingConfigKey {
+	if err == nil {
+		return nil
+	}
+	rpcErr, ok := rpcerror.FromError(err)
+	if !ok {
+		return nil
+	}
+	var keys []MissingConfigKey
+	for _, detail := range rpcErr.Details() {
+		if missing, ok := detail.(*pulumirpc.ConfigureErrorMissingKeys); ok {
+			for _, key := range missing.GetMissingKeys() {
+				keys = append(keys, MissingConfigKey{Name: key.GetName(), Description: key.GetDescription()})
 			}
 		}
 	}
+	return keys
+}
 
-	if len(errs) != 0 {
-		return errors.Join(errs...)
+// ConfigureError adds stack config hints for missing keys and returns other errors unchanged.
+func ConfigureError(err error, stackName string) error {
+	keys := MissingConfigKeys(err)
+	if len(keys) == 0 {
+		return err
 	}
-
-	return rpcerr
+	stackArg := ""
+	if stackName != "" {
+		stackArg = " --stack " + stackName
+	}
+	problems := make([]error, 0, len(keys))
+	for _, key := range keys {
+		problems = append(problems, fmt.Errorf("%s\nSet a value using the command `pulumi config set %s <value>%s`.",
+			key, key.Name, stackArg))
+	}
+	return errors.Join(problems...)
 }
 
 // resourceStateAndError interprets an error obtained from a gRPC endpoint.

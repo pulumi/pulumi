@@ -73,17 +73,22 @@ func Check(
 	if err != nil {
 		return info, fmt.Errorf("reading %s configuration: %w", info.Pkg, err)
 	}
-	return info, probe(ctx, info, prov, news)
+	var stackName string
+	if target != nil {
+		stackName = target.QualifiedStackName.String()
+	}
+	return info, probe(ctx, info, prov, news, stackName)
 }
 
 // probe calls the cloud provider's CheckConfig and then Configure, which is where providers
 // validate credentials and initialise their clients.
-func probe(ctx context.Context, info Info, prov plugin.Provider, news property.Map) error {
+func probe(ctx context.Context, info Info, prov plugin.Provider, news property.Map, stackName string) error {
 	urn := resource.NewURN("dev", "default", "", tokens.Type("pulumi:providers:"+info.Pkg), "default")
 
 	resp, err := prov.CheckConfig(ctx, plugin.CheckConfigRequest{URN: urn, News: news})
 	if err == nil && len(resp.Failures) == 0 {
 		err = configureProvider(ctx, prov, urn, resp.Properties)
+		err = plugin.ConfigureError(err, stackName)
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
