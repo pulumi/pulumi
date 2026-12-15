@@ -3338,10 +3338,6 @@ export class API {
             __flags.push("--parallel", "" + options.parallel);
         }
 
-        if (options.previewOnly) {
-            __flags.push("--preview-only");
-        }
-
         if (options.refresh != null) {
             __flags.push("--refresh", "" + options.refresh);
         }
@@ -9267,10 +9263,6 @@ export class API {
             __flags.push("--parent", "" + options.parent);
         }
 
-        if (options.previewOnly) {
-            __flags.push("--preview-only");
-        }
-
         for (const __item of options.properties ?? []) {
             if (__item != null) {
                 __flags.push("--properties", "" + __item);
@@ -13023,10 +13015,6 @@ export class API {
             __flags.push("--parallel", "" + options.parallel);
         }
 
-        if (options.previewOnly) {
-            __flags.push("--preview-only");
-        }
-
         if (options.runProgram) {
             __flags.push("--run-program");
         }
@@ -16049,8 +16037,6 @@ export interface PulumiDestroyOptions extends BaseOptions {
     overrideEnv?: string[];
     /** Allow P resource operations to run in parallel at once (1 for no parallelism). */
     parallel?: number;
-    /** Only show a preview of the destroy, but don't perform the destroy itself */
-    previewOnly?: boolean;
     /** Refresh the state of the stack's resources before this update */
     refresh?: string;
     /** Remove the stack and its config file after all resources in the stack have been deleted */
@@ -18563,8 +18549,6 @@ export interface PulumiImportOptions extends BaseOptions {
     parallel?: number;
     /** The name and URN of the parent resource in the format name=urn, where name is the variable name of the parent resource */
     parent?: string;
-    /** Only show a preview of the import, but don't perform the import itself */
-    previewOnly?: boolean;
     /** The property names to use for the import in the format name1,name2 */
     properties?: string[];
     /** Allow resources to be imported with protection from deletion enabled */
@@ -20144,8 +20128,6 @@ export interface PulumiRefreshOptions extends BaseOptions {
     overrideEnv?: string[];
     /** Allow P resource operations to run in parallel at once (1 for no parallelism). */
     parallel?: number;
-    /** Only show a preview of the refresh, but don't perform the refresh itself */
-    previewOnly?: boolean;
     /** Run the program to determine up-to-date state for providers to refresh resources */
     runProgram?: boolean;
     /** Show detailed resource replacement creates and deletes instead of a single step */
