@@ -344,8 +344,11 @@ class MatrixTests(unittest.TestCase):
 
 
 class ExecutorTests(unittest.TestCase):
+    @patch.object(
+        executor.shutil, "which", return_value="C:/Program Files/Git/bin/bash.exe"
+    )
     @patch.object(executor.subprocess, "run")
-    def test_failures_do_not_skip_other_packages(self, run):
+    def test_failures_do_not_skip_other_packages(self, run, _which):
         run.side_effect = [
             subprocess.CompletedProcess([], 1),
             subprocess.CompletedProcess([], 0),
@@ -364,7 +367,12 @@ class ExecutorTests(unittest.TestCase):
         # Windows CreateProcess cannot execute a shebang script directly.
         self.assertEqual(
             run.call_args_list[0].args[0],
-            ["bash", "./scripts/retry", "make", "gotestsum/pkg"],
+            [
+                "C:/Program Files/Git/bin/bash.exe",
+                "./scripts/retry",
+                "make",
+                "gotestsum/pkg",
+            ],
         )
         env = run.call_args_list[0].kwargs["env"]
         self.assertEqual(env["OPTS"], "-run ^(TestA|TestB)$")

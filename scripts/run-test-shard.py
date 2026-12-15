@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 import re
+import shutil
 import subprocess
 import time
 
@@ -61,8 +62,13 @@ def run_package(plan, original):
             ),
         }
     )
+    # Resolve PATH ourselves: Windows CreateProcess searches System32 before
+    # PATH and otherwise picks the WSL launcher instead of Git Bash.
+    bash = shutil.which("bash")
+    if bash is None:
+        raise FileNotFoundError("bash is required to run the test retry wrapper")
     result = subprocess.run(
-        ["bash", "./scripts/retry", "make", "gotestsum/" + plan["module"]], env=env, check=False
+        [bash, "./scripts/retry", "make", "gotestsum/" + plan["module"]], env=env, check=False
     )
     return int(result.returncode != 0)
 
