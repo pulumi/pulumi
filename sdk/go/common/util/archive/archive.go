@@ -20,8 +20,10 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -61,7 +63,7 @@ func TGZ(dir, prefixPathInsideTar string, useDefaultExcludes bool) ([]byte, erro
 	return buffer.Bytes(), nil
 }
 
-func extractFile(r *tar.Reader, header *tar.Header, dir string, rename func(string) string) error {
+func extractFile(r *tar.Reader, header *tar.Header, root *os.Root, dir string, rename func(string) string) error {
 	// Guard against ZipSlip path traversal: ensure the resolved target stays inside dir.
 	cleanDir := filepath.Clean(dir)
 	relName := rename(header.Name)
@@ -74,11 +76,27 @@ func extractFile(r *tar.Reader, header *tar.Header, dir string, rename func(stri
 		return fmt.Errorf("tar entry %q escapes destination directory", header.Name)
 	}
 
+	rel, err := filepath.Rel(cleanDir, path)
+	if err != nil {
+		return err
+	}
+	for parent := filepath.Dir(rel); parent != "."; parent = filepath.Dir(parent) {
+		fi, err := root.Lstat(parent)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return fmt.Errorf("extracting %s: %w", path, err)
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("tar entry %q is inside symlinked directory %s", header.Name, parent)
+		}
+	}
+
 	switch header.Typeflag {
 	case tar.TypeDir:
 		// Create any directories as needed.
-		if _, err := os.Stat(path); err != nil {
-			if err = os.MkdirAll(path, 0o0700); err != nil {
+		if _, err := root.Stat(relName); err != nil {
+			if err = root.MkdirAll(relName, 0o0700); err != nil {
 				return fmt.Errorf("extracting dir %s: %w", path, err)
 			}
 		}
@@ -86,10 +104,10 @@ func extractFile(r *tar.Reader, header *tar.Header, dir string, rename func(stri
 		// Create any directories as needed. Some tools (notably `npm pack`) don't list
 		// directories individually, so if a file is in a directory that doesn't exist, we need
 		// to create it here.
-		dir := filepath.Dir(path)
-		if _, err := os.Stat(dir); err != nil {
-			if err = os.MkdirAll(dir, 0o0700); err != nil {
-				return fmt.Errorf("extracting dir %s: %w", dir, err)
+		dir := filepath.Dir(relName)
+		if _, err := root.Stat(dir); err != nil {
+			if err = root.MkdirAll(dir, 0o0700); err != nil {
+				return fmt.Errorf("extracting dir %s: %w", filepath.Dir(path), err)
 			}
 		}
 
@@ -97,7 +115,7 @@ func extractFile(r *tar.Reader, header *tar.Header, dir string, rename func(stri
 		if header.Mode > math.MaxUint32 {
 			return fmt.Errorf("unexpected file mode %v for %s", header.Mode, header.Name)
 		}
-		dst, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, os.FileMode(header.Mode))
+		dst, err := root.OpenFile(relName, os.O_CREATE|os.O_RDWR|os.O_TRUNC, os.FileMode(header.Mode))
 		if err != nil {
 			return fmt.Errorf("opening file %s for extraction: %w", path, err)
 		}
@@ -118,20 +136,37 @@ func extractFile(r *tar.Reader, header *tar.Header, dir string, rename func(stri
 		if target != cleanDir && !strings.HasPrefix(target, cleanDir+string(os.PathSeparator)) {
 			return fmt.Errorf("symlink %s points outside the extraction directory", header.Name)
 		}
-
-		linkDir := filepath.Dir(path)
-		if _, err := os.Stat(linkDir); err != nil {
-			if err = os.MkdirAll(linkDir, 0o0700); err != nil {
-				return fmt.Errorf("extracting dir %s: %w", linkDir, err)
+		slashTarget := filepath.ToSlash(header.Linkname)
+		if !filepath.IsAbs(header.Linkname) &&
+			(filepath.VolumeName(header.Linkname) != "" || strings.HasPrefix(slashTarget, "/")) {
+			return fmt.Errorf("symlink %s points outside the extraction directory", header.Name)
+		}
+		descended := false
+		for component := range strings.SplitSeq(slashTarget, "/") {
+			switch component {
+			case "", ".":
+			case "..":
+				if descended {
+					return fmt.Errorf("symlink %s target %q goes up after going down", header.Name, header.Linkname)
+				}
+			default:
+				descended = true
 			}
 		}
 
-		if _, err := os.Lstat(path); err == nil {
-			if err = os.Remove(path); err != nil {
+		linkDir := filepath.Dir(relName)
+		if _, err := root.Stat(linkDir); err != nil {
+			if err = root.MkdirAll(linkDir, 0o0700); err != nil {
+				return fmt.Errorf("extracting dir %s: %w", filepath.Dir(path), err)
+			}
+		}
+
+		if _, err := root.Lstat(relName); err == nil {
+			if err = root.Remove(relName); err != nil {
 				return fmt.Errorf("removing existing file %s before creating symlink: %w", path, err)
 			}
 		}
-		if err := os.Symlink(header.Linkname, path); err != nil {
+		if err := root.Symlink(header.Linkname, relName); err != nil {
 			return fmt.Errorf("extracting symlink %s: %w", path, err)
 		}
 	default:
@@ -162,6 +197,16 @@ func ExtractTGZWithRemap(r io.Reader, dir string, rename func(path string) strin
 		return fmt.Errorf("uncompressing: %w", err)
 	}
 	defer contract.IgnoreClose(gzr)
+
+	if err := os.MkdirAll(absDir, 0o0700); err != nil {
+		return fmt.Errorf("creating destination directory: %w", err)
+	}
+	root, err := os.OpenRoot(absDir)
+	if err != nil {
+		return fmt.Errorf("opening destination directory: %w", err)
+	}
+	defer contract.IgnoreClose(root)
+
 	tr := tar.NewReader(gzr)
 	for {
 		header, err := tr.Next()
@@ -172,7 +217,7 @@ func ExtractTGZWithRemap(r io.Reader, dir string, rename func(path string) strin
 			return fmt.Errorf("extracting: %w", err)
 		}
 
-		if err = extractFile(tr, header, absDir, rename); err != nil {
+		if err = extractFile(tr, header, root, absDir, rename); err != nil {
 			return err
 		}
 	}

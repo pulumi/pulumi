@@ -166,8 +166,10 @@ export class PulumiCommand {
     ): Promise<CommandResult> {
         // all commands should be run in non-interactive mode.
         // this causes commands to fail rather than prompting for input (and thus hanging indefinitely)
-        if (!args.includes("--non-interactive")) {
-            args.push("--non-interactive");
+        const separator = args.indexOf("--");
+        const flags = separator < 0 ? args : args.slice(0, separator);
+        if (!flags.includes("--non-interactive")) {
+            args = ["--non-interactive", ...args];
         }
 
         const env = { ...additionalEnv };
