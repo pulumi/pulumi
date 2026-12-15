@@ -288,12 +288,6 @@
             }
         },
         {
-            "path": ["policy", "group", "edit"],
-            "propagate": false,
-            "exclude": true,
-            "flags": {}
-        },
-        {
             "path": ["preview"],
             "propagate": true,
             "flags": {
