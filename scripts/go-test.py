@@ -89,11 +89,9 @@ if shutil.which('gotestsum') is not None:
     pkgs = " ".join(packages(args))
 
     test_results_dir = root.joinpath('test-results')
-    if not test_results_dir.is_dir():
-        os.mkdir(str(test_results_dir))
+    test_results_dir.mkdir(exist_ok=True)
     junit_dir = root.joinpath('junit')
-    if not junit_dir.is_dir():
-        os.mkdir(str(junit_dir))
+    junit_dir.mkdir(exist_ok=True)
     json_file = str(test_results_dir.joinpath(f'{test_run}.json'))
     junit_file = str(junit_dir.joinpath(f'{test_run}-junit.xml'))
     args = ['gotestsum', '--junitfile', junit_file, '--jsonfile', json_file, '--packages', pkgs, '--'] + \

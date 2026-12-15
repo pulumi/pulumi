@@ -451,6 +451,16 @@ func TestA(t *testing.T) { record(t) }
 func TestB(t *testing.T) { record(t) }
 func TestNew(t *testing.T) { record(t) }
 """)
+            for name in ("Other1", "Other2"):
+                (root / "module" / name).mkdir()
+                helper = (
+                    (root / "module/fixture_test.go")
+                    .read_text()
+                    .partition("func TestA")[0]
+                )
+                (root / "module" / name / "other_test.go").write_text(
+                    helper + f"func Test{name}(t *testing.T) {{ record(t) }}\n"
+                )
             (root / "Makefile").write_text(
                 "gotestsum/%:\n\tcd $* && python3 ../scripts/go-test.py -count=1 -p=1 $${OPTS} $${PKGS}\n"
             )
@@ -458,13 +468,15 @@ func TestNew(t *testing.T) { record(t) }
                 "module": "module",
                 "tags": [],
                 "profile": "fixture",
+                "package_parallelism": 2,
                 "work": [
+                    {"package": package + "/Other1", "tests": None},
+                    {"package": package + "/Other2", "tests": None},
                     {
                         "package": package,
                         "tests": ["TestA"],
                         "scheduled_tests": ["TestA", "TestB"],
                     },
-                    {"package": package, "tests": ["TestB"]},
                 ],
             }
             previous = os.getcwd()
@@ -478,22 +490,33 @@ func TestNew(t *testing.T) { record(t) }
                     },
                 ):
                     self.assertEqual(executor.run(payload), 0)
+                    self.assertEqual(
+                        executor.run(
+                            {
+                                **payload,
+                                "work": [{"package": package, "tests": ["TestB"]}],
+                            }
+                        ),
+                        0,
+                    )
             finally:
                 os.chdir(previous)
             self.assertEqual(
                 sorted((root / "executed").read_text().splitlines()),
-                ["TestA", "TestB", "TestNew"],
+                ["TestA", "TestB", "TestNew", "TestOther1", "TestOther2"],
             )
             manifests = [
                 json.loads(p.read_text())
                 for p in (root / "test-results").glob("*.meta")
             ]
-            self.assertEqual(len(manifests), 2)
+            self.assertEqual(len(manifests), 4)
             self.assertTrue(
                 all(m["attempt"] == 1 and m["returncode"] == 0 for m in manifests)
             )
             history = read_history((root / "test-results").glob("*.json"), "fixture")
-            self.assertEqual(history.packages, {})
+            self.assertEqual(
+                set(history.packages), {package + "/Other1", package + "/Other2"}
+            )
             self.assertEqual(set(history.tests[package]), {"TestA", "TestB", "TestNew"})
 
 
