@@ -359,8 +359,23 @@
         {
             "path": ["policy"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
+        },
+        {
+            "path": ["policy", "list"],
+            "propagate": false,
+            "flags": {
+                "json": { "omit": true }
+            }
+        },
+        {
+            "path": ["policy", "group", "list"],
+            "propagate": false,
+            "flags": {
+                "json": { "omit": true }
+            }
         },
         {
             "path": ["preview"],
