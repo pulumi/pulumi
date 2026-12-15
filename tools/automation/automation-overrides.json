@@ -154,11 +154,11 @@
             }
         },
         {
-            "path": ["plugin", "ls"],
+            "path": ["plugin", "list"],
             "propagate": false,
-            "exclude": true,
             "flags": {
-                "json": { "omit": true, "preset": true }
+                "output": { "omit": true, "preset": "json" },
+                "json": { "omit": true }
             }
         },
         {
@@ -250,12 +250,6 @@
         },
         {
             "path": ["org", "webhook"],
-            "propagate": true,
-            "exclude": true,
-            "flags": {}
-        },
-        {
-            "path": ["plugin"],
             "propagate": true,
             "exclude": true,
             "flags": {}
