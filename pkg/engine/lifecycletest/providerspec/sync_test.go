@@ -66,8 +66,11 @@ func TestSpecExamplesInSync(t *testing.T) {
 			line := lines[i]
 			out = append(out, line)
 
-			m := embedPattern.FindStringSubmatch(strings.TrimSpace(line))
+			trimmed := strings.TrimSpace(line)
+			m := embedPattern.FindStringSubmatch(trimmed)
 			if m == nil {
+				require.Falsef(t, strings.HasPrefix(trimmed, "<!--") && strings.Contains(trimmed, "spec-embed"),
+					"%s:%d: malformed spec-embed directive: %s", entry.Name(), i+1, trimmed)
 				continue
 			}
 
@@ -95,7 +98,7 @@ func TestSpecExamplesInSync(t *testing.T) {
 				if !accept {
 					assert.Equalf(t, snippet, current,
 						"%s:%d: embedded snippet %s#%s is out of date; run "+
-							"'PULUMI_ACCEPT=1 go test ./engine/lifecycletest/providerspec -run TestSpecExamplesInSync'",
+							"'cd pkg && PULUMI_ACCEPT=1 go test -count=1 ./engine/lifecycletest/providerspec -run TestSpecExamplesInSync'",
 						entry.Name(), i+1, srcRel, tag)
 				}
 			}
@@ -107,7 +110,11 @@ func TestSpecExamplesInSync(t *testing.T) {
 		}
 
 		if accept && changed {
-			err := os.WriteFile(mdPath, []byte(strings.Join(out, "\n")), 0o600)
+			mode := os.FileMode(0o644)
+			if info, statErr := os.Stat(mdPath); statErr == nil {
+				mode = info.Mode().Perm()
+			}
+			err := os.WriteFile(mdPath, []byte(strings.Join(out, "\n")), mode)
 			require.NoError(t, err)
 		}
 	}
@@ -133,6 +140,9 @@ func extractGoSnippet(path, tag string) (string, error) {
 		trimmed := strings.TrimSpace(line)
 		if !inRegion {
 			if trimmed == startMarker {
+				if found {
+					return "", fmt.Errorf("duplicate marker %q in %s", startMarker, path)
+				}
 				inRegion = true
 				found = true
 			}
@@ -140,7 +150,7 @@ func extractGoSnippet(path, tag string) (string, error) {
 		}
 		if trimmed == endMarker {
 			inRegion = false
-			break
+			continue
 		}
 		collected = append(collected, line)
 	}

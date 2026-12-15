@@ -15,6 +15,7 @@
 package providerspec
 
 import (
+	"encoding/hex"
 	"strings"
 	"sync"
 	"testing"
@@ -32,6 +33,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/asset"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
@@ -41,6 +43,7 @@ type itemOpts struct {
 	inputs        property.Map
 	ignoreChanges []string
 	importID      resource.ID
+	onOutputs     func(property.Map)
 }
 
 func defaultKVConfig() property.Map {
@@ -63,7 +66,7 @@ func runKVItem(
 	v := semver.MustParse("1.0.0")
 	loader := deploytest.NewProviderLoader("kv", v, func() (plugin.Provider, error) {
 		return serveRefProvider(t, newServer())
-	}, deploytest.WithHandshake)
+	}, deploytest.WithHandshake, deploytest.WithoutGrpc)
 
 	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
 		provResp, err := monitor.RegisterResource(
@@ -82,12 +85,15 @@ func runKVItem(
 		if err != nil {
 			return err
 		}
-		_, err = monitor.RegisterResource("kv:index:Item", "itemA", true, deploytest.ResourceOptions{
+		resp, err := monitor.RegisterResource("kv:index:Item", "itemA", true, deploytest.ResourceOptions{
 			Inputs:        opts.inputs,
 			IgnoreChanges: opts.ignoreChanges,
 			ImportID:      opts.importID,
 			Provider:      provRef.String(),
 		})
+		if err == nil && opts.onOutputs != nil {
+			opts.onOutputs(resp.Outputs)
+		}
 		return err
 	})
 
@@ -156,14 +162,18 @@ func TestResourceLifecycleCreateAndDeterministicCheck(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"Handshake", "CheckConfig2", "Configure", "Check", "Create"}, rec.rpcNames())
-	require.Len(t, rec.checkReqs, 1)
-	assert.Empty(t, rec.checkReqs[0].GetOlds().AsMap())
-	assert.Empty(t, rec.checkReqs[0].GetOldOutputs().AsMap())
-	require.Len(t, rec.checkReqs[0].GetRandomSeed(), 32)
+	checkReqs := rec.getCheckReqs()
+	require.Len(t, checkReqs, 1)
+	require.NotNil(t, checkReqs[0].GetOlds(), "initial Check must send an empty Struct{}, not nil")
+	assert.Empty(t, checkReqs[0].GetOlds().AsMap())
+	require.NotNil(t, checkReqs[0].GetOldOutputs(), "initial Check must send an empty Struct{}, not nil")
+	assert.Empty(t, checkReqs[0].GetOldOutputs().AsMap())
+	seed := checkReqs[0].GetRandomSeed()
+	require.Len(t, seed, 32)
 
 	item := findItemState(t, snap)
 	assert.Equal(t, "default/item-1", string(item.ID))
-	assert.True(t, strings.HasPrefix(item.Inputs["key"].StringValue(), "itemA-"))
+	assert.Equal(t, "itemA-"+hex.EncodeToString(seed)[:8], item.Inputs["key"].StringValue())
 	assert.Equal(t, resource.NewProperty("etag-1"), item.Outputs["etag"])
 }
 
@@ -202,10 +212,12 @@ func TestResourceLifecycleUpdateIgnoreChanges(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"Handshake", "CheckConfig2", "DiffConfig", "Configure", "Check", "Diff"}, rec.rpcNames())
-	require.Len(t, rec.checkReqs, 1)
-	assert.Equal(t, "old-tag", rec.checkReqs[0].GetNews().AsMap()["tag"], "engine must reset ignoreChanges before Check")
-	require.Len(t, rec.diffReqs, 1)
-	assert.Equal(t, []string{"tag"}, rec.diffReqs[0].GetIgnoreChanges())
+	checkReqs := rec.getCheckReqs()
+	require.Len(t, checkReqs, 1)
+	assert.Equal(t, "old-tag", checkReqs[0].GetNews().AsMap()["tag"], "engine must reset ignoreChanges before Check")
+	diffReqs := rec.getDiffReqs()
+	require.Len(t, diffReqs, 1)
+	assert.Equal(t, []string{"tag"}, diffReqs[0].GetIgnoreChanges())
 
 	assert.Equal(t, resource.NewProperty("old-tag"), findItemState(t, snap2).Outputs["tag"])
 }
@@ -250,14 +262,18 @@ func TestResourceLifecycleReplaceDoubleCheck(t *testing.T) {
 		"Check", "Diff", "Check", "Create", "Delete",
 	}, rec.rpcNames())
 
-	require.Len(t, rec.checkReqs, 2)
-	assert.Equal(t, "t1", rec.checkReqs[0].GetNews().AsMap()["tag"])
-	assert.Empty(t, rec.checkReqs[1].GetOlds().AsMap())
-	assert.Empty(t, rec.checkReqs[1].GetOldOutputs().AsMap())
-	assert.Equal(t, "t2", rec.checkReqs[1].GetNews().AsMap()["tag"], "replacement re-Check must receive raw inputs")
+	checkReqs := rec.getCheckReqs()
+	require.Len(t, checkReqs, 2)
+	assert.Equal(t, "t1", checkReqs[0].GetNews().AsMap()["tag"])
+	require.NotNil(t, checkReqs[1].GetOlds(), "replacement re-Check must send an empty Struct{}, not nil")
+	assert.Empty(t, checkReqs[1].GetOlds().AsMap())
+	require.NotNil(t, checkReqs[1].GetOldOutputs(), "replacement re-Check must send an empty Struct{}, not nil")
+	assert.Empty(t, checkReqs[1].GetOldOutputs().AsMap())
+	assert.Equal(t, "t2", checkReqs[1].GetNews().AsMap()["tag"], "replacement re-Check must receive raw inputs")
 
-	require.Len(t, rec.deleteReqs, 1)
-	assert.Equal(t, string(oldID), rec.deleteReqs[0].GetId())
+	deleteReqs := rec.getDeleteReqs()
+	require.Len(t, deleteReqs, 1)
+	assert.Equal(t, string(oldID), deleteReqs[0].GetId())
 
 	item2 := findItemState(t, snap2)
 	assert.NotEqual(t, oldID, item2.ID)
@@ -287,8 +303,12 @@ func TestResourceLifecycleCreatePartialFailureAndRecovery(t *testing.T) {
 	partial := findItemState(t, snap1)
 	assert.Equal(t, "default/item-1", string(partial.ID))
 	assert.Equal(t, []string{"item did not become ready after creation"}, partial.InitErrors)
+	assert.Equal(t, resource.NewProperty("fail-init"), partial.Outputs["value"])
+	assert.Equal(t, resource.NewProperty("default"), partial.Outputs["namespace"])
+	assert.Equal(t, resource.NewProperty("etag-1"), partial.Outputs["etag"])
 
-	// Next update converges by calling Update (not Create) and clears InitErrors.
+	// Next update with identical inputs (DIFF_NONE) still invokes Update because InitErrors is persisted,
+	// and clears InitErrors once Update succeeds.
 	rec := &recordingServer{ResourceProviderServer: refprovider.New(store)}
 	snap2, _, err := runKVItem(t, snap1, false,
 		func() pulumirpc.ResourceProviderServer { return rec },
@@ -296,7 +316,7 @@ func TestResourceLifecycleCreatePartialFailureAndRecovery(t *testing.T) {
 		itemOpts{
 			inputs: property.NewMap(map[string]property.Value{
 				"key":   property.New("k1"),
-				"value": property.New("healthy"),
+				"value": property.New("fail-init"),
 			}),
 		},
 	)
@@ -308,7 +328,7 @@ func TestResourceLifecycleCreatePartialFailureAndRecovery(t *testing.T) {
 	recovered := findItemState(t, snap2)
 	assert.Equal(t, partial.ID, recovered.ID)
 	assert.Empty(t, recovered.InitErrors)
-	assert.Equal(t, resource.NewProperty("healthy"), recovered.Outputs["value"])
+	assert.Equal(t, resource.NewProperty("fail-init"), recovered.Outputs["value"])
 }
 
 // Verifies Refresh calls Read followed by inverted Diff on out-of-band drift,
@@ -340,17 +360,18 @@ func TestResourceLifecycleRefreshDriftAndDeletion(t *testing.T) {
 	recDrift := &recordingServer{ResourceProviderServer: refprovider.New(store)}
 	loaderDrift := deploytest.NewProviderLoader("kv", v, func() (plugin.Provider, error) {
 		return serveRefProvider(t, recDrift)
-	}, deploytest.WithHandshake)
+	}, deploytest.WithHandshake, deploytest.WithoutGrpc)
 
 	snap2, _, err := runKVOp(t, lt.TestOp(engine.Refresh), snap1, false, nil, loaderDrift)
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"Handshake", "Configure", "Read", "Diff"}, recDrift.rpcNames())
-	require.Len(t, recDrift.diffReqs, 1)
+	diffReqs := recDrift.getDiffReqs()
+	require.Len(t, diffReqs, 1)
 	// Inverted polarity: refreshed state ("drifted") is olds/oldInputs; pre-refresh ("v1") is news.
-	assert.Equal(t, "drifted", recDrift.diffReqs[0].GetOlds().AsMap()["value"])
-	assert.Equal(t, "drifted", recDrift.diffReqs[0].GetOldInputs().AsMap()["value"])
-	assert.Equal(t, "v1", recDrift.diffReqs[0].GetNews().AsMap()["value"])
+	assert.Equal(t, "drifted", diffReqs[0].GetOlds().AsMap()["value"])
+	assert.Equal(t, "drifted", diffReqs[0].GetOldInputs().AsMap()["value"])
+	assert.Equal(t, "v1", diffReqs[0].GetNews().AsMap()["value"])
 	assert.Equal(t, resource.NewProperty("drifted"), findItemState(t, snap2).Outputs["value"])
 
 	// Simulate out-of-band deletion: Read returns empty ID and engine deletes resource without Diff/Delete.
@@ -358,7 +379,7 @@ func TestResourceLifecycleRefreshDriftAndDeletion(t *testing.T) {
 	recDel := &recordingServer{ResourceProviderServer: refprovider.New(store)}
 	loaderDel := deploytest.NewProviderLoader("kv", v, func() (plugin.Provider, error) {
 		return serveRefProvider(t, recDel)
-	}, deploytest.WithHandshake)
+	}, deploytest.WithHandshake, deploytest.WithoutGrpc)
 
 	snap3, _, err := runKVOp(t, lt.TestOp(engine.Refresh), snap2, false, nil, loaderDel)
 	require.NoError(t, err)
@@ -395,10 +416,11 @@ func TestResourceLifecycleProgramImportAndDestroy(t *testing.T) {
 
 	// Program-level import with matching inputs calls Read -> Check -> Diff and no Create/Update.
 	assert.Equal(t, []string{"Handshake", "CheckConfig2", "Configure", "Read", "Check", "Diff"}, recImp.rpcNames())
-	require.Len(t, recImp.readReqs, 1)
-	assert.Equal(t, "default/existing-99", recImp.readReqs[0].GetId())
-	assert.Empty(t, recImp.readReqs[0].GetProperties().AsMap())
-	assert.Nil(t, recImp.readReqs[0].GetInputs())
+	readReqs := recImp.getReadReqs()
+	require.Len(t, readReqs, 1)
+	assert.Equal(t, "default/existing-99", readReqs[0].GetId())
+	assert.Empty(t, readReqs[0].GetProperties().AsMap())
+	assert.Nil(t, readReqs[0].GetInputs())
 
 	imported := findItemState(t, snap1)
 	assert.Equal(t, "default/existing-99", string(imported.ID))
@@ -408,11 +430,61 @@ func TestResourceLifecycleProgramImportAndDestroy(t *testing.T) {
 	recDst := &recordingServer{ResourceProviderServer: refprovider.New(store)}
 	loaderDst := deploytest.NewProviderLoader("kv", v, func() (plugin.Provider, error) {
 		return serveRefProvider(t, recDst)
-	}, deploytest.WithHandshake)
+	}, deploytest.WithHandshake, deploytest.WithoutGrpc)
 
 	_, _, err = runKVOp(t, lt.TestOp(engine.Destroy), snap1, false, nil, loaderDst)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Handshake", "Configure", "Delete"}, recDst.rpcNames())
 	_, stillExists := store.GetItem("default", "default/existing-99")
 	assert.False(t, stillExists)
+}
+
+// Verifies Read preserves secret metadata on key and returns hash-only Asset envelopes that
+// the engine restores by hash, so Refresh followed by an unchanged Update produces DIFF_NONE.
+func TestResourceLifecycleRefreshPreservesSecretKeyAndAsset(t *testing.T) {
+	t.Parallel()
+
+	store := refprovider.NewStore()
+	a1, err := asset.FromText("secret-asset-body")
+	require.NoError(t, err)
+
+	inputs := property.NewMap(map[string]property.Value{
+		"key":     property.New("secret-key").WithSecret(true),
+		"value":   property.New("v1"),
+		"content": property.New(a1),
+	})
+
+	snap1, _, err := runKVItem(t, nil, false,
+		func() pulumirpc.ResourceProviderServer { return refprovider.New(store) },
+		defaultKVConfig(),
+		itemOpts{inputs: inputs},
+	)
+	require.NoError(t, err)
+
+	v := semver.MustParse("1.0.0")
+	recRef := &recordingServer{ResourceProviderServer: refprovider.New(store)}
+	loaderRef := deploytest.NewProviderLoader("kv", v, func() (plugin.Provider, error) {
+		return serveRefProvider(t, recRef)
+	}, deploytest.WithHandshake, deploytest.WithoutGrpc)
+
+	snap2, _, err := runKVOp(t, lt.TestOp(engine.Refresh), snap1, false, nil, loaderRef)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Handshake", "Configure", "Read", "Diff"}, recRef.rpcNames())
+
+	refreshed := findItemState(t, snap2)
+	assert.True(t, refreshed.Inputs["key"].IsSecret(), "refresh must preserve key secretness")
+	assert.True(t, refreshed.Outputs["key"].IsSecret(), "refresh must preserve output key secretness")
+	require.True(t, refreshed.Outputs["content"].IsAsset())
+	assert.Equal(t, "secret-asset-body", refreshed.Outputs["content"].AssetValue().Text,
+		"engine must restore elided asset contents from prior state by hash")
+
+	// Unchanged update after refresh must produce DIFF_NONE with no Update or Replace.
+	recUp := &recordingServer{ResourceProviderServer: refprovider.New(store)}
+	_, _, err = runKVItem(t, snap2, false,
+		func() pulumirpc.ResourceProviderServer { return recUp },
+		defaultKVConfig(),
+		itemOpts{inputs: inputs},
+	)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"Handshake", "CheckConfig2", "DiffConfig", "Configure", "Check", "Diff"}, recUp.rpcNames())
 }

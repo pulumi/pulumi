@@ -32,19 +32,15 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
-	"github.com/pulumi/pulumi/pkg/v3/engine"
-	lt "github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest/framework"
+	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 	"github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest/providerspec/refprovider"
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
-	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/deploytest"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/sig"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/diagtest"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 )
@@ -75,6 +71,78 @@ func (r *recordingServer) rpcNames() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return slices.Clone(r.rpcs)
+}
+
+func (r *recordingServer) getHandshakeReqs() []*pulumirpc.ProviderHandshakeRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.handshakeReqs)
+}
+
+func (r *recordingServer) getCheckConfig2Reqs() []*pulumirpc.CheckConfigRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.checkConfig2Reqs)
+}
+
+func (r *recordingServer) getConfigureReqs() []*pulumirpc.ConfigureRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.configureReqs)
+}
+
+func (r *recordingServer) getCheckReqs() []*pulumirpc.CheckRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.checkReqs)
+}
+
+func (r *recordingServer) getDiffReqs() []*pulumirpc.DiffRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.diffReqs)
+}
+
+func (r *recordingServer) getCreateReqs() []*pulumirpc.CreateRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.createReqs)
+}
+
+func (r *recordingServer) getReadReqs() []*pulumirpc.ReadRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.readReqs)
+}
+
+func (r *recordingServer) getUpdateReqs() []*pulumirpc.UpdateRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.updateReqs)
+}
+
+func (r *recordingServer) getDeleteReqs() []*pulumirpc.DeleteRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.deleteReqs)
+}
+
+func (r *recordingServer) GetPluginInfo(
+	ctx context.Context, req *emptypb.Empty,
+) (*pulumirpc.PluginInfo, error) {
+	r.mu.Lock()
+	r.rpcs = append(r.rpcs, "GetPluginInfo")
+	r.mu.Unlock()
+	return r.ResourceProviderServer.GetPluginInfo(ctx, req)
+}
+
+func (r *recordingServer) GetSchema(
+	ctx context.Context, req *pulumirpc.GetSchemaRequest,
+) (*pulumirpc.GetSchemaResponse, error) {
+	r.mu.Lock()
+	r.rpcs = append(r.rpcs, "GetSchema")
+	r.mu.Unlock()
+	return r.ResourceProviderServer.GetSchema(ctx, req)
 }
 
 func (r *recordingServer) Handshake(
@@ -220,8 +288,26 @@ func serveRefProvider(t *testing.T, srv pulumirpc.ResourceProviderServer) (plugi
 		<-handle.Done
 	})
 
-	v := semver.MustParse("1.0.0")
-	return plugin.NewProviderWithVersionOverride(nil, pulumirpc.NewResourceProviderClient(conn), false, &v), nil
+	dir := t.TempDir()
+	sink := diagtest.LogSink(t)
+	pctx, err := plugin.NewContextWithRoot(
+		t.Context(),
+		sink, sink,
+		&plugin.MockHost{},
+		dir, dir,
+		nil, false, nil, nil, nil, nil, nil,
+	)
+	if err != nil {
+		_ = conn.Close()
+		close(stop)
+		<-handle.Done
+		return nil, err
+	}
+	t.Cleanup(func() {
+		_ = pctx.Close()
+	})
+
+	return plugin.NewProviderWithClient(pctx, pulumirpc.NewResourceProviderClient(conn), false), nil
 }
 
 func runKVProgram(
@@ -233,72 +319,9 @@ func runKVProgram(
 	itemValue string,
 ) (*deploy.Snapshot, []string, error) {
 	t.Helper()
-
-	v := semver.MustParse("1.0.0")
-	loader := deploytest.NewProviderLoader("kv", v, func() (plugin.Provider, error) {
-		return serveRefProvider(t, newServer())
-	}, deploytest.WithHandshake)
-
-	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
-		provResp, err := monitor.RegisterResource(
-			providers.MakeProviderType("kv"),
-			"kv-prov",
-			true,
-			deploytest.ResourceOptions{
-				Inputs:  provInputs,
-				Version: v.String(),
-			},
-		)
-		if err != nil {
-			return err
-		}
-		provRef, err := providers.NewReference(provResp.URN, provResp.ID)
-		if err != nil {
-			return err
-		}
-		_, err = monitor.RegisterResource("kv:index:Item", "itemA", true, deploytest.ResourceOptions{
-			Inputs:   property.NewMap(map[string]property.Value{"value": property.New(itemValue)}),
-			Provider: provRef.String(),
-		})
-		return err
+	return runKVItem(t, snap, dryRun, newServer, provInputs, itemOpts{
+		inputs: property.NewMap(map[string]property.Value{"value": property.New(itemValue)}),
 	})
-
-	p := &lt.TestPlan{
-		Options: lt.TestUpdateOptions{
-			T:                t,
-			SkipDisplayTests: true,
-			HostF:            deploytest.NewPluginHostF(nil, nil, programF, nil, nil, loader),
-		},
-	}
-
-	var (
-		diagMu     sync.Mutex
-		diagErrors []string
-	)
-	validate := func(
-		_ workspace.Project,
-		_ deploy.Target,
-		_ engine.JournalEntries,
-		events []engine.Event,
-		err error,
-	) error {
-		diagMu.Lock()
-		defer diagMu.Unlock()
-		for _, evt := range events {
-			if evt.Type == engine.DiagEvent {
-				payload := evt.Payload().(engine.DiagEventPayload)
-				if payload.Severity == diag.Error {
-					diagErrors = append(diagErrors, payload.Message)
-				}
-			}
-		}
-		return err
-	}
-
-	nextSnap, err := lt.TestOp(engine.Update).RunStep(
-		p.GetProject(), p.GetTarget(t, snap), p.Options, dryRun, nil, validate, t.Name(),
-	)
-	return nextSnap, diagErrors, err
 }
 
 func findItemState(t *testing.T, snap *deploy.Snapshot) *pkgresource.State {
@@ -322,16 +345,25 @@ func TestProviderLifecycleBootstrapAndConfigure(t *testing.T) {
 	prov := refprovider.New(store)
 	rec := &recordingServer{ResourceProviderServer: prov}
 
-	// Verify GetPluginInfo and GetSchema on the reference provider directly.
-	info, err := prov.GetPluginInfo(t.Context(), &emptypb.Empty{})
+	// Verify GetPluginInfo and GetSchema over real loopback gRPC and validate the schema via BindSpec.
+	metaRec := &recordingServer{ResourceProviderServer: refprovider.New(store)}
+	metaClient, err := serveRefProvider(t, metaRec)
 	require.NoError(t, err)
-	assert.Equal(t, "1.0.0", info.GetVersion())
 
-	schemaResp, err := prov.GetSchema(t.Context(), &pulumirpc.GetSchemaRequest{})
+	info, err := metaClient.GetPluginInfo(t.Context())
 	require.NoError(t, err)
-	var parsedSchema map[string]any
-	require.NoError(t, json.Unmarshal([]byte(schemaResp.GetSchema()), &parsedSchema))
-	assert.Equal(t, "kv", parsedSchema["name"])
+	assert.Equal(t, semver.MustParse("1.0.0"), *info.Version)
+
+	schemaResp, err := metaClient.GetSchema(t.Context(), plugin.GetSchemaRequest{})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"GetPluginInfo", "GetSchema"}, metaRec.rpcNames())
+
+	var pkgSpec schema.PackageSpec
+	require.NoError(t, json.Unmarshal(schemaResp.Schema, &pkgSpec))
+	pkg, diags, err := schema.BindSpec(pkgSpec, schema.NewNullLoader(), schema.ValidationOptions{})
+	require.NoError(t, err)
+	assert.False(t, diags.HasErrors(), "schema diagnostics: %v", diags)
+	assert.Equal(t, "kv", pkg.Name)
 
 	// Run a real deployment with a secret apiToken and omitted namespace (defaulted by CheckConfig2).
 	snap, _, err := runKVProgram(
@@ -347,17 +379,20 @@ func TestProviderLifecycleBootstrapAndConfigure(t *testing.T) {
 	assert.Equal(t, []string{"Handshake", "CheckConfig2", "Configure", "Check", "Create"}, rec.rpcNames())
 
 	// Handshake carries modern engine capability flags.
-	require.Len(t, rec.handshakeReqs, 1)
-	assert.True(t, rec.handshakeReqs[0].GetConfigureWithUrn())
-	assert.True(t, rec.handshakeReqs[0].GetSendsOldOutputsToCheck())
+	handshakeReqs := rec.getHandshakeReqs()
+	require.Len(t, handshakeReqs, 1)
+	assert.True(t, handshakeReqs[0].GetConfigureWithUrn())
+	assert.True(t, handshakeReqs[0].GetSendsOldOutputsToCheck())
 
 	// CheckConfig2 receives unwrapped secret values; refprovider defaults namespace to "default".
-	require.Len(t, rec.checkConfig2Reqs, 1)
-	assert.Equal(t, "secret-token", rec.checkConfig2Reqs[0].GetNewInputs().AsMap()["apiToken"])
+	checkConfig2Reqs := rec.getCheckConfig2Reqs()
+	require.Len(t, checkConfig2Reqs, 1)
+	assert.Equal(t, "secret-token", checkConfig2Reqs[0].GetNewInputs().AsMap()["apiToken"])
 
 	// Configure receives re-annotated secret in args plus modern protocol flags.
-	require.Len(t, rec.configureReqs, 1)
-	cfgReq := rec.configureReqs[0]
+	configureReqs := rec.getConfigureReqs()
+	require.Len(t, configureReqs, 1)
+	cfgReq := configureReqs[0]
 	assert.True(t, cfgReq.GetAcceptSecrets())
 	assert.True(t, cfgReq.GetAcceptResources())
 	assert.True(t, cfgReq.GetSendsOldInputs())

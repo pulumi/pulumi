@@ -49,16 +49,18 @@ func TestWireNullAndSecretRoundtrip(t *testing.T) {
 	wantSecretVal := map[string]any{sig.Key: sig.Secret, "value": "top-secret"}
 	wantSecretNull := map[string]any{sig.Key: sig.Secret, "value": nil}
 
-	require.Len(t, rec.checkReqs, 1)
-	checkNews := rec.checkReqs[0].GetNews().AsMap()
+	checkReqs := rec.getCheckReqs()
+	require.Len(t, checkReqs, 1)
+	checkNews := checkReqs[0].GetNews().AsMap()
 	assert.Equal(t, wantSecretVal, checkNews["value"])
 	assert.Equal(t, wantSecretNull, checkNews["tag"])
 	val, hasPlainNull := checkNews["plainNull"]
 	assert.True(t, hasPlainNull)
 	assert.Nil(t, val)
 
-	require.Len(t, rec.createReqs, 1)
-	createProps := rec.createReqs[0].GetProperties().AsMap()
+	createReqs := rec.getCreateReqs()
+	require.Len(t, createReqs, 1)
+	createProps := createReqs[0].GetProperties().AsMap()
 	assert.Equal(t, wantSecretVal, createProps["value"])
 	assert.Equal(t, wantSecretNull, createProps["tag"])
 
@@ -73,6 +75,7 @@ func TestWireNullAndSecretRoundtrip(t *testing.T) {
 func TestWirePreviewUnknowns(t *testing.T) {
 	t.Parallel()
 
+	var previewOutputs property.Map
 	rec := &recordingServer{ResourceProviderServer: refprovider.New(refprovider.NewStore())}
 	_, _, err := runKVItem(t, nil, true,
 		func() pulumirpc.ResourceProviderServer { return rec },
@@ -81,16 +84,23 @@ func TestWirePreviewUnknowns(t *testing.T) {
 			inputs: property.NewMap(map[string]property.Value{
 				"value": property.New(property.Computed),
 			}),
+			onOutputs: func(outs property.Map) { previewOutputs = outs },
 		},
 	)
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"Handshake", "CheckConfig2", "Configure", "Check", "Create"}, rec.rpcNames())
-	require.Len(t, rec.checkReqs, 1)
-	assert.Equal(t, sig.UnknownStringValue, rec.checkReqs[0].GetNews().AsMap()["value"])
-	require.Len(t, rec.createReqs, 1)
-	assert.True(t, rec.createReqs[0].GetPreview())
-	assert.Equal(t, sig.UnknownStringValue, rec.createReqs[0].GetProperties().AsMap()["value"])
+	checkReqs := rec.getCheckReqs()
+	require.Len(t, checkReqs, 1)
+	assert.Equal(t, sig.UnknownStringValue, checkReqs[0].GetNews().AsMap()["value"])
+	createReqs := rec.getCreateReqs()
+	require.Len(t, createReqs, 1)
+	assert.True(t, createReqs[0].GetPreview())
+	assert.Equal(t, sig.UnknownStringValue, createReqs[0].GetProperties().AsMap()["value"])
+
+	etag, hasETag := previewOutputs.GetOk("etag")
+	require.True(t, hasETag, "preview response must include etag")
+	assert.True(t, etag.IsComputed(), "server-computed etag must be Unknown during preview")
 }
 
 // Verifies asset contents are elided to hash-only envelopes on Diff and Update.olds/oldInputs
@@ -131,8 +141,9 @@ func TestWireAssetElisionOnDiffAndUpdate(t *testing.T) {
 	)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Handshake", "CheckConfig2", "DiffConfig", "Configure", "Check", "Diff"}, recSame.rpcNames())
-	require.Len(t, recSame.diffReqs, 1)
-	diffContent, ok := recSame.diffReqs[0].GetNews().AsMap()["content"].(map[string]any)
+	diffReqs := recSame.getDiffReqs()
+	require.Len(t, diffReqs, 1)
+	diffContent, ok := diffReqs[0].GetNews().AsMap()["content"].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, a1.Hash, diffContent["hash"])
 	assert.NotContains(t, diffContent, "text", "Diff must elide literal asset text")
@@ -150,11 +161,12 @@ func TestWireAssetElisionOnDiffAndUpdate(t *testing.T) {
 		},
 	)
 	require.NoError(t, err)
-	require.Len(t, recUpd.updateReqs, 1)
-	updOldContent, ok := recUpd.updateReqs[0].GetOlds().AsMap()["content"].(map[string]any)
+	updateReqs := recUpd.getUpdateReqs()
+	require.Len(t, updateReqs, 1)
+	updOldContent, ok := updateReqs[0].GetOlds().AsMap()["content"].(map[string]any)
 	require.True(t, ok)
 	assert.NotContains(t, updOldContent, "text", "Update.olds must elide literal asset text")
-	updNewContent, ok := recUpd.updateReqs[0].GetNews().AsMap()["content"].(map[string]any)
+	updNewContent, ok := updateReqs[0].GetNews().AsMap()["content"].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, "hello-v2", updNewContent["text"], "Update.news must include full asset text")
 }

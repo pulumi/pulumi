@@ -35,7 +35,10 @@ Proto field names have evolved over time and are inconsistent across messages. T
 * `Check` MUST NOT perform mutating external side effects, and SHOULD avoid network I/O when validating inputs (so `preview` works even before target infrastructure exists).
 * Checked `inputs` MUST conform to the resource's input schema and SHOULD preserve the user's original representation unless normalizing equivalent forms.
 * `Check` MUST tolerate `Unknown` values in `news` during preview without failing validation for fields whose values are unknown.
-* Input validation errors MUST be reported in `CheckResponse.failures` (using valid `PropertyPath` strings in `property`) rather than raw gRPC errors.
+* Input validation errors MUST be reported in `CheckResponse.failures` rather than raw gRPC errors, with `property` set to either a valid `PropertyPath` string or `""` for resource-wide validation failures.
+
+> [!NOTE]
+> **Current engine divergence ([OQ-20](./open-questions.md#oq-20)):** `step_generator.go:3219-3226` currently indexes `inputs[failure.Property]` as a top-level map key instead of parsing `PropertyPath`, so nested paths do not resolve their input value when rendering diagnostics.
 
 ### Autonaming (`CheckRequest.autonaming`)
 
@@ -109,17 +112,18 @@ func (p *Provider) Check(
 
 * The engine calls `Diff` with `id`, `urn`, `name`, `type`, `old_inputs` (last checked inputs), `olds` (last persisted outputs), `news` (new checked inputs), and `ignoreChanges`. Asset/archive contents in `old_inputs`, `olds`, and `news` are elided to their hashes (see [Assets, Archives, and Content Elision](./wire-values.md#assets-archives-and-content-elision)).
 * The engine short-circuits without calling `Diff` when replacement is forced externally (for example `--replace`, tainted resource, `replacementTrigger`, `replaceWith`, `deletedWith`, or a provider change whose `DiffConfig` requires replacement).
-* When `DiffResponse.hasDetailedDiff` is `false`, the engine ignores `DiffResponse.detailedDiff` and relies on `changes`, `diffs`, and `replaces`. (For legacy `DIFF_UNKNOWN` fallback, see [Legacy Compatibility](./legacy-compatibility.md#diff_unknown-fallback).)
+* When `DiffResponse.hasDetailedDiff` is `false`, the engine ignores `DiffResponse.detailedDiff` and relies on `changes`, `diffs`, and `replaces`. (For legacy `DIFF_UNKNOWN` fallback, see [Legacy Compatibility](./legacy-compatibility.md#5-diff_unknown-fallback).)
 * The engine treats the resource as requiring **replacement** if `replaces` is non-empty OR any entry in `detailedDiff` (when `hasDetailedDiff` is `true`) has a `*_REPLACE` kind (`ADD_REPLACE`, `UPDATE_REPLACE`, `DELETE_REPLACE`), or if a changed key matches the user's `replaceOnChanges` option.
 * On `DIFF_NONE` (with no `initErrors`), the engine skips `Update` and emits a `Same` step. Even on `DIFF_NONE`, the engine **rewrites `inputs` in state** to the newly checked `news` while preserving `old.Outputs` and `old.ID`.
-* On `DIFF_NONE` when the existing resource has persisted `initErrors`, the engine emits an `Update` step to retry/complete initialization.
+* On `DIFF_NONE` when the existing resource has persisted `initErrors`, the engine emits an `Update` step to retry/complete initialization (or a **replacement** if `replaceOnChanges` matches `#initerror`).
 
 ### Provider
 
 * Modern providers MUST return `DIFF_NONE` or `DIFF_SOME` (never `DIFF_UNKNOWN`) and SHOULD set `hasDetailedDiff: true` with a populated `detailedDiff` map.
+* When returning `DIFF_NONE`, `diffs`, `replaces`, and `detailedDiff` MUST be empty.
 * `DiffResponse` MUST satisfy the four protocol invariants from `provider.proto`:
-  1. For each top-level key in `diffs`, there is at least one matching property path starting at that key in `detailedDiff`.
-  2. For each entry in `detailedDiff`, its top-level property name is present in `diffs`.
+  1. When `hasDetailedDiff` is `true`, for each top-level key in `diffs`, there is at least one matching property path starting at that key in `detailedDiff`.
+  2. When `hasDetailedDiff` is `true`, for each entry in `detailedDiff`, its top-level property name is present in `diffs`.
   3. `diffs` MUST NOT contain duplicates.
   4. `detailedDiff` keys MUST be valid `PropertyPath` strings with no duplicates.
 * `Diff` MUST return `DIFF_NONE` when `news` is physically or logically equivalent to the resource's prior inputs/state (idempotence: running `up` twice with the same program must produce no diff on the second run).
@@ -201,7 +205,10 @@ func (p *Provider) Diff(
 
 * The engine calls `Create` with `urn`, `name`, `type`, `properties` (checked inputs from `Check`), `timeout` (seconds; `0` means provider default), and `preview`.
 * When `preview: false`, `properties` is guaranteed to contain no `Unknown` values, and the engine MUST reject empty `CreateResponse.id` or any `Unknown` value in `CreateResponse.properties`.
-* When `preview: true`, `properties` MAY contain `Unknown` values, `CreateResponse.id` is ignored, and `CreateResponse.properties` MAY contain `Unknown` values.
+* When `preview: true`, `properties` MAY contain `Unknown` values, the engine MUST ignore `CreateResponse.id`, and `CreateResponse.properties` MAY contain `Unknown` values.
+
+> [!NOTE]
+> **Current engine divergence ([OQ-19](./open-questions.md#oq-19)):** `provider_plugin.go:1521-1529` and `step.go:497-513` currently assign any non-empty `CreateResponse.id` to `s.new.ID` even during preview (only skipping the empty-ID error check), allowing a preview ID to leak into registration responses.
 * **Partial initialization (`ErrorResourceInitFailed`):** If `Create` returns a gRPC error carrying `pulumirpc.ErrorResourceInitFailed` detail with a **non-empty `id`**, the engine persists the resource into state with `id = detail.id`, `inputs = new.Inputs`, `outputs = detail.properties`, and `initErrors = detail.reasons`, and fails the step. (`detail.inputs` is ignored.) If `detail.id` is empty on a non-preview create, the engine treats it as a hard failure and persists nothing.
 
 ### Provider
@@ -211,6 +218,9 @@ func (p *Provider) Diff(
 * **Atomicity vs. partial state:**
   * If creation fails *before* any external object exists, `Create` MUST return a normal gRPC error (without `ErrorResourceInitFailed`), guaranteeing nothing was created.
   * If the external object *was* created but a subsequent step (such as readiness polling or attaching secondary configuration) failed or timed out, `Create` MUST return a gRPC error with `ErrorResourceInitFailed` containing the created `id`, the known partial `properties`, and human-readable `reasons`, leaving enough state for a subsequent `Update` or `Delete` to recover.
+
+> [!NOTE]
+> **Current proto divergence ([OQ-17](./open-questions.md#oq-17)):** `proto/pulumi/provider.proto` comments currently permit `ErrorResourceInitFailed` while simultaneously stating that any errored `Create` must not have created the resource. The two-case rule above is the intended contract.
 
 ### Example
 
@@ -336,7 +346,7 @@ func (p *Provider) Update(
 
 `Read` fetches live state (and optionally output-derived inputs) for a resource. The engine calls `Read` in **three distinct contexts** with meaningfully different request fields and empty-ID rules:
 
-| Context | `id` | `properties` (`State`) | `inputs` | Empty `ReadResponse.id` | `ReadResponse.properties == nil` | `ErrorResourceInitFailed` |
+| Context | `id` | `properties` (`State`) | `inputs` | Empty `ReadResponse.id` | `ReadResponse.properties == nil` | `ErrorResourceInitFailed` (with valid partial state) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Refresh** (`pulumi refresh`) | `old.ID` | `old.Outputs` (assets elided) | `old.Inputs` (assets elided; `nil` if empty) | **Marks resource deleted** (even if `properties` non-nil) | Marks resource deleted | Converted to **warning**, persists `initErrors`, refresh **succeeds** |
 | **Import** (CLI & program `import`) | `importID` | Empty `Struct{}` | `nil` (omitted) | Falls back to `importID` (NOT deleted) | Fails (`"does not exist"`) | Persists `initErrors`, import **succeeds** |
@@ -353,6 +363,7 @@ func (p *Provider) Update(
 * `Read` MUST NOT mutate external state and MUST return fully known `properties` and `inputs` (no `Unknown` values).
 * To indicate that the resource no longer exists in the external platform, `Read` MUST return an empty `id` (`""`) AND omit `properties` (`nil`).
 * For any importable resource, `Read` MUST be able to locate the resource from `id` alone (with empty `properties` and absent `inputs`) and MUST return both `properties` (outputs) and `inputs` (in a form valid as `Check` output so a subsequent `Check -> Diff` shows `DIFF_NONE`).
+* When returning `ErrorResourceInitFailed` from `Read`, a provider MUST populate a non-empty `id` and non-nil `properties` (and non-nil `inputs` when importing). Returning `ErrorResourceInitFailed` with an empty `id` or `nil` `properties` is malformed (use the not-found response or a normal gRPC error instead).
 
 ### Example
 
@@ -373,7 +384,7 @@ func (p *Provider) Read(
 
 	valProp := property.New(rec.Value).WithSecret(rec.ValueSecret)
 	inputs := map[string]property.Value{
-		"key":   property.New(rec.Key),
+		"key":   property.New(rec.Key).WithSecret(rec.KeySecret),
 		"value": valProp,
 	}
 	if rec.HasTag {
@@ -384,6 +395,11 @@ func (p *Provider) Read(
 			tagProp = property.New(rec.Tag).WithSecret(rec.TagSecret)
 		}
 		inputs["tag"] = tagProp
+	}
+	if rec.ContentHash != "" {
+		// Return the elided Asset envelope by hash; the engine restores literal
+		// asset contents from prior state when the hash matches.
+		inputs["content"] = property.New(&asset.Asset{Hash: rec.ContentHash}).WithSecret(rec.ContentSecret)
 	}
 
 	outputs := make(map[string]property.Value, len(inputs)+2)
@@ -409,7 +425,7 @@ func (p *Provider) Read(
 
 * The engine calls `Delete` with `id`, `urn`, `name`, `type`, `old_inputs` (last checked inputs), `properties` (last persisted outputs), and `timeout`. Asset contents in both `old_inputs` and `properties` are elided to hashes.
 * The engine MUST NOT call `Delete` during `preview`, or for external resources, component resources, resources with `retainOnDelete: true`, or resources deleted transitively via `deletedWith` when their parent target is also deleted.
-* The engine does not parse `ErrorResourceInitFailed` on `Delete` errors; any non-nil gRPC error fails the delete and keeps the resource in state.
+* The engine does not parse `ErrorResourceInitFailed` on `Delete` errors; unless recovered by an `OnError` retry hook, any non-nil gRPC error fails the delete and keeps the resource in state.
 
 ### Provider
 

@@ -20,21 +20,22 @@ import (
 
 // [spec:wire-null-and-secret]
 // inspectOptionalString demonstrates how a provider distinguishes absent,
-// plain null, secret-wrapped null, and known string values after propertyrpc.Unmarshal.
-func inspectOptionalString(m property.Map, key string) (val string, present, secret bool) {
+// plain null, secret-wrapped null, empty string, and known string values
+// after propertyrpc.Unmarshal.
+func inspectOptionalString(m property.Map, key string) (val string, present, isNull, secret bool) {
 	v, ok := m.GetOk(key)
 	if !ok {
-		return "", false, false
+		return "", false, false, false
 	}
 	secret = v.IsSecret()
 	if v.IsNull() {
 		// Plain null (secret == false) is distinct from a secret-wrapped null (secret == true).
-		return "", true, secret
+		return "", true, true, secret
 	}
 	if v.IsString() {
-		return v.AsString(), true, secret
+		return v.AsString(), true, false, secret
 	}
-	return "", true, secret
+	return "", true, false, secret
 }
 
 // [/spec:wire-null-and-secret]
@@ -52,13 +53,21 @@ func validateKnownString(v property.Value) (ok bool) {
 // [/spec:wire-unknown]
 
 // [spec:wire-asset-hash]
-// assetsEqual compares two Asset values by SHA-256 hash so Diff works even
-// when the engine elides literal asset contents on the wire.
+// assetsEqual compares two Asset values by SHA-256 hash and secretness so Diff
+// works even when the engine elides literal asset contents on the wire.
 func assetsEqual(oldVal, newVal property.Value) bool {
+	if oldVal.IsSecret() != newVal.IsSecret() {
+		return false
+	}
 	if !oldVal.IsAsset() || !newVal.IsAsset() {
 		return oldVal.Equals(newVal)
 	}
-	return oldVal.AsAsset().Hash == newVal.AsAsset().Hash
+	oldHash := oldVal.AsAsset().Hash
+	newHash := newVal.AsAsset().Hash
+	if oldHash == "" || newHash == "" {
+		return oldVal.Equals(newVal)
+	}
+	return oldHash == newHash
 }
 
 // [/spec:wire-asset-hash]

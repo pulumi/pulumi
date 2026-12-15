@@ -8,7 +8,7 @@ The Go examples throughout this document come directly from a compiled, tested r
 
 ```text
 spawn process & read TCP port from stdout
-  -> Handshake (or Attach in debug-attach mode)
+  -> Handshake -> [Attach in debug-attach mode]
   -> GetPluginInfo
   -> [optional] GetSchema (for SDK/import/tooling)
   -> CheckConfig2 (fallback: CheckConfig)      [when inputs come from program]
@@ -49,12 +49,15 @@ spawn process & read TCP port from stdout
   * `accepts_outputs_in_check`: `false`
   * Optional `mapper_target`, `loader_target`, `resolver_target` when available.
 * When `Handshake` succeeds, the engine unconditionally assumes `supportsPreview = true` for that provider and ignores `ConfigureResponse` capability flags.
-* *(Legacy)* If `Handshake` returns `codes.Unimplemented`, the engine proceeds and derives capabilities from `ConfigureResponse` instead (leaving handshake-only capabilities such as `accepts_byte_string` as `false`). Any other gRPC error from `Handshake` aborts provider startup.
+* *(Legacy)* If `Handshake` returns `codes.Unimplemented`, the engine proceeds and derives capabilities from `ConfigureResponse` instead (leaving handshake-only capabilities such as `accepts_byte_string` as `false`). After connection retries on `codes.Unavailable` are exhausted, any other gRPC error from `Handshake` aborts provider startup.
 
 ### Provider
 
-* A modern provider MUST implement `Handshake` and return its supported capabilities (`accept_secrets`, `accept_resources`, `accept_outputs`, `supports_autonaming_configuration`, `accepts_byte_string`, and any opted-in output flags).
-* *(Compatibility with older engines)* A provider that implements `Handshake` SHOULD return matching values for `acceptSecrets`, `acceptResources`, `acceptOutputs`, `supports_autonaming_configuration`, and `supportsPreview: true` in `ConfigureResponse`.
+* A modern provider MUST implement `Handshake` and return its supported capabilities (`accept_secrets`, `accept_resources`, `accept_outputs`, `supports_autonaming_configuration`, `accepts_byte_string`, and any opted-in output flags). `Handshake` is authoritative on modern engines.
+* *(Compatibility with older engines)* Providers targeting pre-`Handshake` engines MUST return matching values for `acceptSecrets`, `acceptResources`, `acceptOutputs`, `supports_autonaming_configuration`, and `supportsPreview: true` in `ConfigureResponse`. Providers targeting only `Handshake`-capable engines MAY omit those fields (see [Legacy Compatibility](./legacy-compatibility.md#1-pre-handshake-capability-negotiation)).
+
+> [!NOTE]
+> **Current proto divergence ([OQ-02](./open-questions.md#oq-02)):** `proto/pulumi/provider.proto` comments currently state unconditionally that `ConfigureResponse` flags *must* match `Handshake` (and `supportsPreview` *must* be `true`), even though modern engines ignore `ConfigureResponse` once `Handshake` succeeds.
 
 ### Example
 
@@ -103,17 +106,34 @@ func (p *Provider) GetSchema(
 			},
 			"defaults": []string{"namespace"},
 		},
+		"provider": map[string]any{
+			"inputProperties": map[string]any{
+				"namespace": map[string]any{"type": "string", "default": "default"},
+				"apiToken":  map[string]any{"type": "string", "secret": true},
+			},
+			"properties": map[string]any{
+				"namespace": map[string]any{"type": "string"},
+				"apiToken":  map[string]any{"type": "string", "secret": true},
+			},
+		},
 		"resources": map[string]any{
 			"kv:index:Item": map[string]any{
 				"inputProperties": map[string]any{
-					"value": map[string]any{"type": "string"},
+					"key":     map[string]any{"type": "string"},
+					"value":   map[string]any{"type": "string"},
+					"tag":     map[string]any{"type": "string"},
+					"content": map[string]any{"$ref": "pulumi.json#/Asset"},
 				},
 				"requiredInputs": []string{"value"},
 				"properties": map[string]any{
-					"namespace": map[string]any{"type": "string"},
+					"key":       map[string]any{"type": "string"},
 					"value":     map[string]any{"type": "string"},
+					"tag":       map[string]any{"type": "string"},
+					"content":   map[string]any{"$ref": "pulumi.json#/Asset"},
+					"namespace": map[string]any{"type": "string"},
+					"etag":      map[string]any{"type": "string"},
 				},
-				"required": []string{"namespace", "value"},
+				"required": []string{"key", "value", "namespace", "etag"},
 			},
 		},
 	}
@@ -160,8 +180,8 @@ func (p *Provider) CheckConfig2(
 	checked := news.AsMap()
 	var failures []*pulumirpc.CheckConfigFailure
 
-	// Apply a deterministic default for namespace when omitted, while tolerating unknowns.
-	if ns, ok := checked["namespace"]; !ok || ns.IsNull() {
+	// Apply a deterministic default for namespace when omitted or empty, while tolerating unknowns.
+	if ns, ok := checked["namespace"]; !ok || ns.IsNull() || (ns.IsString() && ns.AsString() == "") {
 		checked["namespace"] = property.New("default")
 	} else if !ns.IsComputed() && !ns.IsString() {
 		failures = append(failures, &pulumirpc.CheckConfigFailure{
@@ -204,12 +224,12 @@ func (p *Provider) CheckConfig2(
 ### Engine
 
 * The engine calls `DiffConfig` with `urn`, `name`, `type`, `old_inputs` (prior checked config), `olds` (prior provider outputs), `news` (new checked config), and `ignoreChanges`. `id` is empty. Unknowns are preserved; secrets and resource references are stripped.
-* *(Legacy)* If `DiffConfig` returns `codes.Unimplemented` or `DiffChanges.DIFF_UNKNOWN`, the engine computes equality locally (`oldOutputs == filteredNewInputs`) and treats differences as in-place updates (never replacements).
+* *(Legacy)* If `DiffConfig` returns `codes.Unimplemented` or `DiffChanges.DIFF_UNKNOWN` (with no replacement keys), the engine computes equality locally (`oldOutputs == filteredNewInputs`) and treats differences as in-place updates.
 * If `DiffConfig` indicates replacement (either via non-empty `replaces` or any `*_REPLACE` entry in `detailedDiff`), the engine schedules replacement of the provider resource and **every custom resource managed by that provider**.
 
 ### Provider
 
-* `DiffConfig` MUST satisfy the same `DiffResponse` invariants as `Diff` (see [Custom Resources](./custom-resources.md#2-diff)).
+* `DiffConfig` MUST satisfy the same `DiffResponse` invariants as `Diff` (see [Custom Resources](./custom-resources.md#2-diff)); in particular, providers MUST NOT return `DIFF_UNKNOWN` or combine `DIFF_NONE` with non-empty `diffs`, `replaces`, or `detailedDiff`.
 * `DiffConfig` MUST ONLY indicate replacement when the new configuration changes the provider's **management boundary** such that resource IDs from the old configuration no longer identify the same physical objects (for example, changing AWS region, Kubernetes cluster, or target database). Credential rotation (for example, changing an access key or OIDC token for the same account/region) MUST NOT trigger replacement.
 
 ### Example
@@ -280,6 +300,9 @@ func (p *Provider) DiffConfig(
   * `variables`: *(deprecated)* string map `<pkg>:config:<key>` excluding `"version"`, with secrets stripped and non-strings JSON-encoded
   * `acceptSecrets: true`, `acceptResources: true`, `sends_old_inputs: true`, `sends_old_inputs_to_delete: true`
   * `id`, `urn`, `name`, `type` (when `configure_with_urn: true`).
+
+> [!NOTE]
+> **Current engine divergence ([OQ-15](./open-questions.md#oq-15)):** Constructing deprecated `variables` via `removeSecrets` currently panics if a `ResourceReference` is present in configuration inputs.
 * If `Configure` fails with gRPC error details containing `pulumirpc.ConfigureErrorMissingKeys`, the engine formats each `MissingKey` into an actionable missing-config error referencing the Pulumi config key name.
 * **Unknown-config short-circuit:** If *any* non-`"version"` configuration input contains an `Unknown` value (typically during `preview` when provider config depends on a not-yet-created resource), the engine **MUST NOT call `Configure`**. Instead, it marks the provider as having unknown configuration:
   * Subsequent `Check` calls skip the RPC and return `news` unchanged.

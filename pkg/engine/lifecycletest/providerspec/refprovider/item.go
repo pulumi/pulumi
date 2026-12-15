@@ -27,6 +27,7 @@ import (
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/asset"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/pulumi/pulumi/sdk/v3/go/propertyrpc"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
@@ -34,16 +35,18 @@ import (
 
 // ItemRecord is the live backend state stored for a single kv:index:Item.
 type ItemRecord struct {
-	Namespace   string
-	Key         string
-	Value       string
-	ValueSecret bool
-	Tag         string
-	HasTag      bool
-	TagSecret   bool
-	TagNull     bool
-	ContentHash string
-	ETag        string
+	Namespace     string
+	Key           string
+	KeySecret     bool
+	Value         string
+	ValueSecret   bool
+	Tag           string
+	HasTag        bool
+	TagSecret     bool
+	TagNull       bool
+	ContentHash   string
+	ContentSecret bool
+	ETag          string
 }
 
 // PutItem inserts or overwrites an item directly in the store (for simulating
@@ -300,7 +303,7 @@ func (p *Provider) Read(
 
 	valProp := property.New(rec.Value).WithSecret(rec.ValueSecret)
 	inputs := map[string]property.Value{
-		"key":   property.New(rec.Key),
+		"key":   property.New(rec.Key).WithSecret(rec.KeySecret),
 		"value": valProp,
 	}
 	if rec.HasTag {
@@ -311,6 +314,11 @@ func (p *Provider) Read(
 			tagProp = property.New(rec.Tag).WithSecret(rec.TagSecret)
 		}
 		inputs["tag"] = tagProp
+	}
+	if rec.ContentHash != "" {
+		// Return the elided Asset envelope by hash; the engine restores literal
+		// asset contents from prior state when the hash matches.
+		inputs["content"] = property.New(&asset.Asset{Hash: rec.ContentHash}).WithSecret(rec.ContentSecret)
 	}
 
 	outputs := make(map[string]property.Value, len(inputs)+2)
@@ -342,34 +350,38 @@ func (p *Provider) Delete(
 // [/spec:delete]
 
 func recordFromProps(ns string, props property.Map, etag string) ItemRecord {
-	val, _, valSecret := inspectOptionalString(props, "value")
-	key, _, _ := inspectOptionalString(props, "key")
-	tag, hasTag, tagSecret := inspectOptionalString(props, "tag")
-	tagNull := false
-	if v, ok := props.GetOk("tag"); ok && v.IsNull() {
-		tagNull = true
-	}
+	val, _, _, valSecret := inspectOptionalString(props, "value")
+	key, _, _, keySecret := inspectOptionalString(props, "key")
+	tag, hasTag, tagNull, tagSecret := inspectOptionalString(props, "tag")
 	contentHash := ""
+	contentSecret := false
 	if c, ok := props.GetOk("content"); ok && c.IsAsset() {
 		contentHash = c.AsAsset().Hash
+		contentSecret = c.IsSecret()
 	}
 	return ItemRecord{
-		Namespace:   ns,
-		Key:         key,
-		Value:       val,
-		ValueSecret: valSecret,
-		Tag:         tag,
-		HasTag:      hasTag,
-		TagSecret:   tagSecret,
-		TagNull:     tagNull,
-		ContentHash: contentHash,
-		ETag:        etag,
+		Namespace:     ns,
+		Key:           key,
+		KeySecret:     keySecret,
+		Value:         val,
+		ValueSecret:   valSecret,
+		Tag:           tag,
+		HasTag:        hasTag,
+		TagSecret:     tagSecret,
+		TagNull:       tagNull,
+		ContentHash:   contentHash,
+		ContentSecret: contentSecret,
+		ETag:          etag,
 	}
 }
 
 func computeETag(props property.Map) string {
-	val, _, _ := inspectOptionalString(props, "value")
-	tag, _, _ := inspectOptionalString(props, "tag")
-	sum := sha256.Sum256([]byte(val + "|" + tag))
+	val, _, _, _ := inspectOptionalString(props, "value")
+	tag, _, _, _ := inspectOptionalString(props, "tag")
+	contentHash := ""
+	if c, ok := props.GetOk("content"); ok && c.IsAsset() {
+		contentHash = c.AsAsset().Hash
+	}
+	sum := sha256.Sum256([]byte(val + "|" + tag + "|" + contentHash))
 	return "etag-" + hex.EncodeToString(sum[:4])
 }

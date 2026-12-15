@@ -39,21 +39,22 @@ A `Struct` containing the reserved key `"4dabf18193072939515e22adb298388d"` MUST
 <!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/values.go#wire-null-and-secret -->
 ```go
 // inspectOptionalString demonstrates how a provider distinguishes absent,
-// plain null, secret-wrapped null, and known string values after propertyrpc.Unmarshal.
-func inspectOptionalString(m property.Map, key string) (val string, present, secret bool) {
+// plain null, secret-wrapped null, empty string, and known string values
+// after propertyrpc.Unmarshal.
+func inspectOptionalString(m property.Map, key string) (val string, present, isNull, secret bool) {
 	v, ok := m.GetOk(key)
 	if !ok {
-		return "", false, false
+		return "", false, false, false
 	}
 	secret = v.IsSecret()
 	if v.IsNull() {
 		// Plain null (secret == false) is distinct from a secret-wrapped null (secret == true).
-		return "", true, secret
+		return "", true, true, secret
 	}
 	if v.IsString() {
-		return v.AsString(), true, secret
+		return v.AsString(), true, false, secret
 	}
-	return "", true, secret
+	return "", true, false, secret
 }
 ```
 
@@ -70,6 +71,9 @@ func inspectOptionalString(m property.Map, key string) (val string, present, sec
   * Object: `"dd056dcd-154b-4c76-9bd3-c8f88648b5ff"`
 * When the engine filters out unknown values (i.e., `KeepUnknowns: false` and `RejectUnknowns: false`), unknown map entries are omitted and unknown array elements are replaced with `null` (preserving array indices).
 * On non-preview responses to `Check`, `CheckConfig`, `Create`, `Update`, and on all responses to `Read`, the engine MUST reject unknown values returned by the provider (`RejectUnknowns: true`).
+
+> [!NOTE]
+> **Current engine divergence ([OQ-01](./open-questions.md#oq-01), [OQ-16](./open-questions.md#oq-16)):** `Registry.Check` currently passes `AllowUnknowns: true` on `CheckConfig`/`CheckConfig2` even during non-preview updates, and `FilterProperties` with `KeepResources: true` does not inspect whether a retained `ResourceReference` carries a computed ID.
 
 ### Example (`Unknown`)
 
@@ -90,6 +94,9 @@ func validateKnownString(v property.Value) (ok bool) {
 * A `Secret` envelope MUST contain a `"value"` key; a `Secret` envelope missing `"value"` is malformed.
 * **Engine (custom resource RPCs):** For `Check`, `Diff`, `Create`, `Read`, `Update`, and `Delete`, the engine MUST send `Secret` envelopes if and only if the provider negotiated `accept_secrets: true`. When `accept_secrets: false`, the engine unwraps secrets before sending and re-annotates matching output keys on `Check`, `Create`, `Read`, and `Update` responses.
 * **Engine (config RPCs):** The current engine ALWAYS unwraps secrets before calling `CheckConfig`/`CheckConfig2` and `DiffConfig` (re-annotating `CheckConfig` outputs from `news`), and ALWAYS preserves secrets in `ConfigureRequest.args` regardless of `Handshake` (see [open-questions.md](./open-questions.md#oq-01)).
+
+> [!NOTE]
+> **Current engine divergence ([OQ-15](./open-questions.md#oq-15)):** Although `ConfigureRequest.args` filters with `KeepResources: true`, building the deprecated `ConfigureRequest.variables` map via `removeSecrets` currently panics if a `ResourceReference` reaches `Configure`.
 * **Provider:** A provider advertising `accept_secrets: true` MUST preserve secretness on sensitive inputs that flow into checked inputs or outputs, and MUST wrap any schema-declared or inherently sensitive outputs in a `Secret` envelope.
 
 ## Resource References
@@ -104,26 +111,38 @@ func validateKnownString(v property.Value) (ok bool) {
 
 ## Assets, Archives, and Content Elision
 
-* Every `Asset` and `Archive` carries its content SHA-256 hex digest in `"hash"`.
+* Every `Asset` and `Archive` is content-addressed by its SHA-256 hex digest in `"hash"`.
+* **Engine (hashing):** The engine MUST populate `"hash"` on every `Asset` and `Archive` it sends to a provider. When a provider returns a full (non-elided) `Asset` or `Archive` whose `"hash"` is omitted, the engine MUST compute and populate `"hash"` before persisting to state or eliding on subsequent RPCs.
 * **Engine (elision):** To avoid sending large blobs unnecessarily, the engine elides asset and archive contents (sending only the signature key and `"hash"`) on:
   * `Diff`: `olds`, `old_inputs`, and `news`
   * `Read`: `properties` and `inputs`
   * `Update`: `olds` and `old_inputs` (NOT `news`, which carries full contents)
   * `Delete`: `properties` and `old_inputs`
 * **Engine (restoration):** On `Read` and `Update` responses, if the provider echoes back an elided `Asset`/`Archive` (matching `"hash"` with empty contents), the engine restores the original contents from the prior state/inputs by hash.
-* **Provider:** Providers MUST compare assets/archives by `"hash"` during `Diff` and MUST NOT assume literal `"text"`/`"path"`/`"uri"`/`"assets"` payloads are populated in elided fields (`Diff`, `Read`, `Update.olds`, `Delete`).
+* **Provider:** Providers MUST compare assets/archives by `"hash"` during `Diff` and MUST NOT assume literal `"text"`/`"path"`/`"uri"`/`"assets"` payloads are populated in elided fields (`Diff`, `Read`, `Update.olds`, `Delete`). When returning an elided (hash-only) `Asset`/`Archive` on `Read` or `Update`, the provider MUST include the original `"hash"`. When returning a full `Asset`/`Archive` with contents, `"hash"` is OPTIONAL.
+
+> [!NOTE]
+> **Current engine divergence ([OQ-18](./open-questions.md#oq-18)):** `source_eval.go` computes missing hashes on program inputs via `WorkingDirectory`, but `provider_plugin.go` does not currently compute missing hashes on provider responses (`Check`/`Create`/`Update`/`Read`) or before `ElideAssetContents: true`. Today, omitting `"hash"` on a provider-constructed asset persists `Hash: ""` and causes subsequent elision to send an empty envelope.
 
 ### Example (`Asset` Hash Comparison)
 
 <!-- spec-embed: pkg/engine/lifecycletest/providerspec/refprovider/values.go#wire-asset-hash -->
 ```go
-// assetsEqual compares two Asset values by SHA-256 hash so Diff works even
-// when the engine elides literal asset contents on the wire.
+// assetsEqual compares two Asset values by SHA-256 hash and secretness so Diff
+// works even when the engine elides literal asset contents on the wire.
 func assetsEqual(oldVal, newVal property.Value) bool {
+	if oldVal.IsSecret() != newVal.IsSecret() {
+		return false
+	}
 	if !oldVal.IsAsset() || !newVal.IsAsset() {
 		return oldVal.Equals(newVal)
 	}
-	return oldVal.AsAsset().Hash == newVal.AsAsset().Hash
+	oldHash := oldVal.AsAsset().Hash
+	newHash := newVal.AsAsset().Hash
+	if oldHash == "" || newHash == "" {
+		return oldVal.Equals(newVal)
+	}
+	return oldHash == newHash
 }
 ```
 
@@ -140,20 +159,20 @@ Every resource is logically identified by a Uniform Resource Name (URN) matching
 
 ```ebnf
 urn                 = "urn:pulumi:" stack "::" project "::" qualified_type_name "::" name ;
-stack               = string ;
-project             = string ;
-name                = string ;
-string              = (* any sequence of unicode code points not containing "::" *) ;
+stack               = segment ;
+project             = segment ;
+segment             = (* any sequence of unicode code points not containing "::" *) ;
+name                = (* any sequence of unicode code points; MAY contain "::" *) ;
 qualified_type_name = { parent_type "$" } type ;
 parent_type         = type ;
 type                = package ":" [ module ":" ] type_name ;
 ```
 
-Every core resource RPC request also passes pre-parsed `name` and `type` fields matching the URN so providers do not need to parse URNs themselves.
+Everything after the third `"::"` delimiter is part of `name`. Every URN-bearing core resource RPC request also passes pre-parsed `name` and `type` fields matching the URN so providers do not need to parse URNs themselves.
 
 ### Property Paths
 
-`PropertyPath` strings (used in `DiffRequest.ignoreChanges`, `UpdateRequest.ignoreChanges`, `DiffResponse.detailedDiff` keys, and `CheckFailure.property`) address nested fields using dot notation for object keys (`a.b`), quoted brackets for keys containing special characters (`a["b.c"]`), integer indices for arrays (`a[0]`), and `[*]` for array wildcards (in `ignoreChanges` / `replaceOnChanges`).
+`PropertyPath` strings (used in `DiffRequest.ignoreChanges`, `UpdateRequest.ignoreChanges`, `DiffResponse.detailedDiff` keys, and non-empty `CheckFailure.property` values) address nested fields using dot notation for object keys (`a.b`), quoted brackets for keys containing special characters (`a["b.c"]`), integer indices for arrays (`a[0]`), and `[*]` for array wildcards (in `ignoreChanges` / `replaceOnChanges`).
 
 ## Per-RPC Wire Filtering Matrix (Current Engine Behavior)
 
@@ -167,7 +186,7 @@ The table below summarizes the exact filtering options the engine applies in `pk
 | `Configure` | Send `args` | `true` | `false` | `true` | `true` | `false` | `false` |
 | `Check` | Send `olds`, `news`, `old_outputs` | `preview` | `false` | `P.sec` | `P.res` | `false` | `P.noUTF8` |
 | `Check` | Recv `inputs` | `preview` | `!preview` | `true` | `true` | `false` | `false` |
-| `Diff` | Send `old_inputs`, `olds`, `news` | `preview` | `false` | `P.sec` | `P.res` | `true` | `P.noUTF8` |
+| `Diff` | Send `old_inputs`, `olds`, `news` | `allowUnknowns`<sup>1</sup> | `false` | `P.sec` | `P.res` | `true` | `P.noUTF8` |
 | `Create` | Send `properties` | `preview` | `false` | `P.sec` | `P.res` | `false` | `P.noUTF8` |
 | `Create` | Recv `properties` | `preview` | `!preview` | `true` | `true` | `false` | `false` |
 | `Read` | Send `inputs` (nil if empty), `properties` | `false` | `false` | `P.sec` | `P.res` | `true` | `P.noUTF8` |
@@ -176,3 +195,5 @@ The table below summarizes the exact filtering options the engine applies in `pk
 | `Update` | Send `news` | `preview` | `false` | `P.sec` | `P.res` | `false` | `P.noUTF8` |
 | `Update` | Recv `properties` | `preview` | `!preview` | `true` | `true` | `false` | `false` |
 | `Delete` | Send `old_inputs`, `properties` | `false` | `false` | `P.sec` | `P.res` | `true` | `P.noUTF8` |
+
+<sup>1</sup> `allowUnknowns` is `true` during `preview` and during non-preview delete-before-replace dependent diffing (where inputs depending on a replacing resource are substituted with `Unknown`).

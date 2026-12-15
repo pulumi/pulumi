@@ -8,13 +8,15 @@ It is written for **both engine authors and provider authors** so neither side h
 
 * Each RPC section separates **Engine** obligations (what the engine sends, accepts, and persists) from **Provider** obligations (what a provider accepts, computes, and returns).
 * Normative keywords (**MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**, **SHOULD**, **SHOULD NOT**, **RECOMMENDED**, **MAY**, **OPTIONAL**) follow RFC 2119 and RFC 8174.
+* Normative sections specify the **ideal contract**, not a mirror of every quirk in the current implementation. Where current `pulumi/pulumi` engine or proto behavior diverges due to bugs, gaps, or legacy allowances, the spec keeps the ideal rule and calls out the divergence inline with a link to [open-questions.md](./open-questions.md).
+* **Legacy compatibility policy:** The core chapters define the modern baseline. Requirements for superseded RPCs or fields (such as `ConfigureResponse` capability flags or `CheckConfig`) are expressed as **conditional `MUST`s** scoped to the compatibility target (e.g., *"Providers targeting pre-`Handshake` engines MUST..."*) in [Legacy Compatibility](./legacy-compatibility.md), so the baseline stays clean as the protocol evolves.
 * Working Go examples are embedded directly from a compiled, tested reference provider (`kv`) in [refprovider](../../pkg/engine/lifecycletest/providerspec/refprovider) and exercised against the real Pulumi deployment engine over gRPC.
 
 ## End-to-End Lifecycle Overview
 
 ```text
 spawn process & read TCP port from stdout
-  -> Handshake (or Attach in debug-attach mode)
+  -> Handshake -> [Attach in debug-attach mode]
   -> GetPluginInfo
   -> [optional] Parameterize / GetSchema
   -> CheckConfig2 -> DiffConfig -> Configure
@@ -72,11 +74,11 @@ spawn process & read TCP port from stdout
 | `GetMapping` | Optional | Optional (for ecosystem converters) | [Views and Mappings](./views-and-mappings.md) |
 | `GetMappings` | Optional | Optional (for ecosystem converters) | [Views and Mappings](./views-and-mappings.md) |
 | `Attach` | Debug / Legacy | Optional (debug-attach mode) | [Provider Lifecycle](./provider-lifecycle.md#1-process-startup-and-connection) |
-| `CheckConfig` | Legacy | Compatibility with pre-`CheckConfig2` engines | [Legacy Compatibility](./legacy-compatibility.md#checkconfig-fallback) |
+| `CheckConfig` | Legacy | Compatibility with pre-`CheckConfig2` engines | [Legacy Compatibility](./legacy-compatibility.md#2-checkconfig-fallback) |
 
 ## Verification and Syncing Reference Examples
 
-The reference provider in [pkg/engine/lifecycletest/providerspec/refprovider](../../pkg/engine/lifecycletest/providerspec/refprovider) is exercised by standard Go tests in [pkg/engine/lifecycletest/providerspec](../../pkg/engine/lifecycletest/providerspec). Each embedded code block is preceded by an invisible `<!-- spec-embed: <path>#<tag> -->` marker checked by `TestSpecExamplesInSync`.
+The reference provider in [pkg/engine/lifecycletest/providerspec/refprovider](../../pkg/engine/lifecycletest/providerspec/refprovider) is exercised by standard Go tests in [pkg/engine/lifecycletest/providerspec](../../pkg/engine/lifecycletest/providerspec) over loopback gRPC against the deployment engine (`deploytest` drives handshake and skips OS process spawn/teardown, so native process bootstrap and host shutdown orchestration are outside this harness). Each embedded code block is preceded by an invisible `<!-- spec-embed: <path>#<tag> -->` marker checked by `TestSpecExamplesInSync`.
 
 Run the contract tests and example sync check:
 

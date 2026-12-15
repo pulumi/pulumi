@@ -118,17 +118,34 @@ func (p *Provider) GetSchema(
 			},
 			"defaults": []string{"namespace"},
 		},
+		"provider": map[string]any{
+			"inputProperties": map[string]any{
+				"namespace": map[string]any{"type": "string", "default": "default"},
+				"apiToken":  map[string]any{"type": "string", "secret": true},
+			},
+			"properties": map[string]any{
+				"namespace": map[string]any{"type": "string"},
+				"apiToken":  map[string]any{"type": "string", "secret": true},
+			},
+		},
 		"resources": map[string]any{
 			"kv:index:Item": map[string]any{
 				"inputProperties": map[string]any{
-					"value": map[string]any{"type": "string"},
+					"key":     map[string]any{"type": "string"},
+					"value":   map[string]any{"type": "string"},
+					"tag":     map[string]any{"type": "string"},
+					"content": map[string]any{"$ref": "pulumi.json#/Asset"},
 				},
 				"requiredInputs": []string{"value"},
 				"properties": map[string]any{
-					"namespace": map[string]any{"type": "string"},
+					"key":       map[string]any{"type": "string"},
 					"value":     map[string]any{"type": "string"},
+					"tag":       map[string]any{"type": "string"},
+					"content":   map[string]any{"$ref": "pulumi.json#/Asset"},
+					"namespace": map[string]any{"type": "string"},
+					"etag":      map[string]any{"type": "string"},
 				},
-				"required": []string{"namespace", "value"},
+				"required": []string{"key", "value", "namespace", "etag"},
 			},
 		},
 	}
@@ -153,8 +170,8 @@ func (p *Provider) CheckConfig2(
 	checked := news.AsMap()
 	var failures []*pulumirpc.CheckConfigFailure
 
-	// Apply a deterministic default for namespace when omitted, while tolerating unknowns.
-	if ns, ok := checked["namespace"]; !ok || ns.IsNull() {
+	// Apply a deterministic default for namespace when omitted or empty, while tolerating unknowns.
+	if ns, ok := checked["namespace"]; !ok || ns.IsNull() || (ns.IsString() && ns.AsString() == "") {
 		checked["namespace"] = property.New("default")
 	} else if !ns.IsComputed() && !ns.IsString() {
 		failures = append(failures, &pulumirpc.CheckConfigFailure{
