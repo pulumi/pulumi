@@ -19,13 +19,12 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 )
 
-// OrgInviteLink is a pending organization invitation created without sending an email.
-type OrgInviteLink struct {
-	ID              string `json:"id"`
-	AcceptInviteURL string `json:"acceptInviteUrl"`
-}
+// The send types below are hand-written until a pulumi-cloud-sdk release includes the
+// SendOrganizationInvites endpoint; replace them with cloudapitype then.
 
 // Values of SendOrgInvitesResponse.Status.
 const (
@@ -45,13 +44,12 @@ type SendOrgInvitesResponse struct {
 
 // CreateOrgInviteLink creates a pending invitation for email with the given built-in
 // role, without emailing it (POST /api/orgs/{orgName}/invites/link).
-func (pc *Client) CreateOrgInviteLink(ctx context.Context, orgName, email, role string) (OrgInviteLink, error) {
-	req := struct {
-		Email string `json:"email"`
-		Role  string `json:"role"`
-	}{Email: email, Role: role}
+func (pc *Client) CreateOrgInviteLink(
+	ctx context.Context, orgName, email string, role cloudapitype.OrganizationInviteRole,
+) (cloudapitype.CreateOrganizationInviteResponse, error) {
+	req := cloudapitype.CreateOrganizationInviteRequest{Email: email, Role: role}
 
-	var resp OrgInviteLink
+	var resp cloudapitype.CreateOrganizationInviteResponse
 	path := fmt.Sprintf("/api/orgs/%s/invites/link", url.PathEscape(orgName))
 	if err := pc.restCall(ctx, http.MethodPost, path, nil, req, &resp); err != nil {
 		return resp, fmt.Errorf("creating invitation for %s: %w", email, err)

@@ -22,6 +22,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 )
 
 func TestOrgInvites(t *testing.T) {
@@ -46,9 +48,10 @@ func TestOrgInvites(t *testing.T) {
 	defer server.Close()
 	c := newMockClient(server)
 
-	link, err := c.CreateOrgInviteLink(t.Context(), "acme", "alice@example.com", "admin")
+	link, err := c.CreateOrgInviteLink(t.Context(), "acme", "alice@example.com", cloudapitype.OrganizationInviteRoleAdmin)
 	require.NoError(t, err)
-	assert.Equal(t, OrgInviteLink{ID: "inv-1", AcceptInviteURL: "https://app.example/accept"}, link)
+	assert.Equal(t,
+		cloudapitype.CreateOrganizationInviteResponse{ID: "inv-1", AcceptInviteURL: "https://app.example/accept"}, link)
 
 	sendResp, err := c.SendOrgInvites(t.Context(), "acme", []string{"inv-1"})
 	require.NoError(t, err)
