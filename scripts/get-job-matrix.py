@@ -6,20 +6,21 @@
 Compute a GitHub Actions job matrix, or in the case of build and lint jobs, a set of versions to
 build and produce.
 
-Uses `gotestsum tool ci-matrix` to divide up Go packages into partitions to reduce execution time.
+Partitions Go packages and tests using historical gotestsum timings to reduce execution time.
 """
 
 
 import argparse
 import itertools
 import json
-import os
 import subprocess as sp
 import sys
 from dataclasses import dataclass
 from enum import Enum
-from pprint import pformat
-from typing import Any, Dict, List, Optional, Set, TypedDict, Union
+from pathlib import Path
+from typing import Any, Dict, List, Set, TypedDict
+
+from ci_matrix import partition, read_timings
 
 global_verbosity = 0
 
@@ -233,23 +234,6 @@ def run_list_tests(pkg_dir: str, tags: List[str]) -> List[str]:
     return tests
 
 
-class GotestsumInclude(TypedDict):
-    """Job entry from `gotestsum tool ci-matrix`"""
-
-    id: int
-    estimatedRuntime: str
-    packages: str
-    tests: Optional[str]
-    description: str
-
-
-class GotestsumOutput(TypedDict):
-    """Type of value returned via `gotestsum tool ci-matrix`"""
-
-    include: List[GotestsumInclude]
-
-
-
 class TestSuite(TypedDict):
     """Commands passed to jobs"""
     name: str
@@ -263,138 +247,45 @@ Matrix = TypedDict("Matrix", {
 })
 
 
-def run_gotestsum_ci_matrix_packages(go_packages: List[str], partition_module: PartitionModule, tags: List[str]) -> List[TestSuite]:
-    """Runs `gotestsum tool ci-matrix` to compute Go test partitions"""
-    script_dir = os.path.dirname(os.path.realpath(__file__))
-    test_reports_dir = os.path.join(script_dir, "..", "test-results")
-    os.makedirs(test_reports_dir, exist_ok=True)
-
-    if partition_module.partitions == 1:
-        pkgs = " ".join(go_packages)
-        return [{
-            "name": f"{partition_module.module_dir}",
-            "command": f'GO_TEST_TAGS="{" ".join(tags)}" PKGS="{pkgs}" ./scripts/retry make gotestsum/{partition_module.module_dir}'
-        }]
-
-    gotestsum_matrix_args = [
-        "gotestsum",
-        "tool",
-        "ci-matrix",
-        "--partitions",
-        f"{partition_module.partitions}",
-        "--timing-files",
-        f"{test_reports_dir}/*.json",
-        "--debug",
-    ]
-
-    try:
-        cmd = sp.run(
-            gotestsum_matrix_args,
-            input="\n".join(go_packages),
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-    except sp.CalledProcessError as err:
-        raise Exception(f"Failed to run gotestsum ci-matrix: {err.stderr}") from err
-    if global_verbosity >= 3:
-        print(cmd.stderr, file=sys.stderr)
-
-    gotestsum_matrix: GotestsumOutput = json.loads(cmd.stdout)
-
-    if global_verbosity >= 3:
-        print(pformat(gotestsum_matrix), file=sys.stderr)
-
-    matrix_jobs = gotestsum_matrix["include"]
-    buckets_len = len(f"{len(matrix_jobs)}")
-    test_suites: List[TestSuite] = []
-    for idx, include in enumerate(matrix_jobs):
-        idx_str = f"{idx+1}".zfill(buckets_len)
-
-        test_command = f'GO_TEST_TAGS="{" ".join(tags)}" PKGS="{include["packages"]}" ./scripts/retry make gotestsum/{partition_module.module_dir}'
+def make_package_suites(go_packages: List[str], partition_module: PartitionModule, tags: List[str]) -> List[TestSuite]:
+    """Divide a module's packages into duration-balanced CI jobs."""
+    reports = Path(__file__).resolve().parent.parent / "test-results"
+    timings = read_timings(reports.glob("*.json")) if partition_module.partitions > 1 else {}
+    buckets = partition(go_packages, partition_module.partitions, timings)
+    width = len(str(len(buckets)))
+    suites: List[TestSuite] = []
+    for index, bucket in enumerate(buckets, 1):
+        pkgs = " ".join(bucket)
+        name = partition_module.module_dir
+        if partition_module.partitions > 1:
+            name += f" {index:0{width}}/{partition_module.partitions}"
+        command = f'GO_TEST_TAGS="{" ".join(tags)}" PKGS="{pkgs}" ./scripts/retry make gotestsum/{partition_module.module_dir}'
         if global_verbosity >= 1:
-            print(test_command, file=sys.stderr)
-        test_suites.append(
-            {
-                "name": f"{partition_module.module_dir} {idx_str}/{partition_module.partitions}",
-                "command": test_command,
-            }
-        )
-
-    return test_suites
+            print(command, file=sys.stderr)
+        suites.append({"name": name, "command": command})
+    return suites
 
 
-def run_gotestsum_ci_matrix_single_package(
+def make_test_suites(
     partition_pkg: PartitionPackage, tests: List[str], tags: List[str]
 ) -> List[TestSuite]:
-    """Runs `gotestsum tool ci-matrix` to compute Go test partitions for a single package"""
-    script_dir = os.path.dirname(os.path.realpath(__file__))
-    test_reports_dir = os.path.join(script_dir, "..", "test-results")
-    os.makedirs(test_reports_dir, exist_ok=True)
-
-    gotestsum_matrix_args = [
-        "gotestsum",
-        "tool",
-        "ci-matrix",
-        "--partitions",
-        f"{partition_pkg.partitions}",
-        "--timing-files",
-        f"{test_reports_dir}/*.json",
-        "--partition-tests-in-package",
-        partition_pkg.package,
-        "--debug",
-    ]
-
-    try:
-        cmd = sp.run(
-            gotestsum_matrix_args,
-            input="\n".join(tests),
-            check=True,
-            capture_output=True,
-            text=True,
-        )
-    except sp.CalledProcessError as err:
-        raise Exception(f"Failed to run gotestsum ci-matrix: {err.stderr}") from err
-    if global_verbosity >= 3:
-        print(cmd.stderr, file=sys.stderr)
-
-    gotestsum_matrix: GotestsumOutput = json.loads(cmd.stdout)
-
-    if global_verbosity >= 3:
-        print(pformat(gotestsum_matrix), file=sys.stderr)
-
-    include = gotestsum_matrix["include"]
-    buckets_len = len(f"{len(include)}")
-    test_suites: List[TestSuite] = []
-    for idx, include in enumerate(include):
-        idx_str = f"{idx+1}".zfill(buckets_len)
-
-        # the test list is formatted like so:     -run='^TestOne$,^TestTwo$'
-        # but we want:                            -run ^(TestOne|TestTwo)$
-
-        test_list = include["tests"]
-
-        if not test_list:
-            continue
-
-        test_list = test_list.replace("$,^", "|")
-        test_list = test_list.replace("='^", " ^(")
-        test_list = test_list.replace("$'", ")$")
-
-        env=f'PKGS="{include["packages"]}" OPTS="{test_list}"'
-        env=f'GO_TEST_TAGS="{" ".join(tags)}" PKGS="{include["packages"]}" OPTS="{test_list}"'
-        test_command = f'{env} ./scripts/retry make gotestsum/{partition_pkg.package_dir}'
+    """Divide a single package's top-level tests into duration-balanced CI jobs."""
+    reports = Path(__file__).resolve().parent.parent / "test-results"
+    timings = read_timings(reports.glob("*.json"), package=partition_pkg.package)
+    buckets = partition(tests, partition_pkg.partitions, timings)
+    width = len(str(len(buckets)))
+    suites: List[TestSuite] = []
+    for index, bucket in enumerate(buckets, 1):
+        test_filter = f'-run ^({"|".join(bucket)})$'
+        env = f'GO_TEST_TAGS="{" ".join(tags)}" PKGS="{partition_pkg.package}" OPTS="{test_filter}"'
+        command = f'{env} ./scripts/retry make gotestsum/{partition_pkg.package_dir}'
         if global_verbosity >= 1:
-            print(test_command, file=sys.stderr)
-
-        test_suites.append(
-            {
-                "name": f"{partition_pkg.package_dir} {idx_str}/{partition_pkg.partitions}",
-                "command": test_command,
-            }
-        )
-
-    return test_suites
+            print(command, file=sys.stderr)
+        suites.append({
+            "name": f"{partition_pkg.package_dir} {index:0{width}}/{partition_pkg.partitions}",
+            "command": command,
+        })
+    return suites
 
 
 # pylint: disable=too-many-arguments
@@ -450,12 +341,12 @@ def get_matrix(
             # Skip all Go packages for lowest-deps tests (only Makefile tests)
             go_packages = set()
 
-        test_suites += run_gotestsum_ci_matrix_packages(list(go_packages), item, tags)
+        test_suites += make_package_suites(list(go_packages), item, tags)
 
     for item in partition_packages:
         pkg_tests = run_list_tests(item.package_dir, tags)
 
-        test_suites += run_gotestsum_ci_matrix_single_package(item, pkg_tests, tags)
+        test_suites += make_test_suites(item, pkg_tests, tags)
 
     return {
         "test-suite": test_suites,

@@ -1,4 +1,0 @@
-component: sdk/python
-kind: fix
-body: Fix resource transforms dropping the `replace_with` resource option
-time: 2026-12-01T17:35:09+01:00

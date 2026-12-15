@@ -3543,7 +3543,6 @@ class API:
         output: Optional[str] = None,
         override_env: Optional[list[str]] = None,
         parallel: Optional[int] = None,
-        preview_only: bool = False,
         refresh: Optional[str] = None,
         remove: bool = False,
         run_program: bool = False,
@@ -3595,7 +3594,6 @@ class API:
         :param output: Output format. Supported values are: default, json
         :param override_env: [EXPERIMENTAL] Override an imported environment for this run only, as <env>=<replacement>; repeatable
         :param parallel: Allow P resource operations to run in parallel at once (1 for no parallelism).
-        :param preview_only: Only show a preview of the destroy, but don't perform the destroy itself
         :param refresh: Refresh the state of the stack's resources before this update
         :param remove: Remove the stack and its config file after all resources in the stack have been deleted
         :param run_program: Run the program to determine up-to-date state for providers to destroy resources
@@ -3681,8 +3679,6 @@ class API:
             __flags.extend(["--override-env", str(__item)])
         if parallel is not None:
             __flags.extend(["--parallel", str(parallel)])
-        if preview_only:
-            __flags.append("--preview-only")
         if refresh is not None:
             __flags.extend(["--refresh", str(refresh)])
         if remove:
@@ -6872,6 +6868,7 @@ class API:
         draft: Optional[str] = None,
         export_env_vars: bool = False,
         path: Optional[str] = None,
+        project_id: Optional[str] = None,
         provider_id: str,
         reason: Optional[str] = None,
         region: Optional[str] = None,
@@ -6902,6 +6899,7 @@ class API:
         :param draft: set flag without a value (--draft) to create a draft rather than saving changes directly. --draft=<change-request-id> to update an existing change request.
         :param export_env_vars: also set the Google SDK environment variables (GOOGLE_PROJECT, etc.) referencing the login outputs
         :param path: property path under `values` where the provider block is written
+        :param project_id: GCP project ID (e.g. my-project) to set GOOGLE_PROJECT to with --export-env-vars; defaults to the project number, which some Google APIs reject
         :param provider_id: GCP workload identity pool provider ID (required)
         :param reason: the description for the change request created by --draft
         :param region: optional GCP region for the workload identity pool
@@ -6951,6 +6949,8 @@ class API:
             __flags.append("--export-env-vars")
         if path is not None:
             __flags.extend(["--path", str(path)])
+        if project_id is not None:
+            __flags.extend(["--project-id", str(project_id)])
         __flags.extend(["--provider-id", str(provider_id)])
         if reason is not None:
             __flags.extend(["--reason", str(reason)])
@@ -6994,6 +6994,7 @@ class API:
         draft: Optional[str] = None,
         export_env_vars: bool = False,
         path: Optional[str] = None,
+        project_id: Optional[str] = None,
         reason: Optional[str] = None,
         service_account: Optional[str] = None,
         token_lifetime: Optional[str] = None,
@@ -7020,6 +7021,7 @@ class API:
         :param draft: set flag without a value (--draft) to create a draft rather than saving changes directly. --draft=<change-request-id> to update an existing change request.
         :param export_env_vars: also set the Google SDK environment variables (GOOGLE_PROJECT, etc.) referencing the login outputs
         :param path: property path under `values` where the provider block is written
+        :param project_id: GCP project ID (e.g. my-project) to set GOOGLE_PROJECT to with --export-env-vars; defaults to the project number, which some Google APIs reject
         :param reason: the description for the change request created by --draft
         :param service_account: optional GCP service account to impersonate
         :param token_lifetime: optional lifetime for impersonated credentials, e.g. 1h30m
@@ -7065,6 +7067,8 @@ class API:
             __flags.append("--export-env-vars")
         if path is not None:
             __flags.extend(["--path", str(path)])
+        if project_id is not None:
+            __flags.extend(["--project-id", str(project_id)])
         if reason is not None:
             __flags.extend(["--reason", str(reason)])
         if service_account is not None:
@@ -8283,7 +8287,7 @@ class API:
         :param duration: the session duration for the assumed role
         :param org: the Pulumi organization to configure OIDC for
         :param organization: the Pulumi organization to configure OIDC for
-        :param policy: the policy attached to the OIDC role: AdministratorAccess (required for Deployments), ReadOnlyAccess (required for Discovery), or any other policy ARN; prompted for when omitted
+        :param policy: the policy attached to the OIDC role: AdministratorAccess for Pulumi programs, ReadOnlyAccess for Pulumi Discovery, or any other policy ARN; prompted for when omitted
         :param project: the ESC project that per-account environments are created in
         :param session_name: the AWS session name recorded for the assumed role
         :param sso: force AWS SSO browser sign-in instead of using existing credentials, so several accounts can be configured at once (the SSO start URL and region are inferred from your AWS config)
@@ -8403,7 +8407,7 @@ class API:
         :param browser: force browser sign-in instead of using existing credentials
         :param org: the Pulumi organization to configure OIDC for
         :param organization: the Pulumi organization to configure OIDC for
-        :param policy: the role assigned per subscription: Contributor (required for Deployments), Reader (required for Discovery), or any other role definition ID; prompted for when omitted
+        :param policy: the role assigned per subscription: Contributor for Pulumi programs that don't manage IAM, Owner for programs that do, Reader for Pulumi Discovery, or any other role definition ID; prompted for when omitted
         :param project: the ESC project that per-subscription environments are created in
         :param subscription: an Azure `subscription` to set up (repeatable; prompted for when omitted)
         :param tenant: the Azure tenant to configure, which only its own subscriptions are visible through (prompted for when omitted)
@@ -8509,7 +8513,7 @@ class API:
         :param env: The name of the environment to operate on.
         :param org: the Pulumi organization to configure OIDC for
         :param organization: the Pulumi organization to configure OIDC for
-        :param policy: the role granted to the service account: roles/editor (required for Deployments), roles/viewer (required for Discovery), or any other role; prompted for when omitted
+        :param policy: the role granted to the service account: roles/editor for Pulumi programs that don't manage IAM, roles/owner for programs that do, roles/viewer for Pulumi Discovery, or any other role; prompted for when omitted
         :param project: the ESC project that per-project environments are created in
         :param project_id: a GCP `project` to set up (repeatable; prompted for when omitted)
         :param cwd: Working directory to run the command in.
@@ -10311,7 +10315,6 @@ class API:
         output: Optional[str] = None,
         parallel: Optional[int] = None,
         parent: Optional[str] = None,
-        preview_only: bool = False,
         properties: Optional[list[str]] = None,
         protect: bool = False,
         provider: Optional[str] = None,
@@ -10352,7 +10355,6 @@ class API:
         :param output: Output format. Supported values are: default, json
         :param parallel: Allow P resource operations to run in parallel at once (1 for no parallelism).
         :param parent: The name and URN of the parent resource in the format name=urn, where name is the variable name of the parent resource
-        :param preview_only: Only show a preview of the import, but don't perform the import itself
         :param properties: The property names to use for the import in the format name1,name2
         :param protect: Allow resources to be imported with protection from deletion enabled
         :param provider: The name and URN of the provider to use for the import in the format name=urn, where name is the variable name for the provider resource
@@ -10423,8 +10425,6 @@ class API:
             __flags.extend(["--parallel", str(parallel)])
         if parent is not None:
             __flags.extend(["--parent", str(parent)])
-        if preview_only:
-            __flags.append("--preview-only")
         for __item in properties or []:
             __flags.extend(["--properties", str(__item)])
         if protect:
@@ -12590,6 +12590,103 @@ class API:
             on_error=on_error,
         )
 
+    def org_invite(
+        self,
+        *email: str,
+        color: Optional[str] = None,
+        disable_integrity_checking: bool = False,
+        fully_qualify_stack_names: bool = False,
+        logflow: bool = False,
+        logtostderr: bool = False,
+        memprofilerate: Optional[int] = None,
+        otel_traces: Optional[str] = None,
+        profiling: Optional[str] = None,
+        tracing: Optional[str] = None,
+        tracing_header: Optional[str] = None,
+        verbose: Optional[int] = None,
+        link: bool = False,
+        no_browser: bool = False,
+        org: Optional[str] = None,
+        output: Optional[str] = None,
+        role: Optional[str] = None,
+        cwd: Optional[str] = None,
+        additional_env: Optional[Mapping[str, str]] = None,
+        on_output: Optional[Callable[[str], Any]] = None,
+        on_error: Optional[Callable[[str], Any]] = None,
+    ):
+        """Run `pulumi org invite`.
+
+        :param color: Colorize output. Choices are: always, never, raw, auto
+        :param disable_integrity_checking: Disable integrity checking of checkpoint files
+        :param fully_qualify_stack_names: Show fully-qualified stack names
+        :param logflow: Flow log settings to child processes (like plugins)
+        :param logtostderr: Log to stderr instead of to files
+        :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
+        :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
+        :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
+        :param tracing_header: Include the tracing header with the given contents.
+        :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
+        :param link: Print an invitation link for each address instead of sending email
+        :param no_browser: Don't open a browser when the send needs confirmation; print the link only
+        :param org: The organization to invite people to (defaults to the current default org)
+        :param output: Output format. Supported values are: default and json
+        :param role: The role to give invited people: member, admin or billing-manager, or reader, builder or maintainer in an organization with a default role
+        :param cwd: Working directory to run the command in.
+        :param additional_env: Additional environment variables to set when running the command.
+        :param on_output: A callback to invoke when the command outputs stdout data.
+        :param on_error: A callback to invoke when the command outputs stderr data."""
+        __final = []
+        __final.append("org")
+        __final.append("invite")
+        __flags = []
+        if color is not None:
+            __flags.extend(["--color", str(color)])
+        if disable_integrity_checking:
+            __flags.append("--disable-integrity-checking")
+        if fully_qualify_stack_names:
+            __flags.append("--fully-qualify-stack-names")
+        if logflow:
+            __flags.append("--logflow")
+        if logtostderr:
+            __flags.append("--logtostderr")
+        if memprofilerate is not None:
+            __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_traces is not None:
+            __flags.extend(["--otel-traces", str(otel_traces)])
+        if profiling is not None:
+            __flags.extend(["--profiling", str(profiling)])
+        if tracing is not None:
+            __flags.extend(["--tracing", str(tracing)])
+        if tracing_header is not None:
+            __flags.extend(["--tracing-header", str(tracing_header)])
+        if verbose is not None:
+            __flags.extend(["--verbose", str(verbose)])
+        if link:
+            __flags.append("--link")
+        if no_browser:
+            __flags.append("--no-browser")
+        if org is not None:
+            __flags.extend(["--org", str(org)])
+        if output is not None:
+            __flags.extend(["--output", str(output)])
+        if role is not None:
+            __flags.extend(["--role", str(role)])
+        __final.extend(__flags)
+        __arguments: list[str] = []
+        for __item in email:
+            __arguments.append(str(__item))
+        if __arguments:
+            __final.append("--")
+            __final.extend(__arguments)
+        return self._run(
+            __final,
+            cwd=cwd,
+            additional_env=additional_env,
+            on_output=on_output,
+            on_error=on_error,
+        )
+
     def org_member_edit(
         self,
         user_login: str,
@@ -13749,6 +13846,89 @@ class API:
             on_error=on_error,
         )
 
+    def org_start_trial(
+        self,
+        *,
+        color: Optional[str] = None,
+        disable_integrity_checking: bool = False,
+        fully_qualify_stack_names: bool = False,
+        logflow: bool = False,
+        logtostderr: bool = False,
+        memprofilerate: Optional[int] = None,
+        otel_traces: Optional[str] = None,
+        profiling: Optional[str] = None,
+        tracing: Optional[str] = None,
+        tracing_header: Optional[str] = None,
+        verbose: Optional[int] = None,
+        org: Optional[str] = None,
+        output: Optional[str] = None,
+        cwd: Optional[str] = None,
+        additional_env: Optional[Mapping[str, str]] = None,
+        on_output: Optional[Callable[[str], Any]] = None,
+        on_error: Optional[Callable[[str], Any]] = None,
+    ):
+        """Run `pulumi org start-trial`.
+
+        :param color: Colorize output. Choices are: always, never, raw, auto
+        :param disable_integrity_checking: Disable integrity checking of checkpoint files
+        :param fully_qualify_stack_names: Show fully-qualified stack names
+        :param logflow: Flow log settings to child processes (like plugins)
+        :param logtostderr: Log to stderr instead of to files
+        :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
+        :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
+        :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
+        :param tracing_header: Include the tracing header with the given contents.
+        :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
+        :param org: Organization to start the trial for (defaults to the current default org)
+        :param output: Output format. Supported values are: default and json
+        :param cwd: Working directory to run the command in.
+        :param additional_env: Additional environment variables to set when running the command.
+        :param on_output: A callback to invoke when the command outputs stdout data.
+        :param on_error: A callback to invoke when the command outputs stderr data."""
+        __final = []
+        __final.append("org")
+        __final.append("start-trial")
+        __flags = []
+        if color is not None:
+            __flags.extend(["--color", str(color)])
+        if disable_integrity_checking:
+            __flags.append("--disable-integrity-checking")
+        if fully_qualify_stack_names:
+            __flags.append("--fully-qualify-stack-names")
+        if logflow:
+            __flags.append("--logflow")
+        if logtostderr:
+            __flags.append("--logtostderr")
+        if memprofilerate is not None:
+            __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_traces is not None:
+            __flags.extend(["--otel-traces", str(otel_traces)])
+        if profiling is not None:
+            __flags.extend(["--profiling", str(profiling)])
+        if tracing is not None:
+            __flags.extend(["--tracing", str(tracing)])
+        if tracing_header is not None:
+            __flags.extend(["--tracing-header", str(tracing_header)])
+        if verbose is not None:
+            __flags.extend(["--verbose", str(verbose)])
+        if org is not None:
+            __flags.extend(["--org", str(org)])
+        if output is not None:
+            __flags.extend(["--output", str(output)])
+        __final.extend(__flags)
+        __arguments: list[str] = []
+        if __arguments:
+            __final.append("--")
+            __final.extend(__arguments)
+        return self._run(
+            __final,
+            cwd=cwd,
+            additional_env=additional_env,
+            on_output=on_output,
+            on_error=on_error,
+        )
+
     def org_usage_get(
         self,
         *,
@@ -14500,7 +14680,6 @@ class API:
         output: Optional[str] = None,
         override_env: Optional[list[str]] = None,
         parallel: Optional[int] = None,
-        preview_only: bool = False,
         run_program: bool = False,
         show_replacement_steps: bool = False,
         show_sames: bool = False,
@@ -14550,7 +14729,6 @@ class API:
         :param output: Output format. Supported values are: default, json
         :param override_env: [EXPERIMENTAL] Override an imported environment for this run only, as <env>=<replacement>; repeatable
         :param parallel: Allow P resource operations to run in parallel at once (1 for no parallelism).
-        :param preview_only: Only show a preview of the refresh, but don't perform the refresh itself
         :param run_program: Run the program to determine up-to-date state for providers to refresh resources
         :param show_replacement_steps: Show detailed resource replacement creates and deletes instead of a single step
         :param show_sames: Show resources that needn't be updated because they haven't changed, alongside those that do
@@ -14635,8 +14813,6 @@ class API:
             __flags.extend(["--override-env", str(__item)])
         if parallel is not None:
             __flags.extend(["--parallel", str(parallel)])
-        if preview_only:
-            __flags.append("--preview-only")
         if run_program:
             __flags.append("--run-program")
         if show_replacement_steps:
@@ -14756,6 +14932,243 @@ class API:
         __arguments.append(str(schema_source))
         for __item in provider_parameter:
             __arguments.append(str(__item))
+        if __arguments:
+            __final.append("--")
+            __final.extend(__arguments)
+        return self._run(
+            __final,
+            cwd=cwd,
+            additional_env=additional_env,
+            on_output=on_output,
+            on_error=on_error,
+        )
+
+    def skill_get(
+        self,
+        skill: str,
+        *,
+        color: Optional[str] = None,
+        disable_integrity_checking: bool = False,
+        fully_qualify_stack_names: bool = False,
+        logflow: bool = False,
+        logtostderr: bool = False,
+        memprofilerate: Optional[int] = None,
+        otel_traces: Optional[str] = None,
+        profiling: Optional[str] = None,
+        tracing: Optional[str] = None,
+        tracing_header: Optional[str] = None,
+        verbose: Optional[int] = None,
+        cwd: Optional[str] = None,
+        additional_env: Optional[Mapping[str, str]] = None,
+        on_output: Optional[Callable[[str], Any]] = None,
+        on_error: Optional[Callable[[str], Any]] = None,
+    ):
+        """Run `pulumi skill get`.
+
+        :param color: Colorize output. Choices are: always, never, raw, auto
+        :param disable_integrity_checking: Disable integrity checking of checkpoint files
+        :param fully_qualify_stack_names: Show fully-qualified stack names
+        :param logflow: Flow log settings to child processes (like plugins)
+        :param logtostderr: Log to stderr instead of to files
+        :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
+        :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
+        :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
+        :param tracing_header: Include the tracing header with the given contents.
+        :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
+        :param cwd: Working directory to run the command in.
+        :param additional_env: Additional environment variables to set when running the command.
+        :param on_output: A callback to invoke when the command outputs stdout data.
+        :param on_error: A callback to invoke when the command outputs stderr data."""
+        __final = []
+        __final.append("skill")
+        __final.append("get")
+        __flags = []
+        if color is not None:
+            __flags.extend(["--color", str(color)])
+        if disable_integrity_checking:
+            __flags.append("--disable-integrity-checking")
+        if fully_qualify_stack_names:
+            __flags.append("--fully-qualify-stack-names")
+        if logflow:
+            __flags.append("--logflow")
+        if logtostderr:
+            __flags.append("--logtostderr")
+        if memprofilerate is not None:
+            __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_traces is not None:
+            __flags.extend(["--otel-traces", str(otel_traces)])
+        if profiling is not None:
+            __flags.extend(["--profiling", str(profiling)])
+        if tracing is not None:
+            __flags.extend(["--tracing", str(tracing)])
+        if tracing_header is not None:
+            __flags.extend(["--tracing-header", str(tracing_header)])
+        if verbose is not None:
+            __flags.extend(["--verbose", str(verbose)])
+        __final.extend(__flags)
+        __arguments: list[str] = []
+        __arguments.append(str(skill))
+        if __arguments:
+            __final.append("--")
+            __final.extend(__arguments)
+        return self._run(
+            __final,
+            cwd=cwd,
+            additional_env=additional_env,
+            on_output=on_output,
+            on_error=on_error,
+        )
+
+    def skill_install(
+        self,
+        *skill: str,
+        color: Optional[str] = None,
+        disable_integrity_checking: bool = False,
+        fully_qualify_stack_names: bool = False,
+        logflow: bool = False,
+        logtostderr: bool = False,
+        memprofilerate: Optional[int] = None,
+        otel_traces: Optional[str] = None,
+        profiling: Optional[str] = None,
+        tracing: Optional[str] = None,
+        tracing_header: Optional[str] = None,
+        verbose: Optional[int] = None,
+        scope: Optional[str] = None,
+        cwd: Optional[str] = None,
+        additional_env: Optional[Mapping[str, str]] = None,
+        on_output: Optional[Callable[[str], Any]] = None,
+        on_error: Optional[Callable[[str], Any]] = None,
+    ):
+        """Run `pulumi skill install`.
+
+        :param color: Colorize output. Choices are: always, never, raw, auto
+        :param disable_integrity_checking: Disable integrity checking of checkpoint files
+        :param fully_qualify_stack_names: Show fully-qualified stack names
+        :param logflow: Flow log settings to child processes (like plugins)
+        :param logtostderr: Log to stderr instead of to files
+        :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
+        :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
+        :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
+        :param tracing_header: Include the tracing header with the given contents.
+        :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
+        :param scope: Where to install the skills: global (for your user) or project (in the current Pulumi project)
+        :param cwd: Working directory to run the command in.
+        :param additional_env: Additional environment variables to set when running the command.
+        :param on_output: A callback to invoke when the command outputs stdout data.
+        :param on_error: A callback to invoke when the command outputs stderr data."""
+        __final = []
+        __final.append("skill")
+        __final.append("install")
+        __flags = []
+        if color is not None:
+            __flags.extend(["--color", str(color)])
+        if disable_integrity_checking:
+            __flags.append("--disable-integrity-checking")
+        if fully_qualify_stack_names:
+            __flags.append("--fully-qualify-stack-names")
+        if logflow:
+            __flags.append("--logflow")
+        if logtostderr:
+            __flags.append("--logtostderr")
+        if memprofilerate is not None:
+            __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_traces is not None:
+            __flags.extend(["--otel-traces", str(otel_traces)])
+        if profiling is not None:
+            __flags.extend(["--profiling", str(profiling)])
+        if tracing is not None:
+            __flags.extend(["--tracing", str(tracing)])
+        if tracing_header is not None:
+            __flags.extend(["--tracing-header", str(tracing_header)])
+        if verbose is not None:
+            __flags.extend(["--verbose", str(verbose)])
+        if scope is not None:
+            __flags.extend(["--scope", str(scope)])
+        __final.extend(__flags)
+        __arguments: list[str] = []
+        for __item in skill:
+            __arguments.append(str(__item))
+        if __arguments:
+            __final.append("--")
+            __final.extend(__arguments)
+        return self._run(
+            __final,
+            cwd=cwd,
+            additional_env=additional_env,
+            on_output=on_output,
+            on_error=on_error,
+        )
+
+    def skill_list(
+        self,
+        *,
+        color: Optional[str] = None,
+        disable_integrity_checking: bool = False,
+        fully_qualify_stack_names: bool = False,
+        logflow: bool = False,
+        logtostderr: bool = False,
+        memprofilerate: Optional[int] = None,
+        otel_traces: Optional[str] = None,
+        profiling: Optional[str] = None,
+        tracing: Optional[str] = None,
+        tracing_header: Optional[str] = None,
+        verbose: Optional[int] = None,
+        output: Optional[str] = None,
+        cwd: Optional[str] = None,
+        additional_env: Optional[Mapping[str, str]] = None,
+        on_output: Optional[Callable[[str], Any]] = None,
+        on_error: Optional[Callable[[str], Any]] = None,
+    ):
+        """Run `pulumi skill list`.
+
+        :param color: Colorize output. Choices are: always, never, raw, auto
+        :param disable_integrity_checking: Disable integrity checking of checkpoint files
+        :param fully_qualify_stack_names: Show fully-qualified stack names
+        :param logflow: Flow log settings to child processes (like plugins)
+        :param logtostderr: Log to stderr instead of to files
+        :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
+        :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
+        :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
+        :param tracing_header: Include the tracing header with the given contents.
+        :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
+        :param output: The output format: default or json
+        :param cwd: Working directory to run the command in.
+        :param additional_env: Additional environment variables to set when running the command.
+        :param on_output: A callback to invoke when the command outputs stdout data.
+        :param on_error: A callback to invoke when the command outputs stderr data."""
+        __final = []
+        __final.append("skill")
+        __final.append("list")
+        __flags = []
+        if color is not None:
+            __flags.extend(["--color", str(color)])
+        if disable_integrity_checking:
+            __flags.append("--disable-integrity-checking")
+        if fully_qualify_stack_names:
+            __flags.append("--fully-qualify-stack-names")
+        if logflow:
+            __flags.append("--logflow")
+        if logtostderr:
+            __flags.append("--logtostderr")
+        if memprofilerate is not None:
+            __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_traces is not None:
+            __flags.extend(["--otel-traces", str(otel_traces)])
+        if profiling is not None:
+            __flags.extend(["--profiling", str(profiling)])
+        if tracing is not None:
+            __flags.extend(["--tracing", str(tracing)])
+        if tracing_header is not None:
+            __flags.extend(["--tracing-header", str(tracing_header)])
+        if verbose is not None:
+            __flags.extend(["--verbose", str(verbose)])
+        if output is not None:
+            __flags.extend(["--output", str(output)])
+        __final.extend(__flags)
+        __arguments: list[str] = []
         if __arguments:
             __final.append("--")
             __final.extend(__arguments)

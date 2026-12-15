@@ -45,18 +45,19 @@ env:
   PULUMI_VERSION: ${{ inputs.version }}
   GIT_REF: ${{ inputs.ref }}
   PULUMI_TEST_OWNER: "moolumi"
-  PYPI_USERNAME: __token__
   ESC_ACTION_ENVIRONMENT: pulumi/github-secrets/pulumi-pulumi
-  ESC_ACTION_EXPORT_ENVIRONMENT_VARIABLES: GITHUB_TOKEN=PULUMI_BOT_TOKEN,PULUMI_ACCESS_TOKEN=PULUMI_PROD_ACCESS_TOKEN,PYPI_PASSWORD=PYPI_API_TOKEN
+  ESC_ACTION_EXPORT_ENVIRONMENT_VARIABLES: GITHUB_TOKEN=PULUMI_BOT_TOKEN,PULUMI_ACCESS_TOKEN=PULUMI_PROD_ACCESS_TOKEN
 
 jobs:
+  # The Python SDK is published by on-release.yml, because PyPI Trusted
+  # Publishing does not work from a reusable workflow.
   sdks:
     name: ${{ matrix.language }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        language: ["nodejs", "python", "go"]
+        language: ["nodejs", "go"]
     steps:
       - name: Authenticate with Pulumi Cloud
         id: pulumi-auth
@@ -74,17 +75,6 @@ jobs:
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           ref: ${{ inputs.ref }}
-      - name: Set up uv
-        if: ${{ matrix.language == 'python' }}
-        uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-          cache-dependency-glob: sdk/python/uv.lock
-      - name: Set up Python ${{ fromJson(inputs.version-set).python }}
-        if: ${{ matrix.language == 'python' }}
-        uses: actions/setup-python@v6
-        with:
-          python-version: ${{ fromJson(inputs.version-set).python }}
       - name: Set up Node ${{ fromJson(inputs.version-set).nodejs }}
         if: ${{ matrix.language == 'nodejs' }}
         uses: actions/setup-node@v6

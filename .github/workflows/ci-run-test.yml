@@ -266,19 +266,6 @@ jobs:
         with:
           java-version: '11'
           distribution: 'temurin'
-      - name: Pin Maven 3.9.16 (pulumi-java plugin discovery breaks with Maven 3.10)
-        env:
-          MAVEN_VERSION: 3.9.16
-          MAVEN_DIR: ${{ runner.temp }}/maven
-        run: |
-          set -euo pipefail
-          mkdir -p "${MAVEN_DIR}"
-          cd "${MAVEN_DIR}"
-          curl -fsSL --retry 5 --retry-all-errors -o maven.tar.gz \
-            "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz"
-          tar xzf maven.tar.gz
-          echo "${MAVEN_DIR}/apache-maven-${MAVEN_VERSION}/bin" | tee -a "$GITHUB_PATH"
-          "${MAVEN_DIR}/apache-maven-${MAVEN_VERSION}/bin/mvn" --version
       - name: Uninstall pre-installed Pulumi (windows)
         if: inputs.platform == 'windows-latest'
         run: |
@@ -379,8 +366,10 @@ jobs:
 
           mkdir -p bin
 
-          # Extract files to temporary directory:
-          find "$PWD/artifacts/cli" -name '*.zip' -print0 -exec unzip {} -d "$TMPDIR" \;
+          # Extract files to temporary directory.
+          #
+          # TODO[https://github.com/actions/runner-images/issues/15504]: Windows runner images do not ship `unzip`.
+          find "$PWD/artifacts/cli" -name '*.zip' -print0 -exec python -m zipfile -e {} "$TMPDIR" \;
           find "$PWD/artifacts/cli" -name '*.tar.gz' -print0 -exec tar -xzvf {} -C "$TMPDIR" \;
 
           # Windows .zip files have an extra "bin" path part, support both:

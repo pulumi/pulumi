@@ -16,6 +16,7 @@ package state
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -35,6 +36,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/urn"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/diagtest"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -895,7 +897,7 @@ func TestEmptyDestStack(t *testing.T) {
 		return b64.NewBase64SecretsManager(), nil
 	})
 	mp = mp.Add("passphrase", func(state json.RawMessage) (secrets.Manager, error) {
-		return passphrase.NewPromptingPassphraseSecretsManagerFromState(state)
+		return passphrase.NewPromptingPassphraseSecretsManagerFromState(t.Context(), state)
 	})
 
 	t.Chdir(tmpDir)
@@ -1147,6 +1149,109 @@ func TestProviderIsReparented(t *testing.T) {
 		destSnapshot.Resources[2].Parent)
 }
 
+// componentOwningProvider returns a component whose explicit provider is configured from a sibling
+// and used by another child, in the order a program would register them.
+func componentOwningProvider() (urn.URN, []*pkgresource.State) {
+	sourceRoot := resource.DefaultRootStackURN("sourceStack", "test")
+	componentURN := resource.NewURN("sourceStack", "test", "", "my:comp:Comp", "comp")
+	clusterURN := resource.NewURN("sourceStack", "test", "my:comp:Comp", "a:b:cluster", "cluster")
+	providerURN := resource.NewURN("sourceStack", "test", "my:comp:Comp", "pulumi:providers:a", "prov")
+	return componentURN, []*pkgresource.State{
+		{URN: sourceRoot, Type: "pulumi:pulumi:Stack"},
+		{URN: componentURN, Type: "my:comp:Comp", Parent: sourceRoot},
+		{URN: clusterURN, Type: "a:b:cluster", Custom: true, ID: "cluster_id", Parent: componentURN},
+		{
+			URN:          providerURN,
+			Type:         "pulumi:providers:a",
+			ID:           "provider_id",
+			Custom:       true,
+			Parent:       componentURN,
+			Dependencies: []urn.URN{clusterURN},
+		},
+		{
+			URN:      resource.NewURN("sourceStack", "test", "my:comp:Comp", "a:b:c", "child"),
+			Type:     "a:b:c",
+			Custom:   true,
+			ID:       "child_id",
+			Provider: string(providerURN) + "::provider_id",
+			Parent:   componentURN,
+		},
+	}
+}
+
+func TestMoveComponentOwningItsProvider(t *testing.T) {
+	t.Parallel()
+
+	componentURN, sourceResources := componentOwningProvider()
+	sourceSnapshot, destSnapshot, _ := runMove(t, sourceResources, []string{string(componentURN)})
+
+	// The provider stays in the source stack, reparented to the root stack.
+	require.Len(t, sourceSnapshot.Resources, 2)
+	assert.Equal(t, urn.URN("urn:pulumi:sourceStack::test::pulumi:providers:a::prov"), sourceSnapshot.Resources[1].URN)
+	assert.Equal(t, resource.DefaultRootStackURN("sourceStack", "test"), sourceSnapshot.Resources[1].Parent)
+	assert.Empty(t, sourceSnapshot.Resources[1].Dependencies)
+
+	// The copied provider keeps its source position: after its parent and the resource it depends on.
+	destPrefix := "urn:pulumi:destStack::test::my:comp:Comp"
+	destProvider := urn.URN(destPrefix + "$pulumi:providers:a::prov")
+	require.Len(t, destSnapshot.Resources, 5)
+	assert.Equal(t, resource.DefaultRootStackURN("destStack", "test"), destSnapshot.Resources[0].URN)
+	assert.Equal(t, urn.URN(destPrefix+"::comp"), destSnapshot.Resources[1].URN)
+	assert.Equal(t, urn.URN(destPrefix+"$a:b:cluster::cluster"), destSnapshot.Resources[2].URN)
+	assert.Equal(t, destProvider, destSnapshot.Resources[3].URN)
+	assert.Equal(t, urn.URN(destPrefix+"::comp"), destSnapshot.Resources[3].Parent)
+	assert.Equal(t, []urn.URN{destSnapshot.Resources[2].URN}, destSnapshot.Resources[3].Dependencies)
+	assert.Equal(t, urn.URN(destPrefix+"$a:b:c::child"), destSnapshot.Resources[4].URN)
+	assert.Equal(t, string(destProvider)+"::provider_id", destSnapshot.Resources[4].Provider)
+}
+
+func TestMoveComponentOwningProviderUsedOutside(t *testing.T) {
+	t.Parallel()
+
+	componentURN, sourceResources := componentOwningProvider()
+	sourceRoot := sourceResources[0].URN
+	outside := &pkgresource.State{
+		URN:          resource.NewURN("sourceStack", "test", "", "a:b:c", "outside"),
+		Type:         "a:b:c",
+		Custom:       true,
+		ID:           "outside_id",
+		Provider:     sourceResources[4].Provider,
+		Parent:       sourceRoot,
+		Dependencies: []urn.URN{sourceResources[3].URN},
+	}
+	sourceResources = append(sourceResources, outside)
+
+	sourceSnapshot, _, _ := runMove(t, sourceResources, []string{string(componentURN)})
+
+	providerURN := urn.URN("urn:pulumi:sourceStack::test::pulumi:providers:a::prov")
+	require.Len(t, sourceSnapshot.Resources, 3)
+	assert.Equal(t, providerURN, sourceSnapshot.Resources[1].URN)
+	assert.Equal(t, outside.URN, sourceSnapshot.Resources[2].URN)
+	assert.Equal(t, string(providerURN)+"::provider_id", sourceSnapshot.Resources[2].Provider)
+	assert.Equal(t, []urn.URN{providerURN}, sourceSnapshot.Resources[2].Dependencies)
+}
+
+func TestMoveComponentOwningItsProviderWithNewParent(t *testing.T) {
+	t.Parallel()
+
+	componentURN, sourceResources := componentOwningProvider()
+	destParentURN := resource.NewURN("destStack", "test", "", "a:b:component", "destParent")
+	destResources := []*pkgresource.State{{URN: destParentURN, Type: "a:b:component"}}
+
+	_, destSnapshot, _ := runMoveWithOptionsAndDestResources(
+		t, sourceResources, destResources, []string{string(componentURN)},
+		&MoveOptions{NewParent: destParentURN})
+
+	destPrefix := "urn:pulumi:destStack::test::a:b:component$my:comp:Comp"
+	destProvider := urn.URN(destPrefix + "$pulumi:providers:a::prov")
+	require.Len(t, destSnapshot.Resources, 6)
+	assert.Equal(t, urn.URN(destPrefix+"::comp"), destSnapshot.Resources[2].URN)
+	assert.Equal(t, destParentURN, destSnapshot.Resources[2].Parent)
+	assert.Equal(t, destProvider, destSnapshot.Resources[4].URN)
+	assert.Equal(t, urn.URN(destPrefix+"::comp"), destSnapshot.Resources[4].Parent)
+	assert.Equal(t, string(destProvider)+"::provider_id", destSnapshot.Resources[5].Provider)
+}
+
 func TestMoveProvider(t *testing.T) {
 	t.Parallel()
 
@@ -1294,7 +1399,7 @@ func TestMoveSecret(t *testing.T) {
 		return b64.NewBase64SecretsManager(), nil
 	})
 	mp = mp.Add("passphrase", func(state json.RawMessage) (secrets.Manager, error) {
-		return passphrase.NewPromptingPassphraseSecretsManagerFromState(state)
+		return passphrase.NewPromptingPassphraseSecretsManagerFromState(t.Context(), state)
 	})
 
 	t.Chdir(tmpDir)
@@ -1393,7 +1498,7 @@ func TestMoveSecretOutsideOfProjectDir(t *testing.T) {
 		return b64.NewBase64SecretsManager(), nil
 	})
 	mp = mp.Add("passphrase", func(state json.RawMessage) (secrets.Manager, error) {
-		return passphrase.NewPromptingPassphraseSecretsManagerFromState(state)
+		return passphrase.NewPromptingPassphraseSecretsManagerFromState(t.Context(), state)
 	})
 
 	var stdout bytes.Buffer
@@ -1466,7 +1571,7 @@ func TestMoveSecretNotInDestProjectDir(t *testing.T) {
 		return b64.NewBase64SecretsManager(), nil
 	})
 	mp = mp.Add("passphrase", func(state json.RawMessage) (secrets.Manager, error) {
-		return passphrase.NewPromptingPassphraseSecretsManagerFromState(state)
+		return passphrase.NewPromptingPassphraseSecretsManagerFromState(t.Context(), state)
 	})
 
 	t.Chdir(tmpDir)
@@ -2028,4 +2133,180 @@ func TestMoveExcludeEverythingErrors(t *testing.T) {
 		[]string{"urn:pulumi:sourceStack::test::a:b:c::*"}, &MoveOptions{Excludes: []string{"**"}})
 	require.ErrorContains(t, err, "no resources left to move after applying --exclude")
 	require.Len(t, sourceSnapshot.Resources, 6)
+}
+
+func b64SecretsProvider() secrets.Provider {
+	mp := &secrets.MockProvider{}
+	return mp.Add("b64", func(_ json.RawMessage) (secrets.Manager, error) {
+		return b64.NewBase64SecretsManager(), nil
+	})
+}
+
+func applyTestResources(stackName string, names ...string) []*pkgresource.State {
+	rootURN := resource.DefaultRootStackURN(tokens.QName(stackName), "test")
+	providerURN := resource.NewURN(tokens.QName(stackName), "test", "", "pulumi:providers:a", "default_1_0_0")
+	resources := make([]*pkgresource.State, 0, len(names)+2)
+	resources = append(resources,
+		&pkgresource.State{URN: rootURN, Type: "pulumi:pulumi:Stack"},
+		&pkgresource.State{
+			URN:    providerURN,
+			Type:   "pulumi:providers:a::default_1_0_0",
+			ID:     "provider_id",
+			Custom: true,
+			Parent: rootURN,
+		})
+	for _, name := range names {
+		resources = append(resources, &pkgresource.State{
+			URN:      resource.NewURN(tokens.QName(stackName), "test", "", "a:b:c", name),
+			Type:     "a:b:c",
+			ID:       resource.ID(name + "_id"),
+			Custom:   true,
+			Provider: string(providerURN) + "::provider_id",
+			Parent:   rootURN,
+		})
+	}
+	return resources
+}
+
+func stackURNs(t *testing.T, ctx context.Context, b diy.Backend, s backend.Stack, sp secrets.Provider) []urn.URN {
+	s, err := b.GetStack(ctx, s.Ref())
+	require.NoError(t, err)
+	snap, err := s.Snapshot(ctx, sp)
+	require.NoError(t, err)
+	urns := make([]urn.URN, 0, len(snap.Resources))
+	for _, res := range snap.Resources {
+		urns = append(urns, res.URN)
+	}
+	return urns
+}
+
+func TestApplyMoves(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	tmpDir := t.TempDir()
+	b, err := diy.New(ctx, diagtest.LogSink(t), "file://"+filepath.ToSlash(tmpDir), nil)
+	require.NoError(t, err)
+
+	source := createStackWithResources(
+		t, b, "organization/test/sourceStack", applyTestResources("sourceStack", "one", "two", "three"))
+	destB := createStackWithResources(t, b, "organization/test/destB", nil)
+	destC := createStackWithResources(t, b, "organization/test/destC", nil)
+
+	sp := b64SecretsProvider()
+	var stdout bytes.Buffer
+	cmd := stateMoveCmd{Yes: true, Stdout: &stdout, Colorizer: colors.Never}
+	err = cmd.ApplyMoves(ctx, []stackMove{
+		{
+			Source: source, Dest: destB, SourceSecrets: sp, DestSecrets: sp,
+			Resources: []string{
+				"urn:pulumi:sourceStack::test::a:b:c::one",
+				"urn:pulumi:sourceStack::test::a:b:c::two",
+			},
+		},
+		{
+			Source: destB, Dest: destC, SourceSecrets: sp, DestSecrets: sp,
+			Resources: []string{"urn:pulumi:destB::test::a:b:c::two"},
+		},
+	})
+	require.NoError(t, err)
+
+	//nolint:lll
+	expectedStdout := `Planning to move the following resources from organization/test/sourceStack to organization/test/destB:
+
+  - urn:pulumi:sourceStack::test::a:b:c::one
+  - urn:pulumi:sourceStack::test::a:b:c::two
+
+Planning to move the following resources from organization/test/destB to organization/test/destC:
+
+  - urn:pulumi:destB::test::a:b:c::two
+
+Successfully moved resources from organization/test/sourceStack to organization/test/destB
+Successfully moved resources from organization/test/destB to organization/test/destC
+`
+	require.Equal(t, expectedStdout, stdout.String())
+
+	require.Equal(t, []urn.URN{
+		"urn:pulumi:sourceStack::test::pulumi:pulumi:Stack::test-sourceStack",
+		"urn:pulumi:sourceStack::test::pulumi:providers:a::default_1_0_0",
+		"urn:pulumi:sourceStack::test::a:b:c::three",
+	}, stackURNs(t, ctx, b, source, sp))
+	require.Equal(t, []urn.URN{
+		"urn:pulumi:destB::test::pulumi:pulumi:Stack::test-destB",
+		"urn:pulumi:destB::test::pulumi:providers:a::default_1_0_0",
+		"urn:pulumi:destB::test::a:b:c::one",
+	}, stackURNs(t, ctx, b, destB, sp))
+	require.Equal(t, []urn.URN{
+		"urn:pulumi:destC::test::pulumi:pulumi:Stack::test-destC",
+		"urn:pulumi:destC::test::pulumi:providers:a::default_1_0_0",
+		"urn:pulumi:destC::test::a:b:c::two",
+	}, stackURNs(t, ctx, b, destC, sp))
+}
+
+func TestApplyMovesConflictLeavesStacksUnchanged(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	tmpDir := t.TempDir()
+	b, err := diy.New(ctx, diagtest.LogSink(t), "file://"+filepath.ToSlash(tmpDir), nil)
+	require.NoError(t, err)
+
+	source := createStackWithResources(
+		t, b, "organization/test/sourceStack", applyTestResources("sourceStack", "one", "two", "three"))
+	destB := createStackWithResources(t, b, "organization/test/destB", nil)
+	destC := createStackWithResources(t, b, "organization/test/destC", nil)
+
+	sp := b64SecretsProvider()
+	cmd := stateMoveCmd{Yes: true, Colorizer: colors.Never}
+	err = cmd.ApplyMoves(ctx, []stackMove{
+		{
+			Source: source, Dest: destB, SourceSecrets: sp, DestSecrets: sp,
+			Resources: []string{"urn:pulumi:sourceStack::test::a:b:c::one"},
+		},
+		{
+			Source: source, Dest: destC, SourceSecrets: sp, DestSecrets: sp,
+			Resources: []string{"urn:pulumi:sourceStack::test::a:b:c::one"},
+		},
+	})
+	require.ErrorContains(t, err, "no resources found to move")
+
+	require.Len(t, stackURNs(t, ctx, b, source, sp), 5)
+	require.Empty(t, stackURNs(t, ctx, b, destB, sp))
+	require.Empty(t, stackURNs(t, ctx, b, destC, sp))
+}
+
+func TestApplyMovesRestoresWrittenStacksOnFailure(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	tmpDir := t.TempDir()
+	b, err := diy.New(ctx, diagtest.LogSink(t), "file://"+filepath.ToSlash(tmpDir), nil)
+	require.NoError(t, err)
+
+	source := createStackWithResources(
+		t, b, "organization/test/sourceStack", applyTestResources("sourceStack", "one", "two", "three"))
+	destB := createStackWithResources(t, b, "organization/test/destB", nil)
+	destC := createStackWithResources(t, b, "organization/test/destC", nil)
+
+	lockingB, err := diy.New(ctx, diagtest.LogSink(t), "file://"+filepath.ToSlash(tmpDir), nil)
+	require.NoError(t, err)
+	require.NoError(t, lockingB.Lock(ctx, source.Ref()))
+
+	sp := b64SecretsProvider()
+	cmd := stateMoveCmd{Yes: true, Colorizer: colors.Never}
+	err = cmd.ApplyMoves(ctx, []stackMove{
+		{
+			Source: source, Dest: destB, SourceSecrets: sp, DestSecrets: sp,
+			Resources: []string{"urn:pulumi:sourceStack::test::a:b:c::one"},
+		},
+		{
+			Source: source, Dest: destC, SourceSecrets: sp, DestSecrets: sp,
+			Resources: []string{"urn:pulumi:sourceStack::test::a:b:c::two"},
+		},
+	})
+	require.ErrorContains(t, err, "None of the resources have been moved.  Please fix the error and try again")
+
+	require.Len(t, stackURNs(t, ctx, b, source, sp), 5)
+	require.Empty(t, stackURNs(t, ctx, b, destB, sp))
+	require.Empty(t, stackURNs(t, ctx, b, destC, sp))
 }

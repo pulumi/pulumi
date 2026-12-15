@@ -42,6 +42,7 @@ type testManager struct {
 	disabled bool
 	// noTerminal is true when the command doesn't run interactively, as in CI.
 	noTerminal bool
+	agent      bool
 	skip       []string
 	local      bool
 	path       string
@@ -70,6 +71,7 @@ func (tm *testManager) newManager() *Manager {
 			return s
 		},
 		isCloud: func() bool { return !tm.local },
+		agent:   func() bool { return tm.agent },
 	}
 }
 
@@ -453,4 +455,45 @@ func TestNeoDebugHint(t *testing.T) {
 	tm = newTestManager(t)
 	tm.local = true
 	assert.Empty(t, tm.run(update))
+}
+
+func TestAgentHints(t *testing.T) {
+	t.Parallel()
+
+	agentHint := Hint{ID: "agent", Cooldown: 24 * time.Hour, Message: "agent hint", ForAgents: true}
+	tests := []struct {
+		name       string
+		agent      bool
+		noTerminal bool
+		want       string
+	}{
+		{name: "agent without a terminal", agent: true, noTerminal: true, want: "agent hint"},
+		{name: "agent with a terminal", agent: true, want: "agent hint"},
+		{name: "person at a terminal", want: "hint a"},
+		{name: "no agent and no terminal", noTerminal: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			tm := newTestManager(t)
+			tm.agent, tm.noTerminal = tt.agent, tt.noTerminal
+			out := tm.run(agentHint, hintA)
+			if tt.want == "" {
+				require.Empty(t, out)
+				return
+			}
+			require.Contains(t, out, tt.want)
+		})
+	}
+}
+
+func TestAgentHintWithoutTerminalSkipsOtherHints(t *testing.T) {
+	t.Parallel()
+	tm := newTestManager(t)
+	tm.agent, tm.noTerminal = true, true
+
+	require.Empty(t, tm.run(hintA))
+	st, _, err := tm.load()
+	require.NoError(t, err)
+	require.Empty(t, st.LastShown)
 }

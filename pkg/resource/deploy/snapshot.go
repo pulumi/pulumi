@@ -682,6 +682,7 @@ func (snap *Snapshot) NormalizeURNReferences() (*Snapshot, error) {
 //  5. For every URN in the snapshot, there must be at most one resource with that URN that is not pending deletion
 //  6. Every snippet must have a non-empty, unique UUID
 //  7. The magic manifest number should change every time the snapshot is mutated
+//  8. There may be at most one provider in state with a given (URN, ID) pair
 //
 // N.B. Constraints 2 does NOT apply for resources that are pending deletion. This is because they may have
 // had their provider replaced but not yet be replaced themselves yet (due to a partial update). Pending
@@ -715,6 +716,9 @@ func (snap *Snapshot) VerifyIntegrity() error {
 				ref, err := providers.NewReference(urn, state.ID)
 				if err != nil {
 					return snapshot.SnapshotIntegrityErrorf("provider %s is not referenceable: %w", urn, err)
+				}
+				if _, exists := provs[ref]; exists {
+					return snapshot.SnapshotIntegrityErrorf("duplicate provider reference %s", ref)
 				}
 				provs[ref] = struct{}{}
 			}

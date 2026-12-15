@@ -274,6 +274,8 @@ type TestRun struct {
 	UpdateOptions engine.UpdateOptions
 	// PolicyPacks is a map of policy packs to use for this test and their config.
 	PolicyPacks map[string]map[string]any
+	// AssertPolicyInfo asserts the analyzer info each policy pack reports, keyed by policy pack name.
+	AssertPolicyInfo func(*L, map[string]plugin.AnalyzerInfo)
 	// StackTags is a map of stack tags to apply to the stack for this test.
 	StackTags map[apitype.StackTagName]string
 }

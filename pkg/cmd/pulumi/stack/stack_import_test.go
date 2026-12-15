@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -522,4 +523,162 @@ func TestReadDeployment(t *testing.T) {
 			require.Equal(t, tt.expected, deployment)
 		})
 	}
+}
+
+func TestStackImport_StripSecrets(t *testing.T) {
+	t.Parallel()
+
+	importDeployment := `{
+	"version": 3,
+	"deployment": {
+		"secrets_providers": {"type": "source", "state": {}},
+		"resources": [{
+			"urn": "urn:pulumi:stk::proj::pulumi:pulumi:Stack::proj-stk",
+			"type": "pulumi:pulumi:Stack",
+			"outputs": {
+				"secret": {
+					"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270",
+					"ciphertext": "undecryptable"
+				},
+				"plain": "hello"
+			}
+		}]
+	}
+}`
+
+	run := func(t *testing.T, args ...string) (*apitype.DeploymentV3, string, error) {
+		targetSm := &secrets.MockSecretsManager{
+			TypeF:      func() string { return "target" },
+			StateF:     func() json.RawMessage { return json.RawMessage(`{}`) },
+			DecrypterF: func() config.Decrypter { return config.NopDecrypter },
+			EncrypterF: func() config.Encrypter { return config.NopEncrypter },
+		}
+		var be *backend.MockBackend
+		stk := &backend.MockStack{
+			RefF: func() backend.StackReference {
+				return &backend.MockStackReference{NameV: tokens.MustParseStackName("stk")}
+			},
+			BackendF: func() backend.Backend { return be },
+			DefaultSecretManagerF: func(context.Context, *workspace.ProjectStack) (secrets.Manager, error) {
+				return targetSm, nil
+			},
+		}
+		var imported *apitype.DeploymentV3
+		be = &backend.MockBackend{
+			URLF: func() string { return "https://api.pulumi.com" },
+			GetStackF: func(context.Context, backend.StackReference) (backend.Stack, error) {
+				return stk, nil
+			},
+			ImportDeploymentF: func(ctx context.Context, _ backend.Stack, deployment *apitype.UntypedDeployment) error {
+				var err error
+				imported, err = stack.UnmarshalUntypedDeployment(ctx, deployment)
+				return err
+			},
+		}
+		ws := &pkgWorkspace.MockContext{
+			NewF: func(string) (pkgWorkspace.W, error) {
+				return &pkgWorkspace.MockW{
+					SettingsF: func() *pkgWorkspace.Settings {
+						return &pkgWorkspace.Settings{Stack: "org/proj/stk"} //nolint:staticcheck
+					},
+				}, nil
+			},
+		}
+		lm := &cmdBackend.MockLoginManager{
+			LoginF: func(context.Context, pkgWorkspace.Context, diag.Sink, string, *workspace.Project, bool, bool,
+				colors.Colorization, ...cmdBackend.LoginOption,
+			) (backend.Backend, error) {
+				return be, nil
+			},
+		}
+		sp := (&secrets.MockProvider{}).Add("source", func(json.RawMessage) (secrets.Manager, error) {
+			return &secrets.MockSecretsManager{
+				TypeF:      func() string { return "source" },
+				StateF:     func() json.RawMessage { return json.RawMessage(`{}`) },
+				DecrypterF: func() config.Decrypter { return config.NewErrorCrypter("invalid ciphertext") },
+				EncrypterF: func() config.Encrypter { return config.NopEncrypter },
+			}, nil
+		})
+
+		cmd := newStackImportCmd(ws, lm, sp)
+		var stderr bytes.Buffer
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(&stderr)
+		cmd.SetIn(bytes.NewBufferString(importDeployment))
+		cmd.SetArgs(args)
+		err := cmd.ExecuteContext(t.Context())
+		return imported, stderr.String(), err
+	}
+
+	t.Run("undecryptable secrets suggest --strip-secrets", func(t *testing.T) {
+		t.Parallel()
+
+		imported, _, err := run(t)
+		require.EqualError(t, err, "could not deserialize deployment: decrypting secret value: "+
+			"failed to decrypt: invalid ciphertext\n\n"+
+			"The secrets in this deployment could not be decrypted. "+
+			"Export the source stack again with `pulumi stack export --show-secrets`, "+
+			"or pass --strip-secrets to import the deployment without its encrypted secret values")
+		require.Nil(t, imported)
+	})
+
+	t.Run("--strip-secrets imports without the secret values", func(t *testing.T) {
+		t.Parallel()
+
+		imported, stderr, err := run(t, "--strip-secrets")
+		require.NoError(t, err)
+		require.NotNil(t, imported)
+		require.Equal(t, "target", imported.SecretsProviders.Type)
+		require.Equal(t, map[string]any{
+			"secret": nil,
+			"plain":  "hello",
+		}, imported.Resources[0].Outputs)
+		require.Contains(t, stderr, "Removed 1 encrypted secret value(s)")
+	})
+}
+
+func TestStripEncryptedSecrets(t *testing.T) {
+	t.Parallel()
+
+	encrypted := func(ciphertext string) string {
+		return fmt.Sprintf(`{%q: %q, "ciphertext": %q}`, resource.SigKey, resource.SecretSig, ciphertext)
+	}
+	stripped, n, err := stripEncryptedSecrets(json.RawMessage(`{
+		"secrets_providers": {"type": "passphrase", "state": {"salt": "v1:abc"}},
+		"resources": [{
+			"inputs": {
+				"list": ["a", ` + encrypted("ct1") + `],
+				"nested": {"inner": ` + encrypted("ct2") + `},
+				"shown": {"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270", "plaintext": "\"visible\""},
+				"asset": {"4dabf18193072939515e22adb298388d": "c44067f5952c0a294b673a41bacd8c17", "text": "<a&b>"},
+				"big": 12345678901234567890
+			},
+			"outputs": {"out": ` + encrypted("ct3") + `},
+			"replacementTrigger": ` + encrypted("ct4") + `,
+			"someFutureField": {"value": ` + encrypted("ct5") + `}
+		}],
+		"pending_operations": [{
+			"resource": {"outputs": {"op": ` + encrypted("ct6") + `}}
+		}]
+	}`))
+	require.NoError(t, err)
+	require.Equal(t, 6, n)
+	require.JSONEq(t, `{
+		"secrets_providers": {"type": "passphrase", "state": {"salt": "v1:abc"}},
+		"resources": [{
+			"inputs": {
+				"list": ["a", null],
+				"nested": {"inner": null},
+				"shown": {"4dabf18193072939515e22adb298388d": "1b47061264138c4ac30d75fd1eb44270", "plaintext": "\"visible\""},
+				"asset": {"4dabf18193072939515e22adb298388d": "c44067f5952c0a294b673a41bacd8c17", "text": "<a&b>"},
+				"big": 12345678901234567890
+			},
+			"outputs": {"out": null},
+			"replacementTrigger": null,
+			"someFutureField": {"value": null}
+		}],
+		"pending_operations": [{"resource": {"outputs": {"op": null}}}]
+	}`, string(stripped))
+	require.Contains(t, string(stripped), `"big":12345678901234567890`)
+	require.Contains(t, string(stripped), `"text":"<a&b>"`)
 }

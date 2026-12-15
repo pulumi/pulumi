@@ -161,7 +161,7 @@ func wireMatches(v property.Value, typ schema.Type) bool {
 		if !v.IsArray() {
 			return false
 		}
-		for _, e := range v.AsArray().AsSlice() {
+		for _, e := range v.AsArray().All() {
 			if !wireMatches(e, typ.ElementType) {
 				return false
 			}

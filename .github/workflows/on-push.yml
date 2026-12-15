@@ -37,6 +37,32 @@ jobs:
       version: ${{ needs.info.outputs.version }}
     secrets: inherit
 
+  # PyPI Trusted Publishing does not work from a reusable workflow, so this job
+  # must stay in this file. PyPI trusts this file and the publish-pypi
+  # environment.
+  publish-python-dev:
+    name: publish python dev
+    needs: [dev-release]
+    if: needs.dev-release.outputs.python-release == 'true'
+    runs-on: ubuntu-latest
+    environment: publish-pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+      - name: Download the wheel
+        uses: ./.github/actions/retry
+        with:
+          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+          with: |
+            name: artifacts-python-sdk
+            path: dist
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          skip-existing: true
+
   update-dev-version:
     name: update-dev-version
     needs: [dev-release, info]

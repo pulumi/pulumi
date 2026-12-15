@@ -20,6 +20,10 @@ on:
         required: true
         description: "GitHub ref to use"
         type: string
+    outputs:
+      python-release:
+        description: "Whether the Python SDK changed and needs a dev release"
+        value: ${{ jobs.sdk-check-release.outputs.python-release }}
 
 jobs:
   gather-info:
@@ -193,62 +197,6 @@ jobs:
         env:
           PULUMI_VERSION: ${{ needs.gather-info.outputs.dev-version }}
           GIT_REF: ${{ inputs.ref }}
-
-  python-dev-sdk-release:
-    needs: [gather-info, build-sdks, sdk-check-release, matrix]
-    runs-on: ubuntu-latest
-    if: ${{ needs.sdk-check-release.outputs.python-release == 'true' }}
-    steps:
-      - name: Authenticate with Pulumi Cloud
-        id: pulumi-auth
-        uses: pulumi/auth-actions@40602447438aac90bca2b87b4528a81120a388b1 # main
-        with:
-          organization: pulumi
-          requested-token-type: urn:pulumi:token-type:access_token:organization
-          export-environment-variables: false
-      - name: Fetch secrets from ESC
-        id: esc-secrets
-        uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
-        with:
-          pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
-      - name: Checkout
-        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
-      - name: Set up Python ${{ fromJson(needs.matrix.outputs.version-set).python }}
-        uses: actions/setup-python@v6
-        with:
-          python-version: ${{ fromJson(needs.matrix.outputs.version-set).python }}
-      - name: Set up uv
-        uses: astral-sh/setup-uv@v7
-        with:
-          enable-cache: true
-          cache-dependency-glob: sdk/python/uv.lock
-      - name: Make artifacts directory
-        run: |
-          mkdir -p artifacts.tmp
-      - name: Download artifacts from previous step
-        uses: ./.github/actions/retry
-        with:
-          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-          with: |
-            path: artifacts.tmp
-      - name: Move artifacts to the right place
-        run: |
-          mkdir -p artifacts
-          version="${{ inputs.version }}"
-          mkdir -p artifacts
-          (
-            cd artifacts.tmp/artifacts-python-sdk
-            for file in *"${version}a"*.whl ; do
-              mv -vT "$file" "../../artifacts/sdk-python-${file}"
-            done
-          )
-      - name: Publish python release
-        run: |
-          find artifacts
-          make -C sdk/python publish
-        env:
-          PYPI_USERNAME: __token__
-          PYPI_PASSWORD: ${{ steps.esc-secrets.outputs.PYPI_API_TOKEN }}
 
   s3-blobs:
     name: s3 blobs

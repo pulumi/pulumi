@@ -56,6 +56,8 @@ type Options struct {
 	Path string
 	// Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
 	Profiling string
+	// GCP project ID (e.g. my-project) to set GOOGLE_PROJECT to with --export-env-vars; defaults to the project number, which some Google APIs reject
+	ProjectId string
 	// the description for the change request created by --draft
 	Reason string
 	// optional GCP service account to impersonate
@@ -175,6 +177,13 @@ func Path(v string) Option {
 func Profiling(v string) Option {
 	return func(o *Options) {
 		o.Profiling = v
+	}
+}
+
+// ProjectId returns an Option that sets ProjectId.
+func ProjectId(v string) Option {
+	return func(o *Options) {
+		o.ProjectId = v
 	}
 }
 

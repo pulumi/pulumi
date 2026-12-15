@@ -25,9 +25,8 @@ import (
 //
 //	FromResourcePropertyMap(ToResourcePropertyMap(m)).Equals(m)
 func ToResourcePropertyMap(v property.Map) PropertyMap {
-	vMap := v.AsMap()
-	rMap := make(PropertyMap, len(vMap))
-	for k, vElem := range vMap {
+	rMap := make(PropertyMap, v.Len())
+	for k, vElem := range v.All() {
 		rMap[PropertyKey(k)] = ToResourcePropertyValue(vElem)
 	}
 	return rMap
@@ -48,9 +47,9 @@ func ToResourcePropertyValue(v property.Value) PropertyValue {
 	case v.IsString():
 		r = NewProperty(v.AsString())
 	case v.IsArray():
-		vArr := v.AsArray().AsSlice()
-		arr := make([]PropertyValue, len(vArr))
-		for i, vElem := range vArr {
+		vArr := v.AsArray()
+		arr := make([]PropertyValue, vArr.Len())
+		for i, vElem := range vArr.All() {
 			arr[i] = ToResourcePropertyValue(vElem)
 		}
 		r = NewProperty(arr)

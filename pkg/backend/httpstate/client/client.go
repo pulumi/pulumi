@@ -4035,6 +4035,17 @@ func (pc *Client) GetOrgUsageSummary(
 	return resp, nil
 }
 
+// StartOrgTrial starts a trial subscription for an organization, wrapping the
+// StartOrganizationTrial endpoint.
+func (pc *Client) StartOrgTrial(ctx context.Context, org string) (cloudapitype.StartOrganizationTrialResponse, error) {
+	path := fmt.Sprintf("/api/orgs/%s/billing/subscription/trial", url.PathEscape(org))
+	var resp cloudapitype.StartOrganizationTrialResponse
+	if err := pc.restCall(ctx, "POST", path, nil, nil, &resp); err != nil {
+		return cloudapitype.StartOrganizationTrialResponse{}, err
+	}
+	return resp, nil
+}
+
 // CancelStackDeployment requests cancellation of an in-progress Pulumi
 // Deployments execution. Wraps the CancelDeployment endpoint.
 //

@@ -882,11 +882,10 @@ func (m defaultLoginManager) Login(
 		browserLine = colors.Highlight(browserLine, "<ENTER>", colors.SpecPrompt)
 		fmt.Println(opts.Color.Colorize(browserLine))
 
-		prompt := "paste an access token from " + accountLink
-		prompt = colors.Highlight(prompt, "access token", colors.SpecPrompt)
-		prompt = colors.Highlight(prompt, accountLink, colors.BrightBlue+colors.Underline)
+		prompt := colors.Highlight("paste an access token from ", "access token", colors.SpecPrompt)
+		prompt = opts.Color.Colorize(prompt) + opts.Color.Hyperlink(accountLink, accountLink)
 
-		if accessToken, err = cmdutil.ReadConsoleNoEcho(opts.Color.Colorize(prompt)); err != nil {
+		if accessToken, err = cmdutil.ReadConsoleNoEcho(prompt); err != nil {
 			return nil, err
 		}
 

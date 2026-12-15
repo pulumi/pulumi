@@ -185,9 +185,9 @@ lint_pulumi_json_fix::
 
 lint_fix:: lint_golang_fix lint_pulumi_json_fix
 
-# bin/custom-gcl is a golangci-lint binary with the requiredfield and noosexit
-# linters baked in as module plugins. Built from .custom-gcl.yml and the
-# wrappers under .golangci/plugins/.
+# bin/custom-gcl is a golangci-lint binary with the requiredfield, noosexit,
+# testifymsg and propertycopy linters baked in as module plugins. Built from
+# .custom-gcl.yml and the wrappers under .golangci/plugins/.
 #
 # It also depends on .make/go-version: golangci-lint's analysis loader rejects
 # source files that require a newer Go version than the linter binary itself,
@@ -203,7 +203,10 @@ CUSTOM_GCL_DEPS := .custom-gcl.yml \
 		   .golangci/plugins/noosexit/plugin.go \
 		   .golangci/plugins/testifymsg/go.mod \
 		   .golangci/plugins/testifymsg/go.sum \
-		   .golangci/plugins/testifymsg/plugin.go
+		   .golangci/plugins/testifymsg/plugin.go \
+		   .golangci/plugins/propertycopy/go.mod \
+		   .golangci/plugins/propertycopy/go.sum \
+		   .golangci/plugins/propertycopy/plugin.go
 
 $(CUSTOM_GCL): $(CUSTOM_GCL_DEPS) .make/ensure/golangci-lint
 	golangci-lint custom
@@ -244,8 +247,12 @@ lint_actions:
 format:: ensure
 	cd sdk/nodejs && npx biome format --write ../../pkg/codegen/schema/pulumi.json
 
-test_fast:: get_schemas
+test_fast:: get_schemas test_propertycopy
 	@cd pkg && $(GO_TEST_FAST) ${TEST_FAST_PKGS}
+
+.PHONY: test_propertycopy
+test_propertycopy:
+	cd .golangci/plugins/propertycopy && GOWORK=off go test ./...
 
 test_all:: test_pkg test_integration
 
@@ -256,7 +263,7 @@ test_lifecycle_fuzz: GO_TEST_RACE = false
 test_lifecycle_fuzz: export PULUMI_LIFECYCLE_TEST_FUZZ := 1
 test_lifecycle_fuzz:
 	@cd pkg && go test github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest \
-		-run '^TestFuzz$$' \
+		-run '^TestFuzz(UpdatePlans)?$$' \
 		-tags all \
 		-timeout 0 \
 		-rapid.checks=$(LIFECYCLE_TEST_FUZZ_CHECKS)
