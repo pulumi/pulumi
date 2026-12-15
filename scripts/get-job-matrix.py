@@ -11,8 +11,11 @@ Partitions Go packages and tests using historical gotestsum timings to reduce ex
 
 
 import argparse
+import base64
+import functools
 import itertools
 import json
+import os
 import subprocess as sp
 import sys
 from dataclasses import dataclass
@@ -20,7 +23,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Any, Dict, List, Set, TypedDict
 
-from ci_matrix import partition, read_timings
+from auto_shard import makespan, plan, read_history
 
 global_verbosity = 0
 
@@ -39,18 +42,9 @@ class JobKind(str, Enum):
 
 @dataclass
 class PartitionModule:
-    """Go modules to partition into jobs by package."""
+    """A Go module and its runner budget; package splits are chosen automatically."""
     module_dir: str
     partitions: int
-
-@dataclass
-class PartitionPackage:
-    """Go packages to subdivide into jobs by test."""
-
-    package: str
-    package_dir: str
-    partitions: int
-
 
 INTEGRATION_TEST_PACKAGES = {
     "github.com/pulumi/pulumi/pkg/v3/codegen/testing/utils",
@@ -63,8 +57,9 @@ INTEGRATION_TEST_PACKAGES = {
     "github.com/pulumi/pulumi/sdk/v3/go/common/constant",
     "github.com/pulumi/pulumi/sdk/v3/go/common/util/retry",
     "github.com/pulumi/pulumi/sdk/v3/nodejs/npm",
-    "github.com/pulumi/pulumi/sdk/python/cmd/pulumi-language-python",
-    "github.com/pulumi/pulumi/sdk/nodejs/cmd/pulumi-language-nodejs",
+    "github.com/pulumi/pulumi/sdk/python/cmd/pulumi-language-python/v3",
+    "github.com/pulumi/pulumi/sdk/nodejs/cmd/pulumi-language-nodejs/v3",
+    "github.com/pulumi/pulumi/sdk/pcl/v3/cmd/pulumi-language-pcl",
     "github.com/pulumi/pulumi/sdk/go/pulumi-language-go/v3",
     # And the entirety of the 'tests' module
 }
@@ -165,12 +160,16 @@ CURRENT_VERSION_SET = {
 }
 
 
-def run_list_packages(module_dir: str, tags: List[str]) -> Set[str]:
+def run_list_packages(module_dir: str, tags: List[str], platform: str = "ubuntu-latest") -> Set[str]:
     """Runs go list on pkg, sdk, and tests"""
     try:
         cmd = sp.run(
-            ["go", "list", "-tags", " ".join(tags), "-find", "./..."],
+            ["go", "list", "-tags", " ".join(tags), "-find", "-f",
+             "{{if or .TestGoFiles .XTestGoFiles}}{{.ImportPath}}{{end}}", "./..."],
             cwd=module_dir,
+            env={**os.environ,
+                 "GOOS": {"ubuntu-latest": "linux", "windows-latest": "windows", "macos-latest": "darwin"}[platform],
+                 "GOARCH": "arm64" if platform == "macos-latest" else "amd64"},
             check=True,
             capture_output=True,
             text=True,
@@ -182,54 +181,32 @@ def run_list_packages(module_dir: str, tags: List[str]) -> Set[str]:
 
     return set(cmd.stdout.split())
 
-def run_list_tests(pkg_dir: str, tags: List[str]) -> List[str]:
+@functools.lru_cache(maxsize=None)
+def run_list_tests(pkg_dir: str, tags: tuple, package: str = ".") -> List[str]:
     """Runs `go test --list` on a given package."""
 
-    # This Go command is finnicky. It must be run from the directory queried as a '.' path argument,
-    # and the output is unstructured, mixing diagnostics & test names on stdout. The output
-    # typically looks like this:
-    #
-    # ```sh
-    # $ go test --list .
-    # TestStackTagValidation
-    # ...
-    # TestPassphrasePrompting
-    # ok      github.com/pulumi/pulumi/tests/integration      0.093s
-    # ```
-    #
-    # That last line is emitted on stdout - so we skip any lines containing "ok".
-    #
-    # Neither relative paths nor package paths will work, as shown below:
-    #
-    # ```sh
-    # $ go test -tags all --list github.com/pulumi/pulumi/tests/integration
-    # no Go files in /home/friel/c/github.com/pulumi/pulumi
-    #
-    # $ go test -tags all --list ./tests/integration
-    # no Go files in /home/friel/c/github.com/pulumi/pulumi
-    # ```
+    # Run inside the module. Discovery output mixes names with diagnostics;
+    # platform-specific names missing here are collected by the shard executor.
     try:
         cmd = sp.run(
-            ["go", "test", "-tags", " ".join(tags), "--list", "."],
+            ["go", "test", "-tags", " ".join(tags), "-list", "^(Test|Example|Fuzz)", package],
             check=True,
             cwd=pkg_dir,
             capture_output=True,
             text=True,
         )
     except sp.CalledProcessError as err:
-        message=f"Failed to list tests in package dir '{pkg_dir}', usually this implies a Go compilation error. Check that `make lint` succeeds. Also check that `make tidy` has been run."
-        print(f"::error {message}", file=sys.stderr)
-        print(f"::stdout {err.stdout}", file=sys.stderr)
-        print(f"::stderr {err.stderr}", file=sys.stderr)
-        raise Exception(message) from err
+        # Cross-platform discovery can fail on the Linux planner. Running the
+        # package whole on its target runner preserves coverage and reports real
+        # compilation failures there instead of disabling unrelated CI jobs.
+        print(f"::warning::Cannot enumerate {package}; scheduling it whole: {err.stderr}", file=sys.stderr)
+        return []
 
     tests: List[str] = []
 
-    for line in cmd.stdout.split():
-        if line.startswith("ok"):
-            break
-
-        tests.append(line)
+    for line in cmd.stdout.splitlines():
+        if line.startswith(("Test", "Example", "Fuzz")) and line.isidentifier():
+            tests.append(line)
 
     return tests
 
@@ -247,44 +224,43 @@ Matrix = TypedDict("Matrix", {
 })
 
 
-def make_package_suites(go_packages: List[str], partition_module: PartitionModule, tags: List[str]) -> List[TestSuite]:
-    """Divide a module's packages into duration-balanced CI jobs."""
+def make_package_suites(go_packages: List[str], partition_module: PartitionModule, tags: List[str],
+                        profile: str = "", parallelism: int = 8, history=None,
+                        package_parallelism: int = 2) -> List[TestSuite]:
+    """Balance a module, automatically choosing package and test boundaries."""
     reports = Path(__file__).resolve().parent.parent / "test-results"
-    timings = read_timings(reports.glob("*.json")) if partition_module.partitions > 1 else {}
-    buckets = partition(go_packages, partition_module.partitions, timings)
-    width = len(str(len(buckets)))
+    if history is None:
+        history = read_history(reports.glob("*.json"), profile)
+    buckets = plan(go_packages, partition_module.partitions, history,
+                   lambda package: run_list_tests(partition_module.module_dir, tuple(tags), package),
+                   parallelism, package_parallelism)
+    selections = {}
+    for bucket in buckets:
+        for item in bucket:
+            if item.tests is not None:
+                selections.setdefault(item.package, []).extend(item.tests)
+    owners = set()
     suites: List[TestSuite] = []
     for index, bucket in enumerate(buckets, 1):
-        pkgs = " ".join(bucket)
-        name = partition_module.module_dir
-        if partition_module.partitions > 1:
-            name += f" {index:0{width}}/{partition_module.partitions}"
-        command = f'GO_TEST_TAGS="{" ".join(tags)}" PKGS="{pkgs}" ./scripts/retry make gotestsum/{partition_module.module_dir}'
+        work = []
+        for item in bucket:
+            entry = {"package": item.package, "tests": item.tests}
+            if item.tests is not None and item.package not in owners:
+                entry["scheduled_tests"] = sorted(selections[item.package])
+                owners.add(item.package)
+            work.append(entry)
+        payload = {
+            "module": partition_module.module_dir,
+            "tags": tags,
+            "profile": profile,
+            "package_parallelism": package_parallelism,
+            "work": work,
+        }
+        encoded = base64.b64encode(json.dumps(payload).encode()).decode()
+        name = f"{partition_module.module_dir} {index}/{len(buckets)}"
         if global_verbosity >= 1:
-            print(command, file=sys.stderr)
-        suites.append({"name": name, "command": command})
-    return suites
-
-
-def make_test_suites(
-    partition_pkg: PartitionPackage, tests: List[str], tags: List[str]
-) -> List[TestSuite]:
-    """Divide a single package's top-level tests into duration-balanced CI jobs."""
-    reports = Path(__file__).resolve().parent.parent / "test-results"
-    timings = read_timings(reports.glob("*.json"), package=partition_pkg.package)
-    buckets = partition(tests, partition_pkg.partitions, timings)
-    width = len(str(len(buckets)))
-    suites: List[TestSuite] = []
-    for index, bucket in enumerate(buckets, 1):
-        test_filter = f'-run ^({"|".join(bucket)})$'
-        env = f'GO_TEST_TAGS="{" ".join(tags)}" PKGS="{partition_pkg.package}" OPTS="{test_filter}"'
-        command = f'{env} ./scripts/retry make gotestsum/{partition_pkg.package_dir}'
-        if global_verbosity >= 1:
-            print(command, file=sys.stderr)
-        suites.append({
-            "name": f"{partition_pkg.package_dir} {index:0{width}}/{partition_pkg.partitions}",
-            "command": command,
-        })
+            print(f"{name}: predicted {makespan([bucket], package_parallelism):.1f}s: {payload['work']}", file=sys.stderr)
+        suites.append({"name": name, "command": f"python scripts/run-test-shard.py {encoded}"})
     return suites
 
 
@@ -293,11 +269,12 @@ def get_matrix(
     kind: JobKind,
     tags: List[str],
     partition_modules: List[PartitionModule],
-    partition_packages: List[PartitionPackage],
     platforms: List[str],
     version_sets: List[VersionSet],
     fast: bool = False,
     codegen_tests: bool = False,
+    profile: str = "",
+    parallelism: int = 8,
 ) -> Matrix:
     """Compute a job matrix"""
     if kind == JobKind.INTEGRATION_TEST:
@@ -323,11 +300,10 @@ def get_matrix(
 
         test_suites.append({"name": test["name"], "command": test["run"]})
 
-    partitioned_packages = {part.package for part in partition_packages}
-
+    reports = Path(__file__).resolve().parent.parent / "test-results"
+    history = read_history(reports.glob("*.json"), profile)
     for item in partition_modules:
-        go_packages = run_list_packages(item.module_dir, tags)
-        go_packages = set(go_packages) - partitioned_packages
+        go_packages = run_list_packages(item.module_dir, tags, platforms[0])
         if not codegen_tests:
             go_packages = {pkg for pkg in go_packages if not is_codegen_test(pkg)}
 
@@ -341,12 +317,8 @@ def get_matrix(
             # Skip all Go packages for lowest-deps tests (only Makefile tests)
             go_packages = set()
 
-        test_suites += make_package_suites(list(go_packages), item, tags)
-
-    for item in partition_packages:
-        pkg_tests = run_list_tests(item.package_dir, tags)
-
-        test_suites += make_test_suites(item, pkg_tests, tags)
+        test_suites += make_package_suites(list(go_packages), item, tags, profile, parallelism, history,
+                                          1 if platforms[0] == "windows-latest" else 2)
 
     return {
         "test-suite": test_suites,
@@ -405,28 +377,19 @@ def generate_matrix(args: argparse.Namespace):
         # mod_dir, partitions = arg
         partition_modules.append(PartitionModule(mod_dir, int(partitions)))
 
-    partition_packages: List[PartitionPackage] = []
-    for pkg, pkg_dir, partitions in args.partition_package:
-        partition_packages.append(PartitionPackage(pkg, pkg_dir, int(partitions)))
-
-    version_sets = get_version_sets(args)
-
-    matrix = get_matrix(
-        kind=args.kind,
-        platforms=args.platform,
-        fast=args.fast,
-        tags=args.tags,
-        partition_modules=partition_modules,
-        partition_packages=partition_packages,
-        version_sets=version_sets,
-        codegen_tests=args.codegen_tests,
-    )
-
-    if not matrix["platform"] or not matrix["test-suite"] or not matrix["version-set"]:
-        print('{}') # Empty output because one of the vectors is empty.
-        return
-
-    print(json.dumps(matrix))
+    includes = []
+    for platform, versions in itertools.product(args.platform, get_version_sets(args)):
+        profile = json.dumps({"platform": platform, "versions": versions, "tags": args.tags,
+                              "coverage": args.coverage, "kind": args.kind}, sort_keys=True)
+        matrix = get_matrix(
+            kind=args.kind, platforms=[platform], fast=args.fast, tags=args.tags,
+            partition_modules=partition_modules, version_sets=[versions],
+            codegen_tests=args.codegen_tests, profile=profile,
+            parallelism=4 if platform == "windows-latest" else 8,
+        )
+        includes.extend({"test-suite": suite, "platform": platform, "version-set": versions}
+                        for suite in matrix["test-suite"])
+    print(json.dumps({"include": includes} if includes else {}))
 
 def add_generate_matrix_args(parser: argparse.ArgumentParser):
     parser.set_defaults(func=generate_matrix)
@@ -453,19 +416,9 @@ def add_generate_matrix_args(parser: argparse.ArgumentParser):
         nargs=2,
         default=[],
         metavar=("MODULE_DIR", "PARTITIONS"),
-        help="Partition the tests in a single module, by module directory.",
+        help="Automatically balance a module's packages and tests across this many runners.",
     )
-    parser.add_argument(
-        "--partition-package",
-        action="append",
-        nargs=3,
-        default=[],
-        metavar=("GO_PACKAGE", "PACKAGE_DIR", "PARTITIONS"),
-        help="Partition the tests in a single package, instead of by package. "
-        + "Must specify a package name, the directory containing the package, "
-        + "and the number of partitions to divide the tests into. Tests added "
-        + "are automatically excluded from modules.",
-    )
+    parser.add_argument("--coverage", action="store_true", help="Use coverage-enabled timing history")
     parser.add_argument(
         "--tags",
         action="store",
@@ -540,6 +493,11 @@ def combine_matrices(args: argparse.Namespace):
     for json_obj in args.matrices:
         matrix: Dict[str, List[Any]] = json.loads(json_obj)
 
+        if not matrix:
+            continue
+        if "include" in matrix:
+            matrix_includes.extend(matrix["include"])
+            continue
         keys = list(matrix.keys())
 
         combinations = list(itertools.product(*matrix.values()))

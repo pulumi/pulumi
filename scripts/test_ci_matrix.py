@@ -1,207 +1,487 @@
 # Copyright 2026, Pulumi Corporation. All rights reserved.
 
-"""Tests for timing-based CI partitioning and generated job commands."""
+"""Tests for automatic module sharding, history, and execution."""
 
+import argparse
+import base64
+import contextlib
 import importlib.util
+import io
 import json
+import os
 from pathlib import Path
-import re
+import shutil
+import random
+import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from ci_matrix import partition, read_timings
+from auto_shard import History, makespan, plan, read_history, test_cost
 
-SPEC = importlib.util.spec_from_file_location(
-    "get_job_matrix", Path(__file__).with_name("get-job-matrix.py")
-)
-matrix = importlib.util.module_from_spec(SPEC)
-sys.modules[SPEC.name] = matrix
-SPEC.loader.exec_module(matrix)
+
+def load(name, filename):
+    spec = importlib.util.spec_from_file_location(
+        name, Path(__file__).with_name(filename)
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+matrix = load("get_job_matrix", "get-job-matrix.py")
+executor = load("run_test_shard", "run-test-shard.py")
+
+
+class PlannerTests(unittest.TestCase):
+    def test_cold_start_and_determinism(self):
+        def discover(_):
+            self.fail("Unknown packages must run whole")
+
+        first = plan(["D", "C", "B", "A"], 2, History(), discover)
+        self.assertEqual(
+            [[w.package for w in b] for b in first], [["A", "C"], ["B", "D"]]
+        )
+        self.assertEqual(first, plan(["A", "B", "C", "D"], 2, History(), discover))
+        self.assertTrue(
+            all(w.tests is None and w.seconds > 0 for b in first for w in b)
+        )
+        self.assertEqual(plan([], 3, History(), discover), [])
+        self.assertEqual(len(plan(["A"], 8, History(), discover)), 1)
+        with self.assertRaises(ValueError):
+            plan(["A"], 0, History(), discover)
+
+    def test_automatically_split_heavy_package(self):
+        history = History(
+            packages={"a": 100, "b": 10}, tests={"a": {"TestA": 50, "TestB": 50}}
+        )
+        buckets = plan(["a", "b"], 2, history, lambda _: ["TestA", "TestB"])
+        self.assertEqual(makespan(buckets), 60)
+        self.assertEqual(
+            sorted(w.tests for b in buckets for w in b if w.package == "a"),
+            [["TestA"], ["TestB"]],
+        )
+        self.assertEqual(sum(w.package == "b" for b in buckets for w in b), 1)
+
+    def test_affinity_when_parallel_tests_already_fit(self):
+        history = History(
+            packages={"a": 50},
+            tests={"a": {"TestA": 50, "TestB": 50}},
+            parallel={"a": {"TestA", "TestB"}},
+        )
+        buckets = plan(["a"], 2, history, lambda _: ["TestA", "TestB"])
+        self.assertEqual(len(buckets), 1)
+        self.assertIsNone(buckets[0][0].tests)
+
+    def test_setup_cost_discourages_splits(self):
+        history = History(packages={"a": 100}, tests={"a": {"TestA": 2, "TestB": 2}})
+        buckets = plan(["a"], 2, history, lambda _: ["TestA", "TestB"])
+        self.assertEqual(len(buckets), 1)
+
+    def test_new_and_deleted_tests(self):
+        history = History(
+            packages={"a": 100}, tests={"a": {"TestA": 50, "TestDeleted": 50}}
+        )
+        buckets = plan(["a"], 2, history, lambda _: ["TestA", "TestNew"])
+        self.assertEqual(
+            sorted(t for b in buckets for w in b for t in w.tests), ["TestA", "TestNew"]
+        )
+
+    def test_single_runner_preserves_whole_packages(self):
+        history = History(packages={"a": 100}, tests={"a": {"TestA": 50, "TestB": 50}})
+        buckets = plan(["a"], 1, history, lambda _: self.fail("No discovery needed"))
+        self.assertIsNone(buckets[0][0].tests)
+
+    def test_fragment_feedback_changes_estimate(self):
+        history = History(
+            packages={"a": 10},
+            tests={"a": {"TestA": 100, "TestB": 100}},
+            scale={"a": 1},
+        )
+        buckets = plan(["a"], 2, history, lambda _: ["TestA", "TestB"])
+        self.assertEqual(makespan(buckets), 100)
+
+    def test_every_current_test_assigned_exactly_once(self):
+        randomizer = random.Random(42)
+        for _ in range(50):
+            inventory = {
+                f"p{i}": [f"Test{j}" for j in range(randomizer.randint(1, 15))]
+                for i in range(randomizer.randint(1, 8))
+            }
+            durations = {
+                p: {t: randomizer.uniform(1, 100) for t in tests}
+                for p, tests in inventory.items()
+            }
+            history = History(
+                packages={p: sum(ts.values()) for p, ts in durations.items()},
+                tests=durations,
+            )
+            count = randomizer.randint(1, 10)
+            buckets = plan(
+                inventory,
+                count,
+                history,
+                inventory.__getitem__,
+                package_parallelism=randomizer.randint(1, 2),
+            )
+            actual = [
+                (w.package, t)
+                for bucket in buckets
+                for w in bucket
+                for t in (inventory[w.package] if w.tests is None else w.tests)
+            ]
+            self.assertEqual(
+                sorted(actual),
+                sorted((p, t) for p, tests in inventory.items() for t in tests),
+            )
+            self.assertLessEqual(len(buckets), count)
+            self.assertTrue(all(len({w.package for w in b}) == len(b) for b in buckets))
+
+    def test_package_slots_and_affinity(self):
+        history = History(packages={"a": 100, "b": 100})
+        buckets = plan(["a", "b"], 1, history, lambda _: [], package_parallelism=2)
+        self.assertEqual(makespan(buckets, 2), 100)
+        history = History(
+            packages={"a": 100},
+            tests={"a": {"TestA": 25, "TestB": 25, "TestC": 25, "TestD": 25}},
+        )
+        buckets = plan(
+            ["a"], 2, history, lambda _: list(history.tests["a"]), package_parallelism=2
+        )
+        self.assertEqual(len(buckets), 2)
+        self.assertEqual(makespan(buckets, 2), 50)
+        self.assertTrue(all(len(b) == 1 for b in buckets))
+
+    def test_parallel_cost(self):
+        durations = {"a": 10, "b": 20, "c": 30}
+        self.assertEqual(test_cost(list(durations), durations, {"b", "c"}, 2), 40)
+        self.assertEqual(test_cost(list(durations), durations, {"b", "c"}, 1), 60)
+
+
+class HistoryTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+
+    def report(self, name, events, manifest=None):
+        path = self.root / (name + ".json")
+        path.write_text("".join(json.dumps(e) + "\n" for e in events))
+        if manifest:
+            path.with_suffix(".meta").write_text(json.dumps(manifest))
+        return path
+
+    def events(self, duration=10):
+        return [
+            {"Package": "p", "Test": "TestA", "Action": "pass", "Elapsed": duration},
+            {"Package": "p", "Action": "pass", "Elapsed": duration + 2},
+        ]
+
+    def manifest(self, **kwargs):
+        return {
+            "profile": "linux",
+            "package": "p",
+            "tests": None,
+            "attempt": 1,
+            "returncode": 0,
+            "wall_seconds": 15,
+            **kwargs,
+        }
+
+    def test_profile_selection_and_legacy_fallback(self):
+        reports = [
+            self.report("legacy", self.events(100)),
+            self.report("linux", self.events(), self.manifest()),
+            self.report("windows", self.events(200), self.manifest(profile="windows")),
+        ]
+        history = read_history(reports, "linux")
+        self.assertEqual(history.packages, {"p": 12})
+        self.assertEqual(history.tests, {"p": {"TestA": 10}})
+        self.assertEqual(history.overhead, {"p": 3})
+        self.assertEqual(history.setup, {"p": 2})
+        self.assertEqual(read_history(reports, "new").packages, {"p": 102})
+
+    def test_fragments_do_not_become_whole_package_samples(self):
+        report = self.report("fragment", self.events(), self.manifest(tests=["TestA"]))
+        history = read_history([report], "linux")
+        self.assertEqual(history.packages, {})
+        self.assertEqual(history.tests, {"p": {"TestA": 10}})
+        self.assertEqual(history.scale, {"p": 1})
+
+    def test_ignore_retries_failures_and_malformed_data(self):
+        reports = [
+            self.report("retry", self.events(), self.manifest(attempt=2)),
+            self.report(
+                "failed",
+                [{"Package": "p", "Test": "TestA", "Action": "pass", "Elapsed": 1}],
+            ),
+            self.report("bad", []),
+        ]
+        reports[-1].write_text("not json")
+        with contextlib.redirect_stderr(io.StringIO()):
+            history = read_history(reports, "linux")
+        self.assertEqual(history.tests, {})
+        self.assertEqual(history.packages, {})
+
+    def test_descendants_and_pause_wait(self):
+        def event(action, test, time, **extra):
+            return {
+                "Package": "p",
+                "Action": action,
+                "Test": test,
+                "Time": f"2026-01-01T00:00:{time:02d}Z",
+                **extra,
+            }
+
+        events = [
+            event("run", "TestA", 0),
+            event("pause", "TestA", 1),
+            event("cont", "TestA", 10),
+            event("run", "TestA/child", 10),
+            event("pass", "TestA/child", 20, Elapsed=10),
+            event("pass", "TestA", 20, Elapsed=0),
+            {"Package": "p", "Action": "pass", "Elapsed": 20},
+        ]
+        history = read_history([self.report("parallel", events)], "linux")
+        self.assertEqual(history.tests["p"]["TestA"], 11)
+        self.assertEqual(history.parallel, {"p": {"TestA"}})
+
+    def test_invalid_shapes_and_nonfinite_timings(self):
+        reports = [
+            self.report("scalar", [1]),
+            self.report("infinity", self.events(float("inf"))),
+            self.report("negative", self.events(-5)),
+        ]
+        with contextlib.redirect_stderr(io.StringIO()):
+            history = read_history(reports, "linux")
+        self.assertEqual(history.tests, {})
+        self.assertEqual(history.packages, {})
+
+    def test_percentile(self):
+        reports = [self.report(str(i), self.events(i)) for i in range(1, 21)]
+        self.assertEqual(read_history(reports, "linux").tests["p"]["TestA"], 17)
 
 
 class MatrixTests(unittest.TestCase):
-    def setUp(self):
-        self.directory = tempfile.TemporaryDirectory()
-        self.addCleanup(self.directory.cleanup)
-        self.root = Path(self.directory.name)
-
-    def report(self, filename, events):
-        path = self.root / filename
-        path.write_text(
-            "".join(json.dumps(event) + "\n" for event in events), encoding="utf-8"
-        )
-        return path
-
-    def test_unrelated_reports_preserve_test_timings(self):
-        durations = {"TestSlow": 100, "TestMedium": 30, "TestSmall": 20, "TestFast": 1}
-        target = self.report(
-            "target.json",
-            [
-                {
-                    "Action": "pass",
-                    "Package": "target",
-                    "Test": name,
-                    "Elapsed": elapsed,
-                }
-                for name, elapsed in durations.items()
-            ],
-        )
-        other = self.report(
-            "other.json",
-            [
-                {
-                    "Action": "pass",
-                    "Package": "other",
-                    "Test": "TestSlow",
-                    "Elapsed": 999,
-                },
-                {"Action": "pass", "Package": "other", "Elapsed": 999},
-            ],
-        )
-        for reports in ([target], [other, target], [target, other]):
-            with self.subTest(reports=reports):
-                timings = read_timings(reports, "target")
-                self.assertEqual(timings, durations)
-                shards = partition(durations, 2, timings)
-                self.assertEqual(
-                    shards, [["TestSlow"], ["TestMedium", "TestSmall", "TestFast"]]
-                )
-                self.assertEqual(
-                    [sum(timings[name] for name in shard) for shard in shards],
-                    [100, 51],
-                )
-
-    def test_package_events_and_top_level_tests(self):
-        report = self.report(
-            "mixed.json",
-            [
-                {"Action": "start", "Package": "target"},
-                {"Action": "run", "Package": "target", "Test": "TestParent"},
-                {"Action": "output", "Package": "target", "Output": "hello"},
-                {
-                    "Action": "pass",
-                    "Package": "target",
-                    "Test": "TestParent/child",
-                    "Elapsed": 10,
-                },
-                {
-                    "Action": "pass",
-                    "Package": "target",
-                    "Test": "TestParent",
-                    "Elapsed": 11,
-                },
-                {
-                    "Action": "fail",
-                    "Package": "target",
-                    "Test": "TestFail",
-                    "Elapsed": 2,
-                },
-                {
-                    "Action": "skip",
-                    "Package": "target",
-                    "Test": "TestSkip",
-                    "Elapsed": 0,
-                },
-                {"Action": "fail", "Package": "target", "Elapsed": 14},
-                {"Action": "pass", "Package": "other", "Elapsed": 3},
-            ],
-        )
-        self.assertEqual(read_timings([report]), {"target": 14, "other": 3})
-        self.assertEqual(
-            read_timings([report], "target"),
-            {"TestParent": 11, "TestFail": 2, "TestSkip": 0},
-        )
-        self.assertEqual(read_timings([report], "absent"), {})
-
-    def test_percentile_across_reports(self):
-        reports = [
-            self.report(
-                f"{i}.json",
-                [
-                    {"Action": "pass", "Package": "target", "Elapsed": i},
-                ],
-            )
-            for i in range(1, 21)
-        ]
-        self.assertEqual(read_timings(reports), {"target": 17})
-
-    def test_missing_and_empty_history(self):
-        self.assertEqual(read_timings(self.root.glob("*.json")), {})
-        self.assertEqual(read_timings([self.report("empty.json", [])]), {})
-        self.assertEqual(
-            partition(["D", "C", "B", "A"], 2, {}), [["A", "C"], ["B", "D"]]
-        )
-
-    def test_partition_edge_cases(self):
-        self.assertEqual(partition([], 3, {}), [])
-        self.assertEqual(partition(["B", "A"], 4, {}), [["A"], ["B"]])
-        self.assertEqual(partition(["B", "A"], 1, {}), [["A", "B"]])
-        with self.assertRaises(ValueError):
-            partition(["A"], 0, {})
-        self.assertEqual(
-            partition(["A", "B", "C", "D"], 2, {"A": 10}), [["A"], ["B", "C", "D"]]
-        )
-
-    def test_malformed_report_has_location(self):
-        report = self.root / "broken.json"
-        report.write_text("not json\n", encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "broken.json:1"):
-            read_timings([report])
-
-    @patch.object(matrix, "read_timings", return_value={})
-    def test_generated_test_commands(self, _read_timings):
-        suites = matrix.make_test_suites(
-            matrix.PartitionPackage("example/target", "tests/target", 2),
-            ["TestB", "TestA", "TestC"],
-            ["all"],
-        )
-        self.assertEqual(
-            suites,
-            [
-                {
-                    "name": "tests/target 1/2",
-                    "command": 'GO_TEST_TAGS="all" PKGS="example/target" OPTS="-run ^(TestA|TestC)$" ./scripts/retry make gotestsum/tests/target',
-                },
-                {
-                    "name": "tests/target 2/2",
-                    "command": 'GO_TEST_TAGS="all" PKGS="example/target" OPTS="-run ^(TestB)$" ./scripts/retry make gotestsum/tests/target',
-                },
-            ],
-        )
-        self.assertIsNone(re.fullmatch("^(TestA|TestC)$", "TestAB"))
-        self.assertEqual(
-            matrix.make_test_suites(matrix.PartitionPackage("p", "p", 2), [], []), []
-        )
-
-    @patch.object(matrix, "read_timings", return_value={"a": 10, "b": 3, "c": 2})
-    def test_generated_package_commands(self, _read_timings):
+    @patch.object(matrix, "read_history", return_value=History())
+    def test_generated_commands(self, _history):
         suites = matrix.make_package_suites(
-            ["c", "b", "a"], matrix.PartitionModule("pkg", 2), ["all"]
+            ["b", "a"], matrix.PartitionModule("pkg", 2), ["all"], "linux"
         )
+        self.assertEqual(len(suites), 2)
+        payload = json.loads(base64.b64decode(suites[0]["command"].split()[-1]))
         self.assertEqual(
-            suites,
-            [
-                {
-                    "name": "pkg 1/2",
-                    "command": 'GO_TEST_TAGS="all" PKGS="a" ./scripts/retry make gotestsum/pkg',
-                },
-                {
-                    "name": "pkg 2/2",
-                    "command": 'GO_TEST_TAGS="all" PKGS="b c" ./scripts/retry make gotestsum/pkg',
-                },
+            payload,
+            {
+                "module": "pkg",
+                "tags": ["all"],
+                "profile": "linux",
+                "package_parallelism": 2,
+                "work": [{"package": "a", "tests": None}],
+            },
+        )
+
+    @patch.object(matrix, "run_list_tests", return_value=["TestA", "TestB"])
+    @patch.object(
+        matrix,
+        "read_history",
+        return_value=History(
+            packages={"p": 100}, tests={"p": {"TestA": 50, "TestB": 50}}
+        ),
+    )
+    def test_one_owner_for_platform_specific_tests(self, _history, _tests):
+        suites = matrix.make_package_suites(
+            ["p"], matrix.PartitionModule("pkg", 2), ["all"]
+        )
+        work = [
+            w
+            for s in suites
+            for w in json.loads(base64.b64decode(s["command"].split()[-1]))["work"]
+        ]
+        self.assertEqual(sum("scheduled_tests" in w for w in work), 1)
+        self.assertEqual(
+            next(w["scheduled_tests"] for w in work if "scheduled_tests" in w),
+            ["TestA", "TestB"],
+        )
+
+    def test_combining_include_and_legacy_matrices(self):
+        args = argparse.Namespace(
+            matrices=[
+                "{}",
+                '{"include":[{"platform":"linux"}]}',
+                '{"platform":["windows"]}',
+            ]
+        )
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            matrix.combine_matrices(args)
+        self.assertEqual(
+            json.loads(output.getvalue()),
+            {"include": [{"platform": "linux"}, {"platform": "windows"}]},
+        )
+
+    @patch.object(matrix.sp, "run")
+    def test_discovery_ignores_diagnostics_and_benchmarks(self, run):
+        run.return_value.stdout = (
+            "diagnostic message\nTestA\nExampleA\nFuzzA\nBenchmarkA\nok package 0.1s\n"
+        )
+        matrix.run_list_tests.cache_clear()
+        self.assertEqual(
+            matrix.run_list_tests("pkg", ("all",), "p"), ["TestA", "ExampleA", "FuzzA"]
+        )
+
+    @patch.object(
+        matrix.sp,
+        "run",
+        side_effect=subprocess.CalledProcessError(1, "go", stderr="no files"),
+    )
+    def test_failed_discovery_falls_back_to_whole_package(self, _run):
+        matrix.run_list_tests.cache_clear()
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(matrix.run_list_tests("pkg", ("all",), "p"), [])
+
+
+class ExecutorTests(unittest.TestCase):
+    @patch.object(executor.subprocess, "run")
+    def test_failures_do_not_skip_other_packages(self, run):
+        run.side_effect = [
+            subprocess.CompletedProcess([], 1),
+            subprocess.CompletedProcess([], 0),
+        ]
+        payload = {
+            "module": "pkg",
+            "tags": ["all"],
+            "profile": "linux",
+            "work": [
+                {"package": "a", "tests": ["TestA", "TestB"]},
+                {"package": "b", "tests": None},
             ],
-        )
-        self.assertEqual(
-            matrix.make_package_suites(["a"], matrix.PartitionModule("pkg", 1), [])[0][
-                "name"
+        }
+        self.assertEqual(executor.run(payload), 1)
+        self.assertEqual(run.call_count, 2)
+        env = run.call_args_list[0].kwargs["env"]
+        self.assertEqual(env["OPTS"], "-run ^(TestA|TestB)$")
+        self.assertEqual(env["GO_TEST_PKG_PARALLELISM"], "1")
+        self.assertEqual(run.call_args_list[1].kwargs["env"]["OPTS"], "")
+
+    @patch.object(executor.subprocess, "run")
+    def test_platform_specific_tests_are_added_to_owner(self, run):
+        run.side_effect = [
+            subprocess.CompletedProcess([], 0, "TestA\nTestB\nTestWindows\n", ""),
+            subprocess.CompletedProcess([], 0),
+        ]
+        payload = {
+            "module": "pkg",
+            "tags": ["all"],
+            "profile": "windows",
+            "work": [
+                {
+                    "package": "p",
+                    "tests": ["TestA"],
+                    "scheduled_tests": ["TestA", "TestB"],
+                }
             ],
-            "pkg",
-        )
+        }
+        self.assertEqual(executor.run(payload), 0)
         self.assertEqual(
-            matrix.make_package_suites([], matrix.PartitionModule("pkg", 1), []), []
+            run.call_args.kwargs["env"]["OPTS"], "-run ^(TestA|TestWindows)$"
         )
+
+    @patch.object(executor.subprocess, "run")
+    def test_failed_target_discovery_fails_shard(self, run):
+        run.return_value = subprocess.CompletedProcess([], 1, "", "compile failure")
+        payload = {
+            "module": "pkg",
+            "tags": [],
+            "profile": "windows",
+            "work": [
+                {"package": "p", "tests": ["TestA"], "scheduled_tests": ["TestA"]}
+            ],
+        }
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(executor.run(payload), 1)
+        self.assertEqual(run.call_count, 1)
+
+
+class SmokeTests(unittest.TestCase):
+    @unittest.skipUnless(
+        os.environ.get("CI_SHARD_SMOKE"),
+        "Set CI_SHARD_SMOKE=1 to run the Go/gotestsum smoke test",
+    )
+    def test_real_go_execution_and_feedback(self):
+        scripts = Path(__file__).resolve().parent
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "module").mkdir()
+            (root / "scripts").mkdir()
+            for name in ("go-test.py", "retry"):
+                shutil.copy2(scripts / name, root / "scripts" / name)
+            (root / "scripts/integration_test_subsets.py").write_text(
+                "INTEGRATION_TESTS = {}\n"
+            )
+            package = "github.com/pulumi/pulumi/ci-shard-fixture"
+            (root / "module/go.mod").write_text(f"module {package}\n\ngo 1.23\n")
+            (root / "module/fixture_test.go").write_text("""package fixture
+import (
+    "os"
+    "testing"
+)
+func record(t *testing.T) {
+    f, err := os.OpenFile(os.Getenv("SHARD_RECORD"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+    if err != nil { t.Fatal(err) }
+    defer f.Close()
+    if _, err := f.WriteString(t.Name()+"\\n"); err != nil { t.Fatal(err) }
+}
+func TestA(t *testing.T) { record(t) }
+func TestB(t *testing.T) { record(t) }
+func TestNew(t *testing.T) { record(t) }
+""")
+            (root / "Makefile").write_text(
+                "gotestsum/%:\n\tcd $* && python3 ../scripts/go-test.py -count=1 -p=1 $${OPTS} $${PKGS}\n"
+            )
+            payload = {
+                "module": "module",
+                "tags": [],
+                "profile": "fixture",
+                "work": [
+                    {
+                        "package": package,
+                        "tests": ["TestA"],
+                        "scheduled_tests": ["TestA", "TestB"],
+                    },
+                    {"package": package, "tests": ["TestB"]},
+                ],
+            }
+            previous = os.getcwd()
+            try:
+                os.chdir(root)
+                with patch.dict(
+                    os.environ,
+                    {
+                        "SHARD_RECORD": str(root / "executed"),
+                        "PULUMI_TEST_RETRIES": "0",
+                    },
+                ):
+                    self.assertEqual(executor.run(payload), 0)
+            finally:
+                os.chdir(previous)
+            self.assertEqual(
+                sorted((root / "executed").read_text().splitlines()),
+                ["TestA", "TestB", "TestNew"],
+            )
+            manifests = [
+                json.loads(p.read_text())
+                for p in (root / "test-results").glob("*.meta")
+            ]
+            self.assertEqual(len(manifests), 2)
+            self.assertTrue(
+                all(m["attempt"] == 1 and m["returncode"] == 0 for m in manifests)
+            )
+            history = read_history((root / "test-results").glob("*.json"), "fixture")
+            self.assertEqual(history.packages, {})
+            self.assertEqual(set(history.tests[package]), {"TestA", "TestB", "TestNew"})
 
 
 if __name__ == "__main__":

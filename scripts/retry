@@ -19,6 +19,7 @@ run_tests() {
 
     echo "COMMAND     = " "${@}"
 
+    export PULUMI_TEST_ATTEMPT=1
     until "${@}"; do
         retried=true
         if [ "${attempts}" -gt "${retries}" ]; then
@@ -28,6 +29,7 @@ run_tests() {
             echo "::warning Retrying command"
         fi
         attempts=$((attempts + 1))
+        export PULUMI_TEST_ATTEMPT=${attempts}
 
         export GO_TEST_PARALLELISM=$((GO_TEST_PARALLELISM <= 2 ? 1 : GO_TEST_PARALLELISM / 2))
         export GO_TEST_PKG_PARALLELISM=$((GO_TEST_PKG_PARALLELISM <= 2 ? 1 : GO_TEST_PKG_PARALLELISM / 2))

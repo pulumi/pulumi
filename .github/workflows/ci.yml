@@ -151,19 +151,19 @@ jobs:
           readarray -td' ' ACCEPTANCE_PLATFORMS < <(echo -n "$INPUT_ACCEPTANCE_TEST_PLATFORMS"); declare -p ACCEPTANCE_PLATFORMS;
 
           CODEGEN_TESTS_FLAG=--codegen-tests
-          PKG_UNIT_TEST_PARTITIONS=7
+          PKG_UNIT_TEST_PARTITIONS=9
+          COVERAGE_FLAG=""
+          if [[ "${{ inputs.enable-coverage }}" == "true" ]]; then COVERAGE_FLAG=--coverage; fi
 
           UNIT_TEST_MATRIX=$(
             ./scripts/get-job-matrix.py \
             -vvv \
             generate-matrix \
-            --kind unit-test \
+            --kind unit-test $COVERAGE_FLAG \
             "$CODEGEN_TESTS_FLAG" \
             --platform "${INTEGRATION_PLATFORMS[@]}" "${ACCEPTANCE_PLATFORMS[@]}" \
             --version-set current \
             --partition-module pkg "$PKG_UNIT_TEST_PARTITIONS" \
-            --partition-package github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language \
-                pkg/testing/pulumi-test-language 2 \
             --partition-module sdk 1 \
             --partition-module sdk/go/pulumi-language-go 1 \
             --partition-module tests 8 \
@@ -176,24 +176,17 @@ jobs:
             ./scripts/get-job-matrix.py \
             -vvv \
             generate-matrix \
-            --kind integration-test \
+            --kind integration-test $COVERAGE_FLAG \
             "$CODEGEN_TESTS_FLAG" \
             --platform "${INTEGRATION_PLATFORMS[@]}" \
             --version-set "${VERSION_SETS_TO_TEST[@]}" \
             --partition-module pkg 1 \
             --partition-module sdk 1 \
-            --partition-package github.com/pulumi/pulumi/sdk/go/pulumi-language-go/v3 \
-                sdk/go/pulumi-language-go 3 \
-            --partition-package github.com/pulumi/pulumi/sdk/pcl/v3/cmd/pulumi-language-pcl \
-                sdk/pcl/cmd/pulumi-language-pcl 2 \
-            --partition-package github.com/pulumi/pulumi/sdk/nodejs/cmd/pulumi-language-nodejs/v3 \
-                sdk/nodejs/cmd/pulumi-language-nodejs 3 \
-            --partition-package github.com/pulumi/pulumi/sdk/python/cmd/pulumi-language-python/v3 \
-                sdk/python/cmd/pulumi-language-python 4 \
-            --partition-module tests 4 \
-            --partition-package github.com/pulumi/pulumi/tests/stack tests/stack 2 \
-            --partition-package github.com/pulumi/pulumi/tests/smoke tests/smoke 4 \
-            --partition-package github.com/pulumi/pulumi/tests/integration tests/integration 8
+            --partition-module sdk/go/pulumi-language-go 3 \
+            --partition-module sdk/pcl 2 \
+            --partition-module sdk/nodejs/cmd/pulumi-language-nodejs 3 \
+            --partition-module sdk/python/cmd/pulumi-language-python 4 \
+            --partition-module tests 18
           )
 
           LOWEST_PYTHON_DEPS_TEST_MATRIX=$(
@@ -224,9 +217,7 @@ jobs:
               --version-set current \
               --partition-module pkg 2 \
               --partition-module sdk 1 \
-              --partition-module tests 3 \
-              --partition-package github.com/pulumi/pulumi/tests/smoke tests/smoke 4 \
-              --partition-package github.com/pulumi/pulumi/tests/integration tests/integration 8
+              --partition-module tests 15
             )
           fi
 
@@ -242,9 +233,7 @@ jobs:
               --version-set current \
               --partition-module pkg 1 \
               --partition-module sdk 1 \
-              --partition-module tests 8 \
-              --partition-package github.com/pulumi/pulumi/tests/smoke tests/smoke 4 \
-              --partition-package github.com/pulumi/pulumi/tests/integration tests/integration 8
+              --partition-module tests 20
             )
           fi
           echo "::endgroup::"
@@ -467,7 +456,7 @@ jobs:
     secrets: inherit
 
   test-collect-reports:
-    needs: [unit-test, integration-test, acceptance-test-macos]
+    needs: [unit-test, integration-test, acceptance-test-macos, acceptance-test-win]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     steps:
@@ -486,7 +475,7 @@ jobs:
         continue-on-error: true
         run: |
           ls -lhR test-results
-          find test-results -mindepth 1 -name '*.json' -mtime +7 -delete
+          find test-results -mindepth 1 \( -name '*.json' -o -name '*.meta' \) -mtime +7 -delete
   test-collect-coverage:
     needs: [unit-test, integration-test]
     if: ${{ inputs.enable-coverage }}

@@ -530,4 +530,6 @@ jobs:
           with: |
             name: gotestsum-test-results-${{ env.TEST_HASH_ID }}
             overwrite: true
-            path: test-results/*.json
+            path: |
+              test-results/*.json
+              test-results/*.meta
