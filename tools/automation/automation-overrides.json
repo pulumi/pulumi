@@ -246,6 +246,13 @@
             "flags": {}
         },
         {
+            "path": ["org", "webhook"],
+            "propagate": true,
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
+        },
+        {
             "path": ["package"],
             "propagate": true,
             "exclude": true,

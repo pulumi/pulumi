@@ -13936,7 +13936,6 @@ class API:
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -13956,7 +13955,6 @@ class API:
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
         :param org: The organization that owns the webhook. Defaults to the current org.
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -13967,6 +13965,7 @@ class API:
         __final.append("delivery")
         __final.append("list")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -13991,8 +13990,6 @@ class API:
             __flags.extend(["--verbose", str(verbose)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         __arguments.append(str(id))
@@ -14104,7 +14101,6 @@ class API:
         display_name: Optional[str] = None,
         hook_format: Optional[str] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         remove_event: Optional[list[str]] = None,
         remove_group: Optional[list[str]] = None,
         secret: Optional[str] = None,
@@ -14133,7 +14129,6 @@ class API:
         :param display_name: The webhook display name
         :param hook_format: The webhook format: raw, slack, or ms_teams
         :param org: The organization that owns the webhook. Defaults to the current org.
-        :param output: Output format. Supported values are: default and json
         :param remove_event: An event type to remove (repeatable)
         :param remove_group: An event group to remove (repeatable)
         :param secret: The HMAC key for signature verification (empty string removes the secret)
@@ -14147,6 +14142,7 @@ class API:
         __final.append("webhook")
         __final.append("edit")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -14181,8 +14177,6 @@ class API:
             __flags.extend(["--hook-format", str(hook_format)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         for __item in remove_event or []:
             __flags.extend(["--remove-event", str(__item)])
         for __item in remove_group or []:
@@ -14222,7 +14216,6 @@ class API:
         all: bool = False,
         count: Optional[int] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -14244,7 +14237,6 @@ class API:
         :param all: Show all results (mutually exclusive with --count)
         :param count: Number of results to display
         :param org: The organization to list webhooks for. Defaults to the current org.
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -14254,6 +14246,7 @@ class API:
         __final.append("webhook")
         __final.append("list")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -14282,8 +14275,6 @@ class API:
             __flags.extend(["--count", str(count)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         if __arguments:
@@ -14317,7 +14308,6 @@ class API:
         hook_format: Optional[str] = None,
         name: Optional[str] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         secret: Optional[str] = None,
         url: Optional[str] = None,
         cwd: Optional[str] = None,
@@ -14344,7 +14334,6 @@ class API:
         :param hook_format: The webhook format: raw, slack, or ms_teams
         :param name: The webhook name (1-32 chars, alphanumeric/hyphens/underscores/dots)
         :param org: The organization to create the webhook in. Defaults to the current org.
-        :param output: Output format. Supported values are: default and json
         :param secret: The HMAC key for signature verification
         :param url: The webhook payload URL, including protocol (e.g. https://example.com/hook)
         :param cwd: Working directory to run the command in.
@@ -14356,6 +14345,7 @@ class API:
         __final.append("webhook")
         __final.append("new")
         __flags = []
+        __flags.extend(["--output", "json"])
         __flags.append("--yes")
         if color is not None:
             __flags.extend(["--color", str(color)])
@@ -14391,8 +14381,6 @@ class API:
             __flags.extend(["--name", str(name)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         if secret is not None:
             __flags.extend(["--secret", str(secret)])
         if url is not None:
@@ -14426,7 +14414,6 @@ class API:
         tracing_header: Optional[str] = None,
         verbose: Optional[int] = None,
         org: Optional[str] = None,
-        output: Optional[str] = None,
         cwd: Optional[str] = None,
         additional_env: Optional[Mapping[str, str]] = None,
         on_output: Optional[Callable[[str], Any]] = None,
@@ -14446,7 +14433,6 @@ class API:
         :param tracing_header: Include the tracing header with the given contents.
         :param verbose: Enable verbose logging (e.g., v=3); anything >3 is very verbose
         :param org: The organization that owns the webhook. Defaults to the current org.
-        :param output: Output format. Supported values are: default and json
         :param cwd: Working directory to run the command in.
         :param additional_env: Additional environment variables to set when running the command.
         :param on_output: A callback to invoke when the command outputs stdout data.
@@ -14456,6 +14442,7 @@ class API:
         __final.append("webhook")
         __final.append("ping")
         __flags = []
+        __flags.extend(["--output", "json"])
         if color is not None:
             __flags.extend(["--color", str(color)])
         if disable_integrity_checking:
@@ -14480,8 +14467,6 @@ class API:
             __flags.extend(["--verbose", str(verbose)])
         if org is not None:
             __flags.extend(["--org", str(org)])
-        if output is not None:
-            __flags.extend(["--output", str(output)])
         __final.extend(__flags)
         __arguments: list[str] = []
         __arguments.append(str(id))

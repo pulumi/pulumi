@@ -14086,6 +14086,8 @@ func (a *API) OrgWebhookDeliveryList(
 
 	final := []string{"org", "webhook", "delivery", "list"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -14116,10 +14118,6 @@ func (a *API) OrgWebhookDeliveryList(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -14176,6 +14174,8 @@ func (a *API) OrgWebhookEdit(
 
 	final := []string{"org", "webhook", "edit"}
 
+	final = append(final, "--output", "json")
+
 	if o.Active {
 		final = append(final, "--active")
 	}
@@ -14226,10 +14226,6 @@ func (a *API) OrgWebhookEdit(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -14301,6 +14297,8 @@ func (a *API) OrgWebhookList(
 
 	final := []string{"org", "webhook", "list"}
 
+	final = append(final, "--output", "json")
+
 	if o.All {
 		final = append(final, "--all")
 	}
@@ -14339,10 +14337,6 @@ func (a *API) OrgWebhookList(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {
@@ -14390,6 +14384,8 @@ func (a *API) OrgWebhookNew(
 	}
 
 	final := []string{"org", "webhook", "new"}
+
+	final = append(final, "--output", "json")
 
 	final = append(final, "--yes")
 
@@ -14445,10 +14441,6 @@ func (a *API) OrgWebhookNew(
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
 
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
-	}
-
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -14501,6 +14493,8 @@ func (a *API) OrgWebhookPing(
 
 	final := []string{"org", "webhook", "ping"}
 
+	final = append(final, "--output", "json")
+
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
 	}
@@ -14531,10 +14525,6 @@ func (a *API) OrgWebhookPing(
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
-	}
-
-	if o.Output != "" {
-		final = append(final, "--output", fmt.Sprint(o.Output))
 	}
 
 	if o.Profiling != "" {

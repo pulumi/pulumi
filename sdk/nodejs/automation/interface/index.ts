@@ -12366,6 +12366,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -12412,10 +12414,6 @@ export class API {
 
         if (options.org != null) {
             __flags.push("--org", "" + options.org);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         __final.push(...__flags);
@@ -12503,6 +12501,8 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
+
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
         }
@@ -12575,10 +12575,6 @@ export class API {
             __flags.push("--org", "" + options.org);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         for (const __item of options.removeEvent ?? []) {
             if (__item != null) {
                 __flags.push("--remove-event", "" + __item);
@@ -12619,6 +12615,8 @@ export class API {
         __final.push("list");
 
         const __flags: string[] = [];
+
+        __flags.push("--output", "" + "json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -12676,10 +12674,6 @@ export class API {
             __flags.push("--org", "" + options.org);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         __final.push(...__flags);
 
         const __arguments: string[] = [];
@@ -12700,6 +12694,7 @@ export class API {
 
         const __flags: string[] = [];
 
+        __flags.push("--output", "" + "json");
         __flags.push("--yes");
 
         if (options.color != null) {
@@ -12774,10 +12769,6 @@ export class API {
             __flags.push("--org", "" + options.org);
         }
 
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
-        }
-
         if (options.secret != null) {
             __flags.push("--secret", "" + options.secret);
         }
@@ -12805,6 +12796,8 @@ export class API {
         __final.push("ping");
 
         const __flags: string[] = [];
+
+        __flags.push("--output", "" + "json");
 
         if (options.color != null) {
             __flags.push("--color", "" + options.color);
@@ -12852,10 +12845,6 @@ export class API {
 
         if (options.org != null) {
             __flags.push("--org", "" + options.org);
-        }
-
-        if (options.output != null) {
-            __flags.push("--output", "" + options.output);
         }
 
         __final.push(...__flags);
@@ -20610,8 +20599,6 @@ export interface PulumiOrgWebhookDeliveryListOptions extends BaseOptions {
     verbose?: number;
     /** The organization that owns the webhook. Defaults to the current org. */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi org webhook edit` command. */
@@ -20650,8 +20637,6 @@ export interface PulumiOrgWebhookEditOptions extends BaseOptions {
     hookFormat?: string;
     /** The organization that owns the webhook. Defaults to the current org. */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** An event type to remove (repeatable) */
     removeEvent?: string[];
     /** An event group to remove (repeatable) */
@@ -20692,8 +20677,6 @@ export interface PulumiOrgWebhookListOptions extends BaseOptions {
     count?: number;
     /** The organization to list webhooks for. Defaults to the current org. */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi org webhook new` command. */
@@ -20732,8 +20715,6 @@ export interface PulumiOrgWebhookNewOptions extends BaseOptions {
     name?: string;
     /** The organization to create the webhook in. Defaults to the current org. */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
     /** The HMAC key for signature verification */
     secret?: string;
     /** The webhook payload URL, including protocol (e.g. https://example.com/hook) */
@@ -20766,8 +20747,6 @@ export interface PulumiOrgWebhookPingOptions extends BaseOptions {
     verbose?: number;
     /** The organization that owns the webhook. Defaults to the current org. */
     org?: string;
-    /** Output format. Supported values are: default and json */
-    output?: string;
 }
 
 /** Options for the `pulumi org webhook remove` command. */
