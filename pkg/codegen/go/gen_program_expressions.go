@@ -1103,22 +1103,37 @@ func (g *generator) genObjectConsExpressionWithTypeName(
 	destType model.Type,
 	typeName string,
 ) {
+	typeName, isPtr := strings.CutPrefix(typeName, "*")
 	isMap := strings.HasPrefix(typeName, "map[")
 
 	// TODO: retrieve schema and propagate optionals to emit bool ptr, etc.
+
+	if g.inPlainObjectField {
+		// The model type cannot decide this: lenient binding makes every property optional.
+		isPtr = g.isPlainObjectPtr
+	} else if strings.HasSuffix(typeName, "Args") && !strings.HasSuffix(typeName, "OutputArgs") {
+		isPtr = true
+	}
 
 	if g.inGenTupleConExprListArgs {
 		if g.isPtrArg {
 			g.Fgenf(w, "&%s", typeName)
 		}
-	} else if isMap || !strings.HasSuffix(typeName, "Args") || strings.HasSuffix(typeName, "OutputArgs") {
-		g.Fgenf(w, "%s", typeName)
-	} else if g.inPlainObjectField {
-		g.Fgenf(w, "%s", typeName)
-	} else {
+	} else if isPtr && !isMap {
 		g.Fgenf(w, "&%s", typeName)
+	} else {
+		g.Fgenf(w, "%s", typeName)
 	}
 	g.Fgenf(w, "{\n")
+
+	defer func(ptr, inList, ptrArg bool) {
+		g.isPlainObjectPtr, g.inGenTupleConExprListArgs, g.isPtrArg = ptr, inList, ptrArg
+	}(g.isPlainObjectPtr, g.inGenTupleConExprListArgs, g.isPtrArg)
+	g.isPlainObjectPtr = false
+	if !isMap {
+		// Go only allows eliding the type of a literal that is directly an element of a list or map.
+		g.inGenTupleConExprListArgs, g.isPtrArg = false, false
+	}
 
 	for _, item := range expr.Items {
 		if lit, ok := g.literalKey(item.Key); ok {
@@ -1132,15 +1147,17 @@ func (g *generator) genObjectConsExpressionWithTypeName(
 		}
 
 		// Check if this property is marked as plain in the schema.
-		// Plain properties use value types in the Go SDK (no pointer,
-		// concrete map/array types) regardless of whether the parent
-		// object is plain or not.
+		// Plain properties use plain types in the Go SDK (pointers only for
+		// optional objects, concrete map/array types) regardless of whether
+		// the parent object is plain or not.
 		savedPlain := g.inPlainObjectField
 		if !isMap {
 			if lit, ok := g.literalKey(item.Key); ok {
-				if isSchemaPropertyPlain(destType, lit) {
+				prop := schemaProperty(destType, lit)
+				if prop != nil && isPropertyPlain(prop) {
 					g.inPlainObjectField = true
 				}
+				g.isPlainObjectPtr = prop != nil && isOptionalPlainObject(prop.Type)
 			}
 		}
 
@@ -1217,32 +1234,43 @@ func (g *generator) plainPropertyType(destType model.Type, key string) model.Typ
 	return nil
 }
 
-// isSchemaPropertyPlain checks whether the named property is marked as Plain
-// in the schema ObjectType backing destType. This is used to detect plain
-// properties nested inside non-plain parents, where the Go SDK still expects
-// value types (no pointer, concrete map/array types).
-func isSchemaPropertyPlain(destType model.Type, propName string) bool {
+// schemaProperty returns the named property of the schema ObjectType backing destType, or nil if there is none.
+func schemaProperty(destType model.Type, propName string) *schema.Property {
 	schemaType, ok := pcl.GetSchemaForType(destType)
 	if !ok {
-		return false
+		return nil
 	}
 	objType, ok := codegen.UnwrapType(schemaType).(*schema.ObjectType)
 	if !ok {
-		return false
+		return nil
 	}
 	for _, prop := range objType.Properties {
 		if prop.Name == propName {
-			// A property is plain when its type is NOT wrapped in
-			// schema.InputType, meaning it uses value semantics in
-			// the Go SDK.
-			_, isInput := prop.Type.(*schema.InputType)
-			if optType, isOpt := prop.Type.(*schema.OptionalType); isOpt {
-				_, isInput = optType.ElementType.(*schema.InputType)
-			}
-			return !isInput
+			return prop
 		}
 	}
-	return false
+	return nil
+}
+
+// isPropertyPlain checks whether the property's type is not wrapped in schema.InputType. This is used to
+// detect plain properties nested inside non-plain parents, where the Go SDK still expects plain types.
+func isPropertyPlain(prop *schema.Property) bool {
+	t := prop.Type
+	if opt, ok := t.(*schema.OptionalType); ok {
+		t = opt.ElementType
+	}
+	_, isInput := t.(*schema.InputType)
+	return !isInput
+}
+
+// isOptionalPlainObject reports whether t is an optional plain object, which the Go SDK types as a pointer.
+func isOptionalPlainObject(t schema.Type) bool {
+	opt, ok := t.(*schema.OptionalType)
+	if !ok {
+		return false
+	}
+	_, ok = opt.ElementType.(*schema.ObjectType)
+	return ok
 }
 
 func (g *generator) GenRelativeTraversalExpression(w io.Writer, expr *model.RelativeTraversalExpression) {

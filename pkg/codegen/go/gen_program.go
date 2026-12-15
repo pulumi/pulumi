@@ -85,8 +85,11 @@ type generator struct {
 	inGenTupleConExprListArgs bool
 	isPtrArg                  bool
 	// inPlainObjectField indicates that the generator is producing a value for a plain (non-input)
-	// struct field, so the object literal should be emitted as a value rather than a pointer.
+	// struct field, so the object literal should be emitted as a value unless isPlainObjectPtr is set.
 	inPlainObjectField bool
+	// isPlainObjectPtr indicates that the plain field being generated is an optional object, which the Go SDK
+	// types as a pointer.
+	isPlainObjectPtr bool
 	// inPlainInvokeArgs indicates that the generator is producing the arguments for a plain
 	// (non-output-versioned) invoke, which uses the plain argument structs rather than the
 	// paired ...Args input shapes.
@@ -1676,17 +1679,19 @@ func (g *generator) genResource(w io.Writer, r *pcl.Resource) {
 				// Check if this property is marked as plain in the schema.
 				// Plain required properties generate value-typed struct
 				// fields in the Go SDK, so nested object literals must be
-				// emitted without the & prefix.
+				// emitted without the & prefix. Optional ones are pointers.
 				if r.Schema != nil {
 					for _, prop := range r.Schema.InputProperties {
 						if prop.Name == attr.Name && prop.Plain {
 							g.inPlainObjectField = true
+							g.isPlainObjectPtr = isOptionalPlainObject(prop.Type)
 							break
 						}
 					}
 				}
 				g.Fgenf(w, "%s: %.v,\n", structFieldName(attr.Name), attr.Value)
 				g.inPlainObjectField = false
+				g.isPlainObjectPtr = false
 			}
 			g.Fprint(w, "}")
 		} else {
