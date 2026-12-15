@@ -76,6 +76,22 @@ func extractFile(r *tar.Reader, header *tar.Header, root *os.Root, dir string, r
 		return fmt.Errorf("tar entry %q escapes destination directory", header.Name)
 	}
 
+	rel, err := filepath.Rel(cleanDir, path)
+	if err != nil {
+		return err
+	}
+	for parent := filepath.Dir(rel); parent != "."; parent = filepath.Dir(parent) {
+		fi, err := root.Lstat(parent)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return fmt.Errorf("extracting %s: %w", path, err)
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("tar entry %q is inside symlinked directory %s", header.Name, parent)
+		}
+	}
+
 	switch header.Typeflag {
 	case tar.TypeDir:
 		// Create any directories as needed.
@@ -119,6 +135,23 @@ func extractFile(r *tar.Reader, header *tar.Header, root *os.Root, dir string, r
 		target = filepath.Clean(target)
 		if target != cleanDir && !strings.HasPrefix(target, cleanDir+string(os.PathSeparator)) {
 			return fmt.Errorf("symlink %s points outside the extraction directory", header.Name)
+		}
+		slashTarget := filepath.ToSlash(header.Linkname)
+		if !filepath.IsAbs(header.Linkname) &&
+			(filepath.VolumeName(header.Linkname) != "" || strings.HasPrefix(slashTarget, "/")) {
+			return fmt.Errorf("symlink %s points outside the extraction directory", header.Name)
+		}
+		descended := false
+		for component := range strings.SplitSeq(slashTarget, "/") {
+			switch component {
+			case "", ".":
+			case "..":
+				if descended {
+					return fmt.Errorf("symlink %s target %q goes up after going down", header.Name, header.Linkname)
+				}
+			default:
+				descended = true
+			}
 		}
 
 		linkDir := filepath.Dir(relName)
@@ -177,32 +210,17 @@ func ExtractTGZWithRemap(r io.Reader, dir string, rename func(path string) strin
 	tr := tar.NewReader(gzr)
 	for {
 		header, err := tr.Next()
-		if err == io.EOF {
-			break
-		} else if err != nil {
-			return errors.Join(fmt.Errorf("extracting: %w", err), removeEscapingSymlinks(root))
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return fmt.Errorf("extracting: %w", err)
 		}
 
 		if err = extractFile(tr, header, root, absDir, rename); err != nil {
-			return errors.Join(err, removeEscapingSymlinks(root))
-		}
-	}
-	return removeEscapingSymlinks(root)
-}
-
-func removeEscapingSymlinks(root *os.Root) error {
-	var errs []error
-	err := fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil || d.Type()&fs.ModeSymlink == 0 {
 			return err
 		}
-		if _, err := root.Stat(path); err == nil || errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		errs = append(errs, fmt.Errorf("symlink %s points outside the extraction directory", path))
-		return root.Remove(path)
-	})
-	return errors.Join(append(errs, err)...)
+	}
 }
 
 const (

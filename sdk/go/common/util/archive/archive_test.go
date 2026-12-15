@@ -441,11 +441,11 @@ func TestExtractTGZSymlinkEscape(t *testing.T) {
 		t.Parallel()
 
 		dir := t.TempDir()
-		err := ExtractTGZ(tgzWithSymlink(t, "link.txt", "sub/../target.txt"), dir)
+		err := ExtractTGZ(tgzWithSymlink(t, "sub/link.txt", "../target.txt"), dir)
 		require.NoError(t, err)
-		target, err := os.Readlink(filepath.Join(dir, "link.txt"))
+		target, err := os.Readlink(filepath.Join(dir, "sub", "link.txt"))
 		require.NoError(t, err)
-		assert.Equal(t, "sub/../target.txt", target)
+		assert.Equal(t, "../target.txt", target)
 	})
 }
 
@@ -546,6 +546,7 @@ func TestExtractTGZChainedSymlinkEscape(t *testing.T) {
 	cases := []struct {
 		name    string
 		entries []tarEntry
+		wantErr string
 	}{
 		{
 			name: "link under link",
@@ -554,6 +555,7 @@ func TestExtractTGZChainedSymlinkEscape(t *testing.T) {
 				{name: "a/b", linkname: ".."},
 				{name: "b/victim/bin", contents: "PWNED"},
 			},
+			wantErr: "is inside symlinked directory a",
 		},
 		{
 			name: "link through sibling link",
@@ -562,6 +564,7 @@ func TestExtractTGZChainedSymlinkEscape(t *testing.T) {
 				{name: "b", linkname: "a/.."},
 				{name: "b/victim/bin", contents: "PWNED"},
 			},
+			wantErr: "goes up after going down",
 		},
 		{
 			name: "link through nested link",
@@ -570,6 +573,7 @@ func TestExtractTGZChainedSymlinkEscape(t *testing.T) {
 				{name: "b", linkname: "d/a/.."},
 				{name: "b/victim/bin", contents: "PWNED"},
 			},
+			wantErr: "goes up after going down",
 		},
 		{
 			name: "file through leaf link",
@@ -578,6 +582,7 @@ func TestExtractTGZChainedSymlinkEscape(t *testing.T) {
 				{name: "b", linkname: "a/../victim/bin"},
 				{name: "b", contents: "PWNED"},
 			},
+			wantErr: "goes up after going down",
 		},
 		{
 			name: "file through chain of leaf links",
@@ -587,6 +592,7 @@ func TestExtractTGZChainedSymlinkEscape(t *testing.T) {
 				{name: "c", linkname: "b/victim/bin"},
 				{name: "c", contents: "PWNED"},
 			},
+			wantErr: "goes up after going down",
 		},
 		{
 			name: "earlier link redirected by later link",
@@ -594,6 +600,7 @@ func TestExtractTGZChainedSymlinkEscape(t *testing.T) {
 				{name: "b", linkname: "a/.."},
 				{name: "a", linkname: "."},
 			},
+			wantErr: "goes up after going down",
 		},
 		{
 			name: "dir through link",
@@ -602,6 +609,31 @@ func TestExtractTGZChainedSymlinkEscape(t *testing.T) {
 				{name: "b", linkname: "a/.."},
 				{name: "b/victim/new", dir: true},
 			},
+			wantErr: "goes up after going down",
+		},
+		{
+			name: "dangling link through missing dir",
+			entries: []tarEntry{
+				{name: "a", linkname: "."},
+				{name: "x", linkname: "a/missing/../.."},
+			},
+			wantErr: "goes up after going down",
+		},
+		{
+			name: "up after down within destination",
+			entries: []tarEntry{
+				{name: "link.txt", linkname: "sub/../target.txt"},
+			},
+			wantErr: "goes up after going down",
+		},
+		{
+			name: "file under link to subdirectory",
+			entries: []tarEntry{
+				{name: "sub", dir: true},
+				{name: "a", linkname: "sub"},
+				{name: "a/file.txt", contents: "hello"},
+			},
+			wantErr: "is inside symlinked directory a",
 		},
 	}
 
@@ -617,7 +649,7 @@ func TestExtractTGZChainedSymlinkEscape(t *testing.T) {
 			before := snapshotOutside(t, base, dest)
 
 			err := ExtractTGZ(buildTGZEntries(t, tc.entries), dest)
-			require.ErrorContains(t, err, "outside")
+			require.ErrorContains(t, err, tc.wantErr)
 
 			assert.Equal(t, before, snapshotOutside(t, base, dest))
 			requireNoEscapingSymlinks(t, dest)
@@ -639,9 +671,26 @@ func TestExtractTGZPreexistingEscapingSymlink(t *testing.T) {
 	before := snapshotOutside(t, base, dest)
 
 	err := ExtractTGZ(buildTGZEntries(t, []tarEntry{{name: "up/escape.txt", contents: "PWNED"}}), dest)
-	require.ErrorContains(t, err, "escapes")
+	require.ErrorContains(t, err, "is inside symlinked directory up")
 
 	assert.Equal(t, before, snapshotOutside(t, base, dest))
+}
+
+func TestExtractTGZKeepsUnrelatedSymlinks(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("Skipped on Windows: symlink creation requires elevated privileges")
+	}
+
+	dest := t.TempDir()
+	require.NoError(t, os.Symlink("..", filepath.Join(dest, "up")))
+
+	require.NoError(t, ExtractTGZ(buildTGZEntries(t, []tarEntry{{name: "file.txt", contents: "hello"}}), dest))
+
+	target, err := os.Readlink(filepath.Join(dest, "up"))
+	require.NoError(t, err)
+	assert.Equal(t, "..", target)
 }
 
 func TestExtractTGZTruncatesExistingFile(t *testing.T) {
@@ -669,16 +718,15 @@ func TestExtractTGZChainedSymlinkWithin(t *testing.T) {
 		{name: "pkg/lib/file.txt", contents: "hello"},
 		{name: "pkg/current", linkname: "lib"},
 		{name: "pkg/bin/link.txt", linkname: "../current/file.txt"},
-		{name: "top", linkname: "pkg/current/../current"},
-		{name: "top/other.txt", contents: "world"},
+		{name: "top", linkname: "pkg/current"},
 	}), dest))
 
 	got, err := os.ReadFile(filepath.Join(dest, "pkg", "bin", "link.txt"))
 	require.NoError(t, err)
 	assert.Equal(t, "hello", string(got))
-	got, err = os.ReadFile(filepath.Join(dest, "pkg", "lib", "other.txt"))
+	got, err = os.ReadFile(filepath.Join(dest, "top", "file.txt"))
 	require.NoError(t, err)
-	assert.Equal(t, "world", string(got))
+	assert.Equal(t, "hello", string(got))
 }
 
 func FuzzExtractTGZ(f *testing.F) {
