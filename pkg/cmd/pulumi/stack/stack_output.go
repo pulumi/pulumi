@@ -207,36 +207,13 @@ func missingStackOutput(
 	ctx context.Context, s backend.Stack, secretsProvider pkgsecrets.Provider, outputs map[string]any, name string,
 ) error {
 	if len(outputs) == 0 {
-		neverDeployed, err := stackOutputsNeverDeployed(ctx, s, secretsProvider)
-		if err != nil {
-			return err
-		}
-		if neverDeployed {
+		// The snapshot only selects the more specific message. If it cannot be read, the
+		// outputs are still known, so report the missing property.
+		if snap, err := s.Snapshot(ctx, secretsProvider); err == nil && !stackHasBeenUpdated(snap) {
 			return errors.New(neverDeployedOutputsMessage)
 		}
 	}
 	return fmt.Errorf("current stack does not have output property '%v'", name)
-}
-
-// stackOutputsNeverDeployed reports whether an empty output map is empty because the stack
-// has never been deployed. A snapshot that fails to load falls back to update history so a
-// backend can serve outputs without a readable deployment.
-func stackOutputsNeverDeployed(
-	ctx context.Context, s backend.Stack, secretsProvider pkgsecrets.Provider,
-) (bool, error) {
-	snap, err := s.Snapshot(ctx, secretsProvider)
-	if err != nil {
-		updated, histErr := stackHasUpdateHistory(ctx, s)
-		if histErr != nil {
-			return false, err
-		}
-		return !updated, nil
-	}
-	updated, err := stackHasBeenUpdated(ctx, s, snap)
-	if err != nil {
-		return false, err
-	}
-	return !updated, nil
 }
 
 // stackOutputWriter writes one or more properties to stdout

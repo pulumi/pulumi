@@ -182,12 +182,8 @@ func runStackText(ctx context.Context, s backend.Stack, out io.Writer, args stac
 		renderCloudStackText(out, cloudInfo)
 	}
 
-	updated, err := stackHasBeenUpdated(ctx, s, snap)
-	if err != nil {
-		return err
-	}
-
-	if snap != nil && updated {
+	updated := stackHasBeenUpdated(snap)
+	if updated {
 		t := snap.Manifest.Time.Local()
 		if args.startTime == "" {
 			if !t.IsZero() && t.Before(time.Now()) {
@@ -268,25 +264,10 @@ func runStackText(ctx context.Context, s backend.Stack, out io.Writer, args stac
 	return nil
 }
 
-// stackHasBeenUpdated reports whether the stack has a deployment.
-// A snapshot with no resources is a deployment only when update history is non-empty.
-func stackHasBeenUpdated(ctx context.Context, s backend.Stack, snap *deploy.Snapshot) (bool, error) {
-	if snap != nil && len(snap.Resources) > 0 {
-		return true, nil
-	}
-	if snap == nil {
-		return false, nil
-	}
-	return stackHasUpdateHistory(ctx, s)
-}
-
-// stackHasUpdateHistory reports whether the backend has recorded an update for the stack.
-func stackHasUpdateHistory(ctx context.Context, s backend.Stack) (bool, error) {
-	updates, err := s.Backend().GetHistory(ctx, s.Ref(), 1 /*pageSize*/, 1 /*page*/)
-	if err != nil {
-		return false, fmt.Errorf("getting history: %w", err)
-	}
-	return len(updates) > 0, nil
+// stackHasBeenUpdated reports whether snap records a deployment. The initial checkpoint
+// that CreateStack writes has no resources and no manifest time, so it is not an update.
+func stackHasBeenUpdated(snap *deploy.Snapshot) bool {
+	return snap != nil && (len(snap.Resources) > 0 || !snap.Manifest.Time.IsZero())
 }
 
 func fprintStackOutputs(w io.Writer, outputs map[string]any) error {

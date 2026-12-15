@@ -44,16 +44,16 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
+// longAgo is old enough that humanize always renders it as "a long while ago".
+var longAgo = time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC)
+
 func TestRunStackText_NeverUpdatedOmitsLastUpdated(t *testing.T) {
 	t.Parallel()
 
 	// Shape of a checkpoint written by `pulumi stack init` on a self-managed backend:
-	// a manifest time and CLI version, a secrets provider, and no resources. History
-	// is empty because init is not an update.
-	updatedAt := time.Date(2026, 10, 7, 23, 19, 10, 0, time.UTC)
+	// a CLI version, a secrets provider, no manifest time, and no resources.
 	snap := &deploy.Snapshot{
 		Manifest: deploy.Manifest{
-			Time:    updatedAt,
 			Version: "v3.265.0",
 		},
 		SecretsManager: &secrets.MockSecretsManager{
@@ -67,19 +67,22 @@ func TestRunStackText_NeverUpdatedOmitsLastUpdated(t *testing.T) {
 	require.NoError(t, err)
 
 	out := buf.String()
-	assert.Contains(t, out, "No updates yet; run `pulumi up`")
-	assert.Contains(t, out, "Secrets provider: passphrase")
-	assert.NotContains(t, out, "Last updated:")
-	assert.NotContains(t, out, "Pulumi version used:")
+	assert.Equal(t, "Current stack is dev:\n"+
+		"    Managed by mock://test\n"+
+		"    No updates yet; run `pulumi up`\n"+
+		"    Secrets provider: passphrase\n"+
+		"Current stack resources (0):\n"+
+		"    No resources currently in this stack\n"+
+		"\n"+
+		"Use `pulumi stack select` to change stack; `pulumi stack ls` lists known ones\n", out)
 }
 
 func TestRunStackText_DeployedStackStillShowsLastUpdated(t *testing.T) {
 	t.Parallel()
 
-	updatedAt := time.Now().Add(-2 * time.Hour)
 	snap := &deploy.Snapshot{
 		Manifest: deploy.Manifest{
-			Time:    updatedAt,
+			Time:    longAgo,
 			Version: "v3.265.0",
 		},
 		Resources: []*pkgresource.State{
@@ -98,10 +101,19 @@ func TestRunStackText_DeployedStackStillShowsLastUpdated(t *testing.T) {
 	require.NoError(t, err)
 
 	out := buf.String()
-	assert.Contains(t, out, "Last updated:")
-	assert.Contains(t, out, "Pulumi version used: v3.265.0")
-	assert.NotContains(t, out, "No updates yet")
-	assert.Contains(t, out, "hello")
+	assert.Equal(t, "Current stack is dev:\n"+
+		"    Managed by mock://test\n"+
+		"    Last updated: a long while ago ("+longAgo.Local().String()+")\n"+
+		"    Pulumi version used: v3.265.0\n"+
+		"Current stack resources (1):\n"+
+		"    TYPE                 NAME\n"+
+		"    pulumi:pulumi:Stack  proj-dev\n"+
+		"\n"+
+		"Current stack outputs (1):\n"+
+		"    OUTPUT    VALUE\n"+
+		"    greeting  hello\n"+
+		"\n"+
+		"Use `pulumi stack select` to change stack; `pulumi stack ls` lists known ones\n", out)
 }
 
 func TestRunStackText_DestroyedStackStillShowsLastUpdated(t *testing.T) {
@@ -109,28 +121,27 @@ func TestRunStackText_DestroyedStackStillShowsLastUpdated(t *testing.T) {
 
 	snap := &deploy.Snapshot{
 		Manifest: deploy.Manifest{
-			Time:    time.Now().Add(-time.Hour),
+			Time:    longAgo,
 			Version: "v3.265.0",
 		},
 	}
-	s := newMockStack(snap, nil).(*backend.MockStack)
-	s.BackendF = func() backend.Backend {
-		return &backend.MockBackend{
-			NameF: func() string { return "mock://test" },
-			GetHistoryF: func(context.Context, backend.StackReference, int, int) ([]backend.UpdateInfo, error) {
-				return []backend.UpdateInfo{{Kind: apitype.DestroyUpdate}}, nil
-			},
-		}
-	}
+	// A destroyed stack has no resources. The backend may have no history for it, for
+	// example after `pulumi stack import`, so only the manifest time marks the update.
+	s := newMockStack(snap, nil)
 
 	var buf bytes.Buffer
 	err := runStackText(t.Context(), s, &buf, stackArgs{})
 	require.NoError(t, err)
 
 	out := buf.String()
-	assert.Contains(t, out, "Last updated:")
-	assert.Contains(t, out, "Pulumi version used: v3.265.0")
-	assert.NotContains(t, out, "No updates yet")
+	assert.Equal(t, "Current stack is dev:\n"+
+		"    Managed by mock://test\n"+
+		"    Last updated: a long while ago ("+longAgo.Local().String()+")\n"+
+		"    Pulumi version used: v3.265.0\n"+
+		"Current stack resources (0):\n"+
+		"    No resources currently in this stack\n"+
+		"\n"+
+		"Use `pulumi stack select` to change stack; `pulumi stack ls` lists known ones\n", out)
 }
 
 func TestRunStackText_NilSnapshotSaysNoUpdates(t *testing.T) {
@@ -141,8 +152,13 @@ func TestRunStackText_NilSnapshotSaysNoUpdates(t *testing.T) {
 	require.NoError(t, err)
 
 	out := buf.String()
-	assert.Contains(t, out, "No updates yet; run `pulumi up`")
-	assert.NotContains(t, out, "Last updated:")
+	assert.Equal(t, "Current stack is dev:\n"+
+		"    Managed by mock://test\n"+
+		"    No updates yet; run `pulumi up`\n"+
+		"Current stack resources (0):\n"+
+		"    No resources currently in this stack\n"+
+		"\n"+
+		"Use `pulumi stack select` to change stack; `pulumi stack ls` lists known ones\n", out)
 }
 
 func TestStackOutput_NeverDeployedNamesDeployment(t *testing.T) {
@@ -152,7 +168,6 @@ func TestStackOutput_NeverDeployedNamesDeployment(t *testing.T) {
 	// claim the property is missing from a deployment.
 	_, err := runStackOutput(t, newMockStack(nil, nil), "greeting")
 	require.EqualError(t, err, neverDeployedOutputsMessage)
-	assert.NotContains(t, err.Error(), "does not have output property")
 }
 
 func TestStackOutput_InitCheckpointNamesDeployment(t *testing.T) {
@@ -160,7 +175,6 @@ func TestStackOutput_InitCheckpointNamesDeployment(t *testing.T) {
 
 	snap := &deploy.Snapshot{
 		Manifest: deploy.Manifest{
-			Time:    time.Now(),
 			Version: "v3.265.0",
 		},
 	}
@@ -219,15 +233,9 @@ func TestStackOutput_DestroyedStackKeepsMissingPropertyError(t *testing.T) {
 	snap := &deploy.Snapshot{
 		Manifest: deploy.Manifest{Time: time.Now().Add(-time.Hour)},
 	}
-	s := newMockStack(snap, nil).(*backend.MockStack)
-	s.BackendF = func() backend.Backend {
-		return &backend.MockBackend{
-			NameF: func() string { return "mock://test" },
-			GetHistoryF: func(context.Context, backend.StackReference, int, int) ([]backend.UpdateInfo, error) {
-				return []backend.UpdateInfo{{Kind: apitype.DestroyUpdate}}, nil
-			},
-		}
-	}
+	// A destroyed stack has no resources. The backend may have no history for it, for
+	// example after `pulumi stack import`, so only the manifest time marks the update.
+	s := newMockStack(snap, nil)
 
 	_, err := runStackOutput(t, s, "greeting")
 	require.EqualError(t, err, "current stack does not have output property 'greeting'")
@@ -248,22 +256,11 @@ func (s outputSnapshotStack) Snapshot(context.Context, secrets.Provider) (*deplo
 	return nil, s.snapErr
 }
 
-func TestStackOutput_UnreadableSnapshotUsesHistory(t *testing.T) {
+func TestStackOutput_UnreadableSnapshotKeepsMissingPropertyError(t *testing.T) {
 	t.Parallel()
 
-	neverUpdated := outputSnapshotStack{Stack: newMockStack(nil, nil), snapErr: assert.AnError}
-	_, err := runStackOutput(t, neverUpdated, "greeting")
-	require.EqualError(t, err, neverDeployedOutputsMessage)
-
-	deployed := newMockStack(nil, nil).(*backend.MockStack)
-	deployed.BackendF = func() backend.Backend {
-		return &backend.MockBackend{
-			GetHistoryF: func(context.Context, backend.StackReference, int, int) ([]backend.UpdateInfo, error) {
-				return []backend.UpdateInfo{{Kind: apitype.UpdateUpdate}}, nil
-			},
-		}
-	}
-	_, err = runStackOutput(t, outputSnapshotStack{Stack: deployed, snapErr: assert.AnError}, "greeting")
+	s := outputSnapshotStack{Stack: newMockStack(nil, nil), snapErr: assert.AnError}
+	_, err := runStackOutput(t, s, "greeting")
 	require.EqualError(t, err, "current stack does not have output property 'greeting'")
 }
 
@@ -273,14 +270,14 @@ func TestStackOutput_NeverDeployedListsNoOutputs(t *testing.T) {
 	// Listing every output (no property name) stays a successful empty result.
 	stdout, err := runStackOutput(t, newMockStack(nil, nil))
 	require.NoError(t, err)
-	assert.Contains(t, stdout, "No output values currently in this stack")
+	assert.Equal(t, "Current stack outputs (0):\n    No output values currently in this stack\n", stdout)
 }
 
-func TestFileBackendNeverUpdatedStackAgreesWithHistory(t *testing.T) {
+func TestFileBackendNeverUpdatedStack(t *testing.T) {
 	t.Parallel()
 
 	ctx := t.Context()
-	s := createFileBackendStack(t, initDeployment(t, time.Date(2026, 10, 7, 23, 19, 10, 0, time.UTC)))
+	s := createFileBackendStack(t, initDeployment(t))
 
 	history, err := s.Backend().GetHistory(ctx, s.Ref(), 1, 1)
 	require.NoError(t, err)
@@ -289,9 +286,13 @@ func TestFileBackendNeverUpdatedStackAgreesWithHistory(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, runStackText(ctx, s, &buf, stackArgs{}))
 	out := buf.String()
-	assert.Contains(t, out, "No updates yet; run `pulumi up`")
-	assert.NotContains(t, out, "Last updated:")
-	assert.NotContains(t, out, "Pulumi version used:")
+	assert.Equal(t, "Current stack is dev:\n"+
+		"    Managed by "+s.Backend().Name()+"\n"+
+		"    No updates yet; run `pulumi up`\n"+
+		"Current stack resources (0):\n"+
+		"    No resources currently in this stack\n"+
+		"\n"+
+		"Use `pulumi stack select` to change stack; `pulumi stack ls` lists known ones\n", out)
 
 	_, err = runStackOutput(t, s, "greeting")
 	require.EqualError(t, err, neverDeployedOutputsMessage)
@@ -304,7 +305,7 @@ func TestFileBackendDeployedStackUnchanged(t *testing.T) {
 	s := createFileBackendStack(t, nil)
 
 	manifest := deploy.Manifest{
-		Time:    time.Now().Add(-2 * time.Hour),
+		Time:    longAgo,
 		Version: "v3.265.0",
 	}
 	manifest.Magic = manifest.NewMagic()
@@ -325,10 +326,19 @@ func TestFileBackendDeployedStackUnchanged(t *testing.T) {
 	var buf bytes.Buffer
 	require.NoError(t, runStackText(ctx, s, &buf, stackArgs{}))
 	out := buf.String()
-	assert.Contains(t, out, "Last updated:")
-	assert.Contains(t, out, "Pulumi version used: v3.265.0")
-	assert.Contains(t, out, "hello")
-	assert.NotContains(t, out, "No updates yet")
+	assert.Equal(t, "Current stack is dev:\n"+
+		"    Managed by "+s.Backend().Name()+"\n"+
+		"    Last updated: a long while ago ("+longAgo.Local().String()+")\n"+
+		"    Pulumi version used: v3.265.0\n"+
+		"Current stack resources (1):\n"+
+		"    TYPE                 NAME\n"+
+		"    pulumi:pulumi:Stack  repro-dev\n"+
+		"\n"+
+		"Current stack outputs (1):\n"+
+		"    OUTPUT    VALUE\n"+
+		"    greeting  hello\n"+
+		"\n"+
+		"Use `pulumi stack select` to change stack; `pulumi stack ls` lists known ones\n", out)
 
 	stdout, err := runStackOutput(t, s, "greeting")
 	require.NoError(t, err)
@@ -370,10 +380,9 @@ func createFileBackendStack(t *testing.T, initial *apitype.UntypedDeployment) ba
 	return s
 }
 
-func initDeployment(t *testing.T, updatedAt time.Time) *apitype.UntypedDeployment {
+func initDeployment(t *testing.T) *apitype.UntypedDeployment {
 	t.Helper()
 	manifest := deploy.Manifest{
-		Time:    updatedAt,
 		Version: "v3.265.0",
 	}
 	manifest.Magic = manifest.NewMagic()
