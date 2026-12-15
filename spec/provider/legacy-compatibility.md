@@ -23,7 +23,7 @@ This document consolidates the backward-compatibility fallback paths retained by
 
 ## 4. `DiffConfig` Fallback
 
-* If `DiffConfig` returns `codes.Unimplemented` or `DiffChanges.DIFF_UNKNOWN` (or legacy Kubernetes unmarshal errors), the engine computes equality locally (`oldOutputs == filteredNewInputs`) to fill in `DIFF_NONE` vs. `DIFF_SOME`. Providers MUST NOT combine `DIFF_UNKNOWN` with populated `replaces` or `*_REPLACE` entries; when `DiffConfig` is unimplemented (or returns an otherwise-empty `DIFF_UNKNOWN`), differences are treated as in-place updates.
+* If `DiffConfig` returns `codes.Unimplemented`, legacy logically-unimplemented errors (NodeJS dynamic-provider `codes.Internal` or Kubernetes `codes.Unknown` containing `"Unimplemented"`), `DiffChanges.DIFF_UNKNOWN`, or legacy Kubernetes unmarshal errors, the engine computes equality locally (`oldOutputs == filteredNewInputs`) to fill in `DIFF_NONE` vs. `DIFF_SOME`. Providers MUST NOT combine `DIFF_UNKNOWN` with populated `replaces` or `*_REPLACE` entries; when `DiffConfig` is unimplemented (or returns an otherwise-empty `DIFF_UNKNOWN`), differences are treated as in-place updates.
 
 ## 5. `DIFF_UNKNOWN` Fallback
 

@@ -28,6 +28,9 @@ A `Struct` containing the reserved key `"4dabf18193072939515e22adb298388d"` MUST
 | `Asset` | `"c44067f5952c0a294b673a41bacd8c17"` | `"hash"` (optional SHA-256 hex), plus at most one of `"text"`, `"path"`, `"uri"` |
 | `Archive` | `"0def7320c3a5731c473e5ecbe6d01bc7"` | `"hash"` (optional SHA-256 hex), plus at most one of `"assets"` (map of name to `Asset`/`Archive`), `"path"`, `"uri"` |
 
+> [!NOTE]
+> `OutputValue` envelopes are not sent on core custom-resource CRUD RPCs today (they are used by `Construct`/`Call`/`Invoke`; see [OQ-04](./open-questions.md#oq-04)). Custom-resource-only providers implementing the Milestone 1 core baseline do not need to emit `OutputValue` envelopes.
+
 ## `null` Semantics
 
 * No provider RPC sets `SkipNulls`. Both the engine and providers MUST preserve explicit `NullValue` entries on the wire as `Null` (distinct from an absent map key on the wire, though resource schemas and providers may treat absent and plain `null` as semantically equivalent for optional inputs).
@@ -70,7 +73,7 @@ func inspectOptionalString(m property.Map, key string) (val string, present, isN
   * Archive: `"e48ece36-62e2-4504-bad9-02848725956a"`
   * Object: `"dd056dcd-154b-4c76-9bd3-c8f88648b5ff"`
 * When the engine filters out unknown values (i.e., `KeepUnknowns: false` and `RejectUnknowns: false`), unknown map entries are omitted and unknown array elements are replaced with `null` (preserving array indices).
-* On non-preview responses to `Check`, `CheckConfig`, `Create`, `Update`, and on all responses to `Read`, the engine MUST reject unknown values returned by the provider (`RejectUnknowns: true`).
+* On non-preview responses to `Check`, `CheckConfig2`, `Create`, `Update`, and on all responses to `Read`, the engine MUST reject unknown values returned by the provider (`RejectUnknowns: true`).
 
 > [!NOTE]
 > **Current engine divergence ([OQ-01](./open-questions.md#oq-01), [OQ-16](./open-questions.md#oq-16)):** `Registry.Check` currently passes `AllowUnknowns: true` on `CheckConfig`/`CheckConfig2` even during non-preview updates, and `FilterProperties` with `KeepResources: true` does not inspect whether a retained `ResourceReference` carries a computed ID.
@@ -122,7 +125,7 @@ func validateKnownString(v property.Value) (ok bool) {
 * **Provider:** Providers MUST compare assets/archives by `"hash"` during `Diff` and MUST NOT assume literal `"text"`/`"path"`/`"uri"`/`"assets"` payloads are populated in elided fields (`Diff`, `Read`, `Update.olds`, `Delete`). When returning an elided (hash-only) `Asset`/`Archive` on `Read` or `Update`, the provider MUST include the original `"hash"`. When returning a full `Asset`/`Archive` with contents, `"hash"` is OPTIONAL.
 
 > [!NOTE]
-> **Current engine divergence ([OQ-18](./open-questions.md#oq-18)):** `source_eval.go` computes missing hashes on program inputs via `WorkingDirectory`, but `provider_plugin.go` does not currently compute missing hashes on provider responses (`Check`/`Create`/`Update`/`Read`) or before `ElideAssetContents: true`. Today, omitting `"hash"` on a provider-constructed asset persists `Hash: ""` and causes subsequent elision to send an empty envelope.
+> **Current engine divergence ([OQ-18](./open-questions.md#oq-18), [OQ-21](./open-questions.md#oq-21)):** `source_eval.go` computes missing hashes on program inputs via `WorkingDirectory`, but `provider_plugin.go` does not currently compute missing hashes on provider responses (`Check`/`Create`/`Update`/`Read`) or before `ElideAssetContents: true` (omitting `"hash"` on a provider-constructed asset persists `Hash: ""` and causes subsequent elision to send an empty envelope). Separately, `archive.Deserialize` constructs a non-nil empty `Assets` map for hash-only `Archive` envelopes while `restoreElidedAssetContents` checks `Assets == nil`, so elided `Archive` restoration currently fails even when `"hash"` matches.
 
 ### Example (`Asset` Hash Comparison)
 
@@ -150,6 +153,7 @@ func assetsEqual(oldVal, newVal property.Value) bool {
 
 * Strings containing invalid UTF-8 bytes are encoded as `ByteString` envelopes with standard base64 in `"value"`.
 * **Engine:** The engine advertises `accepts_byte_string: true` in `Handshake`. For custom resource RPCs (`Check`, `Diff`, `Create`, `Read`, `Update`, `Delete`), the engine MUST reject sending non-UTF-8 strings to any provider that did not negotiate `accepts_byte_string: true`.
+* **Provider:** Providers advertising `accepts_byte_string: true` MUST decode `ByteString` envelopes (and MAY emit them when the engine advertises `accepts_byte_string: true`). Providers that do not advertise `accepts_byte_string: true` MUST NOT emit `ByteString` envelopes.
 
 ## Identifiers: URNs and Property Paths
 
@@ -176,12 +180,12 @@ Everything after the third `"::"` delimiter is part of `name`. Every URN-bearing
 
 ## Per-RPC Wire Filtering Matrix (Current Engine Behavior)
 
-The table below summarizes the exact filtering options the engine applies in `pkg/resource/plugin/provider_plugin.go` for the core v1 RPCs (`P.sec` = `accept_secrets`, `P.res` = `accept_resources`, `P.noUTF8` = `!accepts_byte_string`):
+The table below summarizes the exact filtering options the engine applies in `pkg/resource/plugin/provider_plugin.go` for the core v1 RPCs (`P.sec` = `accept_secrets`, `P.res` = `accept_resources`, `P.noUTF8` = `!accepts_byte_string`; all core RPCs below also leave `KeepDependencies: false`, stripping output dependency metadata by default):
 
 | RPC | Direction & Fields | KeepUnknowns | RejectUnknowns | KeepSecrets | KeepResources | ElideAssets | RejectNonUTF8 |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| `CheckConfig` / `CheckConfig2` | Send `olds`, `news` | `true` (via Registry) | `false` | `false` | `false` | `false` | `false` |
-| `CheckConfig` / `CheckConfig2` | Recv `inputs` | `allowUnknowns` | `!allowUnknowns` | `true` | `true` | `false` | `false` |
+| `CheckConfig2` / `CheckConfig` | Send `old_inputs`/`olds`, `new_inputs`/`news` | `allowUnknowns` (`true` via Registry) | `false` | `false` | `false` | `false` | `false` |
+| `CheckConfig2` / `CheckConfig` | Recv `inputs` | `allowUnknowns` | `!allowUnknowns` | `true` | `true` | `false` | `false` |
 | `DiffConfig` | Send `old_inputs`, `olds`, `news` | `true` | `false` | `false` | `false` | `false` | `false` |
 | `Configure` | Send `args` | `true` | `false` | `true` | `true` | `false` | `false` |
 | `Check` | Send `olds`, `news`, `old_outputs` | `preview` | `false` | `P.sec` | `P.res` | `false` | `P.noUTF8` |

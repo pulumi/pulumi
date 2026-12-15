@@ -124,6 +124,20 @@ func (p *Provider) Check(
 		})
 	}
 
+	// Validate optional "tag" (string) and "content" (Asset) when present and non-null.
+	if tag, ok := checked["tag"]; ok && !tag.IsNull() && !validateKnownString(tag) {
+		failures = append(failures, &pulumirpc.CheckFailure{
+			Property: "tag",
+			Reason:   `"tag" must be a string`,
+		})
+	}
+	if content, ok := checked["content"]; ok && !content.IsNull() && !content.IsComputed() && !content.IsAsset() {
+		failures = append(failures, &pulumirpc.CheckFailure{
+			Property: "content",
+			Reason:   `"content" must be an Asset`,
+		})
+	}
+
 	return &pulumirpc.CheckResponse{
 		Inputs:   propertyrpc.Marshal(property.NewMap(checked)),
 		Failures: failures,
@@ -149,6 +163,7 @@ func (p *Provider) Diff(
 	var diffs, replaces []string
 
 	for _, prop := range []string{"key", "value", "tag", "content"} {
+		// kv:index:Item has flat top-level keys; providers with nested schemas should parse PropertyPath.
 		if slices.Contains(req.GetIgnoreChanges(), prop) {
 			continue
 		}
@@ -166,8 +181,10 @@ func (p *Provider) Diff(
 			}
 		}
 
-		// "key" is immutable on the backend and requires replacement; other fields update in place.
-		isReplace := prop == "key"
+		// "key" is immutable on the backend and requires replacement when its physical value
+		// changes; a secret-annotation-only toggle on the same key updates in place.
+		isReplace := prop == "key" &&
+			(!hasOld || !hasNew || !oldVal.WithSecret(false).Equals(newVal.WithSecret(false)))
 		kind := propertyDiffKind(hasOld, hasNew, isReplace)
 		detailed[prop] = &pulumirpc.PropertyDiff{Kind: kind}
 		diffs = append(diffs, prop)
@@ -317,7 +334,8 @@ func (p *Provider) Read(
 	}
 	if rec.ContentHash != "" {
 		// Return the elided Asset envelope by hash; the engine restores literal
-		// asset contents from prior state when the hash matches.
+		// asset contents from prior state when the hash matches (real providers
+		// returning newly imported or out-of-band changed content emit a full Asset).
 		inputs["content"] = property.New(&asset.Asset{Hash: rec.ContentHash}).WithSecret(rec.ContentSecret)
 	}
 

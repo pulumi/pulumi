@@ -37,6 +37,7 @@ import (
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/sig"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/diagtest"
@@ -298,9 +299,6 @@ func serveRefProvider(t *testing.T, srv pulumirpc.ResourceProviderServer) (plugi
 		nil, false, nil, nil, nil, nil, nil,
 	)
 	if err != nil {
-		_ = conn.Close()
-		close(stop)
-		<-handle.Done
 		return nil, err
 	}
 	t.Cleanup(func() {
@@ -336,6 +334,18 @@ func findItemState(t *testing.T, snap *deploy.Snapshot) *pkgresource.State {
 	return nil
 }
 
+func findProviderState(t *testing.T, snap *deploy.Snapshot) *pkgresource.State {
+	t.Helper()
+	require.NotNil(t, snap)
+	for _, r := range snap.Resources {
+		if !r.Delete && r.Type == providers.MakeProviderType("kv") {
+			return r
+		}
+	}
+	require.Fail(t, "kv provider not found in snapshot")
+	return nil
+}
+
 // Verifies Handshake, GetPluginInfo, GetSchema, CheckConfig2, and Configure behavior
 // against the reference kv provider.
 func TestProviderLifecycleBootstrapAndConfigure(t *testing.T) {
@@ -345,7 +355,8 @@ func TestProviderLifecycleBootstrapAndConfigure(t *testing.T) {
 	prov := refprovider.New(store)
 	rec := &recordingServer{ResourceProviderServer: prov}
 
-	// Verify GetPluginInfo and GetSchema over real loopback gRPC and validate the schema via BindSpec.
+	// Isolated RPC test for GetPluginInfo and GetSchema over loopback gRPC (does not
+	// exercise full host startup Handshake ordering), validating the schema via BindSpec.
 	metaRec := &recordingServer{ResourceProviderServer: refprovider.New(store)}
 	metaClient, err := serveRefProvider(t, metaRec)
 	require.NoError(t, err)
@@ -407,6 +418,28 @@ func TestProviderLifecycleBootstrapAndConfigure(t *testing.T) {
 	assert.Equal(t, "default/item-1", string(item.ID))
 	assert.Equal(t, resource.NewProperty("default"), item.Outputs["namespace"])
 	assert.Equal(t, resource.NewProperty("hello"), item.Outputs["value"])
+
+	// Plain (non-secret) apiToken input must still be marked secret by CheckConfig2 so
+	// provider state and ConfigureRequest.args do not persist or receive plaintext credentials.
+	plainRec := &recordingServer{ResourceProviderServer: refprovider.New(refprovider.NewStore())}
+	plainSnap, _, err := runKVProgram(
+		t, nil, false,
+		func() pulumirpc.ResourceProviderServer { return plainRec },
+		property.NewMap(map[string]property.Value{
+			"apiToken": property.New("plain-token"),
+		}),
+		"hello",
+	)
+	require.NoError(t, err)
+	plainProv := findProviderState(t, plainSnap)
+	assert.True(t, plainProv.Inputs["apiToken"].IsSecret(), "CheckConfig2 must mark apiToken secret in inputs")
+	assert.True(t, plainProv.Outputs["apiToken"].IsSecret(), "CheckConfig2 must mark apiToken secret in outputs")
+	plainCfgReqs := plainRec.getConfigureReqs()
+	require.Len(t, plainCfgReqs, 1)
+	assert.Equal(t, map[string]any{
+		sig.Key: sig.Secret,
+		"value": "plain-token",
+	}, plainCfgReqs[0].GetArgs().AsMap()["apiToken"])
 }
 
 // Verifies CheckConfig2 failures abort provider registration before Configure.
@@ -443,6 +476,7 @@ func TestProviderLifecycleDiffConfigManagementBoundary(t *testing.T) {
 		"apiToken":  property.New("tok-1").WithSecret(true),
 	}), "v1")
 	require.NoError(t, err)
+	prov1 := findProviderState(t, snap1)
 	item1 := findItemState(t, snap1)
 	assert.Equal(t, "ns-a/item-1", string(item1.ID))
 
@@ -452,7 +486,9 @@ func TestProviderLifecycleDiffConfigManagementBoundary(t *testing.T) {
 		"apiToken":  property.New("tok-2").WithSecret(true),
 	}), "v1")
 	require.NoError(t, err)
+	prov2 := findProviderState(t, snap2)
 	item2 := findItemState(t, snap2)
+	assert.Equal(t, prov1.ID, prov2.ID, "credential rotation must update provider in place")
 	assert.Equal(t, item1.ID, item2.ID, "credential rotation must not replace managed resources")
 
 	// Step 3: Change namespace (new management boundary) -> provider AND itemA are replaced.
@@ -461,10 +497,14 @@ func TestProviderLifecycleDiffConfigManagementBoundary(t *testing.T) {
 		"apiToken":  property.New("tok-2").WithSecret(true),
 	}), "v1")
 	require.NoError(t, err)
+	prov3 := findProviderState(t, snap3)
 	item3 := findItemState(t, snap3)
+	assert.NotEqual(t, prov2.ID, prov3.ID, "management-boundary change must replace provider")
 	assert.NotEqual(t, item2.ID, item3.ID, "management-boundary change must replace managed resources")
 	assert.Equal(t, "ns-b/item-2", string(item3.ID))
 	assert.Equal(t, resource.NewProperty("ns-b"), item3.Outputs["namespace"])
+	_, oldStillExists := store.GetItem("ns-a", "ns-a/item-1")
+	assert.False(t, oldStillExists, "replaced item must be deleted from old namespace")
 }
 
 // Verifies ConfigureErrorMissingKeys details are formatted with the Pulumi config key name.

@@ -14,7 +14,8 @@ spawn process & read TCP port from stdout
   -> CheckConfig2 (fallback: CheckConfig)      [when inputs come from program]
   -> DiffConfig                                [when updating an existing provider resource]
   -> Configure                                 [skipped if any non-"version" input is unknown]
-  -> Resource / Function RPCs (Check, Diff, Create, Read, Update, Delete, ...)
+  -> Resource / Function RPCs (Check, Diff, Create, Read, Update, Delete, ...;
+       CBD provider replacement may also call DiffConfig on the configured new provider)
   -> Cancel
   -> Close (gRPC close + process termination)
 ```
@@ -57,7 +58,7 @@ spawn process & read TCP port from stdout
 * *(Compatibility with older engines)* Providers targeting pre-`Handshake` engines MUST return matching values for `acceptSecrets`, `acceptResources`, `acceptOutputs`, `supports_autonaming_configuration`, and `supportsPreview: true` in `ConfigureResponse`. Providers targeting only `Handshake`-capable engines MAY omit those fields (see [Legacy Compatibility](./legacy-compatibility.md#1-pre-handshake-capability-negotiation)).
 
 > [!NOTE]
-> **Current proto divergence ([OQ-02](./open-questions.md#oq-02)):** `proto/pulumi/provider.proto` comments currently state unconditionally that `ConfigureResponse` flags *must* match `Handshake` (and `supportsPreview` *must* be `true`), even though modern engines ignore `ConfigureResponse` once `Handshake` succeeds.
+> **Current proto divergence ([OQ-02](./open-questions.md#oq-02)):** `proto/pulumi/provider.proto` comments currently state unconditionally that `Handshake`-implementing providers *must* support and return `true` for `acceptSecrets` and `acceptResources`, and that `ConfigureResponse` flags *must* match `Handshake` (with `supportsPreview: true`), even though modern engines accept `false` in `Handshake` and ignore `ConfigureResponse` capability flags once `Handshake` succeeds.
 
 ### Example
 
@@ -78,7 +79,7 @@ func (p *Provider) Handshake(
 
 ### Engine
 
-* After `Handshake`, the host calls `GetPluginInfo`. If `GetPluginInfo` fails, the host sends `Cancel` (5s timeout) and closes the provider.
+* After `Handshake`, the host calls `GetPluginInfo` (except for Git plugins with an explicit override version, where the client satisfies `GetPluginInfo` locally without a wire RPC). If `GetPluginInfo` fails, the host sends `Cancel` (5s timeout) and closes the provider.
 
 ### Provider
 
@@ -190,22 +191,26 @@ func (p *Provider) CheckConfig2(
 		})
 	}
 
-	// Report invalid or expired credentials as structured CheckConfigFailure values.
+	// Report invalid or expired credentials as structured CheckConfigFailure values,
+	// and ensure schema-secret credentials are marked secret in checked config.
 	if tok, ok := checked["apiToken"]; ok && !tok.IsNull() && !tok.IsComputed() {
 		if !tok.IsString() {
 			failures = append(failures, &pulumirpc.CheckConfigFailure{
 				Property: "apiToken",
 				Reason:   "apiToken must be a string",
 			})
-		} else if tok.AsString() == "expired" {
-			failures = append(failures, &pulumirpc.CheckConfigFailure{
-				Property: "apiToken",
-				Reason:   "apiToken has expired; refresh your credentials",
-				Hint: &pulumirpc.Hint{
-					Kind:    pulumirpc.Hint_DYNAMIC_CREDENTIALS,
-					Message: "Use short-lived credentials to avoid expired API tokens.",
-				},
-			})
+		} else {
+			checked["apiToken"] = tok.WithSecret(true)
+			if tok.AsString() == "expired" {
+				failures = append(failures, &pulumirpc.CheckConfigFailure{
+					Property: "apiToken",
+					Reason:   "apiToken has expired; refresh your credentials",
+					Hint: &pulumirpc.Hint{
+						Kind:    pulumirpc.Hint_DYNAMIC_CREDENTIALS,
+						Message: "Use short-lived credentials to avoid expired API tokens.",
+					},
+				})
+			}
 		}
 	}
 
@@ -225,7 +230,9 @@ func (p *Provider) CheckConfig2(
 
 * The engine calls `DiffConfig` with `urn`, `name`, `type`, `old_inputs` (prior checked config), `olds` (prior provider outputs), `news` (new checked config), and `ignoreChanges`. `id` is empty. Unknowns are preserved; secrets and resource references are stripped.
 * *(Legacy)* If `DiffConfig` returns `codes.Unimplemented` or `DiffChanges.DIFF_UNKNOWN` (with no replacement keys), the engine computes equality locally (`oldOutputs == filteredNewInputs`) and treats differences as in-place updates.
-* If `DiffConfig` indicates replacement (either via non-empty `replaces` or any `*_REPLACE` entry in `detailedDiff`), the engine schedules replacement of the provider resource and **every custom resource managed by that provider**.
+* If `DiffConfig` indicates replacement (either via non-empty `replaces` or any `*_REPLACE` entry in `detailedDiff`), the engine schedules replacement of the provider resource:
+  * Under **delete-before-replace (DBR)**, the engine unconditionally replaces every managed custom resource referencing that provider.
+  * Under **create-before-delete (CBD)**, after creating and configuring the new provider instance, the engine evaluates each dependent resource whose provider reference changed (skipping aliased providers) by calling `DiffConfig` **on the already-configured new provider** with the old and new provider configurations, replacing that resource if `DiffConfig` indicates replacement. Providers MUST therefore handle `DiffConfig` both before and after `Configure`.
 
 ### Provider
 
@@ -302,7 +309,7 @@ func (p *Provider) DiffConfig(
   * `id`, `urn`, `name`, `type` (when `configure_with_urn: true`).
 
 > [!NOTE]
-> **Current engine divergence ([OQ-15](./open-questions.md#oq-15)):** Constructing deprecated `variables` via `removeSecrets` currently panics if a `ResourceReference` is present in configuration inputs.
+> **Current engine divergence ([OQ-07](./open-questions.md#oq-07), [OQ-11](./open-questions.md#oq-11), [OQ-15](./open-questions.md#oq-15)):** Constructing deprecated `variables` via `removeSecrets` currently panics if a `ResourceReference` is present in configuration inputs (`OQ-15`). Additionally, provider `Same` steps currently configure the live provider with `old.Inputs` while writing `new.Inputs` to state (`OQ-07`), and CLI `pulumi import` configures newly registered providers with pre-`CheckConfig` inputs (`OQ-11`).
 * If `Configure` fails with gRPC error details containing `pulumirpc.ConfigureErrorMissingKeys`, the engine formats each `MissingKey` into an actionable missing-config error referencing the Pulumi config key name.
 * **Unknown-config short-circuit:** If *any* non-`"version"` configuration input contains an `Unknown` value (typically during `preview` when provider config depends on a not-yet-created resource), the engine **MUST NOT call `Configure`**. Instead, it marks the provider as having unknown configuration:
   * Subsequent `Check` calls skip the RPC and return `news` unchanged.
@@ -314,7 +321,7 @@ func (p *Provider) DiffConfig(
 ### Provider
 
 * Providers MUST read configuration from `ConfigureRequest.args` (not the deprecated `variables` map) and MUST handle `Secret` envelopes inside `args` even if they do not set `accept_secrets: true`.
-* If required configuration keys are missing, the provider SHOULD return a gRPC error with `ConfigureErrorMissingKeys` details using **Pulumi schema key names** (not upstream/internal names).
+* If required configuration keys are missing, the provider SHOULD return a gRPC error with `ConfigureErrorMissingKeys` details using **Pulumi config key names** (`<pkg>:<key>`, e.g. `kv:apiToken`, matching `pulumi config set <name> <value>` — not upstream/internal names).
 * Providers MAY assume at most one `Configure` call per provider process instance.
 
 ### Example
@@ -348,8 +355,13 @@ func (p *Provider) Configure(
 	}
 
 	ns := "default"
-	if v, hasNS := args.GetOk("namespace"); hasNS && v.IsString() && v.AsString() != "" {
-		ns = v.AsString()
+	if v, hasNS := args.GetOk("namespace"); hasNS {
+		if v.IsSecret() {
+			return nil, status.Error(codes.InvalidArgument, "namespace is a resource ID prefix and must not be secret")
+		}
+		if v.IsString() && v.AsString() != "" {
+			ns = v.AsString()
+		}
 	}
 
 	p.mu.Lock()

@@ -166,7 +166,7 @@ func TestResourceLifecycleCreateAndDeterministicCheck(t *testing.T) {
 	require.Len(t, checkReqs, 1)
 	require.NotNil(t, checkReqs[0].GetOlds(), "initial Check must send an empty Struct{}, not nil")
 	assert.Empty(t, checkReqs[0].GetOlds().AsMap())
-	require.NotNil(t, checkReqs[0].GetOldOutputs(), "initial Check must send an empty Struct{}, not nil")
+	// Ideal contract omits old_outputs (nil) on create; current engine sends empty Struct{} (OQ-22).
 	assert.Empty(t, checkReqs[0].GetOldOutputs().AsMap())
 	seed := checkReqs[0].GetRandomSeed()
 	require.Len(t, seed, 32)
@@ -267,7 +267,7 @@ func TestResourceLifecycleReplaceDoubleCheck(t *testing.T) {
 	assert.Equal(t, "t1", checkReqs[0].GetNews().AsMap()["tag"])
 	require.NotNil(t, checkReqs[1].GetOlds(), "replacement re-Check must send an empty Struct{}, not nil")
 	assert.Empty(t, checkReqs[1].GetOlds().AsMap())
-	require.NotNil(t, checkReqs[1].GetOldOutputs(), "replacement re-Check must send an empty Struct{}, not nil")
+	// Ideal contract omits old_outputs (nil) on replace; current engine sends empty Struct{} (OQ-22).
 	assert.Empty(t, checkReqs[1].GetOldOutputs().AsMap())
 	assert.Equal(t, "t2", checkReqs[1].GetNews().AsMap()["tag"], "replacement re-Check must receive raw inputs")
 
@@ -487,4 +487,63 @@ func TestResourceLifecycleRefreshPreservesSecretKeyAndAsset(t *testing.T) {
 	)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Handshake", "CheckConfig2", "DiffConfig", "Configure", "Check", "Diff"}, recUp.rpcNames())
+}
+
+// Verifies toggling secrecy on an unchanged immutable key updates in place rather than replacing,
+// and that invalid optional input types (tag, content) are rejected by Check.
+func TestResourceLifecycleSecretKeyToggleAndOptionalValidation(t *testing.T) {
+	t.Parallel()
+
+	store := refprovider.NewStore()
+	snap1, _, err := runKVItem(t, nil, false,
+		func() pulumirpc.ResourceProviderServer { return refprovider.New(store) },
+		defaultKVConfig(),
+		itemOpts{
+			inputs: property.NewMap(map[string]property.Value{
+				"key":   property.New("k1"),
+				"value": property.New("v1"),
+			}),
+		},
+	)
+	require.NoError(t, err)
+	id1 := findItemState(t, snap1).ID
+
+	// Wrapping the same physical key in a secret updates in place without replacing the item.
+	rec := &recordingServer{ResourceProviderServer: refprovider.New(store)}
+	snap2, _, err := runKVItem(t, snap1, false,
+		func() pulumirpc.ResourceProviderServer { return rec },
+		defaultKVConfig(),
+		itemOpts{
+			inputs: property.NewMap(map[string]property.Value{
+				"key":   property.New("k1").WithSecret(true),
+				"value": property.New("v1"),
+			}),
+		},
+	)
+	require.NoError(t, err)
+	assert.Equal(t, []string{
+		"Handshake", "CheckConfig2", "DiffConfig", "Configure", "Check", "Diff", "Update",
+	}, rec.rpcNames())
+	item2 := findItemState(t, snap2)
+	assert.Equal(t, id1, item2.ID, "secret-annotation toggle on unchanged key must not replace resource")
+	assert.True(t, item2.Outputs["key"].IsSecret())
+
+	// Invalid optional tag and content types must fail Check before Create.
+	recBad := &recordingServer{ResourceProviderServer: refprovider.New(refprovider.NewStore())}
+	_, diags, err := runKVItem(t, nil, false,
+		func() pulumirpc.ResourceProviderServer { return recBad },
+		defaultKVConfig(),
+		itemOpts{
+			inputs: property.NewMap(map[string]property.Value{
+				"value":   property.New("v1"),
+				"tag":     property.New(42.0),
+				"content": property.New("not-an-asset"),
+			}),
+		},
+	)
+	require.ErrorContains(t, err, "BAIL")
+	joined := strings.Join(diags, "\n")
+	assert.Contains(t, joined, `"tag" must be a string`)
+	assert.Contains(t, joined, `"content" must be an Asset`)
+	assert.Equal(t, []string{"Handshake", "CheckConfig2", "Configure", "Check"}, recBad.rpcNames())
 }

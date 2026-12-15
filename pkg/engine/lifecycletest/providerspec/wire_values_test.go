@@ -38,9 +38,9 @@ func TestWireNullAndSecretRoundtrip(t *testing.T) {
 		defaultKVConfig(),
 		itemOpts{
 			inputs: property.NewMap(map[string]property.Value{
-				"value":     property.New("top-secret").WithSecret(true),
-				"tag":       property.Value{}.WithSecret(true),
-				"plainNull": {},
+				"value":   property.New("top-secret").WithSecret(true),
+				"tag":     property.Value{}.WithSecret(true),
+				"content": {},
 			}),
 		},
 	)
@@ -54,7 +54,7 @@ func TestWireNullAndSecretRoundtrip(t *testing.T) {
 	checkNews := checkReqs[0].GetNews().AsMap()
 	assert.Equal(t, wantSecretVal, checkNews["value"])
 	assert.Equal(t, wantSecretNull, checkNews["tag"])
-	val, hasPlainNull := checkNews["plainNull"]
+	val, hasPlainNull := checkNews["content"]
 	assert.True(t, hasPlainNull)
 	assert.Nil(t, val)
 
@@ -63,11 +63,18 @@ func TestWireNullAndSecretRoundtrip(t *testing.T) {
 	createProps := createReqs[0].GetProperties().AsMap()
 	assert.Equal(t, wantSecretVal, createProps["value"])
 	assert.Equal(t, wantSecretNull, createProps["tag"])
+	createNullVal, hasCreatePlainNull := createProps["content"]
+	assert.True(t, hasCreatePlainNull)
+	assert.Nil(t, createNullVal)
 
 	item := findItemState(t, snap)
 	assert.True(t, item.Outputs["value"].IsSecret())
 	assert.True(t, item.Outputs["tag"].IsSecret())
 	assert.True(t, item.Outputs["tag"].SecretValue().Element.IsNull())
+	plainOut, hasPlainOut := item.Outputs["content"]
+	require.True(t, hasPlainOut)
+	assert.False(t, plainOut.IsSecret())
+	assert.True(t, plainOut.IsNull())
 }
 
 // Verifies Unknown values pass through Check and Create(preview=true), and that
@@ -143,12 +150,18 @@ func TestWireAssetElisionOnDiffAndUpdate(t *testing.T) {
 	assert.Equal(t, []string{"Handshake", "CheckConfig2", "DiffConfig", "Configure", "Check", "Diff"}, recSame.rpcNames())
 	diffReqs := recSame.getDiffReqs()
 	require.Len(t, diffReqs, 1)
-	diffContent, ok := diffReqs[0].GetNews().AsMap()["content"].(map[string]any)
-	require.True(t, ok)
-	assert.Equal(t, a1.Hash, diffContent["hash"])
-	assert.NotContains(t, diffContent, "text", "Diff must elide literal asset text")
+	for name, fields := range map[string]map[string]any{
+		"Diff.olds":       diffReqs[0].GetOlds().AsMap(),
+		"Diff.old_inputs": diffReqs[0].GetOldInputs().AsMap(),
+		"Diff.news":       diffReqs[0].GetNews().AsMap(),
+	} {
+		diffContent, ok := fields["content"].(map[string]any)
+		require.True(t, ok, "%s must contain asset envelope", name)
+		assert.Equal(t, a1.Hash, diffContent["hash"], "%s must carry asset hash", name)
+		assert.NotContains(t, diffContent, "text", "%s must elide literal asset text", name)
+	}
 
-	// Third update with changed asset a2: Update.olds is elided, Update.news carries literal text.
+	// Third update with changed asset a2: Update.olds/old_inputs are elided, Update.news carries literal text.
 	recUpd := &recordingServer{ResourceProviderServer: refprovider.New(store)}
 	_, _, err = runKVItem(t, snap1, false,
 		func() pulumirpc.ResourceProviderServer { return recUpd },
@@ -163,9 +176,15 @@ func TestWireAssetElisionOnDiffAndUpdate(t *testing.T) {
 	require.NoError(t, err)
 	updateReqs := recUpd.getUpdateReqs()
 	require.Len(t, updateReqs, 1)
-	updOldContent, ok := updateReqs[0].GetOlds().AsMap()["content"].(map[string]any)
-	require.True(t, ok)
-	assert.NotContains(t, updOldContent, "text", "Update.olds must elide literal asset text")
+	for name, fields := range map[string]map[string]any{
+		"Update.olds":       updateReqs[0].GetOlds().AsMap(),
+		"Update.old_inputs": updateReqs[0].GetOldInputs().AsMap(),
+	} {
+		updOldContent, ok := fields["content"].(map[string]any)
+		require.True(t, ok, "%s must contain asset envelope", name)
+		assert.Equal(t, a1.Hash, updOldContent["hash"], "%s must carry asset hash", name)
+		assert.NotContains(t, updOldContent, "text", "%s must elide literal asset text", name)
+	}
 	updNewContent, ok := updateReqs[0].GetNews().AsMap()["content"].(map[string]any)
 	require.True(t, ok)
 	assert.Equal(t, "hello-v2", updNewContent["text"], "Update.news must include full asset text")

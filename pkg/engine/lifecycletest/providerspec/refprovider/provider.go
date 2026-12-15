@@ -180,22 +180,26 @@ func (p *Provider) CheckConfig2(
 		})
 	}
 
-	// Report invalid or expired credentials as structured CheckConfigFailure values.
+	// Report invalid or expired credentials as structured CheckConfigFailure values,
+	// and ensure schema-secret credentials are marked secret in checked config.
 	if tok, ok := checked["apiToken"]; ok && !tok.IsNull() && !tok.IsComputed() {
 		if !tok.IsString() {
 			failures = append(failures, &pulumirpc.CheckConfigFailure{
 				Property: "apiToken",
 				Reason:   "apiToken must be a string",
 			})
-		} else if tok.AsString() == "expired" {
-			failures = append(failures, &pulumirpc.CheckConfigFailure{
-				Property: "apiToken",
-				Reason:   "apiToken has expired; refresh your credentials",
-				Hint: &pulumirpc.Hint{
-					Kind:    pulumirpc.Hint_DYNAMIC_CREDENTIALS,
-					Message: "Use short-lived credentials to avoid expired API tokens.",
-				},
-			})
+		} else {
+			checked["apiToken"] = tok.WithSecret(true)
+			if tok.AsString() == "expired" {
+				failures = append(failures, &pulumirpc.CheckConfigFailure{
+					Property: "apiToken",
+					Reason:   "apiToken has expired; refresh your credentials",
+					Hint: &pulumirpc.Hint{
+						Kind:    pulumirpc.Hint_DYNAMIC_CREDENTIALS,
+						Message: "Use short-lived credentials to avoid expired API tokens.",
+					},
+				})
+			}
 		}
 	}
 
@@ -338,8 +342,13 @@ func (p *Provider) Configure(
 	}
 
 	ns := "default"
-	if v, hasNS := args.GetOk("namespace"); hasNS && v.IsString() && v.AsString() != "" {
-		ns = v.AsString()
+	if v, hasNS := args.GetOk("namespace"); hasNS {
+		if v.IsSecret() {
+			return nil, status.Error(codes.InvalidArgument, "namespace is a resource ID prefix and must not be secret")
+		}
+		if v.IsString() && v.AsString() != "" {
+			ns = v.AsString()
+		}
 	}
 
 	p.mu.Lock()

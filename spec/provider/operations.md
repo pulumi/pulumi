@@ -28,7 +28,7 @@ When `Diff` indicates replacement (or replacement is forced externally):
 
 ## 4. `refresh`
 
-* For each managed custom resource in state, the engine calls `Read(id=old.ID, inputs=old.Inputs, properties=old.Outputs)`.
+* For each managed custom resource in state (skipping `PendingReplacement` resources as well as provider and component resources), the engine calls `Read(id=old.ID, inputs=old.Inputs, properties=old.Outputs)`.
 * If `Read` returns empty `id` (`""`) or `properties == nil`, the engine marks the resource deleted from state without calling `Diff` or `Delete`.
 * Otherwise (unless `UseLegacyRefreshDiff` is set or the resource is external), the engine calls `Diff` with **inverted polarity**:
   * `old_inputs = refreshed.Inputs` (or `old.Inputs` if `Read` returned nil inputs)
@@ -47,8 +47,8 @@ Pulumi has two import flows with distinct RPC sequences:
 * **CLI `pulumi import`:** For standard ID-only imports, calls `Read(id=importID, properties={}, inputs=nil)` -> `Check(olds=read.Inputs, news=read.Inputs, old_outputs={})`. If the import file supplies full resource outputs, `Read` is skipped; if it supplies inputs, those inputs are merged into `read.Inputs` before `Check`. `Diff` is **not** called; `Check` failures emit warnings only, and `CheckResponse.inputs` is not applied (see [open-questions.md](./open-questions.md#oq-11)).
 * **Program-level `import` (`import` resource option):** Calls `Read(id=importID, properties={}, inputs=nil)` -> `Check(olds=read.Inputs, old_outputs=read.Outputs, news=ignoreChanges(goal.Properties))` -> `Diff(old_inputs=read.Inputs, olds=read.Outputs, news=checkedGoalInputs)`.
   * If `DIFF_NONE` (and no `initErrors`), import succeeds with no further RPCs.
-  * If `DIFF_SOME` without replace (or `initErrors` from `Read`), the engine follows up with an in-place `Update`.
-  * If `DIFF_SOME` requires replacement, non-preview `up` fails (preview warns).
+  * If `DIFF_SOME` requires replacement — including when `initErrors` from `Read` triggers replacement because `replaceOnChanges` matches `#initerror` — non-preview `up` fails (preview warns), because a resource specifying `import` cannot be replaced.
+  * Otherwise, if `DIFF_SOME` without replace (or `initErrors` from `Read`), the engine follows up with an in-place `Update`.
 
 ## 6. External Resource Read (`Resource.get`)
 
