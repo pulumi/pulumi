@@ -68,7 +68,7 @@ def _base_flag(flag: Mapping[str, Any]) -> Dict[str, Any]:
     Strip omit/preset fields from a flag so that override information doesn't
     leak from parent to child via inheritance.
     """
-    return {k: v for k, v in flag.items() if k not in ("omit", "preset", "presetUnless")}
+    return {k: v for k, v in flag.items() if k not in ("omit", "preset")}
 
 
 # Keyword arguments lifted from ``BaseOptions`` that every generated method
@@ -536,18 +536,7 @@ def _emit_preset_flag(body: List[ast.stmt], flag: Mapping[str, Any]) -> None:
     if not append_stmts:
         return
 
-    if "presetUnless" in flag:
-        body.append(
-            ast.If(
-                test=ast.UnaryOp(
-                    op=ast.Not(),
-                    operand=ast.Name(id=_snake_case(flag["presetUnless"]), ctx=ast.Load()),
-                ),
-                body=append_stmts,
-                orelse=[],
-            )
-        )
-    elif not is_omitted:
+    if not is_omitted:
         # Wrap in: if <opt_name> is None:
         # Only emit the preset when the user did not explicitly pass a value.
         opt_name = _snake_case(flag_name)

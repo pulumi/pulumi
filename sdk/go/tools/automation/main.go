@@ -313,7 +313,6 @@ func walkStructure(node Structure, breadcrumbs []string, inherited map[string]Fl
 		for k, v := range flags {
 			v.Omit = false
 			v.Preset = nil
-			v.PresetUnless = ""
 			childInherited[k] = v
 		}
 
@@ -899,7 +898,6 @@ func walkCommands(
 		for k, v := range flags {
 			v.Omit = false
 			v.Preset = nil
-			v.PresetUnless = ""
 			childInherited[k] = v
 		}
 
@@ -1083,10 +1081,6 @@ func renderPreset(flag Flag) (string, error) {
 	valueSnippet, err := renderPresetAppend(flag)
 	if err != nil {
 		return "", err
-	}
-	if flag.PresetUnless != "" && valueSnippet != "" {
-		return fmt.Sprintf("if !o.%s {\n\t%s\n}",
-			toGoCamel(flag.PresetUnless), strings.ReplaceAll(valueSnippet, "\n", "\n\t")), nil
 	}
 	if flag.Omit {
 		return valueSnippet, nil

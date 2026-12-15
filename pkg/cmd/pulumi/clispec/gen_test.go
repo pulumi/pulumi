@@ -43,16 +43,3 @@ func TestExcludeMenuWithoutPropagateKeepsSubcommands(t *testing.T) {
 
 	assert.Nil(t, build(true))
 }
-
-func TestPresetUnlessOverridesInheritedPreset(t *testing.T) {
-	t.Parallel()
-
-	omit := true
-	overrides := &Overrides{Scopes: []OverridesScope{
-		{Path: []string{}, Propagate: true, Flags: map[string]FlagRule{"yes": {Omit: &omit, Preset: true}}},
-		{Path: []string{"destroy"}, Flags: map[string]FlagRule{"yes": {PresetUnless: "preview-only"}}},
-	}}
-
-	flags := applyOverrides(map[string]Flag{"yes": {Name: "yes"}}, nil, overrides, []string{"destroy"})
-	assert.Equal(t, Flag{Name: "yes", Omit: true, Preset: true, PresetUnless: "preview-only"}, flags["yes"])
-}

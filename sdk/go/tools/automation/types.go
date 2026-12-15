@@ -45,10 +45,6 @@ type Flag struct {
 	// exposed on the Options struct (Omit == false), the preset is only
 	// applied when the user has not set the field.
 	Preset *PresetValue `json:"preset,omitempty"`
-
-	// PresetUnless names a boolean flag of the same command that disables
-	// the preset when set.
-	PresetUnless string `json:"presetUnless,omitempty"`
 }
 
 // PresetValue is a sum over the primitive values a preset can take:

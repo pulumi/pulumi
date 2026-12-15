@@ -3664,13 +3664,9 @@ func (a *API) Destroy(
 
 	final := []string{"destroy"}
 
-	if !o.PreviewOnly {
-		final = append(final, "--skip-preview")
-	}
+	final = append(final, "--skip-preview")
 
-	if !o.PreviewOnly {
-		final = append(final, "--yes")
-	}
+	final = append(final, "--yes")
 
 	if o.Client != "" {
 		final = append(final, "--client", fmt.Sprint(o.Client))
@@ -3774,10 +3770,6 @@ func (a *API) Destroy(
 
 	if o.Parallel != 0 {
 		final = append(final, "--parallel", fmt.Sprint(o.Parallel))
-	}
-
-	if o.PreviewOnly {
-		final = append(final, "--preview-only")
 	}
 
 	if o.Profiling != "" {
@@ -10216,13 +10208,9 @@ func (a *API) Import(
 
 	final := []string{"import"}
 
-	if !o.PreviewOnly {
-		final = append(final, "--skip-preview")
-	}
+	final = append(final, "--skip-preview")
 
-	if !o.PreviewOnly {
-		final = append(final, "--yes")
-	}
+	final = append(final, "--yes")
 
 	if o.Color != "" {
 		final = append(final, "--color", fmt.Sprint(o.Color))
@@ -10310,10 +10298,6 @@ func (a *API) Import(
 
 	if o.Parent != "" {
 		final = append(final, "--parent", fmt.Sprint(o.Parent))
-	}
-
-	if o.PreviewOnly {
-		final = append(final, "--preview-only")
 	}
 
 	if o.Profiling != "" {
@@ -14474,13 +14458,9 @@ func (a *API) Refresh(
 
 	final := []string{"refresh"}
 
-	if !o.PreviewOnly {
-		final = append(final, "--skip-preview")
-	}
+	final = append(final, "--skip-preview")
 
-	if !o.PreviewOnly {
-		final = append(final, "--yes")
-	}
+	final = append(final, "--yes")
 
 	if o.ClearPendingCreates {
 		final = append(final, "--clear-pending-creates")
@@ -14588,10 +14568,6 @@ func (a *API) Refresh(
 
 	if o.Parallel != 0 {
 		final = append(final, "--parallel", fmt.Sprint(o.Parallel))
-	}
-
-	if o.PreviewOnly {
-		final = append(final, "--preview-only")
 	}
 
 	if o.Profiling != "" {

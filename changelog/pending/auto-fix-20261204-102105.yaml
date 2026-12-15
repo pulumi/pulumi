@@ -1,4 +1,4 @@
 component: auto
 kind: fix
-body: Fix the `--preview-only` option of the generated `destroy`, `refresh` and `import` commands, which always failed
+body: Remove the `--preview-only` option, which always failed, from the generated `destroy`, `refresh` and `import` commands
 time: 2026-12-04T10:21:05.359341+01:00

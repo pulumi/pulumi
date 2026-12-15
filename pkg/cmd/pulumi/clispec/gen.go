@@ -51,9 +51,6 @@ type Flag struct {
 	// If set, this flag should be preset to this value when invoking the CLI.
 	// The type depends on the flag type: boolean, string, number, or []string.
 	Preset any `json:"preset,omitempty"`
-
-	// If set, names a boolean flag of the same command that disables the preset when passed.
-	PresetUnless string `json:"presetUnless,omitempty"`
 }
 
 // A set of subcommands.
@@ -90,9 +87,8 @@ type Command struct {
 
 // FlagRule describes an override for a single flag.
 type FlagRule struct {
-	Omit         *bool  `json:"omit,omitempty"`
-	Preset       any    `json:"preset,omitempty"`
-	PresetUnless string `json:"presetUnless,omitempty"`
+	Omit   *bool `json:"omit,omitempty"`
+	Preset any   `json:"preset,omitempty"`
 }
 
 // OverridesScope describes overrides for a command path.
@@ -203,9 +199,6 @@ func getMergedRules(overrides *Overrides, commandPath []string) map[string]FlagR
 			if rule.Preset != nil {
 				existing.Preset = rule.Preset
 			}
-			if rule.PresetUnless != "" {
-				existing.PresetUnless = rule.PresetUnless
-			}
 			merged[name] = existing
 		}
 	}
@@ -232,9 +225,6 @@ func applyOverrides(
 			if rule.Preset != nil {
 				flag.Preset = rule.Preset
 			}
-			if rule.PresetUnless != "" {
-				flag.PresetUnless = rule.PresetUnless
-			}
 		}
 		result[name] = flag
 	}
@@ -254,9 +244,6 @@ func applyOverrides(
 		}
 		if rule.Preset != nil {
 			base.Preset = rule.Preset
-		}
-		if rule.PresetUnless != "" {
-			base.PresetUnless = rule.PresetUnless
 		}
 		result[name] = base
 	}

@@ -44,24 +44,24 @@
             "path": ["refresh"],
             "propagate": false,
             "flags": {
-                "yes": { "omit": true, "preset": true, "presetUnless": "preview-only" },
-                "skip-preview": { "omit": true, "preset": true, "presetUnless": "preview-only" }
+                "preview-only": { "omit": true },
+                "skip-preview": { "omit": true, "preset": true }
             }
         },
         {
             "path": ["destroy"],
             "propagate": false,
             "flags": {
-                "yes": { "omit": true, "preset": true, "presetUnless": "preview-only" },
-                "skip-preview": { "omit": true, "preset": true, "presetUnless": "preview-only" }
+                "preview-only": { "omit": true },
+                "skip-preview": { "omit": true, "preset": true }
             }
         },
         {
             "path": ["import"],
             "propagate": false,
             "flags": {
-                "yes": { "omit": true, "preset": true, "presetUnless": "preview-only" },
-                "skip-preview": { "omit": true, "preset": true, "presetUnless": "preview-only" }
+                "preview-only": { "omit": true },
+                "skip-preview": { "omit": true, "preset": true }
             }
         },
         {
