@@ -113,23 +113,15 @@ jobs:
           CACHE_KEY: "matrix-setup"
         run: echo "$CACHE_KEY" > .gocache.tmp
       - name: Setup Go Caching
-        uses: actions/setup-go@v6 # only used by gotestsum
+        uses: actions/setup-go@v6
         with:
-          go-version: '>=1.19.0' # decoupled from version sets, only used by gotestsum
+          go-version: '>=1.19.0' # decoupled from version sets, used for test discovery
           cache: true
           cache-dependency-path: |
             pkg/go.sum
             .gocache.tmp
-      - uses: ./.github/actions/retry
-        with:
-          action: actions/checkout@v6
-          with: |
-            repository: dnephin/gotestsum
-            ref: d09768c81065b404caed0855eb3ab8f11a2a4431
-            path: vendor/gotestsum
-      - run: |
-          cd vendor/gotestsum
-          go install .
+      - name: Test CI matrix partitioning
+        run: python3 -m unittest discover -s scripts -p "test_ci_matrix.py"
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: test-results

@@ -54,6 +54,7 @@
             "path": ["refresh"],
             "propagate": false,
             "flags": {
+                "preview-only": { "omit": true },
                 "skip-preview": { "omit": true, "preset": true },
                 "output": { "omit": true, "preset": "json" },
                 "json": { "omit": true }
@@ -63,6 +64,7 @@
             "path": ["destroy"],
             "propagate": false,
             "flags": {
+                "preview-only": { "omit": true },
                 "skip-preview": { "omit": true, "preset": true },
                 "output": { "omit": true, "preset": "json" },
                 "json": { "omit": true }
@@ -72,6 +74,7 @@
             "path": ["import"],
             "propagate": false,
             "flags": {
+                "preview-only": { "omit": true },
                 "skip-preview": { "omit": true, "preset": true },
                 "output": { "omit": true, "preset": "json" },
                 "json": { "omit": true }

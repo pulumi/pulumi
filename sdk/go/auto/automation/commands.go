@@ -3718,10 +3718,6 @@ func (a *API) Destroy(
 		final = append(final, "--parallel", fmt.Sprint(o.Parallel))
 	}
 
-	if o.PreviewOnly {
-		final = append(final, "--preview-only")
-	}
-
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -10186,10 +10182,6 @@ func (a *API) Import(
 		final = append(final, "--parent", fmt.Sprint(o.Parent))
 	}
 
-	if o.PreviewOnly {
-		final = append(final, "--preview-only")
-	}
-
 	if o.Profiling != "" {
 		final = append(final, "--profiling", fmt.Sprint(o.Profiling))
 	}
@@ -14424,10 +14416,6 @@ func (a *API) Refresh(
 
 	if o.Parallel != 0 {
 		final = append(final, "--parallel", fmt.Sprint(o.Parallel))
-	}
-
-	if o.PreviewOnly {
-		final = append(final, "--preview-only")
 	}
 
 	if o.Profiling != "" {

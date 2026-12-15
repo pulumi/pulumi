@@ -3489,7 +3489,6 @@ class API:
         neo: bool = False,
         override_env: Optional[list[str]] = None,
         parallel: Optional[int] = None,
-        preview_only: bool = False,
         refresh: Optional[str] = None,
         remove: bool = False,
         run_program: bool = False,
@@ -3539,7 +3538,6 @@ class API:
         :param neo: Enable Pulumi Neo's assistance for improved CLI experience and insights (can also be set with PULUMI_NEO environment variable)
         :param override_env: [EXPERIMENTAL] Override an imported environment for this run only, as <env>=<replacement>; repeatable
         :param parallel: Allow P resource operations to run in parallel at once (1 for no parallelism).
-        :param preview_only: Only show a preview of the destroy, but don't perform the destroy itself
         :param refresh: Refresh the state of the stack's resources before this update
         :param remove: Remove the stack and its config file after all resources in the stack have been deleted
         :param run_program: Run the program to determine up-to-date state for providers to destroy resources
@@ -3622,8 +3620,6 @@ class API:
             __flags.extend(["--override-env", str(__item)])
         if parallel is not None:
             __flags.extend(["--parallel", str(parallel)])
-        if preview_only:
-            __flags.append("--preview-only")
         if refresh is not None:
             __flags.extend(["--refresh", str(refresh)])
         if remove:
@@ -10163,7 +10159,6 @@ class API:
         out: Optional[str] = None,
         parallel: Optional[int] = None,
         parent: Optional[str] = None,
-        preview_only: bool = False,
         properties: Optional[list[str]] = None,
         protect: bool = False,
         provider: Optional[str] = None,
@@ -10202,7 +10197,6 @@ class API:
         :param out: The path to the file that will contain the generated resource declarations
         :param parallel: Allow P resource operations to run in parallel at once (1 for no parallelism).
         :param parent: The name and URN of the parent resource in the format name=urn, where name is the variable name of the parent resource
-        :param preview_only: Only show a preview of the import, but don't perform the import itself
         :param properties: The property names to use for the import in the format name1,name2
         :param protect: Allow resources to be imported with protection from deletion enabled
         :param provider: The name and URN of the provider to use for the import in the format name=urn, where name is the variable name for the provider resource
@@ -10270,8 +10264,6 @@ class API:
             __flags.extend(["--parallel", str(parallel)])
         if parent is not None:
             __flags.extend(["--parent", str(parent)])
-        if preview_only:
-            __flags.append("--preview-only")
         for __item in properties or []:
             __flags.extend(["--properties", str(__item)])
         if protect:
@@ -14303,7 +14295,6 @@ class API:
         neo: bool = False,
         override_env: Optional[list[str]] = None,
         parallel: Optional[int] = None,
-        preview_only: bool = False,
         run_program: bool = False,
         show_replacement_steps: bool = False,
         show_sames: bool = False,
@@ -14351,7 +14342,6 @@ class API:
         :param neo: Enable Pulumi Neo's assistance for improved CLI experience and insights (can also be set with PULUMI_NEO environment variable)
         :param override_env: [EXPERIMENTAL] Override an imported environment for this run only, as <env>=<replacement>; repeatable
         :param parallel: Allow P resource operations to run in parallel at once (1 for no parallelism).
-        :param preview_only: Only show a preview of the refresh, but don't perform the refresh itself
         :param run_program: Run the program to determine up-to-date state for providers to refresh resources
         :param show_replacement_steps: Show detailed resource replacement creates and deletes instead of a single step
         :param show_sames: Show resources that needn't be updated because they haven't changed, alongside those that do
@@ -14433,8 +14423,6 @@ class API:
             __flags.extend(["--override-env", str(__item)])
         if parallel is not None:
             __flags.extend(["--parallel", str(parallel)])
-        if preview_only:
-            __flags.append("--preview-only")
         if run_program:
             __flags.append("--run-program")
         if show_replacement_steps:

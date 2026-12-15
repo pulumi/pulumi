@@ -76,8 +76,6 @@ type Options struct {
 	OverrideEnv []string
 	// Allow P resource operations to run in parallel at once (1 for no parallelism).
 	Parallel int
-	// Only show a preview of the destroy, but don't perform the destroy itself
-	PreviewOnly bool
 	// Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
 	Profiling string
 	// Refresh the state of the stack's resources before this update
@@ -302,13 +300,6 @@ func OverrideEnv(v []string) Option {
 func Parallel(v int) Option {
 	return func(o *Options) {
 		o.Parallel = v
-	}
-}
-
-// PreviewOnly returns an Option that sets PreviewOnly.
-func PreviewOnly(v bool) Option {
-	return func(o *Options) {
-		o.PreviewOnly = v
 	}
 }
 
