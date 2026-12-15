@@ -73,7 +73,7 @@ func inspectOptionalString(m property.Map, key string) (val string, present, isN
   * Archive: `"e48ece36-62e2-4504-bad9-02848725956a"`
   * Object: `"dd056dcd-154b-4c76-9bd3-c8f88648b5ff"`
 * When the engine filters out unknown values (i.e., `KeepUnknowns: false` and `RejectUnknowns: false`), unknown map entries are omitted and unknown array elements are replaced with `null` (preserving array indices).
-* On non-preview responses to `Check`, `CheckConfig2`, `Create`, `Update`, and on all responses to `Read`, the engine MUST reject unknown values returned by the provider (`RejectUnknowns: true`).
+* On non-preview responses to `Check`, `CheckConfig2`, `Create`, `Update`, and on all responses to `Read`, the engine MUST reject unknown values returned by the provider (`RejectUnknowns: true`), including any retained `ResourceReference` whose `"id"` is unknown/computed (`""` or an unknown sentinel; component references that omit `"id"` remain valid).
 
 > [!NOTE]
 > **Current engine divergence ([OQ-01](./open-questions.md#oq-01), [OQ-16](./open-questions.md#oq-16)):** `Registry.Check` currently passes `AllowUnknowns: true` on `CheckConfig`/`CheckConfig2` even during non-preview updates, and `FilterProperties` with `KeepResources: true` does not inspect whether a retained `ResourceReference` carries a computed ID.
@@ -95,12 +95,12 @@ func validateKnownString(v property.Value) (ok bool) {
 ## Secrets
 
 * A `Secret` envelope MUST contain a `"value"` key; a `Secret` envelope missing `"value"` is malformed.
-* **Engine (custom resource RPCs):** For `Check`, `Diff`, `Create`, `Read`, `Update`, and `Delete`, the engine MUST send `Secret` envelopes if and only if the provider negotiated `accept_secrets: true`. When `accept_secrets: false`, the engine unwraps secrets before sending and re-annotates matching output keys on `Check`, `Create`, `Read`, and `Update` responses.
-* **Engine (config RPCs):** The current engine ALWAYS unwraps secrets before calling `CheckConfig`/`CheckConfig2` and `DiffConfig` (re-annotating `CheckConfig` outputs from `news`), and ALWAYS preserves secrets in `ConfigureRequest.args` regardless of `Handshake` (see [open-questions.md](./open-questions.md#oq-01)).
+* **Engine (`CheckConfig2`/`CheckConfig`, `DiffConfig`, and custom resource RPCs):** For `CheckConfig2`, `CheckConfig`, `DiffConfig`, `Check`, `Diff`, `Create`, `Read`, `Update`, and `Delete`, the engine MUST send `Secret` envelopes if and only if the provider negotiated `accept_secrets: true` (via `Handshake`, or via `ConfigureResponse` for legacy pre-`Handshake` providers on post-`Configure` RPCs). When `accept_secrets: false` (or prior to `Configure` on a pre-`Handshake` provider), the engine unwraps secrets before sending and re-annotates matching output keys on `CheckConfig2`/`CheckConfig`, `Check`, `Create`, `Read`, and `Update` responses.
+* **Engine (`ConfigureRequest.args`):** Per `proto/pulumi/provider.proto`, the engine preserves `Secret` envelopes in `ConfigureRequest.args` regardless of `Handshake`, and providers MUST handle `Secret` envelopes in `ConfigureRequest.args`.
 
 > [!NOTE]
-> **Current engine divergence ([OQ-15](./open-questions.md#oq-15)):** Although `ConfigureRequest.args` filters with `KeepResources: true`, building the deprecated `ConfigureRequest.variables` map via `removeSecrets` currently panics if a `ResourceReference` reaches `Configure`.
-* **Provider:** A provider advertising `accept_secrets: true` MUST preserve secretness on sensitive inputs that flow into checked inputs or outputs, and MUST wrap any schema-declared or inherently sensitive outputs in a `Secret` envelope.
+> **Current engine divergence ([OQ-01](./open-questions.md#oq-01), [OQ-15](./open-questions.md#oq-15)):** `provider_plugin.go` currently always unwraps secrets and downgrades resource references before calling `CheckConfig`/`CheckConfig2` and `DiffConfig` even when `Handshake` negotiates `accept_secrets: true` and `accept_resources: true` (`OQ-01`). Separately, although `ConfigureRequest.args` filters with `KeepResources: true`, building the deprecated `ConfigureRequest.variables` map via `removeSecrets` currently panics if a `ResourceReference` reaches `Configure` (`OQ-15`).
+* **Provider:** A provider advertising `accept_secrets: true` MUST preserve secretness on sensitive inputs that flow into checked inputs or outputs, and MUST wrap any schema-declared or inherently sensitive outputs in a `Secret` envelope. Providers targeting older engines MUST also tolerate unwrapped secrets on `CheckConfig2`/`CheckConfig` and `DiffConfig` (see [Legacy Compatibility](./legacy-compatibility.md#6-accept_secrets-false-re-annotation)).
 
 ## Resource References
 
@@ -152,7 +152,10 @@ func assetsEqual(oldVal, newVal property.Value) bool {
 ## Byte Strings (Non-UTF-8)
 
 * Strings containing invalid UTF-8 bytes are encoded as `ByteString` envelopes with standard base64 in `"value"`.
-* **Engine:** The engine advertises `accepts_byte_string: true` in `Handshake`. For custom resource RPCs (`Check`, `Diff`, `Create`, `Read`, `Update`, `Delete`), the engine MUST reject sending non-UTF-8 strings to any provider that did not negotiate `accepts_byte_string: true`.
+* **Engine:** The engine advertises `accepts_byte_string: true` in `Handshake`. Across both configuration RPCs (`CheckConfig2`, `CheckConfig`, `DiffConfig`, `Configure`) and custom resource RPCs (`Check`, `Diff`, `Create`, `Read`, `Update`, `Delete`), the engine MUST reject sending non-UTF-8 strings to any provider that did not negotiate `accepts_byte_string: true`.
+
+> [!NOTE]
+> **Current engine divergence ([OQ-01](./open-questions.md#oq-01)):** `provider_plugin.go` currently omits `RejectNonUTF8Strings: !protocol.acceptsByteString` on `CheckConfig`/`CheckConfig2`, `DiffConfig`, and `Configure`, allowing `ByteString` envelopes to be sent on config RPCs without negotiated support.
 * **Provider:** Providers advertising `accepts_byte_string: true` MUST decode `ByteString` envelopes (and MAY emit them when the engine advertises `accepts_byte_string: true`). Providers that do not advertise `accepts_byte_string: true` MUST NOT emit `ByteString` envelopes.
 
 ## Identifiers: URNs and Property Paths

@@ -10,9 +10,9 @@ While [Custom Resources](./custom-resources.md) defines each RPC in isolation, t
 
 For each managed custom resource registered by a Pulumi program:
 
-1. **Create (no prior state):** `Check(olds={}, old_outputs={}, news=raw)` -> `Create(preview=DryRun)`.
+1. **Create (no prior state):** `Check(olds={}, old_outputs=nil, news=raw)` -> `Create(preview=DryRun)` (see [OQ-22](./open-questions.md#oq-22) for the current empty-`Struct{}` divergence on `old_outputs`).
 2. **Existing resource:** `Check(olds=old.Inputs, old_outputs=old.Outputs, news=ignoreChanges(raw))` -> `Diff(old_inputs, olds, news, ignoreChanges)`.
-   * **`DIFF_NONE` (no `initErrors`):** No `Update`; `Same` persists new checked `inputs` while keeping `old.Outputs` and `old.ID`.
+   * **`DIFF_NONE` (no `initErrors`):** No `Update`; `Same` intentionally persists the newly checked `inputs` (`DIFF_NONE` indicates semantic equivalence, not byte equality) while keeping `old.Outputs` and `old.ID`. For provider resources, `Same` configures the live provider with `old.Inputs` while persisting `new.Inputs` as the next deployment's baseline (see [OQ-07](./open-questions.md#oq-07)).
    * **`DIFF_SOME` (no replace) or `DIFF_NONE` with `initErrors`:** `Update(preview=DryRun)` (unless `replaceOnChanges` matches `#initerror`, which triggers replacement instead).
    * **`OnError` hooks:** When `Create`, `Update`, or `Delete` fails, an attached `OnError` resource hook may instruct the engine to retry the step before it terminally fails (retrying a partially initialized `Create` invokes `Update`).
 
@@ -20,7 +20,7 @@ For each managed custom resource registered by a Pulumi program:
 
 When `Diff` indicates replacement (or replacement is forced externally):
 
-* For a non-targeted replacement, the engine calls `Check` a **second time** with empty `olds`/`old_outputs` and **raw** `news` (without `ignoreChanges` applied).
+* For a non-targeted replacement, the engine calls `Check` a **second time** with empty `olds`, omitted `old_outputs` (`nil`), and **raw** `news` (without `ignoreChanges` applied).
 * **Create-before-delete (default when `deleteBeforeReplace` is false):** `Create(preview=DryRun)` new resource -> mark old resource pending delete -> after all steps, `Delete` old resource in reverse dependency order (skipped in `preview`).
 * **Delete-before-replace (`deleteBeforeReplace` is `true`):** The provider's `DiffResponse.deleteBeforeReplace` value selects DBR by default, unless the user explicitly sets the `deleteBeforeReplace` resource option (`true` or `false`), which **overrides** the provider's recommendation. When DBR is selected, the engine identifies transitive dependents that would also require replacement (diffing them with `Unknown` substituted for dependent inputs), deletes dependents in reverse dependency order, `Delete`s the old resource (marking it `PendingReplacement` in state until the new create succeeds), and then `Create`s the replacement.
 
@@ -30,21 +30,21 @@ When `Diff` indicates replacement (or replacement is forced externally):
 
 * For each managed custom resource in state (skipping `PendingReplacement` resources as well as provider and component resources), the engine calls `Read(id=old.ID, inputs=old.Inputs, properties=old.Outputs)`.
 * If `Read` returns empty `id` (`""`) or `properties == nil`, the engine marks the resource deleted from state without calling `Diff` or `Delete`.
-* Otherwise (unless `UseLegacyRefreshDiff` is set or the resource is external), the engine calls `Diff` with **inverted polarity**:
+* Otherwise (unless `UseLegacyRefreshDiff` is set or the resource is external), the v1 engine performs a desired-state refresh diff by calling `Diff` with **inverted polarity**:
   * `old_inputs = refreshed.Inputs` (or `old.Inputs` if `Read` returned nil inputs)
   * `olds = refreshed.Outputs`
   * `news = old.Inputs` (pre-refresh inputs)
   * `ignoreChanges = old.IgnoreChanges`
-  The engine then inverts the returned `DiffResponse` (`ADD <-> DELETE`, `ADD_REPLACE <-> DELETE_REPLACE`) for display.
+  Providers honor `ignoreChanges` using standard request-relative semantics without detecting refresh; the engine owns inverting the returned `DiffResponse` (`ADD <-> DELETE`, `ADD_REPLACE <-> DELETE_REPLACE`) for display (see [OQ-06](./open-questions.md#oq-06)).
 * On non-preview `refresh`, the refreshed candidate state (`id`, `inputs`, `outputs`, `initErrors`) is persisted to state even when `Diff` returns `DIFF_NONE`.
 
 *TODO (Phase 1): Document `refresh_before_update` pre-pass and `pulumi up --refresh` (program-driven refresh).*
 
 ## 5. `import`
 
-Pulumi has two import flows with distinct RPC sequences:
+Pulumi intentionally has two import flows with distinct RPC sequences (CLI adoption vs. program reconciliation):
 
-* **CLI `pulumi import`:** For standard ID-only imports, calls `Read(id=importID, properties={}, inputs=nil)` -> `Check(olds=read.Inputs, news=read.Inputs, old_outputs={})`. If the import file supplies full resource outputs, `Read` is skipped; if it supplies inputs, those inputs are merged into `read.Inputs` before `Check`. `Diff` is **not** called; `Check` failures emit warnings only, and `CheckResponse.inputs` is not applied (see [open-questions.md](./open-questions.md#oq-11)).
+* **CLI `pulumi import`:** For standard ID-only imports, calls `Read(id=importID, properties={}, inputs=nil)` -> `Check(olds=read.Inputs, news=read.Inputs, old_outputs=nil)`. If the import file supplies full resource outputs, `Read` is skipped; if it supplies inputs, those inputs are merged into `read.Inputs` before `Check`. `Diff` is intentionally **not** called; `Check` failures emit warnings only, and `CheckResponse.inputs` is not applied (see [OQ-11](./open-questions.md#oq-11) for two separate CLI import engine regressions).
 * **Program-level `import` (`import` resource option):** Calls `Read(id=importID, properties={}, inputs=nil)` -> `Check(olds=read.Inputs, old_outputs=read.Outputs, news=ignoreChanges(goal.Properties))` -> `Diff(old_inputs=read.Inputs, olds=read.Outputs, news=checkedGoalInputs)`.
   * If `DIFF_NONE` (and no `initErrors`), import succeeds with no further RPCs.
   * If `DIFF_SOME` requires replacement — including when `initErrors` from `Read` triggers replacement because `replaceOnChanges` matches `#initerror` — non-preview `up` fails (preview warns), because a resource specifying `import` cannot be replaced.

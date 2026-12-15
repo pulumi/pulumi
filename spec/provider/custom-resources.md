@@ -130,7 +130,7 @@ func (p *Provider) Check(
 
 * The engine calls `Diff` with `id`, `urn`, `name`, `type`, `old_inputs` (last checked inputs), `olds` (last persisted outputs), `news` (new checked inputs), and `ignoreChanges`. Asset/archive contents in `old_inputs`, `olds`, and `news` are elided to their hashes (see [Assets, Archives, and Content Elision](./wire-values.md#assets-archives-and-content-elision)).
 * The engine short-circuits without calling `Diff` when replacement is forced externally (for example `--replace`, tainted resource, `replacementTrigger`, `replaceWith`, `deletedWith`, or a provider change whose `DiffConfig` requires replacement).
-* When `DiffResponse.hasDetailedDiff` is `false`, the engine ignores `DiffResponse.detailedDiff` and relies on `changes`, `diffs`, and `replaces`. (For legacy `DIFF_UNKNOWN` fallback, see [Legacy Compatibility](./legacy-compatibility.md#5-diff_unknown-fallback).)
+* When `DiffResponse.hasDetailedDiff` is `false`, the engine ignores `DiffResponse.detailedDiff` and relies on `changes`, `diffs`, and `replaces`. For v1 compatibility with existing providers, the engine's `DiffResponse` decoder remains tolerant (mapping unrecognized `PropertyDiff.Kind` values to `UPDATE` rather than rejecting inconsistent `DiffResponse`s); the four invariants below are enforced as Provider obligations (see [OQ-05](./open-questions.md#oq-05), and [Legacy Compatibility](./legacy-compatibility.md#5-diff_unknown-fallback) for `DIFF_UNKNOWN`).
 * The engine treats the resource as requiring **replacement** if `replaces` is non-empty OR any entry in `detailedDiff` (when `hasDetailedDiff` is `true`) has a `*_REPLACE` kind (`ADD_REPLACE`, `UPDATE_REPLACE`, `DELETE_REPLACE`), or if a changed key matches the user's `replaceOnChanges` option.
 * On `DIFF_NONE` (with no `initErrors`), the engine skips `Update` and emits a `Same` step. Even on `DIFF_NONE`, the engine **rewrites `inputs` in state** to the newly checked `news` while preserving `old.Outputs` and `old.ID`.
 * On `DIFF_NONE` when the existing resource has persisted `initErrors`, the engine emits an `Update` step to retry/complete initialization (or a **replacement** if `replaceOnChanges` matches `#initerror`).
@@ -148,7 +148,7 @@ func (p *Provider) Check(
 * `Diff` MUST only mark a change as `*_REPLACE` (or include it in `replaces`) when the underlying platform cannot update that property in place.
 * `Diff` MUST set `deleteBeforeReplace: true` whenever creating a replacement before deleting the original would conflict (for example, a user-specified unique name).
 * `Diff` MUST tolerate `Unknown` values in `news` during preview (and during delete-before-replace dependent diffing, where the engine substitutes `Unknown` for inputs depending on a replacing resource) and MUST NOT perform mutating side effects.
-* `Diff` MUST treat properties matched by `ignoreChanges` as unchanged.
+* `Diff` MUST treat properties matched by `ignoreChanges` as unchanged using ordinary request-relative semantics (including during inverted `refresh` diffs, where the engine owns inverting the returned `DiffResponse`; see [OQ-06](./open-questions.md#oq-06)).
 
 ### Example
 
@@ -370,21 +370,26 @@ func (p *Provider) Update(
 | Context | `id` | `properties` (`State`) | `inputs` | Empty `ReadResponse.id` | `ReadResponse.properties == nil` | `ErrorResourceInitFailed` (with valid partial state) |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Refresh** (`pulumi refresh`) | `old.ID` | `old.Outputs` (assets elided) | `old.Inputs` (assets elided; `nil` if empty) | **Marks resource deleted** (even if `properties` non-nil) | Marks resource deleted | Converted to **warning**, persists `initErrors`, refresh **succeeds** |
-| **Import** (CLI & program `import`) | `importID` | Empty `Struct{}` | `nil` (omitted) | Falls back to `importID` (NOT deleted) | Fails (`"does not exist"`) | Persists `initErrors`, import **succeeds** |
+| **Import** (CLI & program `import`) | `importID` | Empty `Struct{}` | `nil` (omitted) | Falls back to `importID` (NOT deleted) | Fails (`"does not exist"`) | Emits **warning**, persists `initErrors`, import **succeeds** |
 | **External Read** (`Resource.get`) | `goal.ID` | `goal.Properties` (duplicated from inputs) | `goal.Properties` (`nil` if empty) | Retains `goal.ID` (NOT deleted) | Fails (`"does not exist"`) | Records `initErrors`, returns partial failure |
+
+> [!NOTE]
+> **Current engine divergence ([OQ-08](./open-questions.md#oq-08)):** `ImportStep.Apply` (`step.go:2198-2219`) currently persists `initErrors` and succeeds without emitting a warning diagnostic.
 
 ### Engine
 
 * `Read` has no `preview` flag; the engine calls `Read` identically during `preview` and non-preview operations, except for external `Read` which skips the RPC when the ID is the `Unknown` sentinel (unconditionally) or, during `preview`, when any registered dependency of the resource (including `dependsOn`) is being newly created or replaced in the same operation.
+* For v1 compatibility with existing providers, external `Read` (`Resource.get`) duplicates `goal.Properties` into both `inputs` and `properties`, and the engine retains the three-context empty-ID compatibility matrix above (see [OQ-09](./open-questions.md#oq-09), [OQ-10](./open-questions.md#oq-10)).
 * The engine rejects any `Unknown` value in `ReadResponse.properties` or `ReadResponse.inputs`, and restores elided asset/archive contents from prior state/inputs by hash (note that ID-only `Import` has no prior state/inputs to restore from, and see [OQ-21](./open-questions.md#oq-21) for the current `Archive` restoration bug).
 * During `Import`, if `ReadResponse.inputs` is `nil`, the engine fails with `"provider does not support importing resources"`.
 
 ### Provider
 
 * `Read` MUST NOT mutate external state and MUST return fully known `properties` and `inputs` (no `Unknown` values).
-* To indicate that the resource no longer exists in the external platform, `Read` MUST return an empty `id` (`""`) AND omit `properties` (`nil`).
-* For any importable resource, `Read` MUST be able to locate the resource from `id` alone (with empty `properties` and absent `inputs`) and MUST return both `properties` (outputs) and `inputs` (in a form valid as `Check` output so a subsequent `Check -> Diff` shows `DIFF_NONE`).
-* When returning `ErrorResourceInitFailed` from `Read`, a provider MUST populate a non-empty `id` and non-nil `properties` (and non-nil `inputs` when importing). Returning `ErrorResourceInitFailed` with an empty `id` or `nil` `properties` is malformed (use the not-found response or a normal gRPC error instead).
+* To indicate that the resource no longer exists in the external platform, `Read` MUST return an empty `id` (`""`) AND omit `properties` (`nil`). When the resource exists, `Read` MUST return a canonical non-empty `id` and present `properties` (even an empty `Struct{}`).
+* Providers MUST NOT infer whether a `Read` call is a `refresh` vs. an external `Read` (`Resource.get`) solely from `ReadRequest.properties` being populated (see [OQ-10](./open-questions.md#oq-10)).
+* For any importable resource, `Read` MUST be able to locate the resource from `id` alone (with empty `properties` and absent `inputs`) and MUST return both `properties` (outputs) and present `inputs` (even an empty `Struct{}`, in a form valid as `Check` output so a subsequent `Check -> Diff` shows `DIFF_NONE`).
+* When returning `ErrorResourceInitFailed` from `Read`, a provider MUST populate a non-empty `id` and non-nil `properties` (and non-nil `inputs` when importing; `ErrorResourceInitFailed.inputs` is `Read`-only and ignored by `Create`/`Update`). Returning `ErrorResourceInitFailed` with an empty `id` or `nil` `properties` is malformed (use the not-found response or a normal gRPC error instead).
 
 ### Example
 
