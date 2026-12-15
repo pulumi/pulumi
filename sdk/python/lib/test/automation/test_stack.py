@@ -185,13 +185,13 @@ class TestStackArgOrdering(unittest.TestCase):
             "import",
             "--yes",
             "--skip-preview",
+            "--message",
+            "--",
             "--from",
             "terraform",
-            "--",
-            "/path/to/file.json",
         ]
 
-        stack._run_pulumi_cmd_sync(args)
+        stack._run_pulumi_cmd_sync(args, positionals=["/path/to/file.json"])
 
         # Verify the command was called with --stack before --
         called_args = mock_workspace.pulumi_command.run.call_args[0][0]
@@ -202,6 +202,8 @@ class TestStackArgOrdering(unittest.TestCase):
                 "import",
                 "--yes",
                 "--skip-preview",
+                "--message",
+                "--",
                 "--from",
                 "terraform",
                 "--stack",
@@ -238,9 +240,9 @@ class TestStackArgOrdering(unittest.TestCase):
             additional_args=["--config-file", "Pulumi.yaml"]
         )
 
-        args = ["import", "--from", "terraform", "--", "/path/to/file.json"]
+        args = ["import", "--from", "terraform"]
 
-        stack._run_pulumi_cmd_sync(args)
+        stack._run_pulumi_cmd_sync(args, positionals=["/path/to/file.json"])
 
         called_args = mock_workspace.pulumi_command.run.call_args[0][0]
 
@@ -266,9 +268,9 @@ class TestStackArgOrdering(unittest.TestCase):
         stack, mock_workspace = self._create_mock_stack()
 
         converter_file = "/path/to/terraform_statefile.json"
-        args = ["import", "--from", "terraform", "--", converter_file]
+        args = ["import", "--from", "terraform"]
 
-        stack._run_pulumi_cmd_sync(args)
+        stack._run_pulumi_cmd_sync(args, positionals=[converter_file])
 
         called_args = mock_workspace.pulumi_command.run.call_args[0][0]
 

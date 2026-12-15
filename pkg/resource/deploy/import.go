@@ -154,7 +154,7 @@ func NewImportDeployment(
 	)
 
 	// Create a new provider registry.
-	reg := providers.NewRegistry(ctx, opts.DryRun, builtins)
+	reg := providers.NewRegistry(ctx, target.QualifiedStackName.String(), opts.DryRun, builtins)
 
 	// Return the prepared deployment.
 	return &Deployment{

@@ -146,9 +146,9 @@ func (b *diyBackend) deleteStackTags(ctx context.Context, ref *diyBackendReferen
 func (b *diyBackend) updateStackTagsFromMetadata(tags map[apitype.StackTagName]string, stackRef *diyBackendReference) {
 	// For now, we can set basic metadata based on the stack reference
 	// Only set if not already present (preserve user overrides)
-	if stackRef.project != "" {
+	if !stackRef.project.IsEmpty() {
 		if _, exists := tags["pulumi:project"]; !exists {
-			tags["pulumi:project"] = string(stackRef.project)
+			tags["pulumi:project"] = stackRef.project.String()
 		}
 	}
 }

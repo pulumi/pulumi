@@ -100,12 +100,13 @@ func (b *diyBackend) getTarget(
 	}
 
 	return &deploy.Target{
-		Name:         ref.Name(),
-		Organization: "organization", // diy has no organizations really, but we just always say it's "organization"
-		Config:       cfg,
-		Decrypter:    dec,
-		Snapshot:     snapshot,
-		Tags:         tags,
+		QualifiedStackName: ref.FullyQualifiedName(),
+		Name:               ref.Name(),
+		Organization:       "organization", // diy has no organizations really, but we just always say it's "organization"
+		Config:             cfg,
+		Decrypter:          dec,
+		Snapshot:           snapshot,
+		Tags:               tags,
 	}, nil
 }
 

@@ -1,0 +1,4 @@
+component: cli
+kind: feat
+body: Add experimental `pulumi org invite` to invite people to a Pulumi Cloud organization by email
+time: 2026-12-11T18:00:00.000000000+01:00

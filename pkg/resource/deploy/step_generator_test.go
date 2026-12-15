@@ -224,6 +224,21 @@ func TestIgnoreChanges(t *testing.T) {
 			},
 			ignoreChanges: []string{"a[*].b"},
 		},
+		{
+			// resource.ParsePropertyPath accepts arbitrary characters (e.g. '-') in
+			// unquoted key segments, so ignoreChanges on a key like "fizz-buzz" must work.
+			name: "Unquoted key with hyphen",
+			oldInputs: map[string]any{
+				"fizz-buzz": "foo",
+			},
+			newInputs: map[string]any{
+				"fizz-buzz": "bar",
+			},
+			expected: map[string]any{
+				"fizz-buzz": "foo",
+			},
+			ignoreChanges: []string{"fizz-buzz"},
+		},
 	}
 
 	for _, c := range cases {
@@ -1016,7 +1031,7 @@ func TestStepGenerator(t *testing.T) {
 				return fakeProvider, nil
 			},
 		}
-		registry := providers.NewRegistry(newMockRegistryContext(host), false, nil)
+		registry := providers.NewRegistry(newMockRegistryContext(host), "", false, nil)
 
 		providerURN := resource.URN("urn:pulumi:stack::project::pulumi:providers:k8s::default")
 		err := registry.Same(t.Context(), &pkgresource.State{
@@ -1090,7 +1105,7 @@ func newExtensionStepDeployment(t *testing.T, prov plugin.Provider) (*Deployment
 			return prov, nil
 		},
 	}
-	registry := providers.NewRegistry(newMockRegistryContext(host), false, nil)
+	registry := providers.NewRegistry(newMockRegistryContext(host), "", false, nil)
 	providerURN := resource.URN("urn:pulumi:stack::project::pulumi:providers:k8s::default")
 	err := registry.Same(t.Context(), &pkgresource.State{
 		URN:    providerURN,

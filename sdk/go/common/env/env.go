@@ -226,6 +226,7 @@ var DisableValidation = env.Bool(
 
 Currently this disables validation of the following formats:
 	- Stack names
+	- Project names
 
 This should only be used in cases where current data does not conform to the format and either cannot be migrated
 without using the system itself, or show that the validation is too strict. Over time entries in the list above will be
