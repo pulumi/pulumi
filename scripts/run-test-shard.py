@@ -62,7 +62,7 @@ def run_package(plan, original):
         }
     )
     result = subprocess.run(
-        ["./scripts/retry", "make", "gotestsum/" + plan["module"]], env=env, check=False
+        ["bash", "./scripts/retry", "make", "gotestsum/" + plan["module"]], env=env, check=False
     )
     return int(result.returncode != 0)
 

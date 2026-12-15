@@ -361,6 +361,11 @@ class ExecutorTests(unittest.TestCase):
         }
         self.assertEqual(executor.run(payload), 1)
         self.assertEqual(run.call_count, 2)
+        # Windows CreateProcess cannot execute a shebang script directly.
+        self.assertEqual(
+            run.call_args_list[0].args[0],
+            ["bash", "./scripts/retry", "make", "gotestsum/pkg"],
+        )
         env = run.call_args_list[0].kwargs["env"]
         self.assertEqual(env["OPTS"], "-run ^(TestA|TestB)$")
         self.assertEqual(env["GO_TEST_PKG_PARALLELISM"], "1")
