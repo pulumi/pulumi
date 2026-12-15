@@ -353,7 +353,7 @@ func TestStateUpgradeProjectNameWidget(t *testing.T) {
 			tokens.MustParseStackName("bar"),
 			tokens.MustParseStackName("baz"),
 		}
-		projects := make([]tokens.Name, len(stacks))
+		projects := make([]tokens.ProjectName, len(stacks))
 
 		err := (&stateUpgradeProjectNameWidget{
 			Stdin:  console.Tty(),
@@ -361,7 +361,11 @@ func TestStateUpgradeProjectNameWidget(t *testing.T) {
 			Stderr: iotest.LogWriterPrefixed(t, "[stderr] "),
 		}).Prompt(stacks, projects)
 		require.NoError(t, err, "prompt failed")
-		assert.Equal(t, []tokens.Name{"foo-project", "", "baz-project"}, projects)
+		assert.Equal(t, []tokens.ProjectName{
+			tokens.MustParseProjectName("foo-project"),
+			{},
+			tokens.MustParseProjectName("baz-project"),
+		}, projects)
 
 		// We need to close the TTY after we're done here
 		// so that ExpectEOF unblocks.
@@ -433,7 +437,7 @@ func TestStateUpgradeProjectNameWidget_noStacks(t *testing.T) {
 		Stdin:  tty,
 		Stdout: tty,
 		Stderr: iotest.LogWriterPrefixed(t, "[stderr] "),
-	}).Prompt([]tokens.StackName{}, []tokens.Name{})
+	}).Prompt([]tokens.StackName{}, []tokens.ProjectName{})
 	require.NoError(t, err)
 }
 
@@ -445,7 +449,7 @@ func TestStateUpgradeProjectNameWidget_notATerminal(t *testing.T) {
 		tokens.MustParseStackName("bar"),
 		tokens.MustParseStackName("baz"),
 	}
-	projects := make([]tokens.Name, len(stacks))
+	projects := make([]tokens.ProjectName, len(stacks))
 
 	err := (&stateUpgradeProjectNameWidget{
 		Stdin:  bytes.NewReader(nil),
@@ -455,7 +459,7 @@ func TestStateUpgradeProjectNameWidget_notATerminal(t *testing.T) {
 	require.NoError(t, err)
 
 	// No change expected.
-	assert.Equal(t, []tokens.Name{"", "", ""}, projects)
+	assert.Equal(t, []tokens.ProjectName{{}, {}, {}}, projects)
 }
 
 type stubDIYBackend struct {

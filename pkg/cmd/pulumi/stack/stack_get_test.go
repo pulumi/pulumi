@@ -266,10 +266,14 @@ func TestRunStackText_PrintsSecretsProvider(t *testing.T) {
 	err := runStackText(t.Context(), newMockStack(snap, nil), &buf, stackArgs{})
 	require.NoError(t, err)
 
-	out := buf.String()
-	assert.Contains(t, out, "Secrets provider: cloud")
-	assert.NotContains(t, out, "provider-state")
-	assert.NotContains(t, out, "opaque")
+	assert.Equal(t, "Current stack is dev:\n"+
+		"    Managed by mock://test\n"+
+		"    No updates yet; run `pulumi up`\n"+
+		"    Secrets provider: cloud\n"+
+		"Current stack resources (0):\n"+
+		"    No resources currently in this stack\n"+
+		"\n"+
+		"Use `pulumi stack select` to change stack; `pulumi stack ls` lists known ones\n", buf.String())
 }
 
 func TestCapitalizeFirst(t *testing.T) {

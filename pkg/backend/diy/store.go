@@ -28,7 +28,6 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"gocloud.dev/blob"
 )
@@ -110,7 +109,7 @@ func newProjectReferenceStore(bucket Bucket, currentProject func() *workspace.Pr
 
 // newReference builds a new diyBackendReference with the provided arguments.
 // This DOES NOT modify the underlying storage.
-func (p *projectReferenceStore) newReference(project tokens.Name, name tokens.StackName) *diyBackendReference {
+func (p *projectReferenceStore) newReference(project tokens.ProjectName, name tokens.StackName) *diyBackendReference {
 	return &diyBackendReference{
 		name:           name,
 		project:        project,
@@ -120,19 +119,18 @@ func (p *projectReferenceStore) newReference(project tokens.Name, name tokens.St
 }
 
 func (p *projectReferenceStore) StackBasePath(ref *diyBackendReference) string {
-	contract.Requiref(ref.project != "", "ref.project", "must not be empty")
-	// No need for NamePath for the StackName because it's already constrained to characters that are valid for filenames.
-	return filepath.Join(StacksDir, fsutil.NamePath(ref.project), ref.name.String())
+	contract.Requiref(!ref.project.IsEmpty(), "ref.project", "must not be empty")
+	return filepath.Join(StacksDir, ref.project.String(), ref.name.String())
 }
 
 func (p *projectReferenceStore) HistoryDir(stack *diyBackendReference) string {
-	contract.Requiref(stack.project != "", "ref.project", "must not be empty")
-	return filepath.Join(HistoriesDir, fsutil.NamePath(stack.project), stack.name.String())
+	contract.Requiref(!stack.project.IsEmpty(), "ref.project", "must not be empty")
+	return filepath.Join(HistoriesDir, stack.project.String(), stack.name.String())
 }
 
 func (p *projectReferenceStore) BackupDir(stack *diyBackendReference) string {
-	contract.Requiref(stack.project != "", "ref.project", "must not be empty")
-	return filepath.Join(BackupsDir, fsutil.NamePath(stack.project), stack.name.String())
+	contract.Requiref(!stack.project.IsEmpty(), "ref.project", "must not be empty")
+	return filepath.Join(BackupsDir, stack.project.String(), stack.name.String())
 }
 
 func (p *projectReferenceStore) ParseReference(stackRef string) (*diyBackendReference, error) {
@@ -184,8 +182,11 @@ func (p *projectReferenceStore) ParseReference(stackRef string) (*diyBackendRefe
 		project = currentProject.Name.String()
 	}
 
+	var parsedProject tokens.ProjectName
 	if project != "" {
-		if err := tokens.ValidateProjectName(project); err != nil {
+		var err error
+		parsedProject, err = tokens.ParseProjectName(project)
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -195,11 +196,11 @@ func (p *projectReferenceStore) ParseReference(stackRef string) (*diyBackendRefe
 		return nil, err
 	}
 
-	return p.newReference(tokens.Name(project), parsedName), nil
+	return p.newReference(parsedProject, parsedName), nil
 }
 
 func (p *projectReferenceStore) ValidateReference(ref *diyBackendReference) error {
-	if ref.project == "" {
+	if ref.project.IsEmpty() {
 		return errors.New("bad stack reference, project was not set")
 	}
 	return nil
@@ -282,15 +283,14 @@ func (p *projectReferenceStore) ListReferences(ctx context.Context) ([]*diyBacke
 		if len(parts) != 2 {
 			continue // skip paths too shallow or too deep
 		}
-		projName := parts[0]
-		objName := parts[1]
-
-		if !tokens.IsName(projName) {
-			// If this isn't a valid Name
+		projName, err := tokens.ParseProjectName(parts[0])
+		if err != nil {
+			// If this isn't a valid ProjectName
 			// it won't be a project directory,
 			// so skip it.
 			continue
 		}
+		objName := parts[1]
 
 		// Skip files without valid extensions (e.g., *.bak files).
 		ext := filepath.Ext(objName)
@@ -312,7 +312,7 @@ func (p *projectReferenceStore) ListReferences(ctx context.Context) ([]*diyBacke
 			continue
 		}
 
-		stacks = append(stacks, p.newReference(tokens.Name(projName), parsedName))
+		stacks = append(stacks, p.newReference(projName, parsedName))
 	}
 	return stacks, nil
 }
@@ -345,17 +345,17 @@ func (p *legacyReferenceStore) newReference(name tokens.StackName) *diyBackendRe
 }
 
 func (p *legacyReferenceStore) StackBasePath(ref *diyBackendReference) string {
-	contract.Requiref(ref.project == "", "ref.project", "must be empty")
+	contract.Requiref(ref.project.IsEmpty(), "ref.project", "must be empty")
 	return filepath.Join(StacksDir, ref.name.String())
 }
 
 func (p *legacyReferenceStore) HistoryDir(stack *diyBackendReference) string {
-	contract.Requiref(stack.project == "", "ref.project", "must be empty")
+	contract.Requiref(stack.project.IsEmpty(), "ref.project", "must be empty")
 	return filepath.Join(HistoriesDir, stack.name.String())
 }
 
 func (p *legacyReferenceStore) BackupDir(stack *diyBackendReference) string {
-	contract.Requiref(stack.project == "", "ref.project", "must be empty")
+	contract.Requiref(stack.project.IsEmpty(), "ref.project", "must be empty")
 	return filepath.Join(BackupsDir, stack.name.String())
 }
 
@@ -368,7 +368,7 @@ func (p *legacyReferenceStore) ParseReference(stackRef string) (*diyBackendRefer
 }
 
 func (p *legacyReferenceStore) ValidateReference(ref *diyBackendReference) error {
-	if ref.project != "" {
+	if !ref.project.IsEmpty() {
 		return errors.New("bad stack reference, project was set")
 	}
 	return nil

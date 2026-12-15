@@ -64,6 +64,26 @@ func envContains(env []string, key, value string) bool {
 	return slices.Contains(env, want)
 }
 
+func TestLocalWorkspaceSeparatesPositionalsFromFlags(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	cmd := &recordingPulumiCommand{}
+	ws, err := NewLocalWorkspace(ctx, Pulumi(cmd), WorkDir(t.TempDir()), SecretsProvider("passphrase"))
+	require.NoError(t, err)
+
+	require.NoError(t, ws.CreateStack(ctx, "-stack"))
+	require.NoError(t, ws.SetConfigWithOptions(ctx, "-stack", "-key", ConfigValue{
+		Value: "-value", Secret: true,
+	}, &ConfigOptions{Path: true}))
+	require.NoError(t, ws.SetTag(ctx, "-stack", "-key", "-value"))
+
+	require.Len(t, cmd.calls, 3)
+	assert.Equal(t, []string{"stack", "init", "--secrets-provider", "passphrase", "--", "-stack"}, cmd.calls[0].args)
+	assert.Equal(t, []string{"config", "set", "--stack", "-stack", "--path", "--secret", "--", "-key", "-value"},
+		cmd.calls[1].args)
+	assert.Equal(t, []string{"stack", "tag", "set", "--stack", "-stack", "--", "-key", "-value"}, cmd.calls[2].args)
+}
+
 // TestStackCancelDelegatesToCLIAPI verifies that Stack.Cancel reaches
 // PulumiCommand.Run with the same CLI args the hand-written
 // implementation used (`cancel --yes --stack <name>`), now via the

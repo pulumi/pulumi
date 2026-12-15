@@ -182,7 +182,8 @@ func runStackText(ctx context.Context, s backend.Stack, out io.Writer, args stac
 		renderCloudStackText(out, cloudInfo)
 	}
 
-	if snap != nil {
+	updated := stackHasBeenUpdated(snap)
+	if updated {
 		t := snap.Manifest.Time.Local()
 		if args.startTime == "" {
 			if !t.IsZero() && t.Before(time.Now()) {
@@ -192,6 +193,11 @@ func runStackText(ctx context.Context, s backend.Stack, out io.Writer, args stac
 		if snap.Manifest.Version != "" {
 			fmt.Fprintf(out, "    Pulumi version used: %s\n", snap.Manifest.Version)
 		}
+	} else {
+		fmt.Fprintf(out, "    No updates yet; run `pulumi up`\n")
+	}
+
+	if snap != nil {
 		var typ string
 		if snap.SecretsManager != nil {
 			typ = snap.SecretsManager.Type()
@@ -199,17 +205,17 @@ func runStackText(ctx context.Context, s backend.Stack, out io.Writer, args stac
 		if typ != "" {
 			fmt.Fprintf(out, "    Secrets provider: %s\n", typ)
 		}
-		for _, p := range snap.Manifest.Plugins {
-			var pluginVersion string
-			if p.Version == nil {
-				pluginVersion = "?"
-			} else {
-				pluginVersion = p.Version.String()
+		if updated {
+			for _, p := range snap.Manifest.Plugins {
+				var pluginVersion string
+				if p.Version == nil {
+					pluginVersion = "?"
+				} else {
+					pluginVersion = p.Version.String()
+				}
+				fmt.Fprintf(out, "    Plugin %s [%s] version: %s\n", p.Name, p.Kind, pluginVersion)
 			}
-			fmt.Fprintf(out, "    Plugin %s [%s] version: %s\n", p.Name, p.Kind, pluginVersion)
 		}
-	} else {
-		fmt.Fprintf(out, "    No updates yet; run `pulumi up`\n")
 	}
 
 	var resourceCount int
@@ -256,6 +262,12 @@ func runStackText(ctx context.Context, s backend.Stack, out io.Writer, args stac
 	fmt.Fprintf(out, "Use `pulumi stack select` to change stack; `pulumi stack ls` lists known ones\n")
 
 	return nil
+}
+
+// stackHasBeenUpdated reports whether snap records a deployment. The initial checkpoint
+// that CreateStack writes has no resources and no manifest time, so it is not an update.
+func stackHasBeenUpdated(snap *deploy.Snapshot) bool {
+	return snap != nil && (len(snap.Resources) > 0 || !snap.Manifest.Time.IsZero())
 }
 
 func fprintStackOutputs(w io.Writer, outputs map[string]any) error {
