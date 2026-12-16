@@ -214,6 +214,17 @@ class ResourceProvider:
     if any secret Outputs were captured during serialization of the provider.
     """
 
+    serialize_modules_by_value: bool = False
+    """
+    Controls how classes and functions defined in the provider's own module are
+    serialized. By default (False) dill's normal rules apply: classes defined in
+    `__main__` are serialized by value, classes in other modules by reference.
+    Set to True in a subclass to force the provider's module to be serialized
+    by value, which is required when the provider is defined outside `__main__`
+    and the user's module runs code at import time that depends on the Pulumi
+    engine being available.
+    """
+
     def check(self, _olds: dict[str, Any], news: dict[str, Any]) -> CheckResult:
         """
         Check validates that the given property bag is valid for a resource of the given type.
@@ -315,33 +326,40 @@ def serialize_provider(provider: ResourceProvider) -> str:
 
     pickle.Pickler.save_dict = save_dict_sorted
 
-    # By default dill serializes classes defined in modules other than `__main__` by
-    # reference. That means deserialization re-imports the user's module, which
-    # re-runs module-level code inside the dynamic provider subprocess and fails
-    # because the Pulumi engine isn't available there. See
+    # When `serialize_modules_by_value` is False on the provider (the default
+    # behavior), dill serializes classes defined in modules other than `__main__`
+    # by reference. That means deserialization re-imports the user's module,
+    # which re-runs module-level code inside the dynamic provider subprocess and
+    # fails if that code depends on the Pulumi engine. See
     # https://github.com/pulumi/pulumi/issues/7453. Classes defined in `__main__`
     # work because dill's `_locate_function` returns False for them, forcing the
-    # by-value path. Extend that behavior to the module the provider class is
-    # defined in. Base classes in other modules (pulumi's own, or the user's
-    # pure-definition helper modules) continue to serialize by reference.
-    provider_module = type(provider).__module__
+    # by-value path. When the flag is set to True, extend that behavior to the
+    # module the provider class is defined in. Base classes in other modules
+    # (pulumi's own, or the user's pure-definition helper modules) continue to
+    # serialize by reference.
+    serialize_modules_by_value: bool = getattr(
+        provider, "serialize_modules_by_value", False
+    )
     orig_locate_function = dill._dill._locate_function
-
-    def locate_function(obj, pickler=None):
-        if getattr(obj, "__module__", None) == provider_module:
-            return False
-        return orig_locate_function(obj, pickler)
-
-    dill._dill._locate_function = locate_function
-
-    # By-value serialization of the provider's methods will also serialize their
-    # `__globals__` dict, which references other modules (e.g. `pulumi.dynamic`).
-    # Dill's default is to serialize modules outside stdlib and site-packages
-    # *by value*, which for editable installs or user-local packages would drag
-    # the module's entire `__dict__` into the pickle. Force all referenced
-    # modules to serialize by reference so the deserializer re-imports them.
     orig_is_builtin_module = dill._dill._is_builtin_module
-    dill._dill._is_builtin_module = lambda _module: True
+    if serialize_modules_by_value:
+        provider_module = type(provider).__module__
+
+        def locate_function(obj, pickler=None):
+            if getattr(obj, "__module__", None) == provider_module:
+                return False
+            return orig_locate_function(obj, pickler)
+
+        dill._dill._locate_function = locate_function
+
+        # By-value serialization of the provider's methods also serializes their
+        # `__globals__` dict, which references other modules (e.g.
+        # `pulumi.dynamic`). Dill's default is to serialize modules outside
+        # stdlib and site-packages *by value*, which for editable installs or
+        # user-local packages would drag the module's entire `__dict__` into
+        # the pickle. Force all referenced modules to serialize by reference so
+        # the deserializer re-imports them.
+        dill._dill._is_builtin_module = lambda _module: True
 
     # Use dill to recursively pickle the provider and store base64 encoded form
     try:

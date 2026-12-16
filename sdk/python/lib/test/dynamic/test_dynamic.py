@@ -26,6 +26,8 @@ from pulumi.dynamic.dynamic import serialize_provider
 
 
 class SettingsProvider(ResourceProvider):
+    serialize_modules_by_value = True
+
     def __init__(self, settings):
         self.settings = settings
 
@@ -104,6 +106,8 @@ def test_serialize_provider_defined_outside_main_is_by_value():
 
 
 class _BaseAbstractProvider(ResourceProvider, metaclass=ABCMeta):
+    serialize_modules_by_value = True
+
     @abstractmethod
     def _tag(self) -> str: ...
 
