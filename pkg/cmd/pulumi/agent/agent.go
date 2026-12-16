@@ -188,7 +188,7 @@ func addOrgFlag(cmd *cobra.Command, org *string) {
 }
 
 var agentNameArgument = &constrictor.Arguments{
-	Arguments: []constrictor.Argument{{Name: "agent-name"}},
+	Arguments: []constrictor.Argument{{Name: "id"}},
 	Required:  1,
 }
 
