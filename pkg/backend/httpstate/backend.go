@@ -469,8 +469,8 @@ func loginWithBrowser(
 	if openErr := openBrowser(u.String()); openErr != nil {
 		if bounded && !waitRequested {
 			return nil, newBrowserLoginIncompleteError(cloudURL, command, "could not open a web browser to log in",
-				"If they can open a link on this machine, run this login again with `--wait 3m` "+
-					"and give them the URL it prints.")
+				"If they can open a link on this machine, run this login again with `--wait 3m`. It prints a URL "+
+					"straight away and keeps waiting, so run it in the background and give them the URL.")
 		}
 		fmt.Printf("We couldn't launch your web browser for some reason. Please visit:\n\n%s\n\n"+
 			"to finish the login process.", u)

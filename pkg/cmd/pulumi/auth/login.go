@@ -397,7 +397,8 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 		"Show interactive login options based on known accounts")
 	cmd.PersistentFlags().DurationVar(&wait, "wait", 0,
 		"How long a browser login started by a coding agent waits for the person to finish, such as 3m. "+
-			"With this flag the login also waits when the browser cannot be opened, and prints the URL to visit")
+			"With this flag the login also waits when the browser cannot be opened: it prints the URL to visit "+
+			"straight away and keeps running until the login completes or the time is up")
 	cmd.PersistentFlags().StringVar(&oidcToken, "oidc-token", "",
 		"An OIDC token to exchange for a cloud backend access token. Can be either a raw token or a file path "+
 			"prefixed with 'file://'.")

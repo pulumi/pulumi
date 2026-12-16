@@ -89,8 +89,8 @@ func awaitLogin(t *testing.T, done <-chan browserLoginResult) browserLoginResult
 }
 
 const (
-	retryWithWait = "If they can open a link on this machine, run this login again with `--wait 3m` " +
-		"and give them the URL it prints."
+	retryWithWait = "If they can open a link on this machine, run this login again with `--wait 3m`. It prints " +
+		"a URL straight away and keeps waiting, so run it in the background and give them the URL."
 	checkBeforeRetry = "The person may still be signing in or signing up in the browser. Check with them before " +
 		"running this login again: a new login starts over, and the earlier link will not finish it. "
 	retryAfterTimeout       = checkBeforeRetry + "Add `--wait 5m` to wait longer."
