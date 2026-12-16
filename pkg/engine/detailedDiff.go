@@ -58,12 +58,19 @@ func valueOrUnknown(v property.Value, exists bool) property.Value {
 	return property.New(property.Computed)
 }
 
+// isOpaqueSecret reports whether v is a secret whose contents are not available, as is the case once it has been
+// redacted.
+func isOpaqueSecret(v property.Value) bool {
+	return v.IsSecret() && !v.IsMap() && !v.IsArray() && !v.IsComputed()
+}
+
 // addDiff inserts a diff of the given kind at the given path into the parent ValueDiff.
 //
 // If the path consists of a single element, a diff of the indicated kind is inserted directly. Otherwise, if the
 // property named by the first element of the path exists in both parents, we snip off the first element of the path
 // and recurse into the property itself. If the property does not exist in one parent or the other, the diff kind is
-// disregarded and the change is treated as either an Add or a Delete.
+// disregarded and the change is treated as either an Add or a Delete. If either value is an opaque secret, we record an
+// update of the whole property, as the rest of the path would reveal the structure of the secret.
 func addDiff(path resource.PropertyPath, kind plugin.DiffKind, parent *property.ValueDiff,
 	oldParent, newParent property.Value,
 ) {
@@ -108,6 +115,8 @@ func addDiff(path resource.PropertyPath, kind plugin.DiffKind, parent *property.
 				parent.Array.Adds[element] = new
 			case !old.IsNull() && new.IsNull():
 				parent.Array.Deletes[element] = old
+			case isOpaqueSecret(old) || isOpaqueSecret(new):
+				parent.Array.Updates[element] = property.ValueDiff{Old: old, New: new}
 			default:
 				ed := parent.Array.Updates[element]
 				addDiff(path[1:], kind, &ed, old, new)
@@ -145,6 +154,8 @@ func addDiff(path resource.PropertyPath, kind plugin.DiffKind, parent *property.
 				parent.Object.Adds[element] = new
 			case !old.IsNull() && new.IsNull():
 				parent.Object.Deletes[element] = old
+			case isOpaqueSecret(old) || isOpaqueSecret(new):
+				parent.Object.Updates[element] = property.ValueDiff{Old: old, New: new}
 			default:
 				ed := parent.Object.Updates[element]
 				addDiff(path[1:], kind, &ed, old, new)
