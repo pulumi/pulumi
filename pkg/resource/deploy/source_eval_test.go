@@ -4108,6 +4108,94 @@ func (p constructShutdownProvider) Construct(
 	return nil, p.construct(ctx)
 }
 
+func TestDefaultProviderShutdownAlreadyReported(t *testing.T) {
+	t.Parallel()
+	for _, operation := range []string{"register", "read", "exists", "invoke", "call"} {
+		for _, tt := range []struct {
+			name     string
+			err      error
+			shutdown bool
+			marked   bool
+		}{
+			{name: "monitor shutdown", err: context.Canceled, shutdown: true, marked: true},
+			{name: "unrelated cancellation", err: context.Canceled},
+			{name: "provider error during shutdown", err: errors.New("provider configuration failed"), shutdown: true},
+		} {
+			t.Run(operation+"/"+tt.name, func(t *testing.T) {
+				t.Parallel()
+				ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+				defer stop()
+				cancel := make(chan bool)
+				requests := make(chan defaultProviderRequest)
+				go func() {
+					select {
+					case request := <-requests:
+						if tt.shutdown {
+							close(cancel)
+						}
+						request.response <- defaultProviderResponse{err: tt.err}
+					case <-ctx.Done():
+					}
+				}()
+				monitor := &resmon{
+					cancel: cancel,
+					defaultProviders: &defaultProviders{
+						requests: requests,
+						cancel:   cancel,
+					},
+				}
+				listener := bufconn.Listen(1024 * 1024)
+				server := grpc.NewServer()
+				pulumirpc.RegisterResourceMonitorServer(server, monitor)
+				serveDone := make(chan error, 1)
+				go func() { serveDone <- server.Serve(listener) }()
+				t.Cleanup(func() {
+					server.Stop()
+					require.NoError(t, <-serveDone)
+				})
+				conn, err := grpc.NewClient("passthrough:///default-provider-test",
+					grpc.WithTransportCredentials(insecure.NewCredentials()),
+					grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
+						return listener.DialContext(ctx)
+					}),
+				)
+				require.NoError(t, err)
+				t.Cleanup(func() { require.NoError(t, conn.Close()) })
+				client := pulumirpc.NewResourceMonitorClient(conn)
+				var trailers metadata.MD
+				switch operation {
+				case "register":
+					_, err = client.RegisterResource(ctx, &pulumirpc.RegisterResourceRequest{
+						Type: "pkg:index:Resource", Name: "resource", Custom: true,
+					}, grpc.Trailer(&trailers))
+				case "read":
+					_, err = client.ReadResource(ctx, &pulumirpc.ReadResourceRequest{
+						Type: "pkg:index:Resource", Name: "resource", Id: "id",
+					}, grpc.Trailer(&trailers))
+				case "exists":
+					_, err = client.ExistsResource(ctx, &pulumirpc.ExistsResourceRequest{
+						Type: "pkg:index:Resource", Id: "id",
+					}, grpc.Trailer(&trailers))
+				case "invoke":
+					_, err = client.Invoke(ctx, &pulumirpc.ResourceInvokeRequest{
+						Tok: "pkg:index:lookup",
+					}, grpc.Trailer(&trailers))
+				case "call":
+					_, err = client.Call(ctx, &pulumirpc.ResourceCallRequest{
+						Tok: "pkg:index:method",
+					}, grpc.Trailer(&trailers))
+				}
+				require.ErrorContains(t, err, tt.err.Error())
+				if tt.marked {
+					assert.Contains(t, trailers.Get(plugin.ErrorAlreadyReportedTrailer), "true")
+				} else {
+					assert.Empty(t, trailers.Get(plugin.ErrorAlreadyReportedTrailer))
+				}
+			})
+		}
+	}
+}
+
 func TestConstructAlreadyReported(t *testing.T) {
 	t.Parallel()
 	const message = "resource monitor shut down"

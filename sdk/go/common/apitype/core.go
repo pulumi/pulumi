@@ -25,6 +25,9 @@
 // breaking changes.  If that isn't possible, the next best approach is to support both the old and new formats
 // side-by-side (for instance, by using a union type for the property in question).
 //
+// New Pulumi Cloud API types do not belong in this package.  Use the generated types from
+// github.com/pulumi/pulumi-cloud-sdk/go/apitype instead.
+//
 //nolint:lll
 package apitype
 

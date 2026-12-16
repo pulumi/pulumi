@@ -44,6 +44,7 @@
             "path": ["refresh"],
             "propagate": false,
             "flags": {
+                "preview-only": { "omit": true },
                 "skip-preview": { "omit": true, "preset": true }
             }
         },
@@ -51,6 +52,7 @@
             "path": ["destroy"],
             "propagate": false,
             "flags": {
+                "preview-only": { "omit": true },
                 "skip-preview": { "omit": true, "preset": true }
             }
         },
@@ -58,6 +60,7 @@
             "path": ["import"],
             "propagate": false,
             "flags": {
+                "preview-only": { "omit": true },
                 "skip-preview": { "omit": true, "preset": true }
             }
         },
@@ -248,8 +251,9 @@
         {
             "path": ["org", "webhook"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
         },
         {
             "path": ["package"],

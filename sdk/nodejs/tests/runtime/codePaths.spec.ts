@@ -123,6 +123,27 @@ describe("computeCodePaths", () => {
         );
     });
 
+    it("includes packages named like Node.js built-in modules", async () => {
+        // app/
+        // ├── package.json                 dependencies: buffer, events
+        // └── node_modules/
+        //     ├── buffer/                  npm package, dependencies: base64-js
+        //     ├── events/                  npm package
+        //     └── base64-js/
+        manifest(".", { dependencies: { buffer: "*", events: "*" } });
+        manifest("node_modules/buffer", { name: "buffer", dependencies: { "base64-js": "*" } });
+        manifest("node_modules/events", { name: "events" });
+        manifest("node_modules/base64-js", { name: "base64-js" });
+        assert.deepStrictEqual(
+            await sources(),
+            new Map([
+                ["node_modules/buffer", "node_modules/buffer"],
+                ["node_modules/base64-js", "node_modules/base64-js"],
+                ["node_modules/events", "node_modules/events"],
+            ]),
+        );
+    });
+
     it("resolves workspace-local dependencies before hoisted dependencies", async () => {
         // workspace/
         // ├── package.json                 workspaces: packages/*

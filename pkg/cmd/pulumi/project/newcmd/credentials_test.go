@@ -31,8 +31,10 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil/rpcerror"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
+	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -230,7 +232,7 @@ func TestPreflightCloudCredentialsManagedStackUsesSavedConfig(t *testing.T) {
 	}
 	s := &backend.MockStack{
 		RefF: func() backend.StackReference {
-			return &backend.MockStackReference{NameV: tokens.MustParseStackName("dev")}
+			return &backend.MockStackReference{NameV: tokens.MustParseStackName("dev"), FullyQualifiedNameV: "acme/proj/dev"}
 		},
 		ConfigLocationF: func() backend.StackConfigLocation {
 			return backend.StackConfigLocation{ManagedEnvironment: "proj/dev"}
@@ -248,6 +250,43 @@ func TestPreflightCloudCredentialsManagedStackUsesSavedConfig(t *testing.T) {
 		saved, display.Options{Color: colors.Never})
 
 	assert.Equal(t, property.NewMap(map[string]property.Value{"region": property.New("us-west-2")}), news)
+}
+
+func TestPreflightCloudCredentialsMissingConfigHintIncludesTargetStack(t *testing.T) {
+	t.Parallel()
+
+	host := &plugin.MockHost{
+		ProviderF: func(*plugin.Context, workspace.PluginDescriptor, env.Env) (plugin.Provider, error) {
+			prov := schemaProvider(`{"name":"aws","displayName":"AWS","validateCredentialsOnNew":true}`)
+			prov.CheckConfigF = func(_ context.Context, req plugin.CheckConfigRequest) (plugin.CheckConfigResponse, error) {
+				return plugin.CheckConfigResponse{Properties: req.News}, nil
+			}
+			prov.ConfigureF = func(context.Context, plugin.ConfigureRequest) (plugin.ConfigureResponse, error) {
+				return plugin.ConfigureResponse{}, rpcerror.WithDetails(
+					rpcerror.New(codes.InvalidArgument, "missing configuration"),
+					&pulumirpc.ConfigureErrorMissingKeys{MissingKeys: []*pulumirpc.ConfigureErrorMissingKeys_MissingKey{
+						{Name: "aws:region", Description: "The region"},
+					}})
+			}
+			return prov, nil
+		},
+	}
+	s := &backend.MockStack{
+		RefF: func() backend.StackReference {
+			return &backend.MockStackReference{NameV: tokens.MustParseStackName("dev"), FullyQualifiedNameV: "acme/proj/dev"}
+		},
+		ConfigLocationF: func() backend.StackConfigLocation {
+			return backend.StackConfigLocation{ManagedEnvironment: "proj/dev"}
+		},
+	}
+	sink := diag.DefaultSink(io.Discard, io.Discard, diag.FormatOptions{Color: colors.Never})
+
+	var stdout bytes.Buffer
+	preflightCloudCredentials(t.Context(), newArgs{interactive: true, stdout: &stdout}, sink, host,
+		&workspace.Project{Name: "proj"}, t.TempDir(), s, []workspace.PackageDescriptor{resourcePackage("aws", "7.0.0")},
+		nil, display.Options{Color: colors.Never})
+
+	require.Contains(t, stdout.String(), "`pulumi config set aws:region <value> --stack acme/proj/dev`")
 }
 
 func TestPreflightCloudCredentialsSkipsMismatchedParameterization(t *testing.T) {

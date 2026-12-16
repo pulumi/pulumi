@@ -1,0 +1,4 @@
+component: sdk/nodejs
+kind: fix
+body: Include npm packages named like Node.js built-in modules, such as `buffer` or `events`, in serialized function code paths
+time: 2026-12-16T03:00:00.000000000+09:00
