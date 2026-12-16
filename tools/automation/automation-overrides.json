@@ -34,20 +34,10 @@
             }
         },
         {
-            "path": ["about", "env"],
-            "propagate": false,
-            "flags": {
-                "output": { "omit": true, "preset": "json" },
-                "json": { "omit": true }
-            }
-        },
-        {
             "path": ["up"],
             "propagate": false,
             "flags": {
-                "skip-preview": { "omit": true, "preset": true },
-                "output": { "omit": true, "preset": "json" },
-                "json": { "omit": true }
+                "skip-preview": { "omit": true, "preset": true }
             }
         },
         {
@@ -55,9 +45,7 @@
             "propagate": false,
             "flags": {
                 "preview-only": { "omit": true },
-                "skip-preview": { "omit": true, "preset": true },
-                "output": { "omit": true, "preset": "json" },
-                "json": { "omit": true }
+                "skip-preview": { "omit": true, "preset": true }
             }
         },
         {
@@ -65,9 +53,7 @@
             "propagate": false,
             "flags": {
                 "preview-only": { "omit": true },
-                "skip-preview": { "omit": true, "preset": true },
-                "output": { "omit": true, "preset": "json" },
-                "json": { "omit": true }
+                "skip-preview": { "omit": true, "preset": true }
             }
         },
         {
@@ -75,9 +61,7 @@
             "propagate": false,
             "flags": {
                 "preview-only": { "omit": true },
-                "skip-preview": { "omit": true, "preset": true },
-                "output": { "omit": true, "preset": "json" },
-                "json": { "omit": true }
+                "skip-preview": { "omit": true, "preset": true }
             }
         },
         {
