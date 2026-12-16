@@ -250,12 +250,6 @@
             }
         },
         {
-            "path": ["package"],
-            "propagate": true,
-            "exclude": true,
-            "flags": {}
-        },
-        {
             "path": ["policy"],
             "propagate": true,
             "exclude": true,
