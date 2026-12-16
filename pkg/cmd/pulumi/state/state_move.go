@@ -93,7 +93,7 @@ type stackMove struct {
 	Options moveOptions
 }
 
-// stagedOperations is the file format written by --stage.
+// stagedOperations is the file format written by --stage and read by `pulumi state apply`.
 type stagedOperations struct {
 	// Operations are the staged operations, in the order they will be applied.
 	Operations []stagedOperation `yaml:"operations"`
@@ -147,7 +147,8 @@ splitting a stack into multiple stacks or when merging multiple stacks into one.
 URNs may contain wildcards (*, **), and --exclude can be used to leave matching
 resources in the source stack.
 
-Moves can be staged in a local file using --stage, without modifying any stacks.
+Moves can be staged in a local file using --stage, without modifying any stacks. All staged
+operations can then be performed at once using ` + "`pulumi state apply`" + `.
 `,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -242,7 +243,8 @@ Moves can be staged in a local file using --stage, without modifying any stacks.
 			" Multiple resources can be specified using --exclude urn1 --exclude urn2."+
 			" Wildcards (*, **) are also supported")
 	cmd.Flags().StringVar(&stageFile, "stage", "",
-		"Append the move to the given `file` instead of performing it")
+		"Append the move to the given `file` instead of performing it. "+
+			"Use 'pulumi state apply' to perform all staged operations")
 
 	return cmd
 }
@@ -294,6 +296,7 @@ func (cmd *stateMoveCmd) Stage(path string, source backend.Stack, dest backend.S
 			fmt.Fprintf(cmd.Stdout, "  - %s\n", exclude)
 		}
 	}
+	fmt.Fprintf(cmd.Stdout, "\nRun `pulumi state apply %s` to perform all staged operations\n", path)
 	return nil
 }
 
