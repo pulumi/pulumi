@@ -1,0 +1,4 @@
+component: backend/diy
+kind: improvement
+body: Reduce the time to save and load checkpoints
+time: 2026-12-16T15:50:25.359968+01:00

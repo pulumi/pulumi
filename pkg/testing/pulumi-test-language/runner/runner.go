@@ -1757,6 +1757,9 @@ func runLanguageTests(
 				Color:  colors.Never,
 				Stdout: stdout,
 				Stderr: stderr,
+				// Match the default of the CLI, so that a large output value does not dominate the test log
+				// and the time of the test.
+				TruncateOutput: os.Getenv("PULUMI_LANGUAGE_TEST_SHOW_FULL_OUTPUT") != "true",
 			},
 			Engine: updateOptions,
 		}

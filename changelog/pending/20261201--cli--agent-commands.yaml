@@ -1,3 +1,0 @@
-component: cli
-kind: feat
-body: Add experimental `pulumi agent` commands to manage agents, their tasks, and their automations in Pulumi Cloud
