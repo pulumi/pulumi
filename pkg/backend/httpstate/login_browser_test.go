@@ -89,10 +89,12 @@ func awaitLogin(t *testing.T, done <-chan browserLoginResult) browserLoginResult
 }
 
 const (
-	retryWithWait = "If they can open a link on this machine, run `pulumi login --wait 3m` " +
+	retryWithWait = "If they can open a link on this machine, run this login again with `--wait 3m` " +
 		"and give them the URL it prints."
-	retryAfterTimeout = "Running `pulumi login` again is safe: it starts a new login, and the earlier link " +
-		"no longer works. `pulumi login --wait 5m` waits longer."
+	retryAfterTimeout = "Running this login again is safe: it starts a new login, and the earlier link " +
+		"will not finish it. Add `--wait 5m` to wait longer."
+	retryAfterRequestedWait = "Running this login again is safe: it starts a new login, and the earlier link " +
+		"will not finish it. Pass a longer `--wait` to wait longer."
 )
 
 func requireBrowserLoginIncomplete(t *testing.T, err error, reason, tokensURL, retry string) {
@@ -165,7 +167,7 @@ func TestLoginNonInteractiveAgentWithWaitKeepsWaitingWhenBrowserCannotOpen(t *te
 
 	assert.GreaterOrEqual(t, time.Since(start), 300*time.Millisecond, "the login should wait, not fail at once")
 	requireBrowserLoginIncomplete(t, res.err, "login in the browser did not complete within 300ms",
-		"https://app.example.com/user/settings/tokens", retryAfterTimeout)
+		"https://app.example.com/user/settings/tokens", retryAfterRequestedWait)
 }
 
 func TestLoginNonInteractiveAgentWithWaitReplacesTheDefaultTimeout(t *testing.T) {
@@ -176,11 +178,15 @@ func TestLoginNonInteractiveAgentWithWaitReplacesTheDefaultTimeout(t *testing.T)
 	res := awaitLogin(t, startLogin(ContextWithBrowserLoginWait(t.Context(), 50*time.Millisecond), testCloudURL))
 
 	requireBrowserLoginIncomplete(t, res.err, "login in the browser did not complete within 50ms",
-		"https://app.example.com/user/settings/tokens", retryAfterTimeout)
+		"https://app.example.com/user/settings/tokens", retryAfterRequestedWait)
 }
 
 func assertLoginWaitsUntilCancelled(t *testing.T) {
-	ctx, cancel := context.WithCancel(t.Context())
+	assertLoginWithContextWaitsUntilCancelled(t, t.Context())
+}
+
+func assertLoginWithContextWaitsUntilCancelled(t *testing.T, parent context.Context) {
+	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	done := startLogin(ctx, testCloudURL)
 
@@ -209,6 +215,14 @@ func TestLoginInteractiveWithAgentEnvWaitsWhenBrowserCannotOpen(t *testing.T) {
 	t.Setenv(client.ConsoleDomainEnvVar, "")
 
 	assertLoginWaitsUntilCancelled(t)
+}
+
+func TestLoginInteractiveIgnoresRequestedWait(t *testing.T) {
+	setupBrowserLoginTest(t, true, func(string) error { return nil }, 10*time.Millisecond)
+	t.Setenv("AI_AGENT", "claude-code")
+	t.Setenv(client.ConsoleDomainEnvVar, "")
+
+	assertLoginWithContextWaitsUntilCancelled(t, ContextWithBrowserLoginWait(t.Context(), 50*time.Millisecond))
 }
 
 func TestLoginNonInteractiveAgentCompletesOnCallback(t *testing.T) {

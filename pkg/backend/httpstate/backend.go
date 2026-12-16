@@ -135,7 +135,8 @@ func ContextWithBrowserLoginWait(ctx context.Context, wait time.Duration) contex
 	return context.WithValue(ctx, browserLoginWaitContextKey{}, wait)
 }
 
-func browserLoginWaitFromContext(ctx context.Context) (time.Duration, bool) {
+// BrowserLoginWaitFromContext returns the wait set by ContextWithBrowserLoginWait, if any.
+func BrowserLoginWaitFromContext(ctx context.Context) (time.Duration, bool) {
 	wait, ok := ctx.Value(browserLoginWaitContextKey{}).(time.Duration)
 	return wait, ok && wait > 0
 }
@@ -459,7 +460,7 @@ func loginWithBrowser(
 	// Start the webserver to listen to handle the response
 	go serveBrowserLoginServer(l, nonce, finalWelcomeURL, c)
 
-	wait, waitRequested := browserLoginWaitFromContext(ctx)
+	wait, waitRequested := BrowserLoginWaitFromContext(ctx)
 	if !waitRequested {
 		wait = agentBrowserLoginTimeout
 	}
@@ -468,8 +469,8 @@ func loginWithBrowser(
 	if openErr := openBrowser(u.String()); openErr != nil {
 		if bounded && !waitRequested {
 			return nil, newBrowserLoginIncompleteError(cloudURL, command, "could not open a web browser to log in",
-				fmt.Sprintf("If they can open a link on this machine, run `%s login --wait 3m` "+
-					"and give them the URL it prints.", command))
+				"If they can open a link on this machine, run this login again with `--wait 3m` "+
+					"and give them the URL it prints.")
 		}
 		fmt.Printf("We couldn't launch your web browser for some reason. Please visit:\n\n%s\n\n"+
 			"to finish the login process.", u)
@@ -479,13 +480,18 @@ func loginWithBrowser(
 
 	var timeout <-chan time.Time
 	if bounded {
-		fmt.Printf("\nWaiting up to %v for login to complete. If it is not done by then, run `%s login` again.\n",
-			wait, command)
+		fmt.Printf("\nWaiting up to %v for login to complete. If it is not done by then, run this login again.\n",
+			wait)
 		timer := time.NewTimer(wait)
 		defer timer.Stop()
 		timeout = timer.C
 	} else {
 		fmt.Println("\nWaiting for login to complete...")
+	}
+
+	longerWait := "Add `--wait 5m` to wait longer."
+	if waitRequested {
+		longerWait = "Pass a longer `--wait` to wait longer."
 	}
 
 	var accessToken string
@@ -494,8 +500,8 @@ func loginWithBrowser(
 	case <-timeout:
 		return nil, newBrowserLoginIncompleteError(cloudURL, command,
 			fmt.Sprintf("login in the browser did not complete within %v", wait),
-			fmt.Sprintf("Running `%[1]s login` again is safe: it starts a new login, and the earlier link "+
-				"no longer works. `%[1]s login --wait 5m` waits longer.", command))
+			"Running this login again is safe: it starts a new login, and the earlier link will not finish it. "+
+				longerWait)
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
