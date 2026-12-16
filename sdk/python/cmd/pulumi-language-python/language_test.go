@@ -134,6 +134,10 @@ func testLanguageWithConfig(t *testing.T, config languageTestConfig) {
 	require.NoError(t, err)
 	t.Setenv("PATH", fmt.Sprintf("%s%c%s", dist, os.PathListSeparator, os.Getenv("PATH")))
 
+	// Each test makes its own virtual environment. Link the packages from the uv cache, so that each test loads the
+	// same files. The first load of a native library from a new copy is slow, most of all on macOS.
+	t.Setenv("UV_LINK_MODE", "symlink")
+
 	if config.typechecker == "mypy" {
 		t.Setenv("MYPY_CACHE_DIR", t.TempDir())
 		cmd := exec.Command("uv", "run", "--no-project", "--with", "mypy", "--", "python", "-m", "mypy", "-c", "pass")
