@@ -903,7 +903,7 @@ func (b *diyBackend) CreateStack(
 		return nil, &backenderr.StackAlreadyExistsError{StackName: string(stackName)}
 	}
 
-	_, err = b.saveStack(ctx, diyStackRef, apitype.TypedDeployment{})
+	_, err = b.saveStack(ctx, diyStackRef, apitype.TypedDeployment{}, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -918,7 +918,7 @@ func (b *diyBackend) CreateStack(
 			return nil, err
 		}
 
-		_, _, err = b.saveCheckpoint(ctx, diyStackRef, chk)
+		_, _, err = b.saveCheckpoint(ctx, diyStackRef, chk, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -1178,7 +1178,7 @@ func (b *diyBackend) renameStack(ctx context.Context, oldRef *diyBackendReferenc
 	}
 
 	// Now save the snapshot with a new name (we pass nil to re-use the existing secrets manager from the snapshot).
-	if _, _, err = b.saveCheckpoint(ctx, newRef, versionedCheckpoint); err != nil {
+	if _, _, err = b.saveCheckpoint(ctx, newRef, versionedCheckpoint, nil); err != nil {
 		return err
 	}
 
@@ -1603,7 +1603,7 @@ func (b *diyBackend) ImportDeployment(ctx context.Context, stk backend.Stack,
 		return err
 	}
 
-	_, _, err = b.saveCheckpoint(ctx, diyStackRef, chk)
+	_, _, err = b.saveCheckpoint(ctx, diyStackRef, chk, nil)
 	return err
 }
 

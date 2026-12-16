@@ -22,6 +22,9 @@ import (
 
 // diySnapshotPersister is a simple SnapshotManager implementation that persists snapshots
 // to blob storage.
+//
+// A persister lives for a single operation, during which the backend holds the stack's lock, and
+// the snapshot manager calls Save from one goroutine at a time.
 type diySnapshotPersister struct {
 	// TODO[pulumi/pulumi#12593]:
 	// Remove this once SnapshotPersister is updated to take a context.
@@ -29,10 +32,17 @@ type diySnapshotPersister struct {
 
 	ref     *diyBackendReference
 	backend *diyBackend
+
+	// written is the checkpoint written by the most recent successful Save, or nil before the first.
+	// Passing it to the next Save lets that write skip finding and backing up the existing checkpoint.
+	written *writtenCheckpoint
 }
 
 func (sp *diySnapshotPersister) Save(deployment apitype.TypedDeployment) error {
-	_, err := sp.backend.saveStack(sp.ctx, sp.ref, deployment)
+	written, err := sp.backend.saveStack(sp.ctx, sp.ref, deployment, sp.written)
+	if written != nil {
+		sp.written = written
+	}
 	return err
 }
 
