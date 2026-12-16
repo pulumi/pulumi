@@ -1,4 +1,0 @@
-component: sdk/nodejs
-kind: fix
-body: Serialize captured booleans and strings as literals instead of references to unrelated globals holding the same value
-time: 2026-12-13T02:30:00.000000000+09:00

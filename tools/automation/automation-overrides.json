@@ -225,12 +225,6 @@
             }
         },
         {
-            "path": ["logout"],
-            "propagate": true,
-            "exclude": true,
-            "flags": {}
-        },
-        {
             "path": ["logs"],
             "propagate": false,
             "exclude": true,
@@ -251,8 +245,9 @@
         {
             "path": ["org", "webhook"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
         },
         {
             "path": ["policy"],
