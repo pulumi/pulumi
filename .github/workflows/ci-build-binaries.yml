@@ -88,14 +88,24 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           ref: ${{ inputs.ref }}
+      - name: Set up locked Go
+        if: ${{ fromJson(inputs.version-set).name == 'current' }}
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.12.3
+          install_args: --locked go
+          add_shims_to_path: false
       - name: Configure Go Cache Key
         env:
           CACHE_KEY: "${{ fromJson(inputs.version-set).go }}-${{ runner.os }}-${{ runner.arch }}-target-${{ inputs.os }}-${{ inputs.arch }}-cov-${{ inputs.enable-coverage && inputs.os == 'linux' }}-race-${{ inputs.enable-race-detection }}"
         run: echo "$CACHE_KEY" > .gocache.tmp
-      - uses: actions/setup-go@v6
+      - name: Cache Go dependencies
+        uses: actions/setup-go@v6
         with:
-          go-version: ${{ fromJson(inputs.version-set).go }}
-          check-latest: true
+          # 'current' jobs install Go using mise; we still use setup-go to
+          # configure caching by passing an empty version.
+          go-version: ${{ fromJson(inputs.version-set).name != 'current' && fromJson(inputs.version-set).go || '' }}
+          check-latest: ${{ fromJson(inputs.version-set).name != 'current' }}
           cache: true
           cache-dependency-path: |
             pkg/go.sum

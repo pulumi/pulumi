@@ -475,7 +475,8 @@ func TestProgram_RendersStreamingPulumiResources_BeforeCommit(t *testing.T) {
 	p.Quit()
 	<-done
 
-	t.Logf("captured renderer output (%d bytes):\n%s", len(gotBeforeEnd), gotBeforeEnd)
+	// Log escaped text so the captured frame cannot change the caller's terminal modes.
+	t.Logf("captured renderer output (%d bytes): %q", len(gotBeforeEnd), gotBeforeEnd)
 	assert.Contains(t, gotBeforeEnd, "stream-test-bucket",
 		"renderer must paint streamed resource rows during preview, not only after commit")
 }

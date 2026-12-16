@@ -44,5 +44,5 @@ brew::
 	go install -C cmd/pulumi-language-pcl \
 	   -ldflags "-X github.com/pulumi/pulumi/sdk/v3/go/common/version.Version=${VERSION}" ${LANGHOST_PKG}
 
-lint:: .make/ensure/golangci-lint
-	cd .. && golangci-lint run -c ../.golangci.yml --timeout 5m
+lint::
+	$(MAKE) -C ../.. lint_golang LINT_GOLANG_PKGS=sdk/pcl

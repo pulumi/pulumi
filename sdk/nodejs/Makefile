@@ -18,8 +18,6 @@ TEST_ALL_DEPS ?= build
 
 include ../../build/common.mk
 
-export PATH:=$(CURDIR)/node_modules/.bin:$(PATH)
-
 ensure:: .make/ensure/npm .make/ensure/node .make/ensure/phony
 .make/ensure/phony: package.json
 	../../scripts/retry npm ci
@@ -93,28 +91,29 @@ test_automation_codegen::
 		npm run build && \
 		npm test
 
+define run_unit_tests
+npx --no-install nyc --no-clean -s mocha --timeout 120000 \
+	--exclude 'bin/tests/automation/**/*.spec.js' \
+	--exclude 'bin/tests/runtime/closure-integration-tests.js' \
+	$(1) 'bin/tests/**/*.spec.js'
+npx --no-install nyc --no-clean -s mocha 'bin/tests_with_mocks/**/*.spec.js'
+endef
+
 test_unit:: $(TEST_ALL_DEPS) test_automation_codegen
-	npx --no-install nyc --no-clean -s mocha --timeout 120000 \
-		--exclude 'bin/tests/automation/**/*.spec.js' \
-		--exclude 'bin/tests/runtime/closure-integration-tests.js' \
-		'bin/tests/**/*.spec.js'
-	npx --no-install nyc --no-clean -s mocha 'bin/tests_with_mocks/**/*.spec.js'
+	$(call run_unit_tests)
 
 test_unit_fast:: build_package
 	@# The runtime language-host matrix belongs to the full suite.
-	npx --no-install mocha --timeout 120000 \
-		--exclude 'bin/tests/automation/**/*.spec.js' \
-		--exclude 'bin/tests/runtime/closure-integration-tests.js' \
-		--exclude 'bin/tests/runtime/langhost/run.spec.js' \
-		'bin/tests/**/*.spec.js'
-	npx --no-install mocha 'bin/tests_with_mocks/**/*.spec.js'
+	$(call run_unit_tests,--exclude 'bin/tests/runtime/langhost/run.spec.js')
 
 test_auto:: $(TEST_ALL_DEPS)
 	npx --no-install nyc --no-clean -s mocha --timeout 450000 --parallel 'bin/tests/automation/**/*.spec.js'
 
 test_integration:: $(TEST_ALL_DEPS)
-	node 'bin/tests/runtime/closure-integration-tests.js'
-	node 'bin/tests/runtime/install-package-tests.js'
+	@# These tests use Corepack to select package manager versions explicitly.
+	export PATH="$(CURDIR)/node_modules/.bin:$$PATH"; \
+		node 'bin/tests/runtime/closure-integration-tests.js' && \
+		node 'bin/tests/runtime/install-package-tests.js'
 
 TSC_SUPPORTED_VERSIONS = ~3.8.3 ^3 ^4 ^6
 

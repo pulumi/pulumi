@@ -163,7 +163,7 @@ jobs:
           # For debugging:
           ps aux
       - name: Install tsc on windows and macos
-        if: ${{ runner.os == 'windows' || runner.os == 'macOS' }}
+        if: ${{ fromJson(inputs.version-set).name != 'current' && (runner.os == 'windows' || runner.os == 'macOS') }}
         run: |
           npm install typescript -g
       - name: "macOS use coreutils"
@@ -206,6 +206,16 @@ jobs:
           coverdir="$(mktemp -d)"
           echo "PULUMI_GOCOVERDIR=$coverdir" >> "$GITHUB_ENV"
           echo "GOCOVERDIR=$coverdir" >> "$GITHUB_ENV"
+      - name: Set up locked toolchain
+        if: ${{ fromJson(inputs.version-set).name == 'current' }}
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.12.3
+          experimental: true
+          add_shims_to_path: false
+          install_args: >-
+            --locked go go:github.com/go-delve/delve/cmd/dlv node npm:pnpm npm:yarn npm:typescript
+            bun python uv java dotnet github:pulumi/goteststats
       - name: Configure Go Cache Key
         env:
           CACHE_KEY: "${{ fromJson(inputs.version-set).go }}-${{ runner.os }}-${{ runner.arch }}"
@@ -215,14 +225,16 @@ jobs:
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 2
         with:
-          go-version: ${{ fromJson(inputs.version-set).go }}
-          check-latest: true
+          # 'current' jobs install Go using mise; we still use setup-go to
+          # configure caching by passing an empty version.
+          go-version: ${{ fromJson(inputs.version-set).name != 'current' && fromJson(inputs.version-set).go || '' }}
+          check-latest: ${{ fromJson(inputs.version-set).name != 'current' }}
           cache: true
           cache-dependency-path: |
             pkg/go.sum
             .gocache.tmp
       - name: Prime Go cache
-        if: ${{ ! steps.setup-go.outputs.cache-hit }}
+        if: ${{ steps.setup-go.outputs.cache-hit != 'true' }}
         # Compile every test to ensure we populate a good cache entry. The
         # sdk is also built with -trimpath: the Go language host compiles
         # test programs with -trimpath (see compileProgram in
@@ -237,31 +249,46 @@ jobs:
           ( cd pkg && go test -run "_________" ./... )
           ( cd sdk && go build -trimpath ./... )
       - name: Install delve
+        if: ${{ fromJson(inputs.version-set).name != 'current' }}
         run: |
           go install github.com/go-delve/delve/cmd/dlv@latest
       - name: Set up uv
+        if: ${{ fromJson(inputs.version-set).name != 'current' }}
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           cache-dependency-glob: sdk/python/uv.lock
+      - name: Find uv cache
+        if: ${{ fromJson(inputs.version-set).name == 'current' }}
+        id: uv-cache
+        run: echo "path=$(uv cache dir)" >> "$GITHUB_OUTPUT"
+      - name: Cache uv downloads
+        if: ${{ fromJson(inputs.version-set).name == 'current' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ steps.uv-cache.outputs.path }}
+          key: uv-locked-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'sdk/python/uv.lock') }}
       - name: Set up Python ${{ fromJson(inputs.version-set).python }}
+        if: ${{ fromJson(inputs.version-set).name != 'current' }}
         uses: actions/setup-python@v6
         with:
           python-version: ${{ fromJson(inputs.version-set).python }}
       - name: Set up DotNet ${{ fromJson(inputs.version-set).dotnet }}
+        if: ${{ fromJson(inputs.version-set).name != 'current' }}
         uses: ./.github/actions/retry
         with:
           action: actions/setup-dotnet@v5
           with: |
             dotnet-version: ${{ fromJson(inputs.version-set).dotnet }}
             dotnet-quality: ga
-      - name: Set up Node ${{ fromJson(inputs.version-set).nodejs }}
+      - name: Set up npm cache
         uses: actions/setup-node@v6
         with:
-          node-version: ${{ fromJson(inputs.version-set).nodejs }}
+          node-version: ${{ fromJson(inputs.version-set).name != 'current' && fromJson(inputs.version-set).nodejs || '' }}
           cache: npm
           cache-dependency-path: sdk/nodejs/package-lock.json
-      - name: Set up JDK 11
+      - name: Set up Java
+        if: ${{ fromJson(inputs.version-set).name != 'current' }}
         uses: actions/setup-java@v5
         with:
           java-version: '11'
@@ -273,17 +300,21 @@ jobs:
             echo "Deleting pulumi"
             rm -rf "$(command -v pulumi.exe)/../pulumi*"
           fi
-      - name: Install npm, yarn and pnpm
+      - name: Set up npm, yarn and pnpm
+        if: ${{ fromJson(inputs.version-set).name != 'current' }}
         run: |
-          # npm added min-release-age-exclude in 11.17.0. Use a compatible npm 11 version so the
-          # cooldown and first-party exceptions work across every Node.js version in the matrix.
+          # Older Node versions can bundle npm without min-release-age-exclude.
           npm install -g yarn pnpm@11 npm@^11.17.0
       - name: Install bun
+        if: ${{ fromJson(inputs.version-set).name != 'current' }}
         uses: ./.github/actions/retry
         with:
           action: oven-sh/setup-bun@v2
           with: |
             bun-version: 1.4.3
+      - name: Verify locked toolchain
+        if: ${{ fromJson(inputs.version-set).name == 'current' }}
+        run: python scripts/check-toolchain.py
       - name: Install Python deps
         run: |
           python -m pip install --upgrade pip requests wheel urllib3 chardet build
@@ -307,6 +338,7 @@ jobs:
           attempt_limit: 3
           attempt_delay: 5000
       - name: Install goteststats
+        if: ${{ fromJson(inputs.version-set).name != 'current' }}
         uses: ./.github/actions/retry
         with:
           action: jaxxstorm/action-install-gh-release@v3.0.0
