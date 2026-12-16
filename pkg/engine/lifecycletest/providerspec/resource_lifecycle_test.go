@@ -166,7 +166,7 @@ func TestResourceLifecycleCreateAndDeterministicCheck(t *testing.T) {
 	require.Len(t, checkReqs, 1)
 	require.NotNil(t, checkReqs[0].GetOlds(), "initial Check must send an empty Struct{}, not nil")
 	assert.Empty(t, checkReqs[0].GetOlds().AsMap())
-	// Ideal contract omits old_outputs (nil) on create; current engine sends empty Struct{} (OQ-22).
+	// Ideal contract omits old_outputs (nil) on create; current engine sends empty Struct{} (KD-13).
 	assert.Empty(t, checkReqs[0].GetOldOutputs().AsMap())
 	seed := checkReqs[0].GetRandomSeed()
 	require.Len(t, seed, 32)
@@ -215,6 +215,11 @@ func TestResourceLifecycleUpdateIgnoreChanges(t *testing.T) {
 	checkReqs := rec.getCheckReqs()
 	require.Len(t, checkReqs, 1)
 	assert.Equal(t, "old-tag", checkReqs[0].GetNews().AsMap()["tag"], "engine must reset ignoreChanges before Check")
+	oldOutputs := checkReqs[0].GetOldOutputs().AsMap()
+	assert.Equal(t, "etag-1", oldOutputs["etag"],
+		"update Check must populate old_outputs when sends_old_outputs_to_check is advertised")
+	assert.Equal(t, "default", oldOutputs["namespace"])
+	assert.Equal(t, "old-tag", oldOutputs["tag"])
 	diffReqs := rec.getDiffReqs()
 	require.Len(t, diffReqs, 1)
 	assert.Equal(t, []string{"tag"}, diffReqs[0].GetIgnoreChanges())
@@ -267,7 +272,7 @@ func TestResourceLifecycleReplaceDoubleCheck(t *testing.T) {
 	assert.Equal(t, "t1", checkReqs[0].GetNews().AsMap()["tag"])
 	require.NotNil(t, checkReqs[1].GetOlds(), "replacement re-Check must send an empty Struct{}, not nil")
 	assert.Empty(t, checkReqs[1].GetOlds().AsMap())
-	// Ideal contract omits old_outputs (nil) on replace; current engine sends empty Struct{} (OQ-22).
+	// Ideal contract omits old_outputs (nil) on replace; current engine sends empty Struct{} (KD-13).
 	assert.Empty(t, checkReqs[1].GetOldOutputs().AsMap())
 	assert.Equal(t, "t2", checkReqs[1].GetNews().AsMap()["tag"], "replacement re-Check must receive raw inputs")
 
@@ -470,6 +475,18 @@ func TestResourceLifecycleRefreshPreservesSecretKeyAndAsset(t *testing.T) {
 	snap2, _, err := runKVOp(t, lt.TestOp(engine.Refresh), snap1, false, nil, loaderRef)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"Handshake", "Configure", "Read", "Diff"}, recRef.rpcNames())
+
+	readReqs := recRef.getReadReqs()
+	require.Len(t, readReqs, 1)
+	for name, fields := range map[string]map[string]any{
+		"Read.properties": readReqs[0].GetProperties().AsMap(),
+		"Read.inputs":     readReqs[0].GetInputs().AsMap(),
+	} {
+		readContent, ok := fields["content"].(map[string]any)
+		require.True(t, ok, "%s must contain asset envelope", name)
+		assert.Equal(t, a1.Hash, readContent["hash"], "%s must carry asset hash", name)
+		assert.NotContains(t, readContent, "text", "%s must elide literal asset text", name)
+	}
 
 	refreshed := findItemState(t, snap2)
 	assert.True(t, refreshed.Inputs["key"].IsSecret(), "refresh must preserve key secretness")

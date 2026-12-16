@@ -8,7 +8,7 @@ It is written for **both engine authors and provider authors** so neither side h
 
 * Each RPC section separates **Engine** obligations (what the engine sends, accepts, and persists) from **Provider** obligations (what a provider accepts, computes, and returns).
 * Normative keywords (**MUST**, **MUST NOT**, **REQUIRED**, **SHALL**, **SHALL NOT**, **SHOULD**, **SHOULD NOT**, **RECOMMENDED**, **MAY**, **OPTIONAL**) follow RFC 2119 and RFC 8174.
-* Normative sections specify the **ideal contract**, not a mirror of every quirk in the current implementation. Where current `pulumi/pulumi` engine or proto behavior diverges due to bugs, gaps, or legacy allowances, the spec keeps the ideal rule and calls out the divergence inline with a link to [open-questions.md](./open-questions.md).
+* Normative sections specify the **ideal contract**, not a mirror of every quirk in the current implementation. Where current `pulumi/pulumi` engine or proto behavior diverges due to bugs, gaps, or legacy allowances, the spec keeps the ideal rule and calls out the divergence inline with a link to [known-divergences.md](./known-divergences.md).
 * **Legacy compatibility policy:** The core chapters define the modern baseline. Requirements for superseded RPCs or fields (such as `ConfigureResponse` capability flags or `CheckConfig`) are expressed as **conditional `MUST`s** scoped to the compatibility target (e.g., *"Providers targeting pre-`Handshake` engines MUST..."*) in [Legacy Compatibility](./legacy-compatibility.md), so the baseline stays clean as the protocol evolves.
 * Working Go examples are embedded directly from a compiled, tested reference provider (`kv`) in [refprovider](../../pkg/engine/lifecycletest/providerspec/refprovider) and exercised against the real Pulumi deployment engine over gRPC.
 
@@ -46,7 +46,8 @@ spawn process & read TCP port from stdout
 ### Reference and Compatibility
 
 * [Legacy Engine and Provider Compatibility](./legacy-compatibility.md): Pre-`Handshake` fallbacks, `ConfigureRequest.variables`, `CheckConfig`, `DIFF_UNKNOWN`, and `accept_secrets: false` / `accept_resources: false`.
-* [Open Questions and Known Quirks](./open-questions.md): Temporary Milestone 1 -> Milestone 2 list of under-specified behaviors and bugs to resolve.
+* [Known Engine and Proto Divergences](./known-divergences.md): Milestone 2 action list (`KD-01`–`KD-16`) tracking current engine bugs and proto comment divergences from the ideal contract.
+* [Open Questions](./open-questions.md): Accumulator for undecided protocol questions surfaced during remaining Milestone 1 authoring.
 * Wire message reference: [provider.proto](../../proto/pulumi/provider.proto).
 
 ## Complete `ResourceProvider` RPC Matrix

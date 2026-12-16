@@ -10,9 +10,9 @@ While [Custom Resources](./custom-resources.md) defines each RPC in isolation, t
 
 For each managed custom resource registered by a Pulumi program:
 
-1. **Create (no prior state):** `Check(olds={}, old_outputs=nil, news=raw)` -> `Create(preview=DryRun)` (see [OQ-22](./open-questions.md#oq-22) for the current empty-`Struct{}` divergence on `old_outputs`).
+1. **Create (no prior state):** `Check(olds={}, old_outputs=nil, news=raw)` -> `Create(preview=DryRun)` (see [KD-13](./known-divergences.md#kd-13) for the current empty-`Struct{}` divergence on `old_outputs`).
 2. **Existing resource:** `Check(olds=old.Inputs, old_outputs=old.Outputs, news=ignoreChanges(raw))` -> `Diff(old_inputs, olds, news, ignoreChanges)`.
-   * **`DIFF_NONE` (no `initErrors`):** No `Update`; `Same` intentionally persists the newly checked `inputs` (`DIFF_NONE` indicates semantic equivalence, not byte equality) while keeping `old.Outputs` and `old.ID`. For provider resources, `Same` configures the live provider with `old.Inputs` while persisting `new.Inputs` as the next deployment's baseline (see [OQ-07](./open-questions.md#oq-07)).
+   * **`DIFF_NONE` (no `initErrors`):** No `Update`; `Same` intentionally persists the newly checked `inputs` (`DIFF_NONE` indicates semantic equivalence, not byte equality) while keeping `old.Outputs` and `old.ID`. For provider resources, `Same` configures the live provider with `old.Inputs` while persisting `new.Inputs` as the next deployment's baseline.
    * **`DIFF_SOME` (no replace) or `DIFF_NONE` with `initErrors`:** `Update(preview=DryRun)` (unless `replaceOnChanges` matches `#initerror`, which triggers replacement instead).
    * **`OnError` hooks:** When `Create`, `Update`, or `Delete` fails, an attached `OnError` resource hook may instruct the engine to retry the step before it terminally fails (retrying a partially initialized `Create` invokes `Update`).
 
@@ -35,7 +35,7 @@ When `Diff` indicates replacement (or replacement is forced externally):
   * `olds = refreshed.Outputs`
   * `news = old.Inputs` (pre-refresh inputs)
   * `ignoreChanges = old.IgnoreChanges`
-  Providers honor `ignoreChanges` using standard request-relative semantics without detecting refresh; the engine owns inverting the returned `DiffResponse` (`ADD <-> DELETE`, `ADD_REPLACE <-> DELETE_REPLACE`) for display (see [OQ-06](./open-questions.md#oq-06)).
+  Providers honor `ignoreChanges` using standard request-relative semantics without detecting refresh; the engine owns inverting the returned `DiffResponse` (`ADD <-> DELETE`, `ADD_REPLACE <-> DELETE_REPLACE`) for display.
 * On non-preview `refresh`, the refreshed candidate state (`id`, `inputs`, `outputs`, `initErrors`) is persisted to state even when `Diff` returns `DIFF_NONE`.
 
 *TODO (Phase 1): Document `refresh_before_update` pre-pass and `pulumi up --refresh` (program-driven refresh).*
@@ -44,7 +44,7 @@ When `Diff` indicates replacement (or replacement is forced externally):
 
 Pulumi intentionally has two import flows with distinct RPC sequences (CLI adoption vs. program reconciliation):
 
-* **CLI `pulumi import`:** For standard ID-only imports, calls `Read(id=importID, properties={}, inputs=nil)` -> `Check(olds=read.Inputs, news=read.Inputs, old_outputs=nil)`. If the import file supplies full resource outputs, `Read` is skipped; if it supplies inputs, those inputs are merged into `read.Inputs` before `Check`. `Diff` is intentionally **not** called; `Check` failures emit warnings only, and `CheckResponse.inputs` is not applied (see [OQ-11](./open-questions.md#oq-11) for two separate CLI import engine regressions).
+* **CLI `pulumi import`:** For standard ID-only imports, calls `Read(id=importID, properties={}, inputs=nil)` -> `Check(olds=read.Inputs, news=read.Inputs, old_outputs=nil)`. If the import file supplies full resource outputs, `Read` is skipped; if it supplies inputs, those inputs are merged into `read.Inputs` before `Check`. `Diff` is intentionally **not** called; `Check` failures emit warnings only, and `CheckResponse.inputs` is not applied (see [KD-03](./known-divergences.md#kd-03) for two separate CLI import engine regressions).
 * **Program-level `import` (`import` resource option):** Calls `Read(id=importID, properties={}, inputs=nil)` -> `Check(olds=read.Inputs, old_outputs=read.Outputs, news=ignoreChanges(goal.Properties))` -> `Diff(old_inputs=read.Inputs, olds=read.Outputs, news=checkedGoalInputs)`.
   * If `DIFF_NONE` (and no `initErrors`), import succeeds with no further RPCs.
   * If `DIFF_SOME` requires replacement — including when `initErrors` from `Read` triggers replacement because `replaceOnChanges` matches `#initerror` — non-preview `up` fails (preview warns), because a resource specifying `import` cannot be replaced.

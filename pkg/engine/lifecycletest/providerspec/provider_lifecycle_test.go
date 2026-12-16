@@ -86,6 +86,12 @@ func (r *recordingServer) getCheckConfig2Reqs() []*pulumirpc.CheckConfigRequest 
 	return slices.Clone(r.checkConfig2Reqs)
 }
 
+func (r *recordingServer) getDiffConfigReqs() []*pulumirpc.DiffRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.diffConfigReqs)
+}
+
 func (r *recordingServer) getConfigureReqs() []*pulumirpc.ConfigureRequest {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -392,10 +398,19 @@ func TestProviderLifecycleBootstrapAndConfigure(t *testing.T) {
 	// Handshake carries modern engine capability flags.
 	handshakeReqs := rec.getHandshakeReqs()
 	require.Len(t, handshakeReqs, 1)
-	assert.True(t, handshakeReqs[0].GetConfigureWithUrn())
-	assert.True(t, handshakeReqs[0].GetSendsOldOutputsToCheck())
+	hs := handshakeReqs[0]
+	assert.True(t, hs.GetConfigureWithUrn())
+	assert.True(t, hs.GetSupportsViews())
+	assert.True(t, hs.GetSupportsRefreshBeforeUpdate())
+	assert.True(t, hs.GetInvokeWithPreview())
+	assert.True(t, hs.GetAcceptsByteString())
+	assert.True(t, hs.GetSendsOldOutputsToCheck())
+	assert.True(t, hs.GetAcceptsOutputsInInvoke())
+	assert.False(t, hs.GetAcceptsOutputsInCheck())
+	// Note: deploytest.WithHandshake omits AcceptsOutputsInCall (real provider_plugin.go sets it to true).
 
-	// CheckConfig2 receives unwrapped secret values; refprovider defaults namespace to "default".
+	// Current engine unwraps secrets on CheckConfig2 even after Handshake (KD-01);
+	// refprovider defaults namespace to "default".
 	checkConfig2Reqs := rec.getCheckConfig2Reqs()
 	require.Len(t, checkConfig2Reqs, 1)
 	assert.Equal(t, "secret-token", checkConfig2Reqs[0].GetNewInputs().AsMap()["apiToken"])
@@ -481,21 +496,42 @@ func TestProviderLifecycleDiffConfigManagementBoundary(t *testing.T) {
 	assert.Equal(t, "ns-a/item-1", string(item1.ID))
 
 	// Step 2: Rotate apiToken (same management boundary) -> provider updates in place, itemA keeps its ID.
-	snap2, _, err := runKVProgram(t, snap1, false, newProv, property.NewMap(map[string]property.Value{
-		"namespace": property.New("ns-a"),
-		"apiToken":  property.New("tok-2").WithSecret(true),
-	}), "v1")
+	rec2 := &recordingServer{ResourceProviderServer: refprovider.New(store)}
+	snap2, _, err := runKVProgram(t, snap1, false,
+		func() pulumirpc.ResourceProviderServer { return rec2 },
+		property.NewMap(map[string]property.Value{
+			"namespace": property.New("ns-a"),
+			"apiToken":  property.New("tok-2").WithSecret(true),
+		}), "v1")
 	require.NoError(t, err)
 	prov2 := findProviderState(t, snap2)
 	item2 := findItemState(t, snap2)
 	assert.Equal(t, prov1.ID, prov2.ID, "credential rotation must update provider in place")
 	assert.Equal(t, item1.ID, item2.ID, "credential rotation must not replace managed resources")
+	diffCfg2 := rec2.getDiffConfigReqs()
+	require.Len(t, diffCfg2, 1)
+	assert.Empty(t, diffCfg2[0].GetId(), "DiffConfigRequest.id must be empty")
+	assert.Equal(t, "ns-a", diffCfg2[0].GetOldInputs().AsMap()["namespace"])
+	assert.Equal(t, "tok-1", diffCfg2[0].GetOlds().AsMap()["apiToken"])
+	assert.Equal(t, "tok-2", diffCfg2[0].GetNews().AsMap()["apiToken"])
 
 	// Step 3: Change namespace (new management boundary) -> provider AND itemA are replaced.
-	snap3, _, err := runKVProgram(t, snap2, false, newProv, property.NewMap(map[string]property.Value{
-		"namespace": property.New("ns-b"),
-		"apiToken":  property.New("tok-2").WithSecret(true),
-	}), "v1")
+	// Under CBD provider replacement, the engine also invokes DiffConfig on the already-configured
+	// new provider instance when evaluating dependent resources whose provider reference changed.
+	var step3Mu sync.Mutex
+	var step3Recs []*recordingServer
+	snap3, _, err := runKVProgram(t, snap2, false,
+		func() pulumirpc.ResourceProviderServer {
+			r := &recordingServer{ResourceProviderServer: refprovider.New(store)}
+			step3Mu.Lock()
+			step3Recs = append(step3Recs, r)
+			step3Mu.Unlock()
+			return r
+		},
+		property.NewMap(map[string]property.Value{
+			"namespace": property.New("ns-b"),
+			"apiToken":  property.New("tok-2").WithSecret(true),
+		}), "v1")
 	require.NoError(t, err)
 	prov3 := findProviderState(t, snap3)
 	item3 := findItemState(t, snap3)
@@ -505,6 +541,23 @@ func TestProviderLifecycleDiffConfigManagementBoundary(t *testing.T) {
 	assert.Equal(t, resource.NewProperty("ns-b"), item3.Outputs["namespace"])
 	_, oldStillExists := store.GetItem("ns-a", "ns-a/item-1")
 	assert.False(t, oldStillExists, "replaced item must be deleted from old namespace")
+
+	sawPostConfigureDiffConfig := false
+	for _, r := range step3Recs {
+		names := r.rpcNames()
+		cfgIdx := slices.Index(names, "Configure")
+		if cfgIdx >= 0 && slices.Contains(names[cfgIdx+1:], "DiffConfig") {
+			sawPostConfigureDiffConfig = true
+			diffCfgs := r.getDiffConfigReqs()
+			require.NotEmpty(t, diffCfgs)
+			last := diffCfgs[len(diffCfgs)-1]
+			assert.Empty(t, last.GetId())
+			assert.Equal(t, "ns-a", last.GetOldInputs().AsMap()["namespace"])
+			assert.Equal(t, "ns-b", last.GetNews().AsMap()["namespace"])
+		}
+	}
+	assert.True(t, sawPostConfigureDiffConfig,
+		"CBD provider replacement must invoke DiffConfig on the already-configured new provider")
 }
 
 // Verifies ConfigureErrorMissingKeys details are formatted with the Pulumi config key name.

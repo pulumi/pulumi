@@ -29,7 +29,7 @@ A `Struct` containing the reserved key `"4dabf18193072939515e22adb298388d"` MUST
 | `Archive` | `"0def7320c3a5731c473e5ecbe6d01bc7"` | `"hash"` (optional SHA-256 hex), plus at most one of `"assets"` (map of name to `Asset`/`Archive`), `"path"`, `"uri"` |
 
 > [!NOTE]
-> `OutputValue` envelopes are not sent on core custom-resource CRUD RPCs today (they are used by `Construct`/`Call`/`Invoke`; see [OQ-04](./open-questions.md#oq-04)). Custom-resource-only providers implementing the Milestone 1 core baseline do not need to emit `OutputValue` envelopes.
+> `OutputValue` envelopes are not sent on core custom-resource CRUD RPCs today (they are used by `Construct`/`Call`/`Invoke`; `accepts_outputs_in_check` is intentionally deferred). Custom-resource-only providers implementing the Milestone 1 core baseline do not need to emit `OutputValue` envelopes.
 
 ## `null` Semantics
 
@@ -76,7 +76,7 @@ func inspectOptionalString(m property.Map, key string) (val string, present, isN
 * On non-preview responses to `Check`, `CheckConfig2`, `Create`, `Update`, and on all responses to `Read`, the engine MUST reject unknown values returned by the provider (`RejectUnknowns: true`), including any retained `ResourceReference` whose `"id"` is unknown/computed (`""` or an unknown sentinel; component references that omit `"id"` remain valid).
 
 > [!NOTE]
-> **Current engine divergence ([OQ-01](./open-questions.md#oq-01), [OQ-16](./open-questions.md#oq-16)):** `Registry.Check` currently passes `AllowUnknowns: true` on `CheckConfig`/`CheckConfig2` even during non-preview updates, and `FilterProperties` with `KeepResources: true` does not inspect whether a retained `ResourceReference` carries a computed ID.
+> **Current engine divergence ([KD-01](./known-divergences.md#kd-01), [KD-08](./known-divergences.md#kd-08)):** `Registry.Check` currently passes `AllowUnknowns: true` on `CheckConfig`/`CheckConfig2` even during non-preview updates, and `FilterProperties` with `KeepResources: true` does not inspect whether a retained `ResourceReference` carries a computed ID.
 
 ### Example (`Unknown`)
 
@@ -99,7 +99,7 @@ func validateKnownString(v property.Value) (ok bool) {
 * **Engine (`ConfigureRequest.args`):** Per `proto/pulumi/provider.proto`, the engine preserves `Secret` envelopes in `ConfigureRequest.args` regardless of `Handshake`, and providers MUST handle `Secret` envelopes in `ConfigureRequest.args`.
 
 > [!NOTE]
-> **Current engine divergence ([OQ-01](./open-questions.md#oq-01), [OQ-15](./open-questions.md#oq-15)):** `provider_plugin.go` currently always unwraps secrets and downgrades resource references before calling `CheckConfig`/`CheckConfig2` and `DiffConfig` even when `Handshake` negotiates `accept_secrets: true` and `accept_resources: true` (`OQ-01`). Separately, although `ConfigureRequest.args` filters with `KeepResources: true`, building the deprecated `ConfigureRequest.variables` map via `removeSecrets` currently panics if a `ResourceReference` reaches `Configure` (`OQ-15`).
+> **Current engine divergence ([KD-01](./known-divergences.md#kd-01), [KD-07](./known-divergences.md#kd-07)):** `provider_plugin.go` currently always unwraps secrets and downgrades resource references before calling `CheckConfig`/`CheckConfig2` and `DiffConfig` even when `Handshake` negotiates `accept_secrets: true` and `accept_resources: true` (`KD-01`). Separately, although `ConfigureRequest.args` filters with `KeepResources: true`, building the deprecated `ConfigureRequest.variables` map via `removeSecrets` currently panics if a `ResourceReference` reaches `Configure` (`KD-07`).
 * **Provider:** A provider advertising `accept_secrets: true` MUST preserve secretness on sensitive inputs that flow into checked inputs or outputs, and MUST wrap any schema-declared or inherently sensitive outputs in a `Secret` envelope. Providers targeting older engines MUST also tolerate unwrapped secrets on `CheckConfig2`/`CheckConfig` and `DiffConfig` (see [Legacy Compatibility](./legacy-compatibility.md#6-accept_secrets-false-re-annotation)).
 
 ## Resource References
@@ -125,7 +125,7 @@ func validateKnownString(v property.Value) (ok bool) {
 * **Provider:** Providers MUST compare assets/archives by `"hash"` during `Diff` and MUST NOT assume literal `"text"`/`"path"`/`"uri"`/`"assets"` payloads are populated in elided fields (`Diff`, `Read`, `Update.olds`, `Delete`). When returning an elided (hash-only) `Asset`/`Archive` on `Read` or `Update`, the provider MUST include the original `"hash"`. When returning a full `Asset`/`Archive` with contents, `"hash"` is OPTIONAL.
 
 > [!NOTE]
-> **Current engine divergence ([OQ-18](./open-questions.md#oq-18), [OQ-21](./open-questions.md#oq-21)):** `source_eval.go` computes missing hashes on program inputs via `WorkingDirectory`, but `provider_plugin.go` does not currently compute missing hashes on provider responses (`Check`/`Create`/`Update`/`Read`) or before `ElideAssetContents: true` (omitting `"hash"` on a provider-constructed asset persists `Hash: ""` and causes subsequent elision to send an empty envelope). Separately, `archive.Deserialize` constructs a non-nil empty `Assets` map for hash-only `Archive` envelopes while `restoreElidedAssetContents` checks `Assets == nil`, so elided `Archive` restoration currently fails even when `"hash"` matches.
+> **Current engine divergence ([KD-09](./known-divergences.md#kd-09), [KD-12](./known-divergences.md#kd-12)):** `source_eval.go` computes missing hashes on program inputs via `WorkingDirectory`, but `provider_plugin.go` does not currently compute missing hashes on provider responses (`Check`/`Create`/`Update`/`Read`) or before `ElideAssetContents: true` (omitting `"hash"` on a provider-constructed asset persists `Hash: ""` and causes subsequent elision to send an empty envelope). Separately, `archive.Deserialize` constructs a non-nil empty `Assets` map for hash-only `Archive` envelopes while `restoreElidedAssetContents` checks `Assets == nil`, so elided `Archive` restoration currently fails even when `"hash"` matches.
 
 ### Example (`Asset` Hash Comparison)
 
@@ -155,7 +155,7 @@ func assetsEqual(oldVal, newVal property.Value) bool {
 * **Engine:** The engine advertises `accepts_byte_string: true` in `Handshake`. Across both configuration RPCs (`CheckConfig2`, `CheckConfig`, `DiffConfig`, `Configure`) and custom resource RPCs (`Check`, `Diff`, `Create`, `Read`, `Update`, `Delete`), the engine MUST reject sending non-UTF-8 strings to any provider that did not negotiate `accepts_byte_string: true`.
 
 > [!NOTE]
-> **Current engine divergence ([OQ-01](./open-questions.md#oq-01)):** `provider_plugin.go` currently omits `RejectNonUTF8Strings: !protocol.acceptsByteString` on `CheckConfig`/`CheckConfig2`, `DiffConfig`, and `Configure`, allowing `ByteString` envelopes to be sent on config RPCs without negotiated support.
+> **Current engine divergence ([KD-01](./known-divergences.md#kd-01)):** `provider_plugin.go` currently omits `RejectNonUTF8Strings: !protocol.acceptsByteString` on `CheckConfig`/`CheckConfig2`, `DiffConfig`, and `Configure`, allowing `ByteString` envelopes to be sent on config RPCs without negotiated support.
 * **Provider:** Providers advertising `accepts_byte_string: true` MUST decode `ByteString` envelopes (and MAY emit them when the engine advertises `accepts_byte_string: true`). Providers that do not advertise `accepts_byte_string: true` MUST NOT emit `ByteString` envelopes.
 
 ## Identifiers: URNs and Property Paths

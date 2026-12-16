@@ -33,12 +33,12 @@ This document consolidates the backward-compatibility fallback paths retained by
 ## 6. `accept_secrets: false` Re-Annotation
 
 * When a provider negotiates `accept_secrets: false` (or prior to `Configure` on a pre-`Handshake` provider), the engine unwraps `Secret` envelopes before sending `CheckConfig2`/`CheckConfig`, `DiffConfig`, and custom resource RPCs, and re-annotates matching output keys on `CheckConfig2`/`CheckConfig`, `Check`, `Create`, and `Update` responses from the request's inputs. On `Read` responses, returned outputs are re-annotated from `ReadRequest.properties` (`State`) and returned inputs are re-annotated separately from `ReadRequest.inputs`.
-* Providers targeting engines predating `Handshake`-governed config filtering (`OQ-01`) MUST tolerate unwrapped secrets on `CheckConfig2`/`CheckConfig` and `DiffConfig`.
+* Providers targeting engines predating `Handshake`-governed config filtering ([KD-01](./known-divergences.md#kd-01)) MUST tolerate unwrapped secrets on `CheckConfig2`/`CheckConfig` and `DiffConfig`.
 
 ## 7. `accept_resources: false` Downgrade
 
 * When a provider negotiates `accept_resources: false` (or prior to `Configure` on a pre-`Handshake` provider), the engine downgrades each `ResourceReference` before sending: to its `"id"` for custom resources (subject to unknown filtering if empty) or its `"urn"` string for component resources.
-* Providers targeting engines predating `Handshake`-governed config filtering (`OQ-01`) MUST tolerate downgraded resource references on `CheckConfig2`/`CheckConfig` and `DiffConfig`.
+* Providers targeting engines predating `Handshake`-governed config filtering ([KD-01](./known-divergences.md#kd-01)) MUST tolerate downgraded resource references on `CheckConfig2`/`CheckConfig` and `DiffConfig`.
 
 ## 8. `supportsPreview: false`
 
