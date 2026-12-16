@@ -223,7 +223,7 @@ func makeUntypedDeploymentTimestamp(
 	phrase, state string,
 	created, modified *time.Time,
 ) (*apitype.UntypedDeployment, error) {
-	sm, err := passphrase.GetPassphraseSecretsManager(phrase, state)
+	sm, err := passphrase.GetPassphraseSecretsManager(t.Context(), phrase, state)
 	if err != nil {
 		return nil, err
 	}
