@@ -480,8 +480,8 @@ func loginWithBrowser(
 
 	var timeout <-chan time.Time
 	if bounded {
-		fmt.Printf("\nWaiting up to %v for login to complete. If it is not done by then, run this login again.\n",
-			wait)
+		fmt.Printf("\nWaiting up to %v for login to complete. If it is not done by then, "+
+			"check with the person before running this login again.\n", wait)
 		timer := time.NewTimer(wait)
 		defer timer.Stop()
 		timeout = timer.C
@@ -500,8 +500,8 @@ func loginWithBrowser(
 	case <-timeout:
 		return nil, newBrowserLoginIncompleteError(cloudURL, command,
 			fmt.Sprintf("login in the browser did not complete within %v", wait),
-			"Running this login again is safe: it starts a new login, and the earlier link will not finish it. "+
-				longerWait)
+			"The person may still be signing in or signing up in the browser. Check with them before running "+
+				"this login again: a new login starts over, and the earlier link will not finish it. "+longerWait)
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}

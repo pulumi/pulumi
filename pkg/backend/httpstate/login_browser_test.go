@@ -91,10 +91,10 @@ func awaitLogin(t *testing.T, done <-chan browserLoginResult) browserLoginResult
 const (
 	retryWithWait = "If they can open a link on this machine, run this login again with `--wait 3m` " +
 		"and give them the URL it prints."
-	retryAfterTimeout = "Running this login again is safe: it starts a new login, and the earlier link " +
-		"will not finish it. Add `--wait 5m` to wait longer."
-	retryAfterRequestedWait = "Running this login again is safe: it starts a new login, and the earlier link " +
-		"will not finish it. Pass a longer `--wait` to wait longer."
+	checkBeforeRetry = "The person may still be signing in or signing up in the browser. Check with them before " +
+		"running this login again: a new login starts over, and the earlier link will not finish it. "
+	retryAfterTimeout       = checkBeforeRetry + "Add `--wait 5m` to wait longer."
+	retryAfterRequestedWait = checkBeforeRetry + "Pass a longer `--wait` to wait longer."
 )
 
 func requireBrowserLoginIncomplete(t *testing.T, err error, reason, tokensURL, retry string) {
