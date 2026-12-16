@@ -215,7 +215,7 @@ func TestResourceReferences_DownlevelEngine(t *testing.T) {
 	t.Parallel()
 
 	var urnA resource.URN
-	var refB resource.PropertyValue
+	var refB property.Value
 
 	loaders := []*deploytest.ProviderLoader{
 		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
@@ -229,8 +229,8 @@ func TestResourceReferences_DownlevelEngine(t *testing.T) {
 					// If we have resource references here, the engine has not properly disabled them.
 					if req.URN.Name() == "resC" {
 						assert.Equal(t, string(urnA), req.Properties.Get("resA").AsString())
-						assert.Equal(t, refB.ResourceReferenceValue().ID,
-							resource.ToResourcePropertyValue(req.Properties.Get("resB")))
+						assert.Equal(t, refB.AsResourceReference().ID,
+							req.Properties.Get("resB"))
 					}
 
 					return plugin.CreateResponse{
@@ -266,21 +266,21 @@ func TestResourceReferences_DownlevelEngine(t *testing.T) {
 		respB, err := monitor.RegisterResource("pkgA:m:typA", "resB", true)
 		require.NoError(t, err)
 
-		refB = resource.MakeCustomResourceReference(respB.URN, respB.ID, "")
+		refB = property.New(property.NewResourceReference(respB.URN, property.New(string(respB.ID)), ""))
 		resp, err := monitor.RegisterResource("pkgA:m:typA", "resC", true, deploytest.ResourceOptions{
 			Inputs: property.NewMap(map[string]property.Value{
 				"resA": property.New(property.NewResourceReference(urnA, property.Value{}, "")),
-				"resB": resource.FromResourcePropertyValue(refB),
+				"resB": refB,
 			}),
 		})
 		require.NoError(t, err)
 
 		assert.Equal(t, string(urnA), resp.Outputs.Get("resA").AsString())
-		if refB.ResourceReferenceValue().ID.IsComputed() {
+		if refB.AsResourceReference().ID.IsComputed() {
 			assert.True(t, resp.Outputs.Get("resB").IsComputed())
 		} else {
 			assert.True(t,
-				refB.ResourceReferenceValue().ID.DeepEquals(resource.ToResourcePropertyValue(resp.Outputs.Get("resB"))))
+				refB.AsResourceReference().ID.Equals(resp.Outputs.Get("resB")))
 		}
 		return nil
 	})
@@ -486,6 +486,5 @@ func TestResourceReferences_NameAndTypeFilledByEngine(t *testing.T) {
 	}
 	require.NotNil(t, componentState)
 
-	echo := componentState.Outputs["echo"]
-	assert.True(t, echo.IsResourceReference())
+	assert.True(t, componentState.Outputs.Get("echo").IsResourceReference())
 }

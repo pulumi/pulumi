@@ -24,6 +24,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	sdkproviders "github.com/pulumi/pulumi/sdk/v3/go/common/providers"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/property"
 )
 
 func TestFinalStateMigrationSuccessors(t *testing.T) {
@@ -162,9 +163,9 @@ func TestStateMigrationTransactionRewriteResources(t *testing.T) {
 	consumer := &pkgresource.State{
 		URN:      "urn:pulumi:test::test::pkg:m:Resource::consumer",
 		Provider: providerRef.String(),
-		Outputs: resource.PropertyMap{
-			"reference": resource.MakeSecret(resource.MakeCustomResourceReference(oldURN, "old-id", "1.0.0")),
-		},
+		Outputs: property.NewMap(map[string]property.Value{
+			"reference": property.New(property.NewResourceReference(oldURN, property.New("old-id"), "1.0.0")).WithSecret(true),
+		}),
 	}
 	unrelated := &pkgresource.State{URN: "urn:pulumi:test::test::pkg:m:Resource::unrelated"}
 	transaction := &StateMigrationTransaction{
@@ -177,9 +178,9 @@ func TestStateMigrationTransactionRewriteResources(t *testing.T) {
 	require.NotSame(t, consumer, rewritten[0])
 	require.Same(t, unrelated, rewritten[1])
 
-	ref := rewritten[0].Outputs["reference"].SecretValue().Element.ResourceReferenceValue()
+	ref := rewritten[0].Outputs.Get("reference").AsResourceReference()
 	assert.Equal(t, newURN, ref.URN)
-	assert.Equal(t, "new-id", ref.ID.StringValue())
+	assert.Equal(t, "new-id", ref.ID.AsString())
 	assert.Empty(t, ref.PackageVersion)
 	rewrittenProvider, err := sdkproviders.ParseReference(rewritten[0].Provider)
 	require.NoError(t, err)

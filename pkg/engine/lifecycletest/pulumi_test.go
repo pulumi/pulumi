@@ -777,8 +777,8 @@ func TestPreviewWithPendingOperations(t *testing.T) {
 			Custom:       true,
 			Delete:       del,
 			ID:           id,
-			Inputs:       resource.PropertyMap{},
-			Outputs:      resource.PropertyMap{},
+			Inputs:       property.Map{},
+			Outputs:      property.Map{},
 			Dependencies: dependencies,
 		}
 	}
@@ -831,8 +831,8 @@ func TestRefreshWithPendingOperations(t *testing.T) {
 			Custom:       true,
 			Delete:       del,
 			ID:           id,
-			Inputs:       resource.PropertyMap{},
-			Outputs:      resource.PropertyMap{},
+			Inputs:       property.Map{},
+			Outputs:      property.Map{},
 			Dependencies: dependencies,
 		}
 	}
@@ -898,8 +898,8 @@ func TestRefreshPreservesPendingCreateOperations(t *testing.T) {
 			Custom:       true,
 			Delete:       del,
 			ID:           id,
-			Inputs:       resource.PropertyMap{},
-			Outputs:      resource.PropertyMap{},
+			Inputs:       property.Map{},
+			Outputs:      property.Map{},
 			Dependencies: dependencies,
 		}
 	}
@@ -979,8 +979,8 @@ func TestUpdateShowsWarningWithPendingOperations(t *testing.T) {
 			Custom:       true,
 			Delete:       del,
 			ID:           id,
-			Inputs:       resource.PropertyMap{},
-			Outputs:      resource.PropertyMap{},
+			Inputs:       property.Map{},
+			Outputs:      property.Map{},
 			Dependencies: dependencies,
 		}
 	}
@@ -1260,12 +1260,12 @@ func TestUpdatePartialFailure(t *testing.T) {
 					case TestJournalEntrySuccess:
 						inputs := entry.Step.New().Inputs
 						outputs := entry.Step.New().Outputs
-						require.Len(t, inputs, 1)
-						require.Len(t, outputs, 1)
+						require.Equal(t, 1, inputs.Len())
+						require.Equal(t, 1, outputs.Len())
 						assert.Equal(t,
-							resource.NewProperty("old inputs"), inputs[resource.PropertyKey("input_prop")])
+							property.New("old inputs"), inputs.Get("input_prop"))
 						assert.Equal(t,
-							resource.NewProperty(42.0), outputs[resource.PropertyKey("output_prop")])
+							property.New(42.0), outputs.Get("output_prop"))
 					default:
 						require.FailNowf(t, "unexpected journal operation", "%d", entry.Kind)
 					}
@@ -1283,11 +1283,11 @@ func TestUpdatePartialFailure(t *testing.T) {
 				URN:    resURN,
 				Custom: true,
 				ID:     "1",
-				Inputs: resource.NewPropertyMapFromMap(map[string]any{
-					"input_prop": "old inputs",
+				Inputs: property.NewMap(map[string]property.Value{
+					"input_prop": property.New("old inputs"),
 				}),
-				Outputs: resource.NewPropertyMapFromMap(map[string]any{
-					"output_prop": 1,
+				Outputs: property.NewMap(map[string]property.Value{
+					"output_prop": property.New(1.0),
 				}),
 			},
 		},
@@ -1343,12 +1343,12 @@ func TestStackReference(t *testing.T) {
 				Custom:   true,
 				ID:       "1",
 				External: true,
-				Inputs: resource.NewPropertyMapFromMap(map[string]any{
-					"name": "other2",
+				Inputs: property.NewMap(map[string]property.Value{
+					"name": property.New("other2"),
 				}),
-				Outputs: resource.NewPropertyMapFromMap(map[string]any{
-					"name":    "other2",
-					"outputs": resource.PropertyMap{},
+				Outputs: property.NewMap(map[string]property.Value{
+					"name":    property.New("other2"),
+					"outputs": property.New(property.Map{}),
 				}),
 			},
 		},
@@ -1500,12 +1500,12 @@ func TestStackReferenceRegister(t *testing.T) {
 				URN:    resURN,
 				Custom: true,
 				ID:     "1",
-				Inputs: resource.NewPropertyMapFromMap(map[string]any{
-					"name": "other2",
+				Inputs: property.NewMap(map[string]property.Value{
+					"name": property.New("other2"),
 				}),
-				Outputs: resource.NewPropertyMapFromMap(map[string]any{
-					"name":    "other2",
-					"outputs": resource.PropertyMap{},
+				Outputs: property.NewMap(map[string]property.Value{
+					"name":    property.New("other2"),
+					"outputs": property.New(property.Map{}),
 				}),
 			},
 		},
@@ -1982,7 +1982,7 @@ func replaceOnChangesTest(t *testing.T, name string, diffFunc DiffFunc) {
 					},
 				},
 			}
-			return p.RunWithName(t, snap, strings.ReplaceAll(fmt.Sprintf("%v", resource.ToResourcePropertyMap(props)), " ", "_"))
+			return p.RunWithName(t, snap, strings.ReplaceAll(fmt.Sprintf("%v", props), " ", "_"))
 		}
 
 		snap := updateProgramWithProps(nil, property.NewMap(map[string]property.Value{
@@ -2293,7 +2293,7 @@ func TestProviderDiffMissingOldOutputs(t *testing.T) {
 	providerURN := p.NewProviderURN("pkgA", "default", "")
 	for _, r := range snap.Resources {
 		if r.URN == providerURN {
-			r.Outputs = nil
+			r.Outputs = property.Map{}
 		}
 	}
 
@@ -2305,7 +2305,7 @@ func TestProviderDiffMissingOldOutputs(t *testing.T) {
 	p.Config[config.MustMakeKey("pkgA", "foo")] = config.NewValue("baz")
 	for _, r := range snap.Resources {
 		if r.URN == providerURN {
-			r.Outputs = nil
+			r.Outputs = property.Map{}
 		}
 	}
 	p.Steps = []lt.TestStep{{
@@ -2947,8 +2947,8 @@ func TestConfigSecrets(t *testing.T) {
 	require.Len(t, snap.Resources, 2)
 
 	provider := snap.Resources[0]
-	assert.True(t, provider.Inputs["secret"].IsSecret())
-	assert.True(t, provider.Outputs["secret"].IsSecret())
+	assert.True(t, provider.Inputs.Get("secret").IsSecret())
+	assert.True(t, provider.Outputs.Get("secret").IsSecret())
 }
 
 func TestComponentOutputs(t *testing.T) {
@@ -3651,8 +3651,8 @@ func TestAdditionalSecretOutputs(t *testing.T) {
 	require.Len(t, snap.Resources, 2)
 	resA := snap.Resources[1]
 	assert.Equal(t, []resource.PropertyKey{"a", "b"}, resA.AdditionalSecretOutputs)
-	assert.True(t, resA.Outputs["a"].IsSecret())
-	assert.True(t, resA.Outputs["c"].IsSecret())
+	assert.True(t, resA.Outputs.Get("a").IsSecret())
+	assert.True(t, resA.Outputs.Get("c").IsSecret())
 }
 
 func TestDefaultParents(t *testing.T) {
@@ -3737,7 +3737,7 @@ func TestPendingDeleteOrder(t *testing.T) {
 
 	t.Parallel()
 
-	cloudState := map[resource.ID]resource.PropertyMap{}
+	cloudState := map[resource.ID]property.Map{}
 
 	failCreationOfTypB := false
 
@@ -3751,7 +3751,7 @@ func TestPendingDeleteOrder(t *testing.T) {
 
 					id := resource.ID(strconv.Itoa(len(cloudState)))
 					if !req.Preview {
-						cloudState[id] = resource.ToResourcePropertyMap(req.Properties)
+						cloudState[id] = req.Properties
 					}
 					return plugin.CreateResponse{
 						ID:         id,
@@ -3762,8 +3762,8 @@ func TestPendingDeleteOrder(t *testing.T) {
 				DeleteF: func(_ context.Context, req plugin.DeleteRequest) (plugin.DeleteResponse, error) {
 					// Fail if anything in cloud state still points to us
 					for other, res := range cloudState {
-						for _, v := range res {
-							if v.IsString() && v.StringValue() == string(req.ID) {
+						for _, v := range res.All() {
+							if v.IsString() && v.AsString() == string(req.ID) {
 								return plugin.DeleteResponse{}, fmt.Errorf("Can not delete %s used by %s", req.ID, other)
 							}
 						}
@@ -3882,7 +3882,7 @@ func TestPendingDeleteReplacement(t *testing.T) {
 	t.Parallel()
 
 	cloudID := 0
-	cloudState := map[resource.ID]resource.PropertyMap{}
+	cloudState := map[resource.ID]property.Map{}
 
 	failDeletionOfTypB := true
 
@@ -3894,7 +3894,7 @@ func TestPendingDeleteReplacement(t *testing.T) {
 					if !req.Preview {
 						id = resource.ID(strconv.Itoa(cloudID))
 						cloudID = cloudID + 1
-						cloudState[id] = resource.ToResourcePropertyMap(req.Properties)
+						cloudState[id] = req.Properties
 					}
 					return plugin.CreateResponse{
 						ID:         id,
@@ -3905,8 +3905,8 @@ func TestPendingDeleteReplacement(t *testing.T) {
 				DeleteF: func(_ context.Context, req plugin.DeleteRequest) (plugin.DeleteResponse, error) {
 					// Fail if anything in cloud state still points to us
 					for _, res := range cloudState {
-						for _, v := range res {
-							if v.IsString() && v.StringValue() == string(req.ID) {
+						for _, v := range res.All() {
+							if v.IsString() && v.AsString() == string(req.ID) {
 								return plugin.DeleteResponse{}, fmt.Errorf("Can not delete %s", req.ID)
 							}
 						}
@@ -4302,14 +4302,14 @@ func TestOldCheckedInputsAreSent(t *testing.T) {
 	require.Len(t, snap.Resources, 2)
 	resA := snap.Resources[1]
 	assert.Equal(t, tokens.Type("pkgA:m:typA"), resA.Type)
-	assert.Equal(t, resource.NewPropertyMapFromMap(map[string]any{
-		"foo":     "bar",
-		"default": "default",
+	assert.Equal(t, property.NewMap(map[string]property.Value{
+		"foo":     property.New("bar"),
+		"default": property.New("default"),
 	}), resA.Inputs)
-	assert.Equal(t, resource.NewPropertyMapFromMap(map[string]any{
-		"foo":      "bar",
-		"default":  "default",
-		"computed": "computed",
+	assert.Equal(t, property.NewMap(map[string]property.Value{
+		"foo":      property.New("bar"),
+		"default":  property.New("default"),
+		"computed": property.New("computed"),
 	}), resA.Outputs)
 
 	// Now run another update with new inputs
@@ -4323,14 +4323,14 @@ func TestOldCheckedInputsAreSent(t *testing.T) {
 	require.Len(t, snap.Resources, 2)
 	resA = snap.Resources[1]
 	assert.Equal(t, tokens.Type("pkgA:m:typA"), resA.Type)
-	assert.Equal(t, resource.NewPropertyMapFromMap(map[string]any{
-		"foo":     "baz",
-		"default": "default",
+	assert.Equal(t, property.NewMap(map[string]property.Value{
+		"foo":     property.New("baz"),
+		"default": property.New("default"),
 	}), resA.Inputs)
-	assert.Equal(t, resource.NewPropertyMapFromMap(map[string]any{
-		"foo":      "baz",
-		"default":  "default",
-		"computed": "computed",
+	assert.Equal(t, property.NewMap(map[string]property.Value{
+		"foo":      property.New("baz"),
+		"default":  property.New("default"),
+		"computed": property.New("computed"),
 	}), resA.Outputs)
 
 	// Now run a destroy to delete the resource and check the stored inputs and outputs are sent
@@ -4840,8 +4840,9 @@ func TestProviderChecksums(t *testing.T) {
 	require.Len(t, snap.Resources, 2)
 	// Check the checksum was saved in the provider resource
 	assert.Equal(t, tokens.Type("pulumi:providers:pkgA"), snap.Resources[0].Type)
-	checksums := snap.Resources[0].Inputs["__internal"].ObjectValue()["pluginChecksums"].ObjectValue()
-	assert.Equal(t, "0001020304", checksums["windows-x64"].StringValue())
+	inputs := snap.Resources[0].Inputs
+	checksums := inputs.Get("__internal").AsMap().Get("pluginChecksums").AsMap()
+	assert.Equal(t, "0001020304", checksums.Get("windows-x64").AsString())
 
 	// Delete the resource and ensure the checksums are passed to EnsurePlugins
 	createResource = false
@@ -4971,7 +4972,7 @@ func TestStackOutputsProgramError(t *testing.T) {
 		Options: lt.TestUpdateOptions{T: t, HostF: hostF},
 	}
 
-	validateSnapshot := func(snap *deploy.Snapshot, expectedResourceCount int, expectedOutputs resource.PropertyMap) {
+	validateSnapshot := func(snap *deploy.Snapshot, expectedResourceCount int, expectedOutputs property.Map) {
 		require.Len(t, snap.Resources, expectedResourceCount)
 		assert.Equal(t, resource.RootStackType, snap.Resources[0].Type)
 		assert.Equal(t, expectedOutputs, snap.Resources[0].Outputs)
@@ -4981,10 +4982,10 @@ func TestStackOutputsProgramError(t *testing.T) {
 	snap, err := lt.TestOp(Update).
 		RunStep(p.GetProject(), p.GetTarget(t, nil), p.Options, false, p.BackendClient, nil, "0")
 	require.NoError(t, err)
-	validateSnapshot(snap, 1, resource.PropertyMap{
-		"first":  resource.NewProperty("step 0"),
-		"second": resource.NewProperty("step 0"),
-	})
+	validateSnapshot(snap, 1, property.NewMap(map[string]property.Value{
+		"first":  property.New("step 0"),
+		"second": property.New("step 0"),
+	}))
 
 	// Run another update where the program fails before registering all of the stack outputs, simulating the behavior
 	// of returning an error after only the first output is set.
@@ -4993,10 +4994,10 @@ func TestStackOutputsProgramError(t *testing.T) {
 	snap, err = lt.TestOp(Update).
 		RunStep(p.GetProject(), p.GetTarget(t, snap), p.Options, false, p.BackendClient, nil, "1")
 	assert.ErrorContains(t, err, "program error")
-	validateSnapshot(snap, 1, resource.PropertyMap{
-		"first":  resource.NewProperty("step 1"),
-		"second": resource.NewProperty("step 0"), // Prior output is preserved
-	})
+	validateSnapshot(snap, 1, property.NewMap(map[string]property.Value{
+		"first":  property.New("step 1"),
+		"second": property.New("step 0"), // Prior output is preserved
+	}))
 
 	// Run another update that fails to update both stack updates.
 	// Ensure the prior stack outputs are preserved.
@@ -5004,20 +5005,20 @@ func TestStackOutputsProgramError(t *testing.T) {
 	snap, err = lt.TestOp(Update).
 		RunStep(p.GetProject(), p.GetTarget(t, snap), p.Options, false, p.BackendClient, nil, "2")
 	assert.ErrorContains(t, err, "program error")
-	validateSnapshot(snap, 1, resource.PropertyMap{
-		"first":  resource.NewProperty("step 1"), // Prior output is preserved
-		"second": resource.NewProperty("step 0"), // Prior output is preserved
-	})
+	validateSnapshot(snap, 1, property.NewMap(map[string]property.Value{
+		"first":  property.New("step 1"), // Prior output is preserved
+		"second": property.New("step 0"), // Prior output is preserved
+	}))
 
 	// Run again, this time without erroring, to ensure the stack outputs are updated.
 	step = 3
 	snap, err = lt.TestOp(Update).
 		RunStep(p.GetProject(), p.GetTarget(t, snap), p.Options, false, p.BackendClient, nil, "3")
 	require.NoError(t, err)
-	validateSnapshot(snap, 1, resource.PropertyMap{
-		"first":  resource.NewProperty("step 3"),
-		"second": resource.NewProperty("step 3"),
-	})
+	validateSnapshot(snap, 1, property.NewMap(map[string]property.Value{
+		"first":  property.New("step 3"),
+		"second": property.New("step 3"),
+	}))
 }
 
 // TestStackOutputsResourceError tests that previous stack outputs aren't deleted when an update fails
@@ -5075,7 +5076,7 @@ func TestStackOutputsResourceError(t *testing.T) {
 		Options: lt.TestUpdateOptions{T: t, HostF: hostF, SkipDisplayTests: true},
 	}
 
-	validateSnapshot := func(snap *deploy.Snapshot, expectedResourceCount int, expectedOutputs resource.PropertyMap) {
+	validateSnapshot := func(snap *deploy.Snapshot, expectedResourceCount int, expectedOutputs property.Map) {
 		require.Len(t, snap.Resources, expectedResourceCount)
 		assert.Equal(t, resource.RootStackType, snap.Resources[0].Type)
 		assert.Equal(t, expectedOutputs, snap.Resources[0].Outputs)
@@ -5085,10 +5086,10 @@ func TestStackOutputsResourceError(t *testing.T) {
 	snap, err := lt.TestOp(Update).
 		RunStep(p.GetProject(), p.GetTarget(t, nil), p.Options, false, p.BackendClient, nil, "0")
 	require.NoError(t, err)
-	validateSnapshot(snap, 1, resource.PropertyMap{
-		"first":  resource.NewProperty("step 0"),
-		"second": resource.NewProperty("step 0"),
-	})
+	validateSnapshot(snap, 1, property.NewMap(map[string]property.Value{
+		"first":  property.New("step 0"),
+		"second": property.New("step 0"),
+	}))
 
 	// Run another that simulates creating a resource that will error during creation and exporting an output of that
 	// resource as a stack output, in which case no RegisterResourceOutputs call is made.
@@ -5096,10 +5097,10 @@ func TestStackOutputsResourceError(t *testing.T) {
 	snap, err = lt.TestOp(Update).
 		RunStep(p.GetProject(), p.GetTarget(t, snap), p.Options, false, p.BackendClient, nil, "1")
 	assert.ErrorContains(t, err, "oh no")
-	validateSnapshot(snap, 2, resource.PropertyMap{
-		"first":  resource.NewProperty("step 0"), // Original output is preserved
-		"second": resource.NewProperty("step 0"), // Original output is preserved
-	})
+	validateSnapshot(snap, 2, property.NewMap(map[string]property.Value{
+		"first":  property.New("step 0"), // Original output is preserved
+		"second": property.New("step 0"), // Original output is preserved
+	}))
 
 	// Run another update that still registers a resource that will fail during creation, but do that after the
 	// stack outputs are registered, which is in-line with the behavior of real-world programs.
@@ -5107,20 +5108,20 @@ func TestStackOutputsResourceError(t *testing.T) {
 	snap, err = lt.TestOp(Update).
 		RunStep(p.GetProject(), p.GetTarget(t, snap), p.Options, false, p.BackendClient, nil, "2")
 	assert.ErrorContains(t, err, "oh no")
-	validateSnapshot(snap, 2, resource.PropertyMap{
-		"first":  resource.NewProperty("step 2"),
-		"second": resource.NewProperty("step 2"),
-	})
+	validateSnapshot(snap, 2, property.NewMap(map[string]property.Value{
+		"first":  property.New("step 2"),
+		"second": property.New("step 2"),
+	}))
 
 	// Run again, this time without erroring, to ensure the stack outputs are updated.
 	step = 3
 	snap, err = lt.TestOp(Update).
 		RunStep(p.GetProject(), p.GetTarget(t, snap), p.Options, false, p.BackendClient, nil, "3")
 	require.NoError(t, err)
-	validateSnapshot(snap, 1, resource.PropertyMap{
-		"first":  resource.NewProperty("step 3"),
-		"second": resource.NewProperty("step 3"),
-	})
+	validateSnapshot(snap, 1, property.NewMap(map[string]property.Value{
+		"first":  property.New("step 3"),
+		"second": property.New("step 3"),
+	}))
 }
 
 // Test that the step generator can issue diffs in parallel.

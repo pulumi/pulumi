@@ -254,15 +254,13 @@ func (p *builtinProvider) Update(_ context.Context, req plugin.UpdateRequest) (p
 	typ := req.URN.Type()
 	switch typ { //nolint:exhaustive
 	case stashType:
-		newInputs := resource.ToResourcePropertyMap(req.NewInputs)
-		oldOutputs := resource.ToResourcePropertyMap(req.OldOutputs)
-		properties := resource.PropertyMap{
-			"input":  newInputs["input"],
-			"output": oldOutputs["output"],
-		}
+		properties := property.NewMap(map[string]property.Value{
+			"input":  req.NewInputs.Get("input"),
+			"output": req.OldOutputs.Get("output"),
+		})
 
 		return plugin.UpdateResponse{
-			Properties: resource.FromResourcePropertyMap(properties),
+			Properties: properties,
 			Status:     resource.StatusOK,
 		}, nil
 	default:
@@ -288,15 +286,14 @@ func (p *builtinProvider) Read(ctx context.Context, req plugin.ReadRequest) (plu
 	typ := req.URN.Type()
 	switch typ { //nolint:exhaustive
 	case stackReferenceType:
-		reqInputs := resource.ToResourcePropertyMap(req.Inputs)
-		for k := range reqInputs {
+		for k := range req.Inputs.All() {
 			if k != "name" {
 				return plugin.ReadResponse{Status: resource.StatusUnknown}, fmt.Errorf("unknown property \"%v\"", k)
 			}
 		}
 		// If the name is not provided, we should return an error. This is probably due to a user trying to import
 		// this stack reference.
-		if _, ok := reqInputs["name"]; !ok {
+		if _, ok := req.Inputs.GetOk("name"); !ok {
 			return plugin.ReadResponse{Status: resource.StatusUnknown}, errors.New("stack reference can not be imported")
 		}
 
@@ -485,6 +482,6 @@ func (p *builtinProvider) getResource(inputs property.Map) (property.Map, error)
 		"urn":      urnInput,
 		"id":       property.New(string(state.ID)),
 		"provider": property.New(state.Provider),
-		"state":    property.New(resource.FromResourcePropertyMap(state.Outputs)),
+		"state":    property.New(state.Outputs),
 	}), nil
 }

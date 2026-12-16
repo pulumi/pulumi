@@ -351,8 +351,8 @@ func (sg *stepGenerator) GenerateReadSteps(event ReadResourceEvent) ([]Step, err
 		Custom:                  true,
 		Delete:                  false,
 		ID:                      event.ID(),
-		Inputs:                  resource.ToResourcePropertyMap(event.Properties()),
-		Outputs:                 make(resource.PropertyMap),
+		Inputs:                  event.Properties(),
+		Outputs:                 property.Map{},
 		Parent:                  parent,
 		Protect:                 false,
 		Taint:                   false,
@@ -900,8 +900,8 @@ func (sg *stepGenerator) generateResourceSteps(
 		Custom:                  goal.Custom,
 		Delete:                  false,
 		ID:                      "",
-		Inputs:                  resource.ToResourcePropertyMap(goal.Properties),
-		Outputs:                 nil,
+		Inputs:                  goal.Properties,
+		Outputs:                 property.Map{},
 		Parent:                  goal.Parent,
 		Protect:                 protectState,
 		Taint:                   false,
@@ -1252,8 +1252,8 @@ func (sg *stepGenerator) continueStepsFromRefresh(
 					Custom:                  goal.Custom,
 					Delete:                  false,
 					ID:                      "",
-					Inputs:                  resource.ToResourcePropertyMap(goal.Properties),
-					Outputs:                 nil,
+					Inputs:                  goal.Properties,
+					Outputs:                 property.Map{},
 					Parent:                  goal.Parent,
 					Protect:                 new.Protect,
 					Taint:                   false,
@@ -1372,8 +1372,8 @@ func (sg *stepGenerator) continueStepsFromImport(
 	inputs := new.Inputs
 	if old != nil {
 		// Set inputs back to their old values (if any) for any "ignored" properties
-		processedInputs := processIgnoreChanges(sg.deployment.Diag(), urn, inputs, old.Inputs, goal.IgnoreChanges)
-		inputs = processedInputs
+		inputs = processIgnoreChanges(sg.deployment.Diag(), urn, inputs,
+			old.Inputs, goal.IgnoreChanges)
 	}
 
 	// We only allow unknown property values to be exposed to the provider if we are performing an update preview.
@@ -1407,8 +1407,8 @@ func (sg *stepGenerator) continueStepsFromImport(
 		isTargeted = sg.isIncludedInOperation(new)
 	}
 
-	var oldInputs resource.PropertyMap
-	var oldOutputs resource.PropertyMap
+	var oldInputs property.Map
+	var oldOutputs property.Map
 	if old != nil {
 		oldInputs = old.Inputs
 		oldOutputs = old.Outputs
@@ -1422,7 +1422,7 @@ func (sg *stepGenerator) continueStepsFromImport(
 		if !isTargeted {
 			// If not targeted, stub out the provider check and use the old inputs directly.
 			checkInputs = func(context.Context, plugin.CheckRequest) (plugin.CheckResponse, error) {
-				return plugin.CheckResponse{Properties: resource.FromResourcePropertyMap(oldInputs)}, nil
+				return plugin.CheckResponse{Properties: oldInputs}, nil
 			}
 		}
 
@@ -1441,15 +1441,15 @@ func (sg *stepGenerator) continueStepsFromImport(
 		} else {
 			resp, err = checkInputs(context.TODO(), plugin.CheckRequest{
 				URN:           urn,
-				OldInputs:     resource.FromResourcePropertyMap(oldInputs),
-				NewInputs:     resource.FromResourcePropertyMap(inputs),
-				OldOutputs:    resource.FromResourcePropertyMap(oldOutputs),
+				OldInputs:     oldInputs,
+				NewInputs:     inputs,
+				OldOutputs:    oldOutputs,
 				AllowUnknowns: allowUnknowns,
 				RandomSeed:    randomSeed,
 				Autonaming:    autonaming,
 			})
 		}
-		inputs = resource.ToResourcePropertyMap(resp.Properties)
+		inputs = resp.Properties
 
 		if err != nil {
 			return nil, false, err
@@ -1466,9 +1466,9 @@ func (sg *stepGenerator) continueStepsFromImport(
 	// If the resource is valid and we're generating plans then generate a plan
 	if !invalid && sg.deployment.opts.GeneratePlan {
 		if recreating || wasExternal || sg.isTargetedReplace(urn, old) || old == nil {
-			oldInputs = nil
+			oldInputs = property.Map{}
 		}
-		inputDiff := resource.FromResourceObjectDiff(oldInputs.Diff(inputs))
+		inputDiff := oldInputs.Diff(inputs)
 
 		// Generate the output goal plan, if we're recreating or imported this it should already exist
 		if recreating || imported {
@@ -1499,14 +1499,14 @@ func (sg *stepGenerator) continueStepsFromImport(
 				// We could error here, but we'll trigger an error later on anyway that Create isn't valid here
 			} else if err := checkMissingPlan(
 				old,
-				resource.FromResourcePropertyMap(inputs),
+				inputs,
 				goal, sg.deployment.opts.ShowSecrets); err != nil {
 				return nil, false, fmt.Errorf("resource %s violates plan: %w", urn, err)
 			}
 		} else {
 			if err := resourcePlan.checkGoal(
-				resource.FromResourcePropertyMap(oldInputs),
-				resource.FromResourcePropertyMap(inputs),
+				oldInputs,
+				inputs,
 				goal, sg.deployment.opts.ShowSecrets); err != nil {
 				return nil, false, fmt.Errorf("resource %s violates plan: %w", urn, err)
 			}
@@ -1524,7 +1524,7 @@ func (sg *stepGenerator) continueStepsFromImport(
 			URN:        new.URN,
 			Type:       new.Type,
 			Name:       new.URN.Name(),
-			Properties: resource.FromResourcePropertyMap(inputs),
+			Properties: inputs,
 			Options: plugin.AnalyzerResourceOptions{
 				Protect:                 new.Protect,
 				IgnoreChanges:           goal.IgnoreChanges,
@@ -1541,7 +1541,7 @@ func (sg *stepGenerator) continueStepsFromImport(
 				URN:        providerResource.URN,
 				Type:       providerResource.Type,
 				Name:       providerResource.URN.Name(),
-				Properties: resource.FromResourcePropertyMap(providerResource.Inputs),
+				Properties: providerResource.Inputs,
 			}
 		}
 
@@ -1569,10 +1569,10 @@ func (sg *stepGenerator) continueStepsFromImport(
 			} else {
 				// Emit a nice message so users know what was remediated.
 				sg.deployment.events.OnPolicyRemediation(new.URN, tresult,
-					resource.FromResourcePropertyMap(inputs), tresult.Properties)
+					inputs, tresult.Properties)
 				// Use the transformed inputs rather than the old ones from this point onwards.
-				inputs = resource.ToResourcePropertyMap(tresult.Properties)
-				new.Inputs = resource.ToResourcePropertyMap(tresult.Properties)
+				inputs = tresult.Properties
+				new.Inputs = tresult.Properties
 			}
 		}
 		summary := resourceanalyzer.NewRemediatePolicySummary(new.URN, response, info)
@@ -1904,7 +1904,7 @@ func (sg *stepGenerator) continueStepsFromImport(
 
 func (sg *stepGenerator) generateStepsFromDiff(
 	event RegisterResourceEvent, urn resource.URN, old, new *pkgresource.State,
-	oldInputs, oldOutputs, inputs resource.PropertyMap,
+	oldInputs, oldOutputs, inputs property.Map,
 	prov plugin.Provider, goal *pkgresource.Goal, randomSeed []byte,
 	autonaming *plugin.AutonamingOptions,
 ) ([]Step, bool, error) {
@@ -2094,12 +2094,14 @@ func (sg *stepGenerator) continueStepsFromDiff(diffEvent ContinueResourceDiffEve
 				replaceDiff := strings.Join(
 					slice.Map(diff.ReplaceKeys, func(k resource.PropertyKey) string {
 						var oldStr, newStr string
+						oldV := resource.ToResourcePropertyValue(old.Inputs.Get(string(k)))
+						newV := resource.ToResourcePropertyValue(new.Inputs.Get(string(k)))
 						if sg.deployment.opts.ShowSecrets {
-							oldStr = old.Inputs[k].String()
-							newStr = new.Inputs[k].String()
+							oldStr = oldV.String()
+							newStr = newV.String()
 						} else {
-							oldStr = old.Inputs[k].RedactSecrets()
-							newStr = new.Inputs[k].RedactSecrets()
+							oldStr = oldV.RedactSecrets()
+							newStr = newV.RedactSecrets()
 						}
 						return fmt.Sprintf("%s: %s => %s", k, oldStr, newStr)
 					}),
@@ -2130,7 +2132,7 @@ func (sg *stepGenerator) continueStepsFromDiff(diffEvent ContinueResourceDiffEve
 					Autonaming:    autonaming,
 				})
 				failures := resp.Failures
-				inputs := resource.ToResourcePropertyMap(resp.Properties)
+				inputs := resp.Properties
 				if err != nil {
 					return nil, err
 				} else if issueCheckErrors(sg.deployment, new, urn, failures) {
@@ -3010,9 +3012,9 @@ func (sg *stepGenerator) providerChanged(urn resource.URN, old, new *pkgresource
 
 	diff, err := newProv.DiffConfig(context.TODO(), plugin.DiffConfigRequest{
 		URN:           newRef.URN(),
-		OldInputs:     providers.FilterProviderConfig(resource.FromResourcePropertyMap(oldRes.Inputs)),
-		OldOutputs:    resource.FromResourcePropertyMap(oldRes.Outputs),
-		NewInputs:     providers.FilterProviderConfig(resource.FromResourcePropertyMap(newRes.Inputs)),
+		OldInputs:     providers.FilterProviderConfig(oldRes.Inputs),
+		OldOutputs:    oldRes.Outputs,
+		NewInputs:     providers.FilterProviderConfig(newRes.Inputs),
 		AllowUnknowns: true,
 	})
 	if err != nil {
@@ -3040,7 +3042,7 @@ func (sg *stepGenerator) diff(
 	event RegisterResourceEvent,
 	goal *pkgresource.Goal, autonaming *plugin.AutonamingOptions, randomSeed []byte,
 	urn resource.URN, old, new *pkgresource.State, oldInputs,
-	newInputs resource.PropertyMap, prov plugin.Provider,
+	newInputs property.Map, prov plugin.Provider,
 ) (plugin.DiffResult, *promise.CompletionSource[plugin.DiffResult], error) {
 	// If this resource is marked for replacement, just return a "replace" diff that blames the id.
 	if sg.isTargetedReplace(urn, old) {
@@ -3082,14 +3084,14 @@ func (sg *stepGenerator) diff(
 
 	// Apply legacy diffing behavior if requested. In this mode, if the provider-calculated inputs for a resource did
 	// not change, then the resource is considered to have no diff between its desired and actual state.
-	if sg.deployment.opts.UseLegacyDiff && oldInputs.DeepEquals(newInputs) {
+	if sg.deployment.opts.UseLegacyDiff && oldInputs.Equals(newInputs) {
 		return plugin.DiffResult{Changes: plugin.DiffNone}, nil, nil
 	}
 
 	// If there is no provider for this resource (which should only happen for component resources), simply return a
 	// "diffs exist" result.
 	if prov == nil {
-		if oldInputs.DeepEquals(newInputs) {
+		if oldInputs.Equals(newInputs) {
 			return plugin.DiffResult{Changes: plugin.DiffNone}, nil, nil
 		}
 		return plugin.DiffResult{Changes: plugin.DiffSome}, nil, nil
@@ -3099,7 +3101,8 @@ func (sg *stepGenerator) diff(
 		// If parallel diff isn't enabled just do the diff directly.
 		diff, err := diffResource(
 			sg.deployment.Diag(),
-			urn, old.ID, oldInputs, old.Outputs, newInputs, prov, sg.deployment.opts.DryRun, goal.IgnoreChanges,
+			urn, old.ID, oldInputs, old.Outputs, newInputs,
+			prov, sg.deployment.opts.DryRun, goal.IgnoreChanges,
 		)
 		return diff, nil, err
 	}
@@ -3127,7 +3130,7 @@ func (sg *stepGenerator) diff(
 
 // diffResource invokes the Diff function for the given custom resource's provider and returns the result.
 func diffResource(d diag.Sink, urn resource.URN, id resource.ID, oldInputs, oldOutputs,
-	newInputs resource.PropertyMap, prov plugin.Provider, allowUnknowns bool,
+	newInputs property.Map, prov plugin.Provider, allowUnknowns bool,
 	ignoreChanges []string,
 ) (plugin.DiffResult, error) {
 	contract.Requiref(prov != nil, "prov", "must not be nil")
@@ -3139,9 +3142,9 @@ func diffResource(d diag.Sink, urn resource.URN, id resource.ID, oldInputs, oldO
 		Name:          urn.Name(),
 		Type:          urn.Type(),
 		ID:            id,
-		OldInputs:     resource.FromResourcePropertyMap(oldInputs),
-		OldOutputs:    resource.FromResourcePropertyMap(oldOutputs),
-		NewInputs:     resource.FromResourcePropertyMap(newInputs),
+		OldInputs:     oldInputs,
+		OldOutputs:    oldOutputs,
+		NewInputs:     newInputs,
 		AllowUnknowns: allowUnknowns,
 		IgnoreChanges: ignoreChanges,
 	})
@@ -3151,10 +3154,12 @@ func diffResource(d diag.Sink, urn resource.URN, id resource.ID, oldInputs, oldO
 	if diff.Changes == plugin.DiffUnknown {
 		new := processIgnoreChanges(d, urn, newInputs, oldInputs, ignoreChanges)
 		tmp := unwrapResourceSecretsAndOutputs(oldInputs).Diff(unwrapResourceSecretsAndOutputs(new))
-		if tmp.AnyChanges() {
+		if tmp != nil && tmp.AnyChanges() {
 			diff.Changes = plugin.DiffSome
-			diff.ChangedKeys = tmp.ChangedKeys()
-			diff.DetailedDiff = plugin.NewDetailedDiffFromObjectDiff(tmp, true /* inputDiff */)
+			for _, k := range tmp.ChangedKeys() {
+				diff.ChangedKeys = append(diff.ChangedKeys, resource.PropertyKey(k))
+			}
+			diff.DetailedDiff = plugin.NewDetailedDiffFromObjectDiff(resource.ToResourceObjectDiff(tmp), true /* inputDiff */)
 		} else {
 			diff.Changes = plugin.DiffNone
 		}
@@ -3162,37 +3167,30 @@ func diffResource(d diag.Sink, urn resource.URN, id resource.ID, oldInputs, oldO
 	return diff, nil
 }
 
-func unwrapResourceSecretsAndOutputs(properties resource.PropertyMap) resource.PropertyMap {
-	unwrapped := make(resource.PropertyMap, len(properties))
-	for k, v := range properties {
+func unwrapResourceSecretsAndOutputs(properties property.Map) property.Map {
+	unwrapped := make(map[string]property.Value, properties.Len())
+	for k, v := range properties.All() {
 		unwrapped[k] = unwrapResourcePropertySecretsAndOutputs(v)
 	}
-	return unwrapped
+	return property.NewMap(unwrapped)
 }
 
-func unwrapResourcePropertySecretsAndOutputs(value resource.PropertyValue) resource.PropertyValue {
+func unwrapResourcePropertySecretsAndOutputs(value property.Value) property.Value {
+	value = value.WithSecret(false).WithDependencies(nil)
 	switch {
-	case value.IsSecret():
-		return unwrapResourcePropertySecretsAndOutputs(value.SecretValue().Element)
-	case value.IsOutput():
-		return unwrapResourcePropertySecretsAndOutputs(value.OutputValue().Element)
-	case value.IsComputed():
-		return resource.NewProperty(resource.Computed{
-			Element: unwrapResourcePropertySecretsAndOutputs(value.Input().Element),
-		})
 	case value.IsArray():
-		elements := value.ArrayValue()
-		unwrapped := make([]resource.PropertyValue, len(elements))
-		for i, element := range elements {
+		elements := value.AsArray()
+		unwrapped := make([]property.Value, elements.Len())
+		for i, element := range elements.All() {
 			unwrapped[i] = unwrapResourcePropertySecretsAndOutputs(element)
 		}
-		return resource.NewProperty(unwrapped)
-	case value.IsObject():
-		return resource.NewProperty(unwrapResourceSecretsAndOutputs(value.ObjectValue()))
+		return property.New(unwrapped)
+	case value.IsMap():
+		return property.New(unwrapResourceSecretsAndOutputs(value.AsMap()))
 	case value.IsResourceReference():
-		ref := value.ResourceReferenceValue()
+		ref := value.AsResourceReference()
 		ref.ID = unwrapResourcePropertySecretsAndOutputs(ref.ID)
-		return resource.NewProperty(ref)
+		return property.New(ref)
 	default:
 		return value
 	}
@@ -3228,7 +3226,8 @@ func issueCheckFailures(printf func(*diag.Diag, ...any), new *pkgresource.State,
 	for _, failure := range failures {
 		if failure.Property != "" {
 			printf(diag.GetResourcePropertyInvalidValueError(urn),
-				new.Type, urn.Name(), failure.Property, render(inputs[failure.Property]), failure.Reason)
+				new.Type, urn.Name(), failure.Property,
+				render(resource.ToResourcePropertyValue(inputs.Get(string(failure.Property)))), failure.Reason)
 		} else {
 			printf(
 				diag.GetResourceInvalidError(urn), new.Type, urn.Name(), failure.Reason,
@@ -3240,17 +3239,18 @@ func issueCheckFailures(printf func(*diag.Diag, ...any), new *pkgresource.State,
 
 // processIgnoreChanges sets the value for each ignoreChanges property in inputs to the value from oldInputs.  This has
 // the effect of ensuring that no changes will be made for the corresponding property.
-func processIgnoreChanges(d diag.Sink, urn resource.URN, inputs, oldInputs resource.PropertyMap,
+func processIgnoreChanges(d diag.Sink, urn resource.URN, inputs, oldInputs property.Map,
 	ignoreChanges []string,
-) resource.PropertyMap {
-	ignoredInputs := inputs.Copy()
+) property.Map {
+	ignoredInputs := resource.ToResourcePropertyMap(inputs).Copy()
+	oldInputsR := resource.ToResourcePropertyMap(oldInputs)
 	var invalidPaths []string
 	for _, ignoreChange := range ignoreChanges {
 		path, err := resource.ParsePropertyPath(ignoreChange)
 		if err != nil {
 			continue
 		}
-		ok := path.Reset(oldInputs, ignoredInputs)
+		ok := path.Reset(oldInputsR, ignoredInputs)
 		if !ok {
 			invalidPaths = append(invalidPaths, ignoreChange)
 		}
@@ -3259,7 +3259,7 @@ func processIgnoreChanges(d diag.Sink, urn resource.URN, inputs, oldInputs resou
 		d.Infof(diag.Message(urn, "cannot ignore changes in added or removed elements of the path: %q"),
 			strings.Join(invalidPaths, ", "))
 	}
-	return ignoredInputs
+	return resource.FromResourcePropertyMap(ignoredInputs)
 }
 
 func (sg *stepGenerator) loadResourceProvider(
@@ -3491,12 +3491,12 @@ func (sg *stepGenerator) calculateDependentReplacements(root *pkgresource.State)
 
 		// Scan the properties of this resource in order to determine whether or not any of them depend on a resource
 		// that requires replacement and build a set of input properties for the provider diff.
-		hasDependencyInReplaceSet, inputsForDiff := false, resource.PropertyMap{}
-		for pk, pv := range r.Inputs {
-			for _, propertyDep := range r.PropertyDependencies[pk] {
+		hasDependencyInReplaceSet, inputsForDiff := false, map[string]property.Value{}
+		for pk, pv := range r.Inputs.All() {
+			for _, propertyDep := range r.PropertyDependencies[resource.PropertyKey(pk)] {
 				if replaceSet[propertyDep] {
 					hasDependencyInReplaceSet = true
-					pv = resource.MakeComputed(resource.NewProperty("<unknown>"))
+					pv = property.New(property.Computed)
 				}
 			}
 			inputsForDiff[pk] = pv
@@ -3535,7 +3535,9 @@ func (sg *stepGenerator) calculateDependentReplacements(root *pkgresource.State)
 		// Call the provider's `Diff` method and return.
 		diff, err := diffResource(
 			sg.deployment.Diag(),
-			r.URN, r.ID, r.Inputs, r.Outputs, inputsForDiff, prov, true, r.IgnoreChanges,
+			r.URN, r.ID,
+			r.Inputs, r.Outputs,
+			property.NewMap(inputsForDiff), prov, true, r.IgnoreChanges,
 		)
 		if err != nil {
 			return false, nil, err
@@ -3619,7 +3621,7 @@ func (sg *stepGenerator) analyzeAll(
 	ctx context.Context,
 	analyzers []plugin.Analyzer,
 	new *pkgresource.State,
-	inputs resource.PropertyMap,
+	inputs property.Map,
 	goal *pkgresource.Goal,
 ) (bool, error) {
 	if len(analyzers) == 0 {
@@ -3630,7 +3632,7 @@ func (sg *stepGenerator) analyzeAll(
 		URN:        new.URN,
 		Type:       new.Type,
 		Name:       new.URN.Name(),
-		Properties: resource.FromResourcePropertyMap(inputs),
+		Properties: inputs,
 		Options: plugin.AnalyzerResourceOptions{
 			Protect:                 new.Protect,
 			IgnoreChanges:           goal.IgnoreChanges,
@@ -3647,7 +3649,7 @@ func (sg *stepGenerator) analyzeAll(
 			URN:        providerResource.URN,
 			Type:       providerResource.Type,
 			Name:       providerResource.URN.Name(),
-			Properties: resource.FromResourcePropertyMap(providerResource.Inputs),
+			Properties: providerResource.Inputs,
 		}
 	}
 
@@ -3686,7 +3688,7 @@ func (sg *stepGenerator) AnalyzeResources(ctx context.Context) error {
 					Name: v.URN.Name(),
 					// Unlike Analyze, AnalyzeStack is called on the final outputs of each resource,
 					// to verify the final stack is in a compliant state.
-					Properties: resource.FromResourcePropertyMap(v.Outputs),
+					Properties: v.Outputs,
 					Options: plugin.AnalyzerResourceOptions{
 						Protect:                 v.Protect,
 						IgnoreChanges:           v.IgnoreChanges,
@@ -3738,7 +3740,7 @@ func (sg *stepGenerator) AnalyzeResources(ctx context.Context) error {
 					URN:        providerResource.URN,
 					Type:       providerResource.Type,
 					Name:       providerResource.URN.Name(),
-					Properties: resource.FromResourcePropertyMap(providerResource.Inputs),
+					Properties: providerResource.Inputs,
 				}
 			}
 			resources = append(resources, res)

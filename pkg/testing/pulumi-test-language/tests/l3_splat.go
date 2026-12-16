@@ -17,7 +17,6 @@ package tests
 import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language/providers"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -40,7 +39,7 @@ func init() {
 							property.New("computed-a"),
 							property.New("computed-b"),
 						}),
-					}), resource.FromResourcePropertyMap(sink.Inputs))
+					}), sink.Inputs)
 
 					// A splat over a value that is not a list wraps the value in a list, and a splat over null
 					// gives an empty list. A splat over an empty list gives an empty list, not null. A splat that
@@ -56,7 +55,7 @@ func init() {
 							property.New(property.Null),
 						}),
 						"emptyListSplat": property.New([]property.Value{}),
-					}), resource.FromResourcePropertyMap(stack.Outputs))
+					}), stack.Outputs)
 				},
 			},
 		},

@@ -89,9 +89,9 @@ func TestRunStackText_DeployedStackStillShowsLastUpdated(t *testing.T) {
 			{
 				Type: resource.RootStackType,
 				URN:  resource.NewURN("dev", "proj", "", resource.RootStackType, "proj-dev"),
-				Outputs: resource.PropertyMap{
-					"greeting": resource.NewProperty("hello"),
-				},
+				Outputs: property.NewMap(map[string]property.Value{
+					"greeting": property.New("hello"),
+				}),
 			},
 		},
 	}
@@ -191,9 +191,9 @@ func TestStackOutput_DeployedStackKeepsMissingPropertyError(t *testing.T) {
 			{
 				Type: resource.RootStackType,
 				URN:  resource.NewURN("dev", "proj", "", resource.RootStackType, "proj-dev"),
-				Outputs: resource.PropertyMap{
-					"other": resource.NewProperty("value"),
-				},
+				Outputs: property.NewMap(map[string]property.Value{
+					"other": property.New("value"),
+				}),
 			},
 		},
 	}
@@ -218,7 +218,7 @@ func TestStackOutput_DeployedStackWithNoOutputsKeepsMissingPropertyError(t *test
 			{
 				Type:    resource.RootStackType,
 				URN:     resource.NewURN("dev", "proj", "", resource.RootStackType, "proj-dev"),
-				Outputs: resource.PropertyMap{},
+				Outputs: property.Map{},
 			},
 		},
 	}
@@ -314,9 +314,9 @@ func TestFileBackendDeployedStackUnchanged(t *testing.T) {
 		{
 			Type: resource.RootStackType,
 			URN:  urn,
-			Outputs: resource.PropertyMap{
-				"greeting": resource.NewProperty("hello"),
-			},
+			Outputs: property.NewMap(map[string]property.Value{
+				"greeting": property.New("hello"),
+			}),
 		},
 	}, nil, deploy.SnapshotMetadata{}, nil, nil)
 	deployment, err := pkgstack.SerializeUntypedDeployment(ctx, snap, nil)
