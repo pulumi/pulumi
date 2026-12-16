@@ -1,0 +1,182 @@
+env:
+  ESC_ACTION_ENVIRONMENT: pulumi/github-secrets/pulumi-pulumi
+  ESC_ACTION_EXPORT_ENVIRONMENT_VARIABLES: false
+name: Publish Release
+
+permissions:
+  contents: read
+  # To sign artifacts and fetch secrets from ESC.
+  id-token: write
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        required: true
+        description: "Full SHA of the commit to release. Its sdk/.version is the version released"
+        type: string
+
+run-name: Publish Release from ${{ inputs.commit }}
+
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+jobs:
+  info:
+    name: info
+    uses: ./.github/workflows/ci-info.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ inputs.commit }}
+      is-snapshot: false
+    secrets: inherit
+
+  matrix:
+    name: matrix
+    runs-on: ubuntu-latest
+    outputs:
+      version-set: "${{ fromJson(steps.matrix.outputs.version-set) }}"
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          ref: ${{ inputs.commit }}
+      - name: Compute version set
+        id: matrix
+        run: |
+          VERSION_SET=$(./scripts/get-job-matrix.py \
+            generate-version-set \
+            --version-set current
+          )
+          printf '%s' "${VERSION_SET}" | ./.github/scripts/set-output version-set
+
+  build-binaries:
+    name: build binaries
+    needs: [info, matrix]
+    strategy:
+      matrix:
+        os: ["linux", "darwin", "windows"]
+        arch: ["amd64", "arm64"]
+    uses: ./.github/workflows/ci-build-binaries.yml
+    with:
+      ref: ${{ inputs.commit }}
+      version: ${{ needs.info.outputs.version }}
+      os: ${{ matrix.os }}
+      arch: ${{ matrix.arch }}
+      version-set: ${{ needs.matrix.outputs.version-set }}
+      sign-windows-binaries: true
+    secrets: inherit
+
+  build-sdks:
+    name: Build SDKs
+    needs: [info, matrix]
+    uses: ./.github/workflows/ci-build-sdks.yml
+    with:
+      ref: ${{ inputs.commit }}
+      version: ${{ needs.info.outputs.version }}
+      version-set: ${{ needs.matrix.outputs.version-set }}
+    secrets: inherit
+
+  sign:
+    name: sign
+    needs: [info, build-binaries, build-sdks]
+    uses: ./.github/workflows/sign.yml
+    with:
+      ref: ${{ inputs.commit }}
+      version: ${{ needs.info.outputs.version }}
+
+  publish:
+    name: publish
+    needs: [info, sign]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          ref: ${{ inputs.commit }}
+      - name: Authenticate with Pulumi Cloud
+        id: pulumi-auth
+        uses: pulumi/auth-actions@40602447438aac90bca2b87b4528a81120a388b1 # main
+        with:
+          organization: pulumi
+          requested-token-type: urn:pulumi:token-type:access_token:organization
+          export-environment-variables: false
+      - name: Fetch secrets from ESC
+        id: esc-secrets
+        uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
+        with:
+          pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
+      - name: Download all artifacts
+        uses: ./.github/actions/retry
+        with:
+          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+          with: |
+            path: artifacts.tmp
+      - name: Rename SDKs
+        # This step must match the rename SDKs step in sign.yml.
+        run: |
+          (
+            cd artifacts.tmp/artifacts-python-sdk
+            for file in *.whl ; do
+              mv -vT "$file" "sdk-python-$file"
+            done
+          )
+          (
+            cd artifacts.tmp/artifacts-nodejs-sdk
+            for file in *.tgz ; do
+              mv -vT "$file" "sdk-nodejs-$file"
+            done
+          )
+          (
+            cd artifacts.tmp/artifacts-npm-package
+            for file in *.tgz ; do
+              mv -vT "$file" "sdk-npm-$file"
+            done
+          )
+      - name: Flatten artifact directories
+        run: |
+          mkdir -p ./artifacts
+          mv ./artifacts.tmp/artifacts-*/* ./artifacts
+      - name: Publish the release
+        env:
+          # Releases created with the default token don't trigger on-release.yml.
+          GH_TOKEN: ${{ steps.esc-secrets.outputs.PULUMI_BOT_TOKEN }}
+          COMMIT: ${{ inputs.commit }}
+          RELEASE_NOTES: ${{ needs.info.outputs.release-notes }}
+          VERSION: ${{ needs.info.outputs.version }}
+        run: |
+          set -euo pipefail
+          printf '%s\n' "$RELEASE_NOTES" > release-notes.md
+          gh release create "v${VERSION}" artifacts/* \
+            --target "$COMMIT" \
+            --title "v${VERSION}" \
+            --notes-file release-notes.md \
+            --latest \
+            --discussion-category Releases
+
+  notify:
+    name: notify
+    needs: [info, publish]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Authenticate with Pulumi Cloud
+        id: pulumi-auth
+        uses: pulumi/auth-actions@40602447438aac90bca2b87b4528a81120a388b1 # main
+        with:
+          organization: pulumi
+          requested-token-type: urn:pulumi:token-type:access_token:organization
+          export-environment-variables: false
+      - name: Fetch secrets from ESC
+        id: esc-secrets
+        uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
+        with:
+          pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
+      - name: Notify Slack
+        uses: slackapi/slack-github-action@v2
+        with:
+          method: chat.postMessage
+          token: ${{ steps.esc-secrets.outputs.RELEASE_BOT_TOKEN }}
+          payload: |
+            channel: "#team-iac-core"
+            text: "${{ needs.publish.result == 'success' && format('Published <https://github.com/pulumi/pulumi/releases/tag/v{0}|v{0}>.', needs.info.outputs.version) || format('Publishing a release from {0} failed (<{1}/{2}/actions/runs/{3}|run>). Re-run the failed jobs once the problem is fixed.', inputs.commit, github.server_url, github.repository, github.run_id) }}"

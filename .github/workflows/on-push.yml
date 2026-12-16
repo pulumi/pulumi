@@ -114,6 +114,11 @@ jobs:
     needs: [info, dev-release]
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    permissions:
+      # To start the Publish Release workflow.
+      actions: write
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
@@ -130,7 +135,8 @@ jobs:
           if [ "$VERSION" != "$CURRENT" ] &&
               [ "$(printf '%s\n' "$VERSION" "$CURRENT" | sort -V | head -n1)" = "$VERSION" ]; then
             echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-            echo "commit=$(git log --format=%H "${BEFORE}..HEAD" -- sdk/.version | tail -n1)" >> "$GITHUB_OUTPUT"
+            FREEZE_COMMIT=$(git log --format=%H "${BEFORE}..HEAD" -- sdk/.version | tail -n1)
+            echo "commit=$(git rev-parse "${FREEZE_COMMIT}^")" >> "$GITHUB_OUTPUT"
           fi
       - name: Authenticate with Pulumi Cloud
         if: steps.freeze.outputs.version != ''
@@ -150,20 +156,6 @@ jobs:
         if: steps.freeze.outputs.version != ''
         id: ghd
         uses: proudust/gh-describe@v1
-      - name: Check the draft release
-        if: steps.freeze.outputs.version != ''
-        env:
-          GH_TOKEN: ${{ steps.esc-secrets.outputs.PULUMI_BOT_TOKEN }}
-          VERSION: ${{ steps.freeze.outputs.version }}
-          FREEZE_COMMIT: ${{ steps.freeze.outputs.commit }}
-        run: |
-          set -euo pipefail
-          EXPECTED=$(git rev-parse "${FREEZE_COMMIT}^")
-          TARGET=$(gh release view "v${VERSION}" --json targetCommitish --jq .targetCommitish)
-          if [ "$TARGET" != "$EXPECTED" ]; then
-            echo "::error::Draft v${VERSION} targets ${TARGET}, expected ${EXPECTED}."
-            exit 1
-          fi
       - name: Test templates
         if: steps.freeze.outputs.version != ''
         env:
@@ -182,17 +174,15 @@ jobs:
       - name: Publish the release
         if: steps.freeze.outputs.version != ''
         env:
-          GH_TOKEN: ${{ steps.esc-secrets.outputs.PULUMI_BOT_TOKEN }}
-          VERSION: ${{ steps.freeze.outputs.version }}
-        run: |
-          gh release edit "v${VERSION}" --draft=false --prerelease=false --latest \
-            --discussion-category Releases
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.freeze.outputs.commit }}
+        run: gh workflow run publish-release.yml -f commit="${COMMIT}"
       - name: Notify Slack
-        if: always() && steps.freeze.outputs.version != '' && steps.esc-secrets.outcome == 'success'
+        if: failure() && steps.freeze.outputs.version != '' && steps.esc-secrets.outcome == 'success'
         uses: slackapi/slack-github-action@v2
         with:
           method: chat.postMessage
           token: ${{ steps.esc-secrets.outputs.RELEASE_BOT_TOKEN }}
           payload: |
             channel: "#team-iac-core"
-            text: "${{ job.status == 'success' && format('Published <https://github.com/pulumi/pulumi/releases/tag/v{0}|v{0}>.', steps.freeze.outputs.version) || format('v{0} was not published automatically (<{1}/{2}/actions/runs/{3}|run>). Publish it by hand once the problem is fixed.', steps.freeze.outputs.version, github.server_url, github.repository, github.run_id) }}"
+            text: "v${{ steps.freeze.outputs.version }} was not published automatically (<${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}|run>). Once the problem is fixed, run the <${{ github.server_url }}/${{ github.repository }}/actions/workflows/publish-release.yml|Publish Release> workflow with commit ${{ steps.freeze.outputs.commit }}."

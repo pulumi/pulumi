@@ -124,14 +124,12 @@ If you're using an AI coding assistant to contribute:
 
 ## Releasing
 
-Whenever a new PR is merged in this repository, the latest draft release on the [GitHub Releases page](https://github.com/pulumi/pulumi/releases) is updated with the latest binaries.  To release one of those draft releases a few steps are necessary:
-
-A weekly job runs every Wednesday.  It bumps `sdk/.version` to the next minor version and opens a PR containing the changelog the release is expected to publish, which is approved and queued to merge automatically.  Merging that PR "freezes" the draft release for the previous version, which is the one we are about to publish.
+A weekly job runs every Wednesday.  It bumps `sdk/.version` to the next minor version and opens a PR containing the changelog the release is expected to publish, which is approved and queued to merge automatically.  Merging that PR "freezes" the previous version, which is the one we are about to publish: the release is built from the commit just before the freeze.
 
 To cut a patch release instead, bump `sdk/.version` to the next patch version by hand using `scripts/set-version.py <next-patch-version>`, and merge that.
 
-Once the freeze PR is on `master`, the `publish frozen release` job in `on-push.yml` runs the [Test templates](https://github.com/pulumi/templates/actions/workflows/test-templates.yml) suite against the frozen build.  If it passes, the job publishes the draft release of the version we froze, marking it as the latest release and creating a discussion for it in the "Releases" category.  Either way, it posts the outcome to `#team-iac-core`.
+Once the freeze PR is on `master`, the `publish frozen release` job in `on-push.yml` runs the [Test templates](https://github.com/pulumi/templates/actions/workflows/test-templates.yml) suite against the frozen build.  If it passes, the job starts the [Publish Release](https://github.com/pulumi/pulumi/actions/workflows/publish-release.yml) workflow, which builds, signs and publishes the release.  The outcome is posted to `#team-iac-core`.
 
-If the job fails, fix the problem and publish the release by hand: navigate to the [GitHub Releases page](https://github.com/pulumi/pulumi/releases) and edit the release of the version named in the Slack message, which is usually the second in the list.  Untick "Set as a pre-release", and tick both "Set as the latest release" and "Create a discussion for this release" in the "Releases" category at the bottom of the page, before clicking "Publish release".
+If the job fails, fix the problem and run the Publish Release workflow by hand, passing the commit named in the Slack message.  If the Publish Release workflow itself fails, re-run its failed jobs.
 
 Publishing the release tags `sdk/vX` and `pkg/vX` at the release commit.  `pulumi-bot` then creates a PR that moves the released changelog entries into `CHANGELOG.md` on `master`.  This PR is approved and queued to merge automatically. The next freeze PR can't merge until this one has, so a release never goes out with a stale changelog.
