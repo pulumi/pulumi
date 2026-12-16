@@ -225,12 +225,6 @@
             }
         },
         {
-            "path": ["logout"],
-            "propagate": true,
-            "exclude": true,
-            "flags": {}
-        },
-        {
             "path": ["logs"],
             "propagate": false,
             "exclude": true,
