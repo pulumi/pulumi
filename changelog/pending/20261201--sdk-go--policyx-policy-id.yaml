@@ -1,3 +1,0 @@
-component: sdk/go
-kind: feat
-body: Add `ID` to `policyx` policy args

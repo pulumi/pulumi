@@ -1,4 +1,0 @@
-component: auto
-kind: fix
-body: Preserve leading dashes in Automation API arguments passed to the Pulumi CLI
-time: 2026-12-15T10:23:32.201486+01:00
