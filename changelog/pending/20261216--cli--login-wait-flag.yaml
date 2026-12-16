@@ -1,4 +1,4 @@
 component: cli
-kind: feature
+kind: feat
 body: Add `pulumi login --wait` to set how long a browser login started by a coding agent waits
 time: 2026-12-16T11:30:00+01:00
