@@ -113,7 +113,14 @@ func SetProviderChecksums(inputs property.Map, value map[string][]byte) property
 // GetProviderChecksums fetches a provider plugin checksums from the given property map.
 // If the checksums is not set, this function returns nil.
 func GetProviderChecksums(inputs property.Map) (map[string][]byte, error) {
-	checksums, ok := inputs.GetOk(pluginChecksumsKey)
+	if inputs.Get(internalKey).IsNull() {
+		return nil, nil
+	}
+	internalInputs, err := getInternal(inputs)
+	if err != nil {
+		return nil, err
+	}
+	checksums, ok := internalInputs.GetOk(pluginChecksumsKey)
 	if !ok {
 		return nil, nil
 	}
