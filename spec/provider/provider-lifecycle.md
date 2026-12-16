@@ -25,7 +25,7 @@ spawn process & read TCP port from stdout
 ### Engine
 
 * In normal spawn mode, the engine launches the provider binary with `[--logtostderr] [-v=N] [--tracing ...] <engine_address>` and reads the first line written to `stdout` as the loopback TCP port number on which the provider's gRPC server is listening.
-* In debug-attach mode (`PULUMI_DEBUG_PROVIDERS`), the engine skips spawning, dials `127.0.0.1:<port>`, calls `Handshake` (populating `engine_address` while omitting `root_directory` and `program_directory`), and then unconditionally calls `Attach` with the engine address. Providers implementing `Attach` SHOULD handle an already-initialized engine client cleanly (for example, reusing or replacing it without leaking the prior connection).
+* In debug-attach mode (`PULUMI_DEBUG_PROVIDERS`), the engine skips spawning, dials `127.0.0.1:<port>`, calls `Handshake` (populating `engine_address` while omitting `root_directory` and `program_directory`), and then unconditionally calls `Attach` with the engine address (retained for pre-`Handshake` providers). Providers implementing `Attach` SHOULD handle an already-initialized engine client cleanly (for example, reusing or replacing it without leaking the prior connection).
 * After dialing, the engine waits for gRPC readiness and calls `Handshake`, retrying on `codes.Unavailable`.
 
 ### Provider
@@ -311,9 +311,9 @@ func (p *Provider) DiffConfig(
 ### Engine
 
 * When all non-`"version"` configuration properties are known, the engine calls `Configure` with:
-  * `args`: checked configuration map (including `"version"` and preserving `Secret` and `ResourceReference` envelopes regardless of `Handshake`)
+  * `args`: checked configuration map (including `"version"`, and — for backwards compatibility with pre-`Handshake` callers per `provider.proto` — preserving `Secret` and `ResourceReference` envelopes regardless of `Handshake`)
   * `variables`: *(deprecated)* string map `<pkg>:config:<key>` excluding `"version"`, with secrets stripped and non-strings JSON-encoded
-  * `acceptSecrets: true`, `acceptResources: true`, `sends_old_inputs: true`, `sends_old_inputs_to_delete: true`
+  * `acceptSecrets: true`, `acceptResources: true`, `sends_old_inputs: true`, `sends_old_inputs_to_delete: true` *(legacy pre-`Handshake` engine advertisements; modern providers MAY ignore these flags)*
   * `id`, `urn`, `name`, `type` (when `configure_with_urn: true`).
 
 * On a provider `Same` step (`DiffConfig` returned `DIFF_NONE`), the engine intentionally configures the live provider instance with `old.Inputs` (preserving consistency with already-configured providers during `up --refresh`) while persisting the newly checked `new.Inputs` into state as the next deployment's baseline.

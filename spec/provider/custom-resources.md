@@ -139,7 +139,7 @@ func (p *Provider) Check(
 
 * Modern providers MUST return `DIFF_NONE` or `DIFF_SOME` (never `DIFF_UNKNOWN`) and SHOULD set `hasDetailedDiff: true` with a populated `detailedDiff` map.
 * When returning `DIFF_NONE`, `diffs`, `replaces`, and `detailedDiff` MUST be empty.
-* `DiffResponse` MUST satisfy the four protocol invariants from `provider.proto`:
+* `DiffResponse` MUST satisfy the four protocol invariants from `provider.proto` (`diffs` and `replaces` predate `detailedDiff` and are kept populated alongside it for v1 compatibility with pre-`detailedDiff` consumers):
   1. When `hasDetailedDiff` is `true`, for each top-level key in `diffs`, there is at least one matching property path starting at that key in `detailedDiff`.
   2. When `hasDetailedDiff` is `true`, for each entry in `detailedDiff`, its top-level property name is present in `diffs`.
   3. `diffs` MUST NOT contain duplicates.

@@ -63,8 +63,8 @@ func inspectOptionalString(m property.Map, key string) (val string, present, isN
 
 ## Unknown (Computed) Values
 
-* The engine marshals unknown values without dependencies as the canonical string sentinel `"04da6b54-80e4-46f7-96ec-b56ff0331ba9"`.
-* When unmarshaling, both engine and providers MUST recognize all seven legacy type-specific unknown sentinel strings as `Unknown`:
+* Both the engine and modern providers MUST marshal unknown values without dependencies as the single canonical string sentinel `"04da6b54-80e4-46f7-96ec-b56ff0331ba9"` (never the legacy type-specific sentinels below).
+* *(Legacy compatibility)* When unmarshaling, the engine — and providers targeting older engines — MUST also recognize the six additional legacy type-specific unknown sentinel strings as `Unknown`:
   * Bool: `"1c4a061d-8072-4f0a-a4cb-0ff528b18fe7"`
   * Number: `"3eeb2bf0-c639-47a8-9e75-3b44932eb421"`
   * String (canonical): `"04da6b54-80e4-46f7-96ec-b56ff0331ba9"`
@@ -107,7 +107,7 @@ func validateKnownString(v property.Value) (ok bool) {
 * In a `ResourceReference` envelope:
   * `"urn"` is REQUIRED.
   * For a component resource (no ID), `"id"` MUST be omitted.
-  * For a custom resource whose ID is unknown (e.g., during preview), `"id"` MUST be the empty string `""` (providers and engine also accept any unknown sentinel string in `"id"`).
+  * For a custom resource whose ID is unknown (e.g., during preview), `"id"` MUST be the empty string `""` (for legacy compatibility, the engine and providers also accept any unknown sentinel string in `"id"` when unmarshaling).
   * For a custom resource with a known ID, `"id"` MUST be that non-empty string.
 * **Engine:** When a provider negotiates `accept_resources: false`, the engine downgrades each `ResourceReference` before sending: to its `"id"` if it is a custom resource (subject to unknown filtering if the ID is unknown), or to its `"urn"` string if it is a component resource.
 * **Provider:** Custom resource CRUD methods (`Check`, `Diff`, `Create`, `Read`, `Update`, `Delete`) and configuration methods do not have a `ResourceMonitor` connection and therefore MUST NOT attempt to resolve resource references; they treat them via their ID (or URN if no ID) and treat an empty ID as `Unknown`.
