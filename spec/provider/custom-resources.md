@@ -37,7 +37,7 @@ Proto field names have evolved over time and are inconsistent across messages. T
 * `Check` MUST be deterministic for a given `(urn, olds, news, old_outputs, randomSeed, autonaming)` tuple. Any randomness (such as autonaming suffixes) MUST be seeded from `randomSeed`.
 * `Check` MUST NOT assume `old_outputs` is populated (it is omitted on create/replace and by older engines) and SHOULD treat both `nil` and an empty `Struct{}` as no prior outputs (see [KD-13](./known-divergences.md#kd-13)).
 * `Check` MUST NOT perform mutating external side effects, and SHOULD avoid network I/O when validating inputs (so `preview` works even before target infrastructure exists).
-* Checked `inputs` MUST conform to the resource's input schema and SHOULD preserve the user's original representation unless normalizing equivalent forms.
+* When `failures` is empty, checked `inputs` MUST conform to the resource's input schema and SHOULD preserve the user's original representation unless normalizing equivalent forms.
 * `Check` MUST tolerate `Unknown` values in `news` during preview without failing validation for fields whose values are unknown.
 * Input validation errors MUST be reported in `CheckResponse.failures` rather than raw gRPC errors, with `property` set to either a valid `PropertyPath` string or `""` for resource-wide validation failures.
 
@@ -145,7 +145,7 @@ func (p *Provider) Check(
   3. `diffs` MUST NOT contain duplicates.
   4. `detailedDiff` keys MUST be valid `PropertyPath` strings with no duplicates.
 * `Diff` MUST return `DIFF_NONE` when `news` is physically or logically equivalent to the resource's prior inputs/state (idempotence: running `up` twice with the same program must produce no diff on the second run).
-* `Diff` MUST only mark a change as `*_REPLACE` (or include it in `replaces`) when the underlying platform cannot update that property in place.
+* `Diff` MUST mark a change as `*_REPLACE` (or include it in `replaces`) if and only if the underlying platform cannot update that property in place (including changes to nested descendants of an immutable property). When secretness is purely Pulumi state metadata (not an upstream platform distinction), toggling secrecy on an unchanged physical value MUST NOT trigger replacement (emit an in-place `UPDATE` if derived outputs need re-marking, or `DIFF_NONE` otherwise). Providers whose target platform itself distinguishes secret vs. non-secret storage (for example, marking upstream items encrypted vs. plaintext) MAY report a diff when secretness changes.
 * `Diff` MUST set `deleteBeforeReplace: true` whenever creating a replacement before deleting the original would conflict (for example, a user-specified unique name).
 * `Diff` MUST tolerate `Unknown` values in `news` during preview (and during delete-before-replace dependent diffing, where the engine substitutes `Unknown` for inputs depending on a replacing resource) and MUST NOT perform mutating side effects.
 * `Diff` MUST treat properties matched by `ignoreChanges` as unchanged using ordinary request-relative semantics (including during inverted `refresh` diffs, where the engine owns inverting the returned `DiffResponse`).

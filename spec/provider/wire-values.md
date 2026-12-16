@@ -100,7 +100,7 @@ func validateKnownString(v property.Value) (ok bool) {
 
 > [!NOTE]
 > **Current engine divergence ([KD-01](./known-divergences.md#kd-01), [KD-07](./known-divergences.md#kd-07)):** `provider_plugin.go` currently always unwraps secrets and downgrades resource references before calling `CheckConfig`/`CheckConfig2` and `DiffConfig` even when `Handshake` negotiates `accept_secrets: true` and `accept_resources: true` (`KD-01`). Separately, although `ConfigureRequest.args` filters with `KeepResources: true`, building the deprecated `ConfigureRequest.variables` map via `removeSecrets` currently panics if a `ResourceReference` reaches `Configure` (`KD-07`).
-* **Provider:** A provider advertising `accept_secrets: true` MUST preserve secretness on sensitive inputs that flow into checked inputs or outputs, and MUST wrap any schema-declared or inherently sensitive outputs in a `Secret` envelope. Providers targeting older engines MUST also tolerate unwrapped secrets on `CheckConfig2`/`CheckConfig` and `DiffConfig` (see [Legacy Compatibility](./legacy-compatibility.md#6-accept_secrets-false-re-annotation)).
+* **Provider:** A provider advertising `accept_secrets: true` MUST preserve secretness on sensitive inputs that flow into checked inputs or outputs, MUST wrap any schema-declared or inherently sensitive outputs in a `Secret` envelope, and SHOULD redact sensitive values (both secret-wrapped and schema-declared secrets) in `CheckFailure.reason` and diagnostics. Providers targeting older engines MUST also tolerate unwrapped secrets on `CheckConfig2`/`CheckConfig` and `DiffConfig` (see [Legacy Compatibility](./legacy-compatibility.md#6-accept_secrets-false-re-annotation)).
 
 ## Resource References
 
@@ -121,8 +121,8 @@ func validateKnownString(v property.Value) (ok bool) {
   * `Read`: `properties` and `inputs`
   * `Update`: `olds` and `old_inputs` (NOT `news`, which carries full contents)
   * `Delete`: `properties` and `old_inputs`
-* **Engine (restoration):** On `Read` and `Update` responses, if the provider echoes back an elided `Asset`/`Archive` (matching `"hash"` with empty contents), the engine restores the original contents from the prior state/inputs by hash.
-* **Provider:** Providers MUST compare assets/archives by `"hash"` during `Diff` and MUST NOT assume literal `"text"`/`"path"`/`"uri"`/`"assets"` payloads are populated in elided fields (`Diff`, `Read`, `Update.olds`, `Delete`). When returning an elided (hash-only) `Asset`/`Archive` on `Read` or `Update`, the provider MUST include the original `"hash"`. When returning a full `Asset`/`Archive` with contents, `"hash"` is OPTIONAL.
+* **Engine (restoration):** On `Read` and `Update` responses, if the provider echoes back an elided `Asset`/`Archive` (matching `"hash"` with no content keys — or, for compatibility with older Go SDK codecs, an `Archive` carrying a matching `"hash"` and empty `"assets": {}` that does not match the empty-archive hash), the engine restores the original contents from the prior state/inputs by hash.
+* **Provider:** Providers MUST compare assets/archives by `"hash"` during `Diff` and MUST NOT assume literal `"text"`/`"path"`/`"uri"`/`"assets"` payloads are populated in elided fields (`Diff`, `Read`, `Update.olds`, `Delete`). When returning an elided (hash-only) `Asset`/`Archive` on `Read` or `Update`, the provider MUST include the original `"hash"` and omit content keys. When returning a full `Asset`/`Archive` with contents, `"hash"` is OPTIONAL.
 
 > [!NOTE]
 > **Current engine divergence ([KD-09](./known-divergences.md#kd-09), [KD-12](./known-divergences.md#kd-12)):** `source_eval.go` computes missing hashes on program inputs via `WorkingDirectory`, but `provider_plugin.go` does not currently compute missing hashes on provider responses (`Check`/`Create`/`Update`/`Read`) or before `ElideAssetContents: true` (omitting `"hash"` on a provider-constructed asset persists `Hash: ""` and causes subsequent elision to send an empty envelope). Separately, `archive.Deserialize` constructs a non-nil empty `Assets` map for hash-only `Archive` envelopes while `restoreElidedAssetContents` checks `Assets == nil`, so elided `Archive` restoration currently fails even when `"hash"` matches.
@@ -156,7 +156,7 @@ func assetsEqual(oldVal, newVal property.Value) bool {
 
 > [!NOTE]
 > **Current engine divergence ([KD-01](./known-divergences.md#kd-01)):** `provider_plugin.go` currently omits `RejectNonUTF8Strings: !protocol.acceptsByteString` on `CheckConfig`/`CheckConfig2`, `DiffConfig`, and `Configure`, allowing `ByteString` envelopes to be sent on config RPCs without negotiated support.
-* **Provider:** Providers advertising `accepts_byte_string: true` MUST decode `ByteString` envelopes (and MAY emit them when the engine advertises `accepts_byte_string: true`). Providers that do not advertise `accepts_byte_string: true` MUST NOT emit `ByteString` envelopes.
+* **Provider:** Directionality follows `ProviderHandshakeRequest.accepts_byte_string` and `ProviderHandshakeResponse.accepts_byte_string` independently: providers advertising `accepts_byte_string: true` MUST decode `ByteString` envelopes sent by the engine, and providers MAY emit `ByteString` envelopes if and only if the engine advertised `accepts_byte_string: true` in `ProviderHandshakeRequest` (providers MUST NOT emit `ByteString` envelopes to engines that did not advertise `accepts_byte_string: true`).
 
 ## Identifiers: URNs and Property Paths
 

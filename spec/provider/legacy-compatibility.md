@@ -8,7 +8,7 @@ This document consolidates the backward-compatibility fallback paths retained by
 
 * If `Handshake` returns `codes.Unimplemented`, the engine proceeds and derives `accept_secrets`, `accept_resources`, `supportsPreview`, `accept_outputs`, and `supports_autonaming_configuration` from `ConfigureResponse` instead.
 * Handshake-only capabilities (`accepts_byte_string`, `accepts_outputs_in_invoke`, `accepts_outputs_in_call`, `accepts_outputs_in_check`) default to `false` when `Handshake` is unimplemented.
-* Providers targeting pre-`Handshake` engines MUST return matching capability flags (and `supportsPreview: true`) in `ConfigureResponse`; otherwise older engines will treat secrets, resources, and preview as unsupported. Providers targeting only `Handshake`-capable engines MAY omit those fields.
+* Providers targeting pre-`Handshake` engines MUST return matching values for `acceptSecrets`, `acceptResources`, `acceptOutputs`, and `supportsPreview: true` in `ConfigureResponse`; otherwise older engines will treat secrets, resources, and preview as unsupported. Providers targeting only `Handshake`-capable engines MAY omit those fields.
 
 ## 2. `CheckConfig` Fallback
 

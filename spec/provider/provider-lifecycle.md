@@ -25,7 +25,7 @@ spawn process & read TCP port from stdout
 ### Engine
 
 * In normal spawn mode, the engine launches the provider binary with `[--logtostderr] [-v=N] [--tracing ...] <engine_address>` and reads the first line written to `stdout` as the loopback TCP port number on which the provider's gRPC server is listening.
-* In debug-attach mode (`PULUMI_DEBUG_PROVIDERS`), the engine skips spawning, dials `127.0.0.1:<port>`, calls `Handshake`, and then unconditionally calls `Attach` with the engine address.
+* In debug-attach mode (`PULUMI_DEBUG_PROVIDERS`), the engine skips spawning, dials `127.0.0.1:<port>`, calls `Handshake` (populating `engine_address` while omitting `root_directory` and `program_directory`), and then unconditionally calls `Attach` with the engine address. Providers implementing `Attach` SHOULD handle an already-initialized engine client cleanly (for example, reusing or replacing it without leaking the prior connection).
 * After dialing, the engine waits for gRPC readiness and calls `Handshake`, retrying on `codes.Unavailable`.
 
 ### Provider
@@ -55,7 +55,7 @@ spawn process & read TCP port from stdout
 ### Provider
 
 * A modern provider MUST implement `Handshake` and return its supported capabilities (`accept_secrets`, `accept_resources`, `accept_outputs`, `supports_autonaming_configuration`, `accepts_byte_string`, and any opted-in output flags). `Handshake` is authoritative on modern engines.
-* *(Compatibility with older engines)* Providers targeting pre-`Handshake` engines MUST return matching values for `acceptSecrets`, `acceptResources`, `acceptOutputs`, `supports_autonaming_configuration`, and `supportsPreview: true` in `ConfigureResponse`. Providers targeting only `Handshake`-capable engines MAY omit those fields (see [Legacy Compatibility](./legacy-compatibility.md#1-pre-handshake-capability-negotiation)).
+* *(Compatibility with older engines)* Providers targeting pre-`Handshake` engines MUST return matching values for `acceptSecrets`, `acceptResources`, `acceptOutputs`, and `supportsPreview: true` in `ConfigureResponse`. Providers targeting only `Handshake`-capable engines MAY omit those fields (see [Legacy Compatibility](./legacy-compatibility.md#1-pre-handshake-capability-negotiation)).
 
 > [!NOTE]
 > **Current proto divergence ([KD-14](./known-divergences.md#kd-14)):** `proto/pulumi/provider.proto` comments currently state unconditionally that `Handshake`-implementing providers *must* support and return `true` for `acceptSecrets` and `acceptResources`, and that `ConfigureResponse` flags *must* match `Handshake` (with `supportsPreview: true`), even though modern engines accept `false` in `Handshake` and ignore `ConfigureResponse` capability flags once `Handshake` succeeds.
@@ -166,7 +166,7 @@ func (p *Provider) GetSchema(
 
 * `CheckConfig2`/`CheckConfig` MUST be deterministic (given the same inputs and prior config) and MUST NOT perform mutating cloud operations. Providers MUST NOT assume `CheckConfigRequest.old_outputs` or `random_seed` are populated.
 * *(Compatibility with older engines)* Providers targeting engines predating `Handshake`-governed config filtering ([KD-01](./known-divergences.md#kd-01)) MUST tolerate unwrapped secrets and downgraded resource references in `CheckConfig2`/`CheckConfig` requests.
-* Returned `inputs` MUST conform to the provider's schema for `config` and SHOULD preserve the user's original representation where possible (because checked inputs are persisted to state and shown in diffs).
+* When `failures` is empty, returned `inputs` MUST conform to the provider's schema for `config` and SHOULD preserve the user's original representation where possible (because checked inputs are persisted to state and shown in diffs). Provider-private `__`-prefixed keys (other than engine-reserved `"__internal"`) SHOULD be avoided in new providers — while the current engine treats `__`-prefixed keys as internal (`IsInternalPropertyKey`, hidden from CLI diff display and update plans for legacy frameworks such as `tfbridge` and `pulumi-go-provider`), any framework that emits them MUST ignore them when computing `DiffConfig`.
 * A provider MUST NOT alter `"version"` or write `"__internal"` in returned `inputs`.
 * Validation errors SHOULD be returned as structured `failures` (`property`, `reason`, and on `CheckConfig2` optional `remediations` and `hint`) rather than raw gRPC errors whenever inputs are invalid.
 
