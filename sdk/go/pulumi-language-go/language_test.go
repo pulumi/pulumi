@@ -19,15 +19,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	gocodegen "github.com/pulumi/pulumi/pkg/v3/codegen/go"
-	"github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language/runner"
 	"github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language/testmain"
-	"github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language/tests"
 	"github.com/pulumi/pulumi/sdk/v3"
 	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
@@ -36,10 +36,65 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 func TestMain(m *testing.M) {
 	testmain.Register(m, &languageTests{})
+}
+
+// runTestingHost keeps the engine outside the host test binary's race and coverage
+// instrumentation. A non-nil cleanup must be called even when startup fails.
+func runTestingHost(rootDir string) (string, testingrpc.LanguageTestClient, func() error, error) {
+	if err := os.MkdirAll(rootDir, 0o700); err != nil {
+		return "", nil, nil, err
+	}
+	binary := filepath.Join(rootDir, "pulumi-test-language")
+	cmd := exec.Command("go", "build", "-C", "../../../pkg", "-o", binary, "./testing/pulumi-test-language")
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return "", nil, nil, fmt.Errorf("build language test server: %w\n%s", err, output)
+	}
+
+	cmd = exec.Command(binary)
+	cmd.Stderr = os.Stderr
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return "", nil, nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return "", nil, nil, err
+	}
+	closeProcess := func() error {
+		killErr := cmd.Process.Kill()
+		waitErr := cmd.Wait()
+		if killErr == nil {
+			if _, ok := errors.AsType[*exec.ExitError](waitErr); ok {
+				waitErr = nil
+			}
+		}
+		return errors.Join(killErr, waitErr)
+	}
+	output, err := io.ReadAll(stdout)
+	if err != nil {
+		return "", nil, closeProcess, err
+	}
+	address := string(output)
+	if address == "" {
+		return "", nil, closeProcess, errors.New("language test server exited without an address")
+	}
+	conn, err := grpc.NewClient(
+		address,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithUnaryInterceptor(rpcutil.OpenTracingClientInterceptor()),
+		grpc.WithStreamInterceptor(rpcutil.OpenTracingStreamClientInterceptor()),
+		rpcutil.GrpcChannelOptions(),
+	)
+	if err != nil {
+		return "", nil, closeProcess, err
+	}
+	return address, testingrpc.NewLanguageTestClient(conn), func() error {
+		return errors.Join(conn.Close(), closeProcess())
+	}, nil
 }
 
 // Add test names here that are expected to fail and the reason why they are failing
@@ -152,13 +207,15 @@ var programOverrides = map[string]*testingrpc.PrepareLanguageTestsRequest_Progra
 }
 
 type languageTestConfig struct {
-	name         string
-	local        bool
-	languageInfo *gocodegen.GoPackageInfo
-	engine       runner.LanguageTestServer
-	cancel       chan bool
-	handle       rpcutil.ServeHandle
-	token        string
+	name          string
+	local         bool
+	languageInfo  *gocodegen.GoPackageInfo
+	engine        testingrpc.LanguageTestClient
+	engineAddress string
+	closeEngine   func() error
+	cancel        chan bool
+	handle        rpcutil.ServeHandle
+	token         string
 }
 
 type languageTests struct {
@@ -187,14 +244,14 @@ func (s *languageTests) Setup() error {
 	}
 	for i := range s.configs {
 		config := &s.configs[i]
-		config.engine, err = runner.Start(ctx, tests.LanguageTestdata, tests.LanguageTests)
+		config.engineAddress, config.engine, config.closeEngine, err = runTestingHost(filepath.Join(s.rootDir, config.name))
 		if err != nil {
 			return err
 		}
 		config.cancel = make(chan bool)
 		config.handle, err = rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 			Init: func(srv *grpc.Server) error {
-				host := newLanguageHost(config.engine.Address(), "", "", "")
+				host := newLanguageHost(config.engineAddress, "", "", "")
 				pulumirpc.RegisterLanguageRuntimeServer(srv, host)
 				return nil
 			},
@@ -246,9 +303,8 @@ func (s *languageTests) Close() error {
 			close(config.cancel)
 			err = errors.Join(err, <-config.handle.Done)
 		}
-		if config.engine != nil {
-			config.engine.Cancel()
-			err = errors.Join(err, config.engine.Done())
+		if config.closeEngine != nil {
+			err = errors.Join(err, config.closeEngine())
 		}
 	}
 	if s.rootDir != "" {
