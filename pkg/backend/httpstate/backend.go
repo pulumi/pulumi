@@ -127,6 +127,19 @@ func commandNameFromContext(ctx context.Context) (string, bool) {
 	return name, ok
 }
 
+type browserLoginWaitContextKey struct{}
+
+// ContextWithBrowserLoginWait returns a context in which a browser login started by a coding agent waits up to wait
+// for the person to finish, even when the browser cannot be opened, for use by `pulumi login --wait`.
+func ContextWithBrowserLoginWait(ctx context.Context, wait time.Duration) context.Context {
+	return context.WithValue(ctx, browserLoginWaitContextKey{}, wait)
+}
+
+func browserLoginWaitFromContext(ctx context.Context) (time.Duration, bool) {
+	wait, ok := ctx.Value(browserLoginWaitContextKey{}).(time.Duration)
+	return wait, ok && wait > 0
+}
+
 // MarkAgentCredentialsUsed records that this CLI command selected shared
 // temporary agent credentials for the given cloud URL.
 func MarkAgentCredentialsUsed(ctx context.Context, cloudURL string) {
@@ -363,16 +376,18 @@ var (
 	readConsoleNoEcho = cmdutil.ReadConsoleNoEcho
 )
 
-func newBrowserLoginIncompleteError(cloudURL, command, reason string) error {
+func newBrowserLoginIncompleteError(cloudURL, command, reason, retry string) error {
 	return backenderr.BrowserLoginIncompleteError{Message: fmt.Sprintf(
 		"%s.\n\nAsk the person you are working with to run `%s login` in their own terminal, "+
-			"or to set %s in this environment to an access token created at:\n\n    %s",
-		reason, command, env.AccessToken.Var().Name(), client.CloudConsoleURL(cloudURL, "user", "settings", "tokens"))}
+			"or to set %s in this environment to an access token created at:\n\n    %s\n\n%s",
+		reason, command, env.AccessToken.Var().Name(), client.CloudConsoleURL(cloudURL, "user", "settings", "tokens"),
+		retry)}
 }
 
 // loginWithBrowser uses a web-browser to log into the cloud and returns the cloud backend for it. When bounded is
 // set, as it is for a coding agent with no person at a prompt, it fails at once if the browser cannot be opened and
-// gives up after agentBrowserLoginTimeout.
+// gives up after agentBrowserLoginTimeout. A wait from ContextWithBrowserLoginWait replaces that timeout and keeps
+// waiting when the browser cannot be opened.
 func loginWithBrowser(
 	ctx context.Context,
 	cloudURL string,
@@ -444,10 +459,17 @@ func loginWithBrowser(
 	// Start the webserver to listen to handle the response
 	go serveBrowserLoginServer(l, nonce, finalWelcomeURL, c)
 
+	wait, waitRequested := browserLoginWaitFromContext(ctx)
+	if !waitRequested {
+		wait = agentBrowserLoginTimeout
+	}
+
 	// Launch the web browser and navigate to the login URL.
 	if openErr := openBrowser(u.String()); openErr != nil {
-		if bounded {
-			return nil, newBrowserLoginIncompleteError(cloudURL, command, "could not open a web browser to log in")
+		if bounded && !waitRequested {
+			return nil, newBrowserLoginIncompleteError(cloudURL, command, "could not open a web browser to log in",
+				fmt.Sprintf("If they can open a link on this machine, run `%s login --wait 3m` "+
+					"and give them the URL it prints.", command))
 		}
 		fmt.Printf("We couldn't launch your web browser for some reason. Please visit:\n\n%s\n\n"+
 			"to finish the login process.", u)
@@ -457,8 +479,9 @@ func loginWithBrowser(
 
 	var timeout <-chan time.Time
 	if bounded {
-		fmt.Printf("\nWaiting up to %v for login to complete...\n", agentBrowserLoginTimeout)
-		timer := time.NewTimer(agentBrowserLoginTimeout)
+		fmt.Printf("\nWaiting up to %v for login to complete. If it is not done by then, run `%s login` again.\n",
+			wait, command)
+		timer := time.NewTimer(wait)
 		defer timer.Stop()
 		timeout = timer.C
 	} else {
@@ -470,7 +493,9 @@ func loginWithBrowser(
 	case accessToken = <-c:
 	case <-timeout:
 		return nil, newBrowserLoginIncompleteError(cloudURL, command,
-			fmt.Sprintf("login in the browser did not complete within %v", agentBrowserLoginTimeout))
+			fmt.Sprintf("login in the browser did not complete within %v", wait),
+			fmt.Sprintf("Running `%[1]s login` again is safe: it starts a new login, and the earlier link "+
+				"no longer works. `%[1]s login --wait 5m` waits longer.", command))
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}

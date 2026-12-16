@@ -88,7 +88,14 @@ func awaitLogin(t *testing.T, done <-chan browserLoginResult) browserLoginResult
 	}
 }
 
-func requireBrowserLoginIncomplete(t *testing.T, err error, reason, tokensURL string) {
+const (
+	retryWithWait = "If they can open a link on this machine, run `pulumi login --wait 3m` " +
+		"and give them the URL it prints."
+	retryAfterTimeout = "Running `pulumi login` again is safe: it starts a new login, and the earlier link " +
+		"no longer works. `pulumi login --wait 5m` waits longer."
+)
+
+func requireBrowserLoginIncomplete(t *testing.T, err error, reason, tokensURL, retry string) {
 	incomplete, ok := errors.AsType[backenderr.BrowserLoginIncompleteError](err)
 	require.True(t, ok, "want a BrowserLoginIncompleteError, got %v", err)
 	assert.True(t, backenderr.IsAuthError(err), "want an auth error (exit code 3)")
@@ -96,7 +103,7 @@ func requireBrowserLoginIncomplete(t *testing.T, err error, reason, tokensURL st
 	assert.Equal(t, reason+".\n\n"+
 		"Ask the person you are working with to run `pulumi login` in their own terminal, "+
 		"or to set PULUMI_ACCESS_TOKEN in this environment to an access token created at:\n\n"+
-		"    "+tokensURL, incomplete.Message)
+		"    "+tokensURL+"\n\n"+retry, incomplete.Message)
 }
 
 func TestLoginNonInteractiveAgentFailsFastWhenBrowserCannotOpen(t *testing.T) {
@@ -107,7 +114,7 @@ func TestLoginNonInteractiveAgentFailsFastWhenBrowserCannotOpen(t *testing.T) {
 	res := awaitLogin(t, startLogin(t.Context(), testCloudURL))
 
 	requireBrowserLoginIncomplete(t, res.err, "could not open a web browser to log in",
-		"https://app.example.com/user/settings/tokens")
+		"https://app.example.com/user/settings/tokens", retryWithWait)
 }
 
 func TestLoginNonInteractiveAgentTokensURLUsesConsoleDomain(t *testing.T) {
@@ -118,7 +125,7 @@ func TestLoginNonInteractiveAgentTokensURLUsesConsoleDomain(t *testing.T) {
 	res := awaitLogin(t, startLogin(t.Context(), "https://pulumi.internal.example"))
 
 	requireBrowserLoginIncomplete(t, res.err, "could not open a web browser to log in",
-		"https://console.pulumi.internal.example/user/settings/tokens")
+		"https://console.pulumi.internal.example/user/settings/tokens", retryWithWait)
 }
 
 func TestLoginNonInteractiveAgentTimesOutAndClosesListener(t *testing.T) {
@@ -138,13 +145,38 @@ func TestLoginNonInteractiveAgentTimesOutAndClosesListener(t *testing.T) {
 	res := awaitLogin(t, startLogin(t.Context(), testCloudURL))
 
 	requireBrowserLoginIncomplete(t, res.err, "login in the browser did not complete within 50ms",
-		"https://app.example.com/user/settings/tokens")
+		"https://app.example.com/user/settings/tokens", retryAfterTimeout)
 	conn, err := net.DialTimeout("tcp", "127.0.0.1:"+<-ports, time.Second)
 	if err == nil {
 		contract.IgnoreClose(conn)
 	}
 	var opErr *net.OpError
 	require.ErrorAs(t, err, &opErr, "the callback port should be closed after the login gives up")
+}
+
+func TestLoginNonInteractiveAgentWithWaitKeepsWaitingWhenBrowserCannotOpen(t *testing.T) {
+	setupBrowserLoginTest(t, false, func(string) error { return errors.New("no browser") }, time.Hour)
+	t.Setenv("AI_AGENT", "claude-code")
+	t.Setenv(client.ConsoleDomainEnvVar, "")
+
+	ctx := ContextWithBrowserLoginWait(t.Context(), 300*time.Millisecond)
+	start := time.Now()
+	res := awaitLogin(t, startLogin(ctx, testCloudURL))
+
+	assert.GreaterOrEqual(t, time.Since(start), 300*time.Millisecond, "the login should wait, not fail at once")
+	requireBrowserLoginIncomplete(t, res.err, "login in the browser did not complete within 300ms",
+		"https://app.example.com/user/settings/tokens", retryAfterTimeout)
+}
+
+func TestLoginNonInteractiveAgentWithWaitReplacesTheDefaultTimeout(t *testing.T) {
+	setupBrowserLoginTest(t, false, func(string) error { return nil }, time.Hour)
+	t.Setenv("AI_AGENT", "claude-code")
+	t.Setenv(client.ConsoleDomainEnvVar, "")
+
+	res := awaitLogin(t, startLogin(ContextWithBrowserLoginWait(t.Context(), 50*time.Millisecond), testCloudURL))
+
+	requireBrowserLoginIncomplete(t, res.err, "login in the browser did not complete within 50ms",
+		"https://app.example.com/user/settings/tokens", retryAfterTimeout)
 }
 
 func assertLoginWaitsUntilCancelled(t *testing.T) {

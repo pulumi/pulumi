@@ -23,6 +23,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/spf13/cobra"
@@ -63,6 +64,7 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 	var localMode bool
 	var insecure bool
 	var interactive bool
+	var wait time.Duration
 
 	var oidcToken string
 	var oidcOrg string
@@ -117,6 +119,12 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 			"Set PULUMI_CREDENTIAL_HELPER=none to disable saved and automatically discovered helpers.\n",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			if wait < 0 {
+				return errors.New("--wait must not be negative")
+			}
+			if wait > 0 {
+				ctx = httpstate.ContextWithBrowserLoginWait(ctx, wait)
+			}
 			isInteractive, choose := c.interactive, c.chooseAccount
 			if choose == nil {
 				isInteractive, choose = cmdutil.Interactive(), chooseAccount
@@ -387,6 +395,9 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 	cmd.PersistentFlags().BoolVar(&insecure, "insecure", false, "Allow insecure server connections when using SSL")
 	cmd.PersistentFlags().BoolVar(&interactive, "interactive", false,
 		"Show interactive login options based on known accounts")
+	cmd.PersistentFlags().DurationVar(&wait, "wait", 0,
+		"How long a browser login started by a coding agent waits for the person to finish, such as 3m. "+
+			"With this flag the login also waits when the browser cannot be opened, and prints the URL to visit")
 	cmd.PersistentFlags().StringVar(&oidcToken, "oidc-token", "",
 		"An OIDC token to exchange for a cloud backend access token. Can be either a raw token or a file path "+
 			"prefixed with 'file://'.")
