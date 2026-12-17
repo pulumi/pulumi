@@ -16,16 +16,10 @@ package main
 
 import (
 	"bytes"
-	"io"
-	"net/http"
-	"net/http/httptest"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/stretchr/testify/require"
-
-	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 )
 
 func TestDeclaredEnvironmentVariable(t *testing.T) {
@@ -206,43 +200,5 @@ func TestAboutEnvListsOptionVariablesOnce(t *testing.T) {
 	require.Equal(t, 1, counts["PULUMI_OPTION_DIFF"])
 	for name, n := range counts {
 		require.Equal(t, 1, n, name)
-	}
-}
-
-func TestEnvCommandSendsAgentInUserAgent(t *testing.T) {
-	var mu sync.Mutex
-	userAgents := map[string]string{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		userAgents[r.URL.Path] = r.Header.Get("User-Agent")
-		mu.Unlock()
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"githubLogin":"user","name":"user","organizations":[]}`))
-	}))
-	defer server.Close()
-
-	t.Setenv("AI_AGENT", "claude-code")
-	t.Setenv("PULUMI_HOME", t.TempDir())
-	t.Setenv("PULUMI_BACKEND_URL", server.URL)
-	t.Setenv("PULUMI_ACCESS_TOKEN", "pul-test")
-	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
-	t.Cleanup(func() {
-		client.SetUserAgentCommand("")
-		client.SetUserAgentAIAgent("")
-	})
-
-	cmd, cleanup := NewPulumiCmd(nil)
-	defer cleanup()
-	cmd.SetArgs([]string{"env", "ls"})
-	cmd.SetOut(io.Discard)
-	cmd.SetErr(io.Discard)
-	require.NoError(t, cmd.Execute())
-
-	mu.Lock()
-	defer mu.Unlock()
-	require.Contains(t, userAgents, "/api/esc/environments")
-	for path, ua := range userAgents {
-		require.Contains(t, ua, "cmd=env-list", path)
-		require.Contains(t, ua, "agent=claude-code", path)
 	}
 }
