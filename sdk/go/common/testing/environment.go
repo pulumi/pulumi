@@ -27,6 +27,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
 	"github.com/stretchr/testify/require"
 )
@@ -59,6 +60,21 @@ type Environment struct {
 	NoPassphrase bool
 	// Content to pass on stdin, if any
 	Stdin io.Reader
+
+	stacks []trackedStack
+}
+
+type trackedStack struct {
+	name    string
+	dir     string
+	backend string
+}
+
+// ForceStackRemovalEnvVar removes stacks even if destroy failed, which orphans any real resources.
+const ForceStackRemovalEnvVar = "PULUMI_TEST_FORCE_STACK_REMOVAL"
+
+func ForceStackRemoval() bool {
+	return cmdutil.IsTruthy(os.Getenv(ForceStackRemovalEnvVar))
 }
 
 // WriteYarnRCForTest writes a .yarnrc file which sets global configuration for every yarn inovcation. We use this
@@ -87,11 +103,68 @@ func NewEnvironment(t *testing.T) *Environment {
 	require.NoError(t, err, "creating temp PULUMI_HOME directory")
 
 	t.Logf("Created new test environment:  %v", root)
-	return &Environment{
+	e := &Environment{
 		T:        t,
 		HomePath: home,
 		RootPath: root,
 		CWD:      root,
+	}
+	t.Cleanup(e.RemoveStacks)
+	return e
+}
+
+// StackInit runs `pulumi stack init` and removes the stack when the environment is torn down.
+func (e *Environment) StackInit(stackName string, args ...string) (string, string) {
+	e.Helper()
+	stdout, stderr := e.RunCommand("pulumi", append([]string{"stack", "init", stackName}, args...)...)
+	e.RemoveStackOnExit(stackName)
+	return stdout, stderr
+}
+
+// RemoveStackOnExit removes a stack not created by StackInit when the environment is torn down.
+func (e *Environment) RemoveStackOnExit(stackName string) {
+	e.stacks = append(e.stacks, trackedStack{name: stackName, dir: e.CWD, backend: e.Backend})
+}
+
+// RemoveStacks destroys and removes all tracked stacks. Errors are logged and do not fail the test.
+func (e *Environment) RemoveStacks() {
+	e.Helper()
+	stacks, backend := e.stacks, e.Backend
+	e.stacks = nil
+	defer func() { e.Backend = backend }()
+
+	for _, stack := range stacks {
+		e.Backend = stack.backend
+		e.removeStack(stack)
+	}
+}
+
+func (e *Environment) removeStack(stack trackedStack) {
+	e.Helper()
+	// e.Context() is already canceled when this runs as a t.Cleanup.
+	ctx := context.Background()
+
+	run := func(args ...string) (string, error) {
+		args = append(args, "--stack", stack.name)
+		_, stderr, err := e.getCommandResultsIn(ctx, stack.dir, "pulumi", args...)
+		return stderr, err
+	}
+
+	destroyed := true
+	if stderr, err := run("destroy", "--yes", "--skip-preview", "--non-interactive"); err != nil {
+		if strings.Contains(stderr, "no stack named") {
+			return
+		}
+		e.Logf("error destroying stack %q: %v: %s", stack.name, err, stderr)
+		destroyed = false
+	}
+
+	rm := []string{"stack", "rm", "--yes"}
+	if destroyed || ForceStackRemoval() {
+		rm = append(rm, "--force")
+	}
+	if stderr, err := run(rm...); err != nil {
+		e.Logf("error removing stack %q, it has leaked: %v: %s", stack.name, err, stderr)
 	}
 }
 
@@ -122,6 +195,8 @@ func (e *Environment) ImportDirectory(path string) {
 // DeleteEnvironment deletes the environment's HomePath and RootPath, and everything underneath them.
 func (e *Environment) DeleteEnvironment() {
 	e.Helper()
+	// Removing stacks needs the credentials in HomePath.
+	e.RemoveStacks()
 	for _, path := range []string{e.HomePath, e.RootPath} {
 		if err := os.RemoveAll(path); err != nil {
 			// In CI, Windows sometimes lags behind in marking a resource
@@ -137,7 +212,9 @@ func (e *Environment) DeleteEnvironment() {
 func (e *Environment) DeleteIfNotFailed() {
 	if !e.Failed() {
 		e.DeleteEnvironment()
+		return
 	}
+	e.RemoveStacks()
 }
 
 // PathExists returns whether or not a file or directory exists relative to Environment's working directory.

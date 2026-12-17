@@ -554,7 +554,7 @@ func TestStackRenameAfterCreateServiceBackend(t *testing.T) {
 	stackName := addRandomSuffix("stack-rename-svcbe")
 	stackRenameBase := addRandomSuffix("renamed-stack-svcbe")
 	integration.CreateBasicPulumiRepo(e)
-	e.RunCommand("pulumi", "stack", "init", fmt.Sprintf("%s/%s", orgName, stackName))
+	e.StackInit(fmt.Sprintf("%s/%s", orgName, stackName))
 
 	// Create some configuration so that a per-project YAML file is generated.
 	e.RunCommand("pulumi", "config", "set", "xyz", "abc")
@@ -568,6 +568,7 @@ func TestStackRenameAfterCreateServiceBackend(t *testing.T) {
 
 	// Next perform a legal rename. This should work.
 	e.RunCommand("pulumi", "stack", "rename", orgName+"/"+stackRenameBase+"2")
+	e.RemoveStackOnExit(orgName + "/" + stackRenameBase + "2")
 	stdoutXyz2, _ := e.RunCommand("pulumi", "config", "get", "xyz")
 	assert.Equal(t, "abc", strings.Trim(stdoutXyz2, "\r\n"))
 }
@@ -909,7 +910,7 @@ func TestStackTags(t *testing.T) {
 	integration.CreateBasicPulumiRepo(e)
 	e.ImportDirectory("testdata/simple_tags")
 
-	e.RunCommand("pulumi", "stack", "init", stackName)
+	e.StackInit(stackName)
 
 	e.RunCommand("pulumi", "stack", "tag", "set", "tagA", "valueA")
 	e.RunCommand("pulumi", "stack", "tag", "set", "tagB", "valueB")
@@ -968,6 +969,7 @@ func TestNewStackConflictingOrg(t *testing.T) {
 	}
 	for _, org := range orgs {
 		stackRef := fmt.Sprintf("%s/%s/stack", org, project)
+		e.RemoveStackOnExit(stackRef)
 		e.RunCommand("pulumi", "new", "yaml", "-s", stackRef, "--yes", "--force")
 		e.RunCommand("pulumi", "up", "--yes")
 		e.RunCommand("pulumi", "destroy", "--yes", "--remove")
@@ -995,7 +997,7 @@ func TestEmptyStackRm(t *testing.T) {
 	for _, backend := range backends {
 		e.Backend = backend
 
-		e.RunCommand("pulumi", "stack", "init", stack)
+		e.StackInit(stack)
 
 		e.RunCommand("pulumi", "up", "--yes")
 		// The stack should just have the default stack resource in it
