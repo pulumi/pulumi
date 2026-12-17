@@ -1031,6 +1031,7 @@ func TestGroupCommandsBareInvocationExitsNonZero(t *testing.T) {
 	// PersistentPreRunE, which would otherwise fire a background network
 	// update check. t.Setenv also rules out t.Parallel here.
 	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
+	t.Setenv("PULUMI_HOME", t.TempDir())
 
 	pulumiCmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
