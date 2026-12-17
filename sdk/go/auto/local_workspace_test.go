@@ -2390,7 +2390,7 @@ func TestEnvFunctions(t *testing.T) {
 	assert.Error(t, err) //nolint:forbidigo // pre-existing
 
 	require.NoError(t, s.AddEnvironments(ctx, "secrets-test-env-DO-NOT-DELETE"),
-		"adding environments failed, err: %v", err)
+		"adding environments failed")
 	envs, err = s.ListEnvironments(ctx)
 	require.NoError(t, err, "listing environments failed, err: %v", err)
 	assert.Contains(t, envs, "secrets-test-env-DO-NOT-DELETE")
