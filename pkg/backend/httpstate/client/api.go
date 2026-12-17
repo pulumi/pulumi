@@ -588,6 +588,20 @@ func pulumiAPICall(ctx context.Context,
 			err = backenderr.ForbiddenError{Err: err}
 		}
 
+		if resp.StatusCode == 402 {
+			if errResp, ok := errors.AsType[*apitype.ErrorResponse](err); ok {
+				for _, e := range errResp.Errors {
+					if e.ErrorType == "workflow_minutes_cap_exhausted" {
+						capErr := backenderr.WorkflowMinutesCapError{Err: err}
+						if e.Attribute != nil {
+							capErr.BillingURL = CloudConsoleURL(cloudAPI, *e.Attribute, "settings", "billing-usage")
+						}
+						return "", nil, capErr
+					}
+				}
+			}
+		}
+
 		if resp.StatusCode == 401 {
 			loginErr := backenderr.LoginRequiredError{}
 			if errResp, ok := errors.AsType[*apitype.ErrorResponse](err); ok {

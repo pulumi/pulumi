@@ -1,0 +1,4 @@
+component: backend/service
+kind: feat
+body: Offer to open the billing page when Pulumi Cloud refuses a deployment because the organization has used its workflow minutes
+time: 2026-12-09T11:16:58.602675-05:00
