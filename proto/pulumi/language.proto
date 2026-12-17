@@ -601,6 +601,11 @@ message GeneratePackageRequest {
     // on the language (e.g. for a NodeJS package that is intended to be imported locally, the language host may choose
     // not to generate a `package.json`).
     bool local = 6;
+
+    // SHA-256 digests as 32-byte values, keyed by platform and architecture, e.g. "linux-amd64".
+    // These optional checksums are embedded in the SDK's plugin metadata. For parameterized packages,
+    // the checksums are for the base provider plugin.
+    map<string, bytes> plugin_checksums = 7;
 }
 
 // `GeneratePackageResponse` is the type of responses sent by a [](pulumirpc.LanguageRuntime.GeneratePackage) call.

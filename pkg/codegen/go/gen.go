@@ -5138,6 +5138,7 @@ func packageName(pkg *schema.Package) string {
 func GeneratePackage(tool string,
 	pkg *schema.Package,
 	localDependencies map[string]string,
+	pluginChecksums map[string][]byte,
 ) (map[string][]byte, error) {
 	if err := pkg.ImportLanguages(map[string]schema.Language{"go": Importer}); err != nil {
 		return nil, err
@@ -5209,6 +5210,12 @@ func GeneratePackage(tool string,
 		pulumiPlugin.Version = param.BaseProvider.Version.String()
 	}
 
+	resolvedVersion, err := codegen.PluginVersionForChecksums(pulumiPlugin.Version, pkg.Version, pluginChecksums)
+	if err != nil {
+		return nil, err
+	}
+	pulumiPlugin.Version = resolvedVersion
+	pulumiPlugin.Checksums = pluginChecksums
 	pulumiPluginJSON, err := pulumiPlugin.JSON()
 	if err != nil {
 		return nil, fmt.Errorf("Failed to format pulumi-plugin.json: %w", err)

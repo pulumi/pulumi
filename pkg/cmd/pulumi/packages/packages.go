@@ -117,6 +117,7 @@ func InstallPackage(stdout io.Writer, ws pkgWorkspace.Context, proj workspace.Ba
 		pkg,
 		"",    /*overlays*/
 		local, /*local*/
+		nil,   /*plugin checksums*/
 	)
 	if err != nil {
 		return nil, nil, diags, fmt.Errorf("failed to generate SDK: %w", err)
@@ -166,6 +167,7 @@ func InstallPackage(stdout io.Writer, ws pkgWorkspace.Context, proj workspace.Ba
 
 func GenSDK(
 	ctx context.Context, reg registry.Registry, language, out string, pkg *schema.Package, overlays string, local bool,
+	pluginChecksums map[string][]byte,
 ) (hcl.Diagnostics, error) {
 	tracer := otel.Tracer("pulumi-cli")
 	_, span := cmdutil.StartSpan(ctx, tracer, "generate-sdk",
@@ -221,7 +223,7 @@ func GenSDK(
 		defer contract.IgnoreClose(grpcServer)
 
 		diags, err := languagePlugin.GeneratePackage(
-			ctx, directory, string(jsonBytes), extraFiles, grpcServer.Addr(), nil, local)
+			ctx, directory, string(jsonBytes), extraFiles, grpcServer.Addr(), nil, local, pluginChecksums)
 		if err != nil {
 			return diags, err
 		}

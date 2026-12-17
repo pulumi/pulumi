@@ -1955,9 +1955,13 @@ type GeneratePackageRequest struct {
 	// If true, generates an SDK appropriate for local usage. This may differ from a standard publishable SDK depending
 	// on the language (e.g. for a NodeJS package that is intended to be imported locally, the language host may choose
 	// not to generate a `package.json`).
-	Local         bool `protobuf:"varint,6,opt,name=local,proto3" json:"local,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Local bool `protobuf:"varint,6,opt,name=local,proto3" json:"local,omitempty"`
+	// SHA-256 digests as 32-byte values, keyed by platform and architecture, e.g. "linux-amd64".
+	// These optional checksums are embedded in the SDK's plugin metadata. For parameterized packages,
+	// the checksums are for the base provider plugin.
+	PluginChecksums map[string][]byte `protobuf:"bytes,7,rep,name=plugin_checksums,json=pluginChecksums,proto3" json:"plugin_checksums,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *GeneratePackageRequest) Reset() {
@@ -2030,6 +2034,13 @@ func (x *GeneratePackageRequest) GetLocal() bool {
 		return x.Local
 	}
 	return false
+}
+
+func (x *GeneratePackageRequest) GetPluginChecksums() map[string][]byte {
+	if x != nil {
+		return x.PluginChecksums
+	}
+	return nil
 }
 
 // `GeneratePackageResponse` is the type of responses sent by a [](pulumirpc.LanguageRuntime.GeneratePackage) call.
@@ -2483,7 +2494,7 @@ type LinkRequest_LinkDependency struct {
 
 func (x *LinkRequest_LinkDependency) Reset() {
 	*x = LinkRequest_LinkDependency{}
-	mi := &file_pulumi_language_proto_msgTypes[41]
+	mi := &file_pulumi_language_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2495,7 +2506,7 @@ func (x *LinkRequest_LinkDependency) String() string {
 func (*LinkRequest_LinkDependency) ProtoMessage() {}
 
 func (x *LinkRequest_LinkDependency) ProtoReflect() protoreflect.Message {
-	mi := &file_pulumi_language_proto_msgTypes[41]
+	mi := &file_pulumi_language_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2676,7 +2687,7 @@ const file_pulumi_language_proto_rawDesc = "" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"Z\n" +
 	"\x17GenerateProjectResponse\x12?\n" +
-	"\vdiagnostics\x18\x01 \x03(\v2\x1d.pulumirpc.codegen.DiagnosticR\vdiagnostics\"\xcb\x03\n" +
+	"\vdiagnostics\x18\x01 \x03(\v2\x1d.pulumirpc.codegen.DiagnosticR\vdiagnostics\"\xf2\x04\n" +
 	"\x16GeneratePackageRequest\x12\x1c\n" +
 	"\tdirectory\x18\x01 \x01(\tR\tdirectory\x12\x16\n" +
 	"\x06schema\x18\x02 \x01(\tR\x06schema\x12R\n" +
@@ -2684,13 +2695,17 @@ const file_pulumi_language_proto_rawDesc = "" +
 	"extraFiles\x12#\n" +
 	"\rloader_target\x18\x04 \x01(\tR\floaderTarget\x12g\n" +
 	"\x12local_dependencies\x18\x05 \x03(\v28.pulumirpc.GeneratePackageRequest.LocalDependenciesEntryR\x11localDependencies\x12\x14\n" +
-	"\x05local\x18\x06 \x01(\bR\x05local\x1a=\n" +
+	"\x05local\x18\x06 \x01(\bR\x05local\x12a\n" +
+	"\x10plugin_checksums\x18\a \x03(\v26.pulumirpc.GeneratePackageRequest.PluginChecksumsEntryR\x0fpluginChecksums\x1a=\n" +
 	"\x0fExtraFilesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\x1aD\n" +
 	"\x16LocalDependenciesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"Z\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aB\n" +
+	"\x14PluginChecksumsEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\fR\x05value:\x028\x01\"Z\n" +
 	"\x17GeneratePackageResponse\x12?\n" +
 	"\vdiagnostics\x18\x01 \x03(\v2\x1d.pulumirpc.codegen.DiagnosticR\vdiagnostics\"o\n" +
 	"\vPackRequest\x12+\n" +
@@ -2746,7 +2761,7 @@ func file_pulumi_language_proto_rawDescGZIP() []byte {
 }
 
 var file_pulumi_language_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_pulumi_language_proto_msgTypes = make([]protoimpl.MessageInfo, 42)
+var file_pulumi_language_proto_msgTypes = make([]protoimpl.MessageInfo, 43)
 var file_pulumi_language_proto_goTypes = []any{
 	(RuntimeOptionPrompt_RuntimeOptionType)(0),     // 0: pulumirpc.RuntimeOptionPrompt.RuntimeOptionType
 	(*ProgramInfo)(nil),                            // 1: pulumirpc.ProgramInfo
@@ -2790,28 +2805,29 @@ var file_pulumi_language_proto_goTypes = []any{
 	nil,                                // 39: pulumirpc.GenerateProjectRequest.LocalDependenciesEntry
 	nil,                                // 40: pulumirpc.GeneratePackageRequest.ExtraFilesEntry
 	nil,                                // 41: pulumirpc.GeneratePackageRequest.LocalDependenciesEntry
-	(*LinkRequest_LinkDependency)(nil), // 42: pulumirpc.LinkRequest.LinkDependency
-	(*structpb.Struct)(nil),            // 43: google.protobuf.Struct
-	(*PluginDependency)(nil),           // 44: pulumirpc.PluginDependency
-	(*PackageDependency)(nil),          // 45: pulumirpc.PackageDependency
-	(*PackageSpec)(nil),                // 46: pulumirpc.PackageSpec
-	(*codegen.Diagnostic)(nil),         // 47: pulumirpc.codegen.Diagnostic
-	(*emptypb.Empty)(nil),              // 48: google.protobuf.Empty
-	(*PluginInfo)(nil),                 // 49: pulumirpc.PluginInfo
+	nil,                                // 42: pulumirpc.GeneratePackageRequest.PluginChecksumsEntry
+	(*LinkRequest_LinkDependency)(nil), // 43: pulumirpc.LinkRequest.LinkDependency
+	(*structpb.Struct)(nil),            // 44: google.protobuf.Struct
+	(*PluginDependency)(nil),           // 45: pulumirpc.PluginDependency
+	(*PackageDependency)(nil),          // 46: pulumirpc.PackageDependency
+	(*PackageSpec)(nil),                // 47: pulumirpc.PackageSpec
+	(*codegen.Diagnostic)(nil),         // 48: pulumirpc.codegen.Diagnostic
+	(*emptypb.Empty)(nil),              // 49: google.protobuf.Empty
+	(*PluginInfo)(nil),                 // 50: pulumirpc.PluginInfo
 }
 var file_pulumi_language_proto_depIdxs = []int32{
-	43, // 0: pulumirpc.ProgramInfo.options:type_name -> google.protobuf.Struct
+	44, // 0: pulumirpc.ProgramInfo.options:type_name -> google.protobuf.Struct
 	1,  // 1: pulumirpc.AboutRequest.info:type_name -> pulumirpc.ProgramInfo
 	34, // 2: pulumirpc.AboutResponse.metadata:type_name -> pulumirpc.AboutResponse.MetadataEntry
 	1,  // 3: pulumirpc.GetProgramDependenciesRequest.info:type_name -> pulumirpc.ProgramInfo
 	5,  // 4: pulumirpc.GetProgramDependenciesResponse.dependencies:type_name -> pulumirpc.DependencyInfo
 	1,  // 5: pulumirpc.GetRequiredPluginsRequest.info:type_name -> pulumirpc.ProgramInfo
-	44, // 6: pulumirpc.GetRequiredPluginsResponse.plugins:type_name -> pulumirpc.PluginDependency
+	45, // 6: pulumirpc.GetRequiredPluginsResponse.plugins:type_name -> pulumirpc.PluginDependency
 	1,  // 7: pulumirpc.GetRequiredPackagesRequest.info:type_name -> pulumirpc.ProgramInfo
-	45, // 8: pulumirpc.GetRequiredPackagesResponse.packages:type_name -> pulumirpc.PackageDependency
-	46, // 9: pulumirpc.GetRequiredPackagesResponse.specs:type_name -> pulumirpc.PackageSpec
+	46, // 8: pulumirpc.GetRequiredPackagesResponse.packages:type_name -> pulumirpc.PackageDependency
+	47, // 9: pulumirpc.GetRequiredPackagesResponse.specs:type_name -> pulumirpc.PackageSpec
 	35, // 10: pulumirpc.RunRequest.config:type_name -> pulumirpc.RunRequest.ConfigEntry
-	43, // 11: pulumirpc.RunRequest.configPropertyMap:type_name -> google.protobuf.Struct
+	44, // 11: pulumirpc.RunRequest.configPropertyMap:type_name -> google.protobuf.Struct
 	1,  // 12: pulumirpc.RunRequest.info:type_name -> pulumirpc.ProgramInfo
 	1,  // 13: pulumirpc.InstallDependenciesRequest.info:type_name -> pulumirpc.ProgramInfo
 	1,  // 14: pulumirpc.RuntimeOptionsRequest.info:type_name -> pulumirpc.ProgramInfo
@@ -2822,56 +2838,57 @@ var file_pulumi_language_proto_depIdxs = []int32{
 	1,  // 19: pulumirpc.TemplateRequest.info:type_name -> pulumirpc.ProgramInfo
 	1,  // 20: pulumirpc.RunPluginRequest.info:type_name -> pulumirpc.ProgramInfo
 	37, // 21: pulumirpc.GenerateProgramRequest.source:type_name -> pulumirpc.GenerateProgramRequest.SourceEntry
-	47, // 22: pulumirpc.GenerateProgramResponse.diagnostics:type_name -> pulumirpc.codegen.Diagnostic
+	48, // 22: pulumirpc.GenerateProgramResponse.diagnostics:type_name -> pulumirpc.codegen.Diagnostic
 	38, // 23: pulumirpc.GenerateProgramResponse.source:type_name -> pulumirpc.GenerateProgramResponse.SourceEntry
 	39, // 24: pulumirpc.GenerateProjectRequest.local_dependencies:type_name -> pulumirpc.GenerateProjectRequest.LocalDependenciesEntry
-	47, // 25: pulumirpc.GenerateProjectResponse.diagnostics:type_name -> pulumirpc.codegen.Diagnostic
+	48, // 25: pulumirpc.GenerateProjectResponse.diagnostics:type_name -> pulumirpc.codegen.Diagnostic
 	40, // 26: pulumirpc.GeneratePackageRequest.extra_files:type_name -> pulumirpc.GeneratePackageRequest.ExtraFilesEntry
 	41, // 27: pulumirpc.GeneratePackageRequest.local_dependencies:type_name -> pulumirpc.GeneratePackageRequest.LocalDependenciesEntry
-	47, // 28: pulumirpc.GeneratePackageResponse.diagnostics:type_name -> pulumirpc.codegen.Diagnostic
-	1,  // 29: pulumirpc.LinkRequest.info:type_name -> pulumirpc.ProgramInfo
-	42, // 30: pulumirpc.LinkRequest.packages:type_name -> pulumirpc.LinkRequest.LinkDependency
-	0,  // 31: pulumirpc.RuntimeOptionPrompt.RuntimeOptionValue.promptType:type_name -> pulumirpc.RuntimeOptionPrompt.RuntimeOptionType
-	45, // 32: pulumirpc.LinkRequest.LinkDependency.package:type_name -> pulumirpc.PackageDependency
-	30, // 33: pulumirpc.LanguageRuntime.Handshake:input_type -> pulumirpc.LanguageHandshakeRequest
-	7,  // 34: pulumirpc.LanguageRuntime.GetRequiredPlugins:input_type -> pulumirpc.GetRequiredPluginsRequest
-	9,  // 35: pulumirpc.LanguageRuntime.GetRequiredPackages:input_type -> pulumirpc.GetRequiredPackagesRequest
-	11, // 36: pulumirpc.LanguageRuntime.Run:input_type -> pulumirpc.RunRequest
-	48, // 37: pulumirpc.LanguageRuntime.GetPluginInfo:input_type -> google.protobuf.Empty
-	13, // 38: pulumirpc.LanguageRuntime.InstallDependencies:input_type -> pulumirpc.InstallDependenciesRequest
-	15, // 39: pulumirpc.LanguageRuntime.RuntimeOptionsPrompts:input_type -> pulumirpc.RuntimeOptionsRequest
-	18, // 40: pulumirpc.LanguageRuntime.Template:input_type -> pulumirpc.TemplateRequest
-	2,  // 41: pulumirpc.LanguageRuntime.About:input_type -> pulumirpc.AboutRequest
-	4,  // 42: pulumirpc.LanguageRuntime.GetProgramDependencies:input_type -> pulumirpc.GetProgramDependenciesRequest
-	20, // 43: pulumirpc.LanguageRuntime.RunPlugin:input_type -> pulumirpc.RunPluginRequest
-	22, // 44: pulumirpc.LanguageRuntime.GenerateProgram:input_type -> pulumirpc.GenerateProgramRequest
-	24, // 45: pulumirpc.LanguageRuntime.GenerateProject:input_type -> pulumirpc.GenerateProjectRequest
-	26, // 46: pulumirpc.LanguageRuntime.GeneratePackage:input_type -> pulumirpc.GeneratePackageRequest
-	28, // 47: pulumirpc.LanguageRuntime.Pack:input_type -> pulumirpc.PackRequest
-	32, // 48: pulumirpc.LanguageRuntime.Link:input_type -> pulumirpc.LinkRequest
-	48, // 49: pulumirpc.LanguageRuntime.Cancel:input_type -> google.protobuf.Empty
-	31, // 50: pulumirpc.LanguageRuntime.Handshake:output_type -> pulumirpc.LanguageHandshakeResponse
-	8,  // 51: pulumirpc.LanguageRuntime.GetRequiredPlugins:output_type -> pulumirpc.GetRequiredPluginsResponse
-	10, // 52: pulumirpc.LanguageRuntime.GetRequiredPackages:output_type -> pulumirpc.GetRequiredPackagesResponse
-	12, // 53: pulumirpc.LanguageRuntime.Run:output_type -> pulumirpc.RunResponse
-	49, // 54: pulumirpc.LanguageRuntime.GetPluginInfo:output_type -> pulumirpc.PluginInfo
-	14, // 55: pulumirpc.LanguageRuntime.InstallDependencies:output_type -> pulumirpc.InstallDependenciesResponse
-	17, // 56: pulumirpc.LanguageRuntime.RuntimeOptionsPrompts:output_type -> pulumirpc.RuntimeOptionsResponse
-	19, // 57: pulumirpc.LanguageRuntime.Template:output_type -> pulumirpc.TemplateResponse
-	3,  // 58: pulumirpc.LanguageRuntime.About:output_type -> pulumirpc.AboutResponse
-	6,  // 59: pulumirpc.LanguageRuntime.GetProgramDependencies:output_type -> pulumirpc.GetProgramDependenciesResponse
-	21, // 60: pulumirpc.LanguageRuntime.RunPlugin:output_type -> pulumirpc.RunPluginResponse
-	23, // 61: pulumirpc.LanguageRuntime.GenerateProgram:output_type -> pulumirpc.GenerateProgramResponse
-	25, // 62: pulumirpc.LanguageRuntime.GenerateProject:output_type -> pulumirpc.GenerateProjectResponse
-	27, // 63: pulumirpc.LanguageRuntime.GeneratePackage:output_type -> pulumirpc.GeneratePackageResponse
-	29, // 64: pulumirpc.LanguageRuntime.Pack:output_type -> pulumirpc.PackResponse
-	33, // 65: pulumirpc.LanguageRuntime.Link:output_type -> pulumirpc.LinkResponse
-	48, // 66: pulumirpc.LanguageRuntime.Cancel:output_type -> google.protobuf.Empty
-	50, // [50:67] is the sub-list for method output_type
-	33, // [33:50] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	42, // 28: pulumirpc.GeneratePackageRequest.plugin_checksums:type_name -> pulumirpc.GeneratePackageRequest.PluginChecksumsEntry
+	48, // 29: pulumirpc.GeneratePackageResponse.diagnostics:type_name -> pulumirpc.codegen.Diagnostic
+	1,  // 30: pulumirpc.LinkRequest.info:type_name -> pulumirpc.ProgramInfo
+	43, // 31: pulumirpc.LinkRequest.packages:type_name -> pulumirpc.LinkRequest.LinkDependency
+	0,  // 32: pulumirpc.RuntimeOptionPrompt.RuntimeOptionValue.promptType:type_name -> pulumirpc.RuntimeOptionPrompt.RuntimeOptionType
+	46, // 33: pulumirpc.LinkRequest.LinkDependency.package:type_name -> pulumirpc.PackageDependency
+	30, // 34: pulumirpc.LanguageRuntime.Handshake:input_type -> pulumirpc.LanguageHandshakeRequest
+	7,  // 35: pulumirpc.LanguageRuntime.GetRequiredPlugins:input_type -> pulumirpc.GetRequiredPluginsRequest
+	9,  // 36: pulumirpc.LanguageRuntime.GetRequiredPackages:input_type -> pulumirpc.GetRequiredPackagesRequest
+	11, // 37: pulumirpc.LanguageRuntime.Run:input_type -> pulumirpc.RunRequest
+	49, // 38: pulumirpc.LanguageRuntime.GetPluginInfo:input_type -> google.protobuf.Empty
+	13, // 39: pulumirpc.LanguageRuntime.InstallDependencies:input_type -> pulumirpc.InstallDependenciesRequest
+	15, // 40: pulumirpc.LanguageRuntime.RuntimeOptionsPrompts:input_type -> pulumirpc.RuntimeOptionsRequest
+	18, // 41: pulumirpc.LanguageRuntime.Template:input_type -> pulumirpc.TemplateRequest
+	2,  // 42: pulumirpc.LanguageRuntime.About:input_type -> pulumirpc.AboutRequest
+	4,  // 43: pulumirpc.LanguageRuntime.GetProgramDependencies:input_type -> pulumirpc.GetProgramDependenciesRequest
+	20, // 44: pulumirpc.LanguageRuntime.RunPlugin:input_type -> pulumirpc.RunPluginRequest
+	22, // 45: pulumirpc.LanguageRuntime.GenerateProgram:input_type -> pulumirpc.GenerateProgramRequest
+	24, // 46: pulumirpc.LanguageRuntime.GenerateProject:input_type -> pulumirpc.GenerateProjectRequest
+	26, // 47: pulumirpc.LanguageRuntime.GeneratePackage:input_type -> pulumirpc.GeneratePackageRequest
+	28, // 48: pulumirpc.LanguageRuntime.Pack:input_type -> pulumirpc.PackRequest
+	32, // 49: pulumirpc.LanguageRuntime.Link:input_type -> pulumirpc.LinkRequest
+	49, // 50: pulumirpc.LanguageRuntime.Cancel:input_type -> google.protobuf.Empty
+	31, // 51: pulumirpc.LanguageRuntime.Handshake:output_type -> pulumirpc.LanguageHandshakeResponse
+	8,  // 52: pulumirpc.LanguageRuntime.GetRequiredPlugins:output_type -> pulumirpc.GetRequiredPluginsResponse
+	10, // 53: pulumirpc.LanguageRuntime.GetRequiredPackages:output_type -> pulumirpc.GetRequiredPackagesResponse
+	12, // 54: pulumirpc.LanguageRuntime.Run:output_type -> pulumirpc.RunResponse
+	50, // 55: pulumirpc.LanguageRuntime.GetPluginInfo:output_type -> pulumirpc.PluginInfo
+	14, // 56: pulumirpc.LanguageRuntime.InstallDependencies:output_type -> pulumirpc.InstallDependenciesResponse
+	17, // 57: pulumirpc.LanguageRuntime.RuntimeOptionsPrompts:output_type -> pulumirpc.RuntimeOptionsResponse
+	19, // 58: pulumirpc.LanguageRuntime.Template:output_type -> pulumirpc.TemplateResponse
+	3,  // 59: pulumirpc.LanguageRuntime.About:output_type -> pulumirpc.AboutResponse
+	6,  // 60: pulumirpc.LanguageRuntime.GetProgramDependencies:output_type -> pulumirpc.GetProgramDependenciesResponse
+	21, // 61: pulumirpc.LanguageRuntime.RunPlugin:output_type -> pulumirpc.RunPluginResponse
+	23, // 62: pulumirpc.LanguageRuntime.GenerateProgram:output_type -> pulumirpc.GenerateProgramResponse
+	25, // 63: pulumirpc.LanguageRuntime.GenerateProject:output_type -> pulumirpc.GenerateProjectResponse
+	27, // 64: pulumirpc.LanguageRuntime.GeneratePackage:output_type -> pulumirpc.GeneratePackageResponse
+	29, // 65: pulumirpc.LanguageRuntime.Pack:output_type -> pulumirpc.PackResponse
+	33, // 66: pulumirpc.LanguageRuntime.Link:output_type -> pulumirpc.LinkResponse
+	49, // 67: pulumirpc.LanguageRuntime.Cancel:output_type -> google.protobuf.Empty
+	51, // [51:68] is the sub-list for method output_type
+	34, // [34:51] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_pulumi_language_proto_init() }
@@ -2892,7 +2909,7 @@ func file_pulumi_language_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pulumi_language_proto_rawDesc), len(file_pulumi_language_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   42,
+			NumMessages:   43,
 			NumExtensions: 0,
 			NumServices:   1,
 		},
