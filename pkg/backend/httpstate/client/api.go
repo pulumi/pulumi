@@ -121,7 +121,7 @@ func sanitizeUserAgentToken(s string) string {
 			return '-'
 		case r == '(' || r == ')' || r == ';':
 			return -1
-		case r < '!' || r > '~': // Drop control characters, which net/http rejects, and non-ASCII.
+		case r < '!' || r > '~':
 			return -1
 		}
 		return r
