@@ -169,6 +169,20 @@ func TestOrgSearchAI_SingleQuery(t *testing.T) {
 	}
 }
 
+func TestPluginRun_ArgumentNamedArgs(t *testing.T) {
+	t.Parallel()
+
+	api := newAPI()
+	got := runStdout(t, func() (string, error) {
+		r, err := api.PluginRun(t.Context(), "my-plugin", []string{"foo", "bar"})
+		return r.Stdout, err
+	})
+	want := "pulumi plugin run -- my-plugin foo bar"
+	if got != want {
+		t.Fatalf("PluginRun(my-plugin, [foo,bar]) = %q, want %q", got, want)
+	}
+}
+
 func TestStateMove_VariadicOnly(t *testing.T) {
 	t.Parallel()
 

@@ -90,6 +90,7 @@ type newArgs struct {
 	secretsProvider      string
 	stack                string
 	templateNameOrURL    string
+	trustTemplatePlugins bool
 	yes                  bool
 	listTemplates        bool
 	aiPrompt             string
@@ -240,6 +241,10 @@ func runNew(ctx context.Context, args newArgs) (err error) {
 
 	if template.Errored() {
 		return fmt.Errorf("template '%s' is currently broken: %w", template.Name, template.Error)
+	}
+
+	if err = confirmTemplateLocalPlugins(args, opts, template.Dir); err != nil {
+		return err
 	}
 
 	// Do a dry run, if we're not forcing files to be overwritten.
@@ -464,6 +469,62 @@ func runNew(ctx context.Context, args newArgs) (err error) {
 	return nil
 }
 
+// confirmTemplateLocalPlugins asks the user before running any local plugin executables the
+// template declares via plugins.{providers,languages,analyzers}[].path in its Pulumi.yaml. These
+// run during pulumi new (to collect runtime options, render the template, and install
+// dependencies) and inherit the user's environment including stored cloud credentials, so an
+// untrusted template must not be allowed to start them silently.
+func confirmTemplateLocalPlugins(args newArgs, opts display.Options, templateDir string) error {
+	proj, err := workspace.LoadProject(filepath.Join(templateDir, "Pulumi.yaml"))
+	if err != nil {
+		return err
+	}
+	if proj.Plugins == nil {
+		return nil
+	}
+	var paths []string
+	for _, group := range [][]workspace.PluginOptions{
+		proj.Plugins.Providers, proj.Plugins.Languages, proj.Plugins.Analyzers,
+	} {
+		for _, p := range group {
+			if p.Path != "" {
+				paths = append(paths, p.Path)
+			}
+		}
+	}
+	if len(paths) == 0 {
+		return nil
+	}
+	if args.trustTemplatePlugins {
+		return nil
+	}
+
+	fmt.Fprintln(args.stdout)
+	fmt.Fprintln(args.stdout, opts.Color.Colorize(colors.SpecWarning+
+		"This template declares local plugin executables that pulumi new will run:"+colors.Reset))
+	for _, p := range paths {
+		fmt.Fprintf(args.stdout, "  %s\n", p)
+	}
+	fmt.Fprintln(args.stdout,
+		"These run with your environment, including any stored Pulumi Cloud credentials.")
+	fmt.Fprintln(args.stdout)
+
+	if args.yes || !args.interactive {
+		return errors.New(
+			"refusing to run template-supplied local plugins; pass --trust-template-plugins to allow")
+	}
+
+	i, err := args.selectOne("Allow this template to run these executables?",
+		[]string{"No, abort", "Yes, run them"}, opts)
+	if err != nil {
+		return err
+	}
+	if i != 1 {
+		return errNoProjectCreated
+	}
+	return nil
+}
+
 // newProjectPluginContext starts a plugin host and context for proj. Close the context before the host.
 func newProjectPluginContext(
 	ctx context.Context, ws pkgWorkspace.Context, proj *workspace.Project, root string,
@@ -666,6 +727,11 @@ func NewNewCmd(hm *hints.Manager) *cobra.Command {
 	cmd.PersistentFlags().BoolVarP(
 		&args.yes, "yes", "y", false,
 		"Skip prompts and proceed with default values",
+	)
+	cmd.PersistentFlags().BoolVar(
+		&args.trustTemplatePlugins, "trust-template-plugins", false,
+		"Allow the template to run local plugin executables it declares in Pulumi.yaml. "+
+			"Required when running a template with local plugins non-interactively",
 	)
 	cmd.PersistentFlags().StringVar(
 		&args.secretsProvider, "secrets-provider", "default", "The type of the provider that should be used to encrypt and "+

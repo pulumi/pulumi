@@ -183,11 +183,11 @@
             }
         },
         {
-            "path": ["plugin", "ls"],
+            "path": ["plugin", "list"],
             "propagate": false,
-            "exclude": true,
             "flags": {
-                "json": { "omit": true, "preset": true }
+                "output": { "omit": true, "preset": "json" },
+                "json": { "omit": true }
             }
         },
         {
@@ -290,12 +290,6 @@
             }
         },
         {
-            "path": ["logout"],
-            "propagate": true,
-            "exclude": true,
-            "flags": {}
-        },
-        {
             "path": ["logs"],
             "propagate": false,
             "exclude": true,
@@ -325,20 +319,9 @@
         {
             "path": ["org", "webhook"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
-        },
-        {
-            "path": ["package"],
-            "propagate": true,
-            "exclude": true,
-            "flags": {}
-        },
-        {
-            "path": ["plugin"],
-            "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
         },
         {
             "path": ["policy"],

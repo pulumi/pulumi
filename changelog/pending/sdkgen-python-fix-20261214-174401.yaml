@@ -1,4 +1,0 @@
-component: sdkgen/python
-kind: fix
-body: Escape schema metadata written to the generated setup.py
-time: 2026-12-14T17:44:01.201504+01:00
