@@ -17,9 +17,7 @@ package cli
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
-	"runtime"
 	"testing"
 	"time"
 
@@ -28,7 +26,6 @@ import (
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/version"
 	pulumi_workspace "github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -283,42 +280,6 @@ func TestBackendEnvironmentDoesNotChangeCurrent(t *testing.T) {
 	after, err := pulumi_workspace.GetStoredCredentials()
 	require.NoError(t, err)
 	assert.Equal(t, creds.Current, after.Current)
-}
-
-func TestGetCachedClientUserAgent(t *testing.T) {
-	ptesting.IsolateCredentials(t)
-	const backendURL = "https://api.example.com/"
-	t.Setenv("PULUMI_BACKEND_URL", backendURL)
-	account := pulumi_workspace.Account{Username: "user", AccessToken: "token"}
-	creds := pulumi_workspace.Credentials{
-		Current:  backendURL,
-		Accounts: map[string]pulumi_workspace.Account{backendURL: account},
-	}
-	require.NoError(t, pulumi_workspace.StoreCredentials(creds))
-
-	for _, tc := range []struct {
-		name      string
-		userAgent func() string
-		want      string
-	}{
-		{"default", nil, fmt.Sprintf("esc-cli/1 (%s; %s)", version.Version, runtime.GOOS)},
-		{"option", func() string { return "pulumi-cli/1 (test)" }, "pulumi-cli/1 (test)"},
-	} {
-		var got string
-		esc := &escCommand{
-			stderr:    io.Discard,
-			command:   "esc",
-			ws:        pkgWorkspace.Instance,
-			login:     &provisioningLoginManager{accounts: creds.Accounts},
-			userAgent: tc.userAgent,
-			newClient: func(userAgent, _, _ string, _ bool) client.Client {
-				got = userAgent
-				return &testPulumiClient{defaultOrg: "org"}
-			},
-		}
-		require.NoError(t, esc.getCachedClient(t.Context()), tc.name)
-		assert.Equal(t, tc.want, got, tc.name)
-	}
 }
 
 func TestInvalidSelfHostedBackend(t *testing.T) {
