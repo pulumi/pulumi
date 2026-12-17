@@ -1,0 +1,4 @@
+component: engine
+kind: fix
+body: Read provider plugin checksums from saved stack state
+time: 2026-12-16T16:31:53.538459+01:00
