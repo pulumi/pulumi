@@ -46,7 +46,7 @@ func errBackendNoEnvironments(b backend.Backend) error {
 
 func newConfigEnvCmd(ws pkgWorkspace.Context, stackRef *string, configFile *string) *cobra.Command {
 	impl := configEnvCmd{
-		diags:            cmdutil.Diag(),
+		stdin:            os.Stdin,
 		ws:               ws,
 		requireStack:     cmdStack.RequireStack,
 		loadProjectStack: cmdStack.LoadProjectStack,
@@ -113,7 +113,7 @@ type configEnvCmd struct {
 }
 
 func (cmd *configEnvCmd) initArgs(c *cobra.Command) {
-	cmd.stdin = c.InOrStdin()
+	cmd.diags = cmdutil.Diag()
 	cmd.stdout = c.OutOrStdout()
 	cmd.interactive = cmdutil.Interactive()
 	cmd.color = cmdutil.GetGlobalColorization()
