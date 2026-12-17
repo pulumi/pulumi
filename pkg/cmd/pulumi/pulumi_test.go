@@ -27,10 +27,12 @@ import (
 	"time"
 
 	"github.com/blang/semver"
+	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
 	cmdDo "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/do"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/hints"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/version"
@@ -1118,7 +1120,7 @@ func TestAgentSkillsHintForAgents(t *testing.T) {
 }
 
 // `pulumi config env` subcommands must run the root PersistentPreRunE, which applies
-// --cwd and records the command and AI agent sent in the User-Agent.
+// --cwd and --color and records the command and AI agent sent in the User-Agent.
 func TestConfigEnvCommandRunsRootPreRun(t *testing.T) {
 	var mu sync.Mutex
 	userAgents := map[string]string{}
@@ -1144,6 +1146,9 @@ func TestConfigEnvCommandRunsRootPreRun(t *testing.T) {
 		client.SetUserAgentCommand("")
 		client.SetUserAgentAIAgent("")
 	})
+	color := cmdutil.GetGlobalColorization()
+	t.Cleanup(func() { require.NoError(t, cmdutil.SetGlobalColorization(string(color))) })
+	require.NoError(t, cmdutil.SetGlobalColorization(string(colors.Always)))
 
 	project := t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(project, "Pulumi.yaml"), []byte("name: proj\nruntime: yaml\n"), 0o600))
@@ -1155,9 +1160,11 @@ func TestConfigEnvCommandRunsRootPreRun(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	pulumiCmd.SetOut(&stdout)
 	pulumiCmd.SetErr(&stderr)
-	pulumiCmd.SetArgs([]string{"--cwd", project, "config", "env", "ls", "--stack", "org/proj/dev"})
+	pulumiCmd.SetArgs([]string{"--cwd", project, "--color", "never", "config", "env", "ls", "--stack", "org/proj/dev"})
 	err := pulumiCmd.Execute()
-	require.ErrorContains(t, err, "no stack named 'org/proj/dev' found")
+	var notFound backenderr.StackNotFoundError
+	require.ErrorAs(t, err, &notFound)
+	assert.Equal(t, colors.Never, cmdutil.GetGlobalColorization())
 
 	mu.Lock()
 	defer mu.Unlock()
