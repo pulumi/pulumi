@@ -1,0 +1,32 @@
+name: lastused-windows-probe
+on:
+  pull_request:
+    paths: [.github/workflows/lastused-windows.yml, sdk/go/common/workspace/lastused_windows_ci_test.go]
+jobs:
+  probe:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: sdk/go.mod
+          cache: false
+      - name: Filesystem of default temp dir
+        shell: pwsh
+        run: |
+          $d = (Get-Item $env:TEMP).PSDrive.Name + ':'
+          Write-Output "TEMP=$env:TEMP drive=$d"
+          fsutil fsinfo volumeinfo $d
+          fsutil fsinfo volumeinfo D:
+      - name: Default temp dir
+        run: go test -count=50 -run 'TestLastUsedCI' -v ./go/common/workspace/
+      - name: D drive temp dir
+        if: always()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force D:\probetmp | Out-Null
+          $env:TMP = 'D:\probetmp'; $env:TEMP = 'D:\probetmp'
+          go test -count=50 -run 'TestLastUsedCI' -v ./go/common/workspace/
