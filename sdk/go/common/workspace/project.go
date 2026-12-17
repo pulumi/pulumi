@@ -658,7 +658,6 @@ func ValidateProject(raw any) error {
 	return errors.Join(errs...)
 }
 
-// validateConfigObjects returns an error for each config entry that is a plain object rather than a type declaration.
 func validateConfigObjects(config any) error {
 	entries, ok := config.(map[string]any)
 	if !ok {
