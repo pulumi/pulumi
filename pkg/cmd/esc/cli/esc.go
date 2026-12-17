@@ -38,7 +38,7 @@ import (
 
 type Options struct {
 	ParentPath string
-	UserAgent  func() string // Called each time a client is created.
+	UserAgent  func() string
 
 	Stdin  io.Reader
 	Stdout io.Writer
