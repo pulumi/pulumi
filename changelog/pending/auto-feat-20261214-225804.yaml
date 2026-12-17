@@ -1,0 +1,4 @@
+component: auto
+kind: feat
+body: Add `policy` commands to the generated automation APIs
+time: 2026-12-14T22:58:04.970352+01:00
