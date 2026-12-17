@@ -65,14 +65,6 @@
             }
         },
         {
-            "path": ["stack", "ls"],
-            "propagate": false,
-            "exclude": true,
-            "flags": {
-                "json": { "omit": true, "preset": true }
-            }
-        },
-        {
             "path": ["stack", "output"],
             "propagate": false,
             "exclude": true,
@@ -82,14 +74,6 @@
         },
         {
             "path": ["stack", "history"],
-            "propagate": false,
-            "exclude": true,
-            "flags": {
-                "json": { "omit": true, "preset": true }
-            }
-        },
-        {
-            "path": ["stack", "tag", "ls"],
             "propagate": false,
             "exclude": true,
             "flags": {
@@ -392,8 +376,10 @@
         {
             "path": ["stack"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" },
+                "json": { "omit": true }
+            }
         },
         {
             "path": ["skill", "list"],
