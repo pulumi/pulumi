@@ -114,6 +114,19 @@ func skipAgentSignup(ctx context.Context) bool {
 	return skip
 }
 
+type revalidateAccountContextKey struct{}
+
+// ContextWithAccountRevalidation returns a context in which the login manager checks stored credentials with
+// Pulumi Cloud even if they were validated within the last hour, for commands that report who is logged in.
+func ContextWithAccountRevalidation(ctx context.Context) context.Context {
+	return context.WithValue(ctx, revalidateAccountContextKey{}, true)
+}
+
+func revalidateAccount(ctx context.Context) bool {
+	revalidate, _ := ctx.Value(revalidateAccountContextKey{}).(bool)
+	return revalidate
+}
+
 type commandNameContextKey struct{}
 
 // ContextWithCommandName returns a context carrying the full invoked CLI command path
@@ -534,11 +547,13 @@ func validateStoredAccount(
 	if expired && account.RefreshToken == "" {
 		// TODO(https://github.com/pulumi/pulumi/issues/20986): Return expiresIn within TokenInformation.
 		valid = false
-	} else if username == "" || account.LastValidatedAt.Add(1*time.Hour).Before(now) || expired {
+	} else if username == "" || account.LastValidatedAt.Add(1*time.Hour).Before(now) || expired ||
+		revalidateAccount(ctx) {
 		// If the username has not yet been populated, fetch it now.
 		// Also, we do not store the expiration time of the backend access token if oidc token exchange is not used.
 		// So we need to check periodically if it is still valid.
-		// We do this every hour by fetching the account details again using the backend access token.
+		// We do this every hour by fetching the account details again using the backend access token,
+		// or on every call when the context asks for it with ContextWithAccountRevalidation.
 		fetchedUser, fetchedOrgs, fetchedTokenInfo, err := getAccountDetails(
 			ctx, cloudURL, insecure, account.AccessToken, account.RefreshToken,
 			func(at string, expiresAt time.Time, rt string) error {

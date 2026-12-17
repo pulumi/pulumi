@@ -17,13 +17,21 @@ package whoami
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
+	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -53,6 +61,51 @@ func TestWhoAmICmd_default(t *testing.T) {
 	require.NoError(t, err)
 
 	assert.Equal(t, "user1\n", buff.String())
+}
+
+//nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
+func TestWhoAmICmd_lockedAccountValidatedWithinTheHour(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(apitype.ErrorResponse{
+			Code:    401,
+			Message: "Your account is locked. Please contact support.",
+			Errors:  []apitype.RequestError{{Resource: "user", ErrorType: "account_locked"}},
+		})
+	}))
+	defer server.Close()
+
+	require.NoError(t, workspace.StoreAccount(server.URL, workspace.Account{
+		AccessToken: "locked-token", Username: "locked-user", LastValidatedAt: time.Now(),
+	}, true))
+
+	ws := &pkgWorkspace.MockContext{}
+	lm := &cmdBackend.MockLoginManager{
+		CurrentF: func(
+			ctx context.Context, _ pkgWorkspace.Context, _ diag.Sink, _ string, _ *workspace.Project, setCurrent bool,
+		) (backend.Backend, error) {
+			_, err := httpstate.NewLoginManager().Current(ctx, server.URL, false, setCurrent)
+			return nil, err
+		},
+	}
+
+	var buff bytes.Buffer
+	cmd := NewWhoAmICmd(ws, lm)
+	cmd.SetOut(&buff)
+	err := cmd.Execute()
+
+	var lockedErr backenderr.AccountLockedError
+	require.ErrorAs(t, err, &lockedErr)
+	assert.Equal(t, int32(1), calls.Load(), "whoami checks the stored account with Pulumi Cloud")
+	assert.NotContains(t, buff.String(), "locked-user")
+
+	account, err := workspace.GetAccount(server.URL)
+	require.NoError(t, err)
+	assert.False(t, account.HasCredential(), "the locked account's credentials are removed")
 }
 
 func TestWhoAmICmd_verbose(t *testing.T) {
