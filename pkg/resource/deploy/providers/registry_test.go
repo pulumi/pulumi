@@ -16,9 +16,11 @@ package providers
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"sync"
 	"testing"
 
@@ -782,6 +784,47 @@ func TestLoadProvider_missingError(t *testing.T) {
 		assert.ErrorContains(t, err,
 			fmt.Sprintf("install the plugin using `pulumi plugin install resource myplugin v1.2.3 --server %s`", srv.URL))
 		assert.Equal(t, 5, count)
+	})
+}
+
+func TestRegistryRejectsInvalidPluginChecksum(t *testing.T) {
+	t.Setenv("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION", "false")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("plugin archive"))
+	}))
+	t.Cleanup(srv.Close)
+
+	const name = "checksum-plugin"
+	version := semver.MustParse("1.2.3")
+	host := &plugin.MockHost{
+		LogF: testLogF(t),
+		ProviderF: func(_ *plugin.Context, descriptor workspace.PluginDescriptor, _ env.Env) (plugin.Provider, error) {
+			return nil, workspace.NewMissingError(descriptor, false)
+		},
+	}
+	registry := NewRegistry(newTestContext(host), "", false, nil)
+	inputs := SetProviderVersion(property.Map{}, &version)
+	inputs = SetProviderURL(inputs, srv.URL)
+	// Use an all-zero SHA-256 digest so it differs from the response body's digest.
+	inputs = SetProviderChecksums(inputs, map[string][]byte{
+		runtime.GOOS + "-" + runtime.GOARCH: make([]byte, sha256.Size),
+	})
+	state := newProviderState(name, "provider", "id", false, inputs)
+
+	t.Run("Check", func(t *testing.T) {
+		t.Parallel()
+		_, err := registry.Check(t.Context(), plugin.CheckRequest{URN: state.URN, NewInputs: inputs})
+		require.ErrorContains(t, err, "invalid checksum")
+	})
+	t.Run("Same", func(t *testing.T) {
+		t.Parallel()
+		err := registry.Same(t.Context(), state, false)
+		require.ErrorContains(t, err, "invalid checksum")
+	})
+	t.Run("Create", func(t *testing.T) {
+		t.Parallel()
+		_, err := registry.Create(t.Context(), plugin.CreateRequest{URN: state.URN, Properties: inputs})
+		require.ErrorContains(t, err, "invalid checksum")
 	})
 }
 
