@@ -1937,6 +1937,34 @@ func TestGetPluginPathMarksLastUsed(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// Each run of a cached plugin must move its last-use time forward, not only the first run.
+func TestGetPluginPathUpdatesLastUsed(t *testing.T) {
+	ctx := t.Context()
+	home := t.TempDir()
+	t.Setenv("PULUMI_HOME", home)
+	t.Setenv("PULUMI_IGNORE_AMBIENT_PLUGINS", "true")
+
+	pluginDir := filepath.Join(home, "plugins", "resource-mock-v1.0.0")
+	require.NoError(t, os.MkdirAll(pluginDir, 0o700))
+	err := os.WriteFile(filepath.Join(pluginDir, exeName("pulumi-resource-mock")), []byte{}, 0o700) //nolint:gosec
+	require.NoError(t, err)
+
+	version := semver.MustParse("1.0.0")
+	spec := PluginDescriptor{Name: "mock", Kind: apitype.ResourcePlugin, Version: &version}
+
+	_, err = GetPluginPath(ctx, diagtest.LogSink(t), spec, nil)
+	require.NoError(t, err)
+	old := time.Now().Add(-48 * time.Hour)
+	require.NoError(t, os.Chtimes(pluginDir+pluginLastUsedSuffix, old, old))
+
+	_, err = GetPluginPath(ctx, diagtest.LogSink(t), spec, nil)
+	require.NoError(t, err)
+
+	info, err := GetPluginInfo(ctx, diagtest.LogSink(t), spec, nil)
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now(), info.LastUsedTime(), time.Minute)
+}
+
 func TestNewPluginSpec(t *testing.T) {
 	t.Parallel()
 
