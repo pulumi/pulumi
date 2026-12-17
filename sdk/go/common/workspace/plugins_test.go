@@ -1937,6 +1937,28 @@ func TestGetPluginPathMarksLastUsed(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestMarkPluginUsed(t *testing.T) {
+	ctx := t.Context()
+	t.Setenv("PULUMI_HOME", t.TempDir())
+	t.Setenv("PULUMI_IGNORE_AMBIENT_PLUGINS", "true")
+
+	version := semver.MustParse("1.0.0")
+	spec := PluginDescriptor{Name: "mock", Kind: apitype.ResourcePlugin, Version: &version}
+	pluginDir, err := spec.DirPath()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(pluginDir, 0o700))
+	err = os.WriteFile(filepath.Join(pluginDir, exeName("pulumi-resource-mock")), []byte{}, 0o700) //nolint:gosec
+	require.NoError(t, err)
+
+	MarkPluginUsed(spec)
+
+	info, err := GetPluginInfo(ctx, diagtest.LogSink(t), spec, nil)
+	require.NoError(t, err)
+	stat, err := os.Stat(pluginDir + pluginLastUsedSuffix)
+	require.NoError(t, err)
+	assert.Equal(t, stat.ModTime(), info.LastUsedTime())
+}
+
 // Each run of a cached plugin must move its last-use time forward, not only the first run.
 func TestGetPluginPathUpdatesLastUsed(t *testing.T) {
 	ctx := t.Context()

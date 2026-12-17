@@ -88,6 +88,9 @@ type Context interface {
 		packageDescriptors []workspace.LinkablePackageDescriptor,
 	) error
 
+	// MarkPluginUsed records that the plugin for descriptor, which is in the plugin cache, is about to run.
+	MarkPluginUsed(ctx context.Context, plugin workspace.PluginDescriptor)
+
 	// Run a package from a directory, parameterized by params.
 	//
 	// If the package is served from a binary, then pluginPath will point at that
@@ -171,9 +174,18 @@ func InstallPlugin(
 	}
 
 	return func(ctx context.Context, wd string) (plugin.Provider, error) {
-		return ws.RunPackage(ctx, wd, runBundle.info.pluginPath,
-			runBundle.params, resolvedSpec)
+		return runPackage(ctx, ws, wd, runBundle, resolvedSpec)
 	}, resolvedSpec, token, nil
+}
+
+// runPackage runs the package of bundle. If the plugin of bundle is in the plugin cache, runPackage records its use.
+func runPackage(
+	ctx context.Context, ws Context, rootDir string, bundle runBundle, spec workspace.PackageSpec,
+) (plugin.Provider, error) {
+	if bundle.info.cached != nil {
+		ws.MarkPluginUsed(ctx, *bundle.info.cached)
+	}
+	return ws.RunPackage(ctx, rootDir, bundle.info.pluginPath, bundle.params, spec)
 }
 
 // InstallPluginSet installs the plugins for the descriptors, and installs + links the packages descried by specs.
@@ -403,6 +415,8 @@ type pluginInfo struct {
 	//
 	// This field is required.
 	pluginPath string
+	// The plugin cache entry that holds pluginPath, or nil if pluginPath is outside the plugin cache.
+	cached *workspace.PluginDescriptor
 }
 
 // A step in the install/build graph.
@@ -665,6 +679,7 @@ func enqueueResolvedProjectDescriptor(
 		if err != nil {
 			return err
 		}
+		runBundleOut.info.cached = &descriptor
 		// If it's already installed in it's Pulumi managed location, then assuming it was installed
 		// successfully we shouldn't need to do anything else.
 		_, err = ensureProjectDir(
@@ -719,9 +734,7 @@ func (step generateLocalSDKStep) run(ctx context.Context, p state) error {
 	linked[step.runBundle.info.pluginPath] = append(linked[step.runBundle.info.pluginPath], step.runBundle.params)
 	p.linksM.Unlock()
 
-	provider, err := p.ws.RunPackage(ctx,
-		step.project.projectDir, step.runBundle.info.pluginPath,
-		step.runBundle.params, step.specSource)
+	provider, err := runPackage(ctx, p.ws, step.project.projectDir, *step.runBundle, step.specSource)
 	if err != nil {
 		return err
 	}
@@ -990,6 +1003,7 @@ func (step downloadStep) run(ctx context.Context, p state) error {
 	p.cleanupM.Unlock()
 
 	step.runBundleOut.info.pluginPath = pluginDir
+	step.runBundleOut.info.cached = &step.spec
 	return enqueueDownloadedPluginDirHasDependenciesAndIsInstalled(
 		ctx, p, step.parent, step.spec.Name, pluginDir, step.downloadCleanup, step.runBundleOut)
 }

@@ -102,6 +102,10 @@ func (Workspace) GetPluginPath(ctx context.Context, spec workspace.PluginDescrip
 	return filepath.Join(path, spec.SubDir()), nil
 }
 
+func (Workspace) MarkPluginUsed(ctx context.Context, spec workspace.PluginDescriptor) {
+	workspace.MarkPluginUsed(spec)
+}
+
 // Install an already downloaded plugin at a specific path.
 //
 // InstallPlugin should assume that all dependencies of the plugin are already
