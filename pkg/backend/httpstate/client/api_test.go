@@ -25,6 +25,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -197,6 +198,12 @@ func TestUserAgentExtras(t *testing.T) {
 
 	SetUserAgentCommand("weird (cmd; with) bits")
 	assert.Contains(t, UserAgent(), "; cmd=weird-cmd-with-bits;")
+
+	SetUserAgentAIAgent("a\r\nX-Evil: 1\x00caf\u00e9")
+	assert.Contains(t, UserAgent(), "; agent=aX-Evil:-1caf)")
+
+	SetUserAgentAIAgent(strings.Repeat("a", 1000))
+	assert.Contains(t, UserAgent(), "; agent="+strings.Repeat("a", 128)+")")
 }
 
 func TestPulumiAPICall_401_LoginRequired(t *testing.T) {
