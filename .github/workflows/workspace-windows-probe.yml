@@ -1,0 +1,31 @@
+name: workspace-windows-probe
+on:
+  pull_request:
+    paths: [.github/workflows/workspace-windows-probe.yml]
+jobs:
+  probe:
+    runs-on: windows-latest
+    env:
+      TMP: D:/a/_temp
+      TEMP: D:/a/_temp
+    defaults:
+      run:
+        working-directory: sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: sdk/go.mod
+      - name: Test workspace package
+        run: go test -count=1 -timeout 20m -json ./go/common/workspace/ > D:/a/_temp/ws.json; exit 0
+      - name: Summarize
+        shell: bash
+        run: |
+          jq -r 'select(.Action=="fail" and .Test!=null) | .Test' D:/a/_temp/ws.json | sort -u | tee failing.txt
+          echo "fail count: $(wc -l < failing.txt)"
+          echo "pass count: $(jq -r 'select(.Action=="pass" and .Test!=null) | .Test' D:/a/_temp/ws.json | sort -u | wc -l)"
+          jq -r 'select(.Action=="output" and .Test!=null) | "\(.Test): \(.Output)"' D:/a/_temp/ws.json | grep -F -f failing.txt | grep -vE ': (=== |--- )' | head -400
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ws-json
+          path: D:/a/_temp/ws.json
