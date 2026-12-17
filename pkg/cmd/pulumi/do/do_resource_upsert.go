@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -69,12 +70,20 @@ type StatefulUpdateRequest struct {
 	Proj        *workspace.Project
 	Root        string
 	Sink        diag.Sink
+	// JSONOutput reserves stdout for a JSON result: progress and diffs go to Stderr instead, and
+	// the result carries the final state of each snippet's resource.
+	JSONOutput bool
+	Stderr     io.Writer
 }
 
 // StatefulUpdateResult carries whatever the caller wants to render after the update.
 type StatefulUpdateResult struct {
 	// SnippetUUIDs in the same order as StatefulUpdateRequest.Snippets.
 	SnippetUUIDs []string
+	// States holds the final state of each snippet's resource, in the same order as
+	// StatefulUpdateRequest.Snippets. Only populated for JSONOutput updates that are neither dry
+	// runs nor deletes; an entry is nil if the engine reported no state for that snippet.
+	States []*pkgresource.State
 }
 
 // RunStatefulUpdateFunc is the injection point for driving the backend update/preview operation.
@@ -313,9 +322,14 @@ func (pc *packageCommand) runStatefulSnippetUpdate(cmd *cobra.Command, args stat
 		Proj:        pc.proj,
 		Root:        pc.root,
 		Sink:        pc.diagFwd,
+		JSONOutput:  pc.jsonOut,
+		Stderr:      cmd.ErrOrStderr(),
 	})
 	if err != nil {
 		return err
+	}
+	if pc.jsonOut {
+		return pc.printStatefulResult(cmd, args.res, args.name, result, len(snippets)-1)
 	}
 	if result != nil && !pc.dryrun && len(result.SnippetUUIDs) > 0 {
 		verb := "Created"
@@ -413,14 +427,39 @@ func (pc *packageCommand) runStatefulSnippetPatch(
 		Proj:        pc.proj,
 		Root:        pc.root,
 		Sink:        pc.diagFwd,
+		JSONOutput:  pc.jsonOut,
+		Stderr:      cmd.ErrOrStderr(),
 	})
 	if err != nil {
 		return err
+	}
+	if pc.jsonOut {
+		return pc.printStatefulResult(cmd, res, name, result, 0)
 	}
 	if result != nil && !pc.dryrun && len(result.SnippetUUIDs) > 0 {
 		fmt.Fprintf(cmd.OutOrStdout(), "Patched %s (snippet %s)\n", name, result.SnippetUUIDs[len(result.SnippetUUIDs)-1])
 	}
 	return nil
+}
+
+// printStatefulResult prints the state of the snippet at index in result as JSON, in the same shape
+// as stateless `--output json`. Dry runs print nothing to stdout.
+func (pc *packageCommand) printStatefulResult(
+	cmd *cobra.Command, res *schema.Resource, name string, result *StatefulUpdateResult, index int,
+) error {
+	if pc.dryrun || result == nil {
+		return nil
+	}
+	if index >= len(result.States) || result.States[index] == nil || result.States[index].ID == "" {
+		return fmt.Errorf("no resulting state reported for %s %q", res.Token, name)
+	}
+	state := result.States[index]
+	return pc.printResourceResult(cmd, resultState(
+		state.URN, state.ID,
+		resource.FromResourcePropertyMap(state.Inputs),
+		resource.FromResourcePropertyMap(state.Outputs),
+		res,
+	))
 }
 
 func mergePatchReferences(existing, patch map[string]string) (map[string]string, error) {
@@ -485,11 +524,14 @@ func (pc *packageCommand) runStatefulSnippetDelete(
 		Proj:        pc.proj,
 		Root:        pc.root,
 		Sink:        pc.diagFwd,
+		JSONOutput:  pc.jsonOut,
+		Stderr:      cmd.ErrOrStderr(),
 	})
 	if err != nil {
 		return err
 	}
-	if result != nil && !pc.dryrun && len(result.SnippetUUIDs) > 0 {
+	// Like stateless delete, there is no resource to print in JSON mode, so stdout stays empty.
+	if result != nil && !pc.dryrun && !pc.jsonOut && len(result.SnippetUUIDs) > 0 {
 		fmt.Fprintf(cmd.OutOrStdout(), "Deleted %s (snippet %s)\n", name, result.SnippetUUIDs[0])
 	}
 	return nil
@@ -802,6 +844,9 @@ func DefaultRunStatefulUpdate(
 		IsInteractive: cmdutil.Interactive(),
 		ShowDiff:      true,
 	}
+	if req.JSONOutput {
+		displayOpts.Stdout = req.Stderr
+	}
 
 	ssml := cmdStack.SecretsManagerLoader{FallbackToState: true}
 	// Compute the stack config file path from req.Root rather than letting LoadProjectStack walk
@@ -868,19 +913,55 @@ func DefaultRunStatefulUpdate(
 		Scopes:             backend.CancellationScopes,
 	}
 
+	var states []*pkgresource.State
 	if req.DryRun {
 		err = backend.RunCollectingDiff(op.Opts.Display, nil, func(events chan<- engine.Event) error {
 			_, _, e := backend.PreviewStack(ctx, req.Stack, op, events)
 			return e
 		})
 	} else {
-		_, err = backend.UpdateStack(ctx, req.Stack, op, nil /* events */)
+		var events chan engine.Event
+		var collected chan []*pkgresource.State
+		if req.JSONOutput && !req.Delete {
+			events = make(chan engine.Event)
+			collected = make(chan []*pkgresource.State, 1)
+			go func() { collected <- collectSnippetStates(events, req.Snippets) }()
+		}
+		_, err = backend.UpdateStack(ctx, req.Stack, op, events)
+		if events != nil {
+			close(events)
+			states = <-collected
+		}
 	}
 	if err != nil {
 		return nil, err
 	}
 
-	return &StatefulUpdateResult{SnippetUUIDs: uuids}, nil
+	return &StatefulUpdateResult{SnippetUUIDs: uuids, States: states}, nil
+}
+
+// collectSnippetStates drains events and returns the final state the engine reported for each
+// snippet's resource, in the same order as snippets (nil where none was reported).
+func collectSnippetStates(events <-chan engine.Event, snippets []resource.Snippet) []*pkgresource.State {
+	index := make(map[string]int, len(snippets))
+	for i, s := range snippets {
+		index[s.UUID] = i
+	}
+	states := make([]*pkgresource.State, len(snippets))
+	for e := range events {
+		payload, ok := e.Payload().(engine.ResourceOutputsEventPayload)
+		if !ok || payload.Metadata.New == nil {
+			continue
+		}
+		state := payload.Metadata.New.State
+		if state == nil || state.Delete {
+			continue
+		}
+		if i, ok := index[state.SnippetID]; ok && string(state.Type) == snippets[i].Type {
+			states[i] = state
+		}
+	}
+	return states
 }
 
 // packageDescriptorFromProto lifts the codegen-RPC schema request into the resource-layer
