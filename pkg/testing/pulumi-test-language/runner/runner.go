@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1025,7 +1026,8 @@ func (eng *languageTestServer) RunLanguageTest(
 				}
 
 				diags, err := languageClient.GeneratePackage(ctx,
-					sdkTempDir, string(schemaBytes), nil, pctx.LoaderAddr(), localDependencies, false)
+					sdkTempDir, string(schemaBytes), nil, pctx.LoaderAddr(), localDependencies, false,
+					test.SDKPluginChecksums[pkg.Name])
 				if err != nil {
 					return makeTestResponse(fmt.Sprintf("generate package %s: %v", pkg.Name, err)), nil
 				}
@@ -1308,7 +1310,8 @@ func runLanguageTests(
 					}
 
 					diags, err := languageClient.GeneratePackage(ctx,
-						sdkTargetDir, string(schemaBytes), nil, pctx.LoaderAddr(), localDependencies, false)
+						sdkTargetDir, string(schemaBytes), nil, pctx.LoaderAddr(), localDependencies, false,
+						test.SDKPluginChecksums[pkg.Name])
 					if err != nil {
 						return makeTestResponse(fmt.Sprintf("generate package %s: %v", pkg.Name, err)), nil
 					}
@@ -1584,6 +1587,11 @@ func runLanguageTests(
 					if actual.Name == expectedPackage.Name &&
 						versionsMatch(expectedPackage.Version, actual.Version) &&
 						parameterizationsMatch(effectiveParam(expectedPackage), effectiveParam(actual)) {
+						checksums := test.SDKPluginChecksums[expectedPackage.PackageName()]
+						if len(checksums) != 0 && !maps.EqualFunc(checksums, actual.Checksums, bytes.Equal) {
+							return makeTestResponse(fmt.Sprintf("package %v checksums: got %x, want %x",
+								actual, actual.Checksums, checksums)), nil
+						}
 						found = true
 						break
 					}

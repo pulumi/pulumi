@@ -65,7 +65,7 @@ func TestGenResourceMappingsIsDeterministic(t *testing.T) {
 			return ""
 		}
 
-		files, err := GeneratePackage("tool", pkg, nil, nil)
+		files, err := GeneratePackage("tool", pkg, nil, nil, nil)
 		if err != nil {
 			t.Error(err)
 			return ""

@@ -43,10 +43,10 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/go/pulumi-language-go/v3/buildutil"
 	"github.com/pulumi/pulumi/sdk/go/pulumi-language-go/v3/goversion"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/constant"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tail"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
@@ -715,6 +715,7 @@ func (m *modInfo) getPackage(moduleRoot string) (*pulumirpc.PackageDependency, e
 		Version:          version,
 		Kind:             "resource",
 		Server:           server,
+		Checksums:        pulumiPlugin.Checksums,
 		Parameterization: toProtoParameterization(pulumiPlugin.Parameterization),
 		Extension:        toProtoParameterization(pulumiPlugin.ExtensionParameterization),
 	}
@@ -1534,7 +1535,8 @@ func (host *goLanguageHost) GeneratePackage(
 			Diagnostics: rpcDiagnostics,
 		}, nil
 	}
-	files, err := codegen.GeneratePackage("pulumi-language-go", pkg, req.LocalDependencies)
+	files, err := codegen.GeneratePackage(
+		"pulumi-language-go", pkg, req.LocalDependencies, req.GetPluginChecksums())
 	if err != nil {
 		return nil, err
 	}

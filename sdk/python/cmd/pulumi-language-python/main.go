@@ -46,6 +46,7 @@ import (
 	"unicode"
 
 	"github.com/blang/semver"
+	pkgPlugin "github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
@@ -604,7 +605,7 @@ func readAllPulumiPluginJSONPaths(
 // pulumiPackageInfo holds a Python package together with its parsed pulumi-plugin.json, if any.
 type pulumiPackageInfo struct {
 	DependencyInfo plugin.DependencyInfo
-	PluginJSON     *plugin.PulumiPluginJSON
+	PluginJSON     *pkgPlugin.PulumiPluginJSON
 }
 
 // listPulumiPackageInfos returns the Pulumi packages in the current environment along with their pulumi-plugin.json
@@ -627,13 +628,13 @@ func listPulumiPackageInfos(ctx context.Context, tc toolchain.Toolchain) ([]pulu
 			continue
 		}
 
-		var pluginJSON *plugin.PulumiPluginJSON
+		var pluginJSON *pkgPlugin.PulumiPluginJSON
 		if path := pluginJSONPaths[pkg.Name]; path != "" {
 			data, err := os.ReadFile(path)
 			if err != nil {
 				logging.V(5).Infof("listPulumiPackageInfos: failed to read %s: %v", path, err)
 			} else {
-				pluginJSON = &plugin.PulumiPluginJSON{}
+				pluginJSON = &pkgPlugin.PulumiPluginJSON{}
 				if err := json.Unmarshal(data, pluginJSON); err != nil {
 					return nil, fmt.Errorf("failed to parse pulumi-plugin.json for %s: %w", pkg.Name, err)
 				}
@@ -660,9 +661,10 @@ func listPulumiPackageInfos(ctx context.Context, tc toolchain.Toolchain) ([]pulu
 // file, these values are derived from the package name and version. If the plugin version cannot be determined from the
 // package version, nil is returned.
 func packageDependencyFromPluginJSON(
-	pkg plugin.DependencyInfo, p *plugin.PulumiPluginJSON,
+	pkg plugin.DependencyInfo, p *pkgPlugin.PulumiPluginJSON,
 ) (*pulumirpc.PackageDependency, error) {
 	var name, version, server string
+	var checksums map[string][]byte
 	var parameterization *pulumirpc.PackageParameterization
 	var extension *pulumirpc.PackageParameterization
 	if p != nil {
@@ -690,6 +692,7 @@ func packageDependencyFromPluginJSON(
 		}
 
 		name, version, server = p.Name, p.Version, p.Server
+		checksums = p.Checksums
 	}
 
 	if name == "" {
@@ -722,6 +725,7 @@ func packageDependencyFromPluginJSON(
 		Version:          version,
 		Kind:             "resource",
 		Server:           server,
+		Checksums:        checksums,
 		Parameterization: parameterization,
 		Extension:        extension,
 	}
@@ -1865,7 +1869,8 @@ func (host *pythonLanguageHost) GeneratePackage(
 		}, nil
 	}
 
-	files, err := codegen.GeneratePackage("pulumi-language-python", pkg, req.ExtraFiles, schema.NewCachedLoader(loader))
+	files, err := codegen.GeneratePackage(
+		"pulumi-language-python", pkg, req.ExtraFiles, schema.NewCachedLoader(loader), req.GetPluginChecksums())
 	if err != nil {
 		return nil, err
 	}

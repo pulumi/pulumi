@@ -806,7 +806,7 @@ func (h *langhost) GeneratePackage(
 	ctx context.Context,
 	directory string, schema string, extraFiles map[string][]byte,
 	loaderTarget string, localDependencies map[string]string,
-	local bool,
+	local bool, pluginChecksums map[string][]byte,
 ) (hcl.Diagnostics, error) {
 	logging.V(7).Infof("langhost[%v].GeneratePackage() executing", h.runtime)
 	resp, err := h.client.GeneratePackage(ctx, &pulumirpc.GeneratePackageRequest{
@@ -816,6 +816,7 @@ func (h *langhost) GeneratePackage(
 		LoaderTarget:      loaderTarget,
 		LocalDependencies: localDependencies,
 		Local:             local,
+		PluginChecksums:   pluginChecksums,
 	})
 	if err != nil {
 		rpcError := rpcerror.Convert(err)

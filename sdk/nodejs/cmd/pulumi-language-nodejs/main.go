@@ -67,7 +67,6 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/errutil"
@@ -89,6 +88,7 @@ import (
 	codegen "github.com/pulumi/pulumi/pkg/v3/codegen/nodejs"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/pcl"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
+	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 )
 
 const (
@@ -650,6 +650,7 @@ func getPackagesFromDir(
 					Kind:             "resource",
 					Version:          version,
 					Server:           server,
+					Checksums:        info.Pulumi.Checksums,
 					Parameterization: parameterization,
 					Extension:        extension,
 				})
@@ -1963,7 +1964,8 @@ func (host *nodeLanguageHost) GeneratePackage(
 	}
 
 	files, err := codegen.GeneratePackage(
-		"pulumi-language-nodejs", pkg, req.ExtraFiles, req.LocalDependencies, req.Local, schema.NewCachedLoader(loader))
+		"pulumi-language-nodejs", pkg, req.ExtraFiles, req.LocalDependencies, req.Local,
+		schema.NewCachedLoader(loader), req.GetPluginChecksums())
 	if err != nil {
 		return nil, err
 	}
