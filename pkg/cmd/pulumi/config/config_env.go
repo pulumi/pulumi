@@ -61,9 +61,6 @@ func newConfigEnvCmd(ws pkgWorkspace.Context, stackRef *string, configFile *stri
 		Short: "Manage ESC environments for a stack",
 		Long: "Manages the ESC environment associated with a specific stack. To create a new environment\n" +
 			"from a stack's configuration, use `pulumi config env init`.",
-		PersistentPreRun: func(cmd *cobra.Command, args []string) {
-			impl.stdout = cmd.OutOrStdout()
-		},
 	}
 
 	constrictor.AttachArguments(cmd, constrictor.NoArgs)
@@ -116,7 +113,8 @@ type configEnvCmd struct {
 	configFile *string
 }
 
-func (cmd *configEnvCmd) initArgs() {
+func (cmd *configEnvCmd) initArgs(c *cobra.Command) {
+	cmd.stdout = c.OutOrStdout()
 	cmd.interactive = cmdutil.Interactive()
 	cmd.color = cmdutil.GetGlobalColorization()
 	cmd.prompt = ui.PromptUser

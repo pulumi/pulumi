@@ -31,7 +31,7 @@ func newConfigEnvRemoveCmd(parent *configEnvCmd) *cobra.Command {
 		Short:   "Remove environment from a stack",
 		Long:    "Removes an environment from a stack's import list.",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			parent.initArgs()
+			parent.initArgs(cmd)
 			return impl.run(cmd.Context(), args)
 		},
 	}

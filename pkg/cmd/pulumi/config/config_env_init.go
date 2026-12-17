@@ -56,7 +56,7 @@ func newConfigEnvInitCmd(parent *configEnvCmd) *cobra.Command {
 			"then replaces the stack's configuration values with a reference to that environment.\n" +
 			"The environment will be created in the same organization as the stack.",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			parent.initArgs()
+			parent.initArgs(cmd)
 			return impl.run(cmd.Context(), args)
 		},
 	}

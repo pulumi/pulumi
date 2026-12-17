@@ -32,7 +32,7 @@ func newConfigEnvAddCmd(parent *configEnvCmd) *cobra.Command {
 			"per the ESC merge rules. The list of stacks behaves as if it were the import list in an anonymous\n" +
 			"environment.",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			parent.initArgs()
+			parent.initArgs(cmd)
 			return impl.run(cmd.Context(), args)
 		},
 	}

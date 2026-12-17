@@ -19,11 +19,15 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/blang/semver"
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
 	cmdDo "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/do"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/hints"
@@ -1111,4 +1115,51 @@ func TestAgentSkillsHintForAgents(t *testing.T) {
 
 	hm.Flush(&stderr)
 	require.Contains(t, stderr.String(), "run: `pulumi skill list`")
+}
+
+// `pulumi config env` subcommands must run the root PersistentPreRunE, which applies
+// --cwd and records the command and AI agent sent in the User-Agent.
+func TestConfigEnvCommandRunsRootPreRun(t *testing.T) {
+	var mu sync.Mutex
+	userAgents := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		userAgents[r.URL.Path] = r.Header.Get("User-Agent")
+		mu.Unlock()
+		if strings.HasPrefix(r.URL.Path, "/api/stacks/") {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"githubLogin":"user","name":"user","organizations":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	t.Setenv("AI_AGENT", "claude-code")
+	t.Setenv("PULUMI_HOME", t.TempDir())
+	t.Setenv("PULUMI_BACKEND_URL", srv.URL)
+	t.Setenv("PULUMI_ACCESS_TOKEN", "pul-test")
+	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
+	t.Cleanup(func() {
+		client.SetUserAgentCommand("")
+		client.SetUserAgentAIAgent("")
+	})
+
+	project := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(project, "Pulumi.yaml"), []byte("name: proj\nruntime: yaml\n"), 0o600))
+	t.Chdir(t.TempDir())
+
+	pulumiCmd, cleanup := NewPulumiCmd(nil)
+	defer cleanup()
+
+	var stdout, stderr bytes.Buffer
+	pulumiCmd.SetOut(&stdout)
+	pulumiCmd.SetErr(&stderr)
+	pulumiCmd.SetArgs([]string{"--cwd", project, "config", "env", "ls", "--stack", "org/proj/dev"})
+	err := pulumiCmd.Execute()
+	require.ErrorContains(t, err, "no stack named 'org/proj/dev' found")
+
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Contains(t, userAgents["/api/stacks/org/proj/dev"], "cmd=config-env-list; agent=claude-code")
 }

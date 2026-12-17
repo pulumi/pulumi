@@ -34,7 +34,7 @@ func runConfigEnvLs(t *testing.T, stackYAML string, env *esc.Environment, args .
 		strings.NewReader(""), &stdout, configEnvLsProjectYAML, stackYAML, env, nil, nil)
 	cmd := newConfigEnvListCmd(parent)
 	cmd.SetArgs(args)
-	cmd.SetOut(io.Discard)
+	cmd.SetOut(&stdout)
 	cmd.SetErr(io.Discard)
 	require.NoError(t, cmd.ExecuteContext(t.Context()))
 	return cleanStdout(stdout.String())
