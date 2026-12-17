@@ -114,31 +114,18 @@ func SetUserAgentAIAgent(agent string) {
 	userAgentAIAgent = sanitizeUserAgentToken(agent)
 }
 
-const maxUserAgentTokenLen = 128
-
 func sanitizeUserAgentToken(s string) string {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return ""
-	}
-	replacer := strings.NewReplacer(
-		" ", "-",
-		"\t", "-",
-		"(", "",
-		")", "",
-		";", "",
-	)
-	// Keep printable ASCII only: net/http rejects a header value with control characters.
-	s = strings.Map(func(r rune) rune {
-		if r < '!' || r > '~' {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == ' ' || r == '\t':
+			return '-'
+		case r == '(' || r == ')' || r == ';':
+			return -1
+		case r < '!' || r > '~': // net/http rejects a header value with control characters.
 			return -1
 		}
 		return r
-	}, replacer.Replace(s))
-	if len(s) > maxUserAgentTokenLen {
-		s = s[:maxUserAgentTokenLen]
-	}
-	return s
+	}, strings.TrimSpace(s))
 }
 
 func UserAgent() string {
