@@ -401,21 +401,21 @@ func UnmarshalPropertyValue(key resource.PropertyKey, v *structpb.Value,
 			return nil, err
 		}
 
-		// Before returning it as an object, check to see if it's a known recoverable type.
-		objmap := obj.Mappable()
-		sig, hasSig := objmap[string(resource.SigKey)]
+		// Before returning it as an object, check to see if it's a known recoverable type. Read the signature from the
+		// map itself: Mappable copies the whole subtree, and this runs at every level of nesting.
+		sigValue, hasSig := obj[resource.SigKey]
 		if !hasSig {
 			// This is a weakly-typed object map.
 			m := resource.NewProperty(obj)
 			return &m, nil
 		}
 
-		switch sig {
+		switch sig := sigValue.Mappable(); sig {
 		case asset.AssetSig:
 			if opts.RejectAssets {
 				return nil, fmt.Errorf("unexpected Asset property value for %q", key)
 			}
-			asset, isasset, err := asset.Deserialize(objmap)
+			asset, isasset, err := asset.Deserialize(obj.Mappable())
 			if err != nil {
 				return nil, err
 			}
@@ -439,7 +439,7 @@ func UnmarshalPropertyValue(key resource.PropertyKey, v *structpb.Value,
 			if opts.RejectAssets {
 				return nil, fmt.Errorf("unexpected Asset Archive property value for %q", key)
 			}
-			archive, isarchive, err := archive.Deserialize(objmap)
+			archive, isarchive, err := archive.Deserialize(obj.Mappable())
 			if err != nil {
 				return nil, err
 			}
