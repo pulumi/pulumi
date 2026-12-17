@@ -609,8 +609,11 @@ func ValidateProject(raw any) error {
 		return err
 	}
 
+	if err := validateConfigObjects(project["config"]); err != nil {
+		return err
+	}
+
 	notAllowedRe := regexp.MustCompile(`'(\w[a-zA-Z0-9_]*)' not allowed$`)
-	configEntryRe := regexp.MustCompile(`^/config/[^/]+$`)
 
 	var errs []error
 	var appendError func(err *jsonschema.ValidationError)
@@ -644,9 +647,6 @@ func ValidateProject(raw any) error {
 					}
 				}
 			}
-			if configEntryRe.MatchString(err.InstanceLocation) && strings.HasSuffix(msg, "not allowed") {
-				msg += "; to set an object value, nest it under a 'value' key"
-			}
 			errs = append(errs, errorf("#"+err.InstanceLocation, "%v", msg))
 		}
 		for _, err := range err.Causes {
@@ -655,6 +655,28 @@ func ValidateProject(raw any) error {
 	}
 	appendError(validationError)
 
+	return errors.Join(errs...)
+}
+
+// validateConfigObjects returns an error for each config entry that is a plain object rather than a type declaration.
+func validateConfigObjects(config any) error {
+	entries, ok := config.(map[string]any)
+	if !ok {
+		return nil
+	}
+
+	declarationKeys := []string{"type", "items", "description", "secret", "default", "value"}
+
+	var errs []error
+	for _, name := range slices.Sorted(maps.Keys(entries)) {
+		entry, ok := entries[name].(map[string]any)
+		if !ok || len(entry) == 0 {
+			continue
+		}
+		if !slices.ContainsFunc(declarationKeys, func(key string) bool { _, has := entry[key]; return has }) {
+			errs = append(errs, fmt.Errorf("#/config/%s: object values must be nested under a 'value' key", name))
+		}
+	}
 	return errors.Join(errs...)
 }
 
