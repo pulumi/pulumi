@@ -60,6 +60,16 @@ func (a Array) Get(idx int) Value {
 	return a.arr[idx]
 }
 
+// Set the value at the specified index in the [Array].
+//
+// If idx is negative or if idx is greater then or equal to the length of the [Array],
+// then this function will panic.
+func (a Array) Set(idx int, v Value) Array {
+	arr := copyArray(a.arr)
+	arr[idx] = v
+	return Array{arr}
+}
+
 // The length of the [Array].
 func (a Array) Len() int {
 	return len(a.arr)
