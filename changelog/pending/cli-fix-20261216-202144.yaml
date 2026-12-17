@@ -1,0 +1,4 @@
+component: cli
+kind: fix
+body: Make `pulumi whoami` check the stored login with Pulumi Cloud
+time: 2026-12-16T20:21:44.214583-05:00
