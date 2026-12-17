@@ -255,6 +255,8 @@ func parseOptions(
 				pythonOptions.Typechecker = toolchain.TypeCheckerPyright
 			case "pyrefly":
 				pythonOptions.Typechecker = toolchain.TypeCheckerPyrefly
+			case "ty":
+				pythonOptions.Typechecker = toolchain.TypeCheckerTy
 			default:
 				return pythonOptions, fmt.Errorf("unsupported typechecker option: %s", typechecker)
 			}
@@ -1116,6 +1118,9 @@ func (host *pythonLanguageHost) Run(ctx context.Context, req *pulumirpc.RunReque
 	case toolchain.TypeCheckerPyrefly:
 		typechecker = "pyrefly"
 		typecheckerArgs = []string{"check", "--python-interpreter-path", cmd.Path}
+	case toolchain.TypeCheckerTy:
+		typechecker = "ty"
+		typecheckerArgs = []string{"check", "--python", cmd.Path}
 	}
 
 	if typechecker != "" {
