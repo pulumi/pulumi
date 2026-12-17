@@ -60,10 +60,9 @@ func valueOrUnknown(v property.Value, exists bool) property.Value {
 
 // addDiff inserts a diff of the given kind at the given path into the parent ValueDiff.
 //
-// If the path consists of a single element, a diff of the indicated kind is inserted directly. Otherwise, if the
-// property named by the first element of the path exists in both parents, we snip off the first element of the path
-// and recurse into the property itself. If the property does not exist in one parent or the other, the diff kind is
-// disregarded and the change is treated as either an Add or a Delete.
+// If the path consists of a single element, a diff of the indicated kind is inserted directly, using an unknown value
+// when the expected side of the diff is absent. Otherwise, we descend into the property named by the first element of
+// the path; only whole new additions (and removed array elements on Delete) collapse to the parent level.
 func addDiff(path resource.PropertyPath, kind plugin.DiffKind, parent *property.ValueDiff,
 	oldParent, newParent property.Value,
 ) {
@@ -94,6 +93,7 @@ func addDiff(path resource.PropertyPath, kind plugin.DiffKind, parent *property.
 			case plugin.DiffDelete, plugin.DiffDeleteReplace:
 				parent.Array.Deletes[element] = valueOrUnknown(old, hasOld)
 			case plugin.DiffUpdate, plugin.DiffUpdateReplace:
+				new = valueOrUnknown(new, hasNew)
 				valueDiff := property.ValueDiff{Old: old, New: new}
 				if d := old.Diff(new); d != nil {
 					valueDiff = *d
@@ -106,7 +106,8 @@ func addDiff(path resource.PropertyPath, kind plugin.DiffKind, parent *property.
 			switch {
 			case old.IsNull() && !new.IsNull():
 				parent.Array.Adds[element] = new
-			case !old.IsNull() && new.IsNull():
+			case !old.IsNull() && new.IsNull() && newParent.IsArray() &&
+				(kind == plugin.DiffDelete || kind == plugin.DiffDeleteReplace):
 				parent.Array.Deletes[element] = old
 			default:
 				ed := parent.Array.Updates[element]
@@ -131,6 +132,7 @@ func addDiff(path resource.PropertyPath, kind plugin.DiffKind, parent *property.
 			case plugin.DiffDelete, plugin.DiffDeleteReplace:
 				parent.Object.Deletes[element] = valueOrUnknown(old, hasOld)
 			case plugin.DiffUpdate, plugin.DiffUpdateReplace:
+				new = valueOrUnknown(new, hasNew)
 				valueDiff := property.ValueDiff{Old: old, New: new}
 				if d := old.Diff(new); d != nil {
 					valueDiff = *d
@@ -143,8 +145,6 @@ func addDiff(path resource.PropertyPath, kind plugin.DiffKind, parent *property.
 			switch {
 			case old.IsNull() && !new.IsNull():
 				parent.Object.Adds[element] = new
-			case !old.IsNull() && new.IsNull():
-				parent.Object.Deletes[element] = old
 			default:
 				ed := parent.Object.Updates[element]
 				addDiff(path[1:], kind, &ed, old, new)

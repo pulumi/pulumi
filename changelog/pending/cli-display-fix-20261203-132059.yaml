@@ -1,0 +1,4 @@
+component: cli/display
+kind: fix
+body: Fix detailed diff rendering for output-only properties absent from new inputs
+time: 2026-12-03T13:20:59.958604-05:00
