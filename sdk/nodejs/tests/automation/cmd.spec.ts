@@ -20,6 +20,34 @@ import * as upath from "upath";
 import { PulumiCommand, parseAndValidatePulumiVersion } from "../../automation";
 
 describe("automation/cmd", () => {
+    it("puts the non-interactive flag before literal arguments", async function () {
+        if (process.platform === "win32") {
+            this.skip();
+        }
+
+        const root = fs.mkdtempSync(upath.join(os.tmpdir(), "automation-test-"));
+        try {
+            const bin = upath.join(root, "bin");
+            fs.mkdirSync(bin);
+            fs.writeFileSync(
+                upath.join(bin, "pulumi"),
+                '#!/bin/sh\nif [ "$1" = version ]; then echo v3.200.0; else printf "%s\\n" "$@"; fi\n',
+                { mode: 0o755 },
+            );
+            const pulumi = await PulumiCommand.get({ root });
+            const { stdout } = await pulumi.run(["stack", "init", "--", "--non-interactive"], root, {});
+            assert.deepStrictEqual(stdout.trim().split("\n"), [
+                "--non-interactive",
+                "stack",
+                "init",
+                "--",
+                "--non-interactive",
+            ]);
+        } finally {
+            fs.rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     it("calls onOutput when provided to runPulumiCmd", async () => {
         let output = "";
         let numCalls = 0;

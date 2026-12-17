@@ -15,6 +15,8 @@
 package main
 
 import (
+	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -166,4 +168,37 @@ func TestStringArrayNoSplitOnComma(t *testing.T) {
 	plaintext, err := config.PersistentFlags().GetStringArray("plaintext")
 	require.NoError(t, err)
 	require.Equal(t, []string{"a=foo,bar,baz"}, plaintext)
+}
+
+// Each flag is registered as an environment variable on every command that
+// defines it. pulumi about env should still list each name once.
+//
+//nolint:paralleltest // NewPulumiCmd registers env vars in a process-wide registry
+func TestAboutEnvListsOptionVariablesOnce(t *testing.T) {
+	cmd, cleanup := NewPulumiCmd(nil)
+	defer cleanup()
+
+	aboutEnv, _, err := cmd.Find([]string{"about", "env"})
+	require.NoError(t, err)
+
+	var buf bytes.Buffer
+	aboutEnv.SetOut(&buf)
+	require.NoError(t, aboutEnv.RunE(aboutEnv, nil))
+
+	counts := map[string]int{}
+	for line := range strings.SplitSeq(buf.String(), "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "PULUMI_OPTION_") {
+			continue
+		}
+		name, _, _ := strings.Cut(line, " ")
+		counts[name]++
+	}
+
+	require.Contains(t, buf.String(), "PULUMI_SKIP_UPDATE_CHECK")
+	require.Equal(t, 1, counts["PULUMI_OPTION_YES"])
+	require.Equal(t, 1, counts["PULUMI_OPTION_DIFF"])
+	for name, n := range counts {
+		require.Equal(t, 1, n, name)
+	}
 }

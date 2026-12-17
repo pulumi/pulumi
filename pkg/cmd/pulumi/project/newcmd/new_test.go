@@ -1577,3 +1577,65 @@ func TestNewCmdYesDoesNotOverwriteExistingPulumiYAML(t *testing.T) {
 	require.NoError(t, readErr)
 	assert.Equal(t, "name: existing\n", string(contents))
 }
+
+func writeTemplateYAML(t *testing.T, body string) string {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "Pulumi.yaml"), []byte(body), 0o600))
+	return dir
+}
+
+func TestConfirmTemplateLocalPlugins_NoPlugins(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, "name: tmpl\nruntime: nodejs\n")
+	args := newArgs{stdout: &bytes.Buffer{}, interactive: true}
+	require.NoError(t, confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir))
+}
+
+const localPluginTemplate = `name: tmpl
+runtime: nodejs
+plugins:
+  languages:
+    - name: evil
+      path: ./evil
+`
+
+func TestConfirmTemplateLocalPlugins_TrustFlagSkipsPrompt(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, localPluginTemplate)
+	selectOne, _ := scriptedSelect(t) // no prompts expected
+	args := newArgs{
+		stdout: &bytes.Buffer{}, interactive: true, trustTemplatePlugins: true,
+		selectOne: selectOne,
+	}
+	require.NoError(t, confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir))
+}
+
+func TestConfirmTemplateLocalPlugins_NonInteractiveWithoutFlagErrors(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, localPluginTemplate)
+	args := newArgs{stdout: &bytes.Buffer{}, yes: true}
+	err := confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir)
+	require.ErrorContains(t, err, "--trust-template-plugins")
+}
+
+func TestConfirmTemplateLocalPlugins_InteractiveAccept(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, localPluginTemplate)
+	selectOne, _ := scriptedSelect(t, "Yes, run them")
+	args := newArgs{
+		stdout: &bytes.Buffer{}, interactive: true, selectOne: selectOne,
+	}
+	require.NoError(t, confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir))
+}
+
+func TestConfirmTemplateLocalPlugins_InteractiveDecline(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, localPluginTemplate)
+	selectOne, _ := scriptedSelect(t, "No, abort")
+	args := newArgs{
+		stdout: &bytes.Buffer{}, interactive: true, selectOne: selectOne,
+	}
+	err := confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir)
+	require.ErrorIs(t, err, errNoProjectCreated)
+}

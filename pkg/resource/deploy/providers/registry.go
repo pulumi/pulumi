@@ -113,7 +113,14 @@ func SetProviderChecksums(inputs property.Map, value map[string][]byte) property
 // GetProviderChecksums fetches a provider plugin checksums from the given property map.
 // If the checksums is not set, this function returns nil.
 func GetProviderChecksums(inputs property.Map) (map[string][]byte, error) {
-	checksums, ok := inputs.GetOk(pluginChecksumsKey)
+	if inputs.Get(internalKey).IsNull() {
+		return nil, nil
+	}
+	internalInputs, err := getInternal(inputs)
+	if err != nil {
+		return nil, err
+	}
+	checksums, ok := internalInputs.GetOk(pluginChecksumsKey)
 	if !ok {
 		return nil, nil
 	}
@@ -364,12 +371,13 @@ func GetProviderParameterization(
 type Registry struct {
 	plugin.NotForwardCompatibleProvider
 
-	pctx      *plugin.Context
-	isPreview bool
-	providers map[providers.Reference]plugin.Provider
-	builtins  plugin.Provider
-	aliases   map[resource.URN]resource.URN
-	m         sync.RWMutex
+	qualifiedStackName string
+	pctx               *plugin.Context
+	isPreview          bool
+	providers          map[providers.Reference]plugin.Provider
+	builtins           plugin.Provider
+	aliases            map[resource.URN]resource.URN
+	m                  sync.RWMutex
 }
 
 var _ plugin.Provider = (*Registry)(nil)
@@ -468,14 +476,22 @@ func FilterProviderConfig(inputs property.Map) property.Map {
 }
 
 // NewRegistry creates a new provider registry using the given plugin context.
-func NewRegistry(pctx *plugin.Context, isPreview bool, builtins plugin.Provider) *Registry {
+func NewRegistry(
+	pctx *plugin.Context, qualifiedStackName string, isPreview bool, builtins plugin.Provider,
+) *Registry {
 	return &Registry{
-		pctx:      pctx,
-		isPreview: isPreview,
-		providers: make(map[providers.Reference]plugin.Provider),
-		builtins:  builtins,
-		aliases:   make(map[resource.URN]resource.URN),
+		pctx:               pctx,
+		qualifiedStackName: qualifiedStackName,
+		isPreview:          isPreview,
+		providers:          make(map[providers.Reference]plugin.Provider),
+		builtins:           builtins,
+		aliases:            make(map[resource.URN]resource.URN),
 	}
+}
+
+func (r *Registry) configureProvider(ctx context.Context, provider plugin.Provider, req plugin.ConfigureRequest) error {
+	_, err := provider.Configure(ctx, req)
+	return plugin.ConfigureError(err, r.qualifiedStackName)
 }
 
 // GetProvider returns the provider plugin that is currently registered under the given reference, if any.
@@ -665,9 +681,14 @@ func (r *Registry) Check(ctx context.Context, req plugin.CheckRequest) (plugin.C
 		}}}, nil
 	}
 
-	// TODO: We should thread checksums through here.
+	checksums, err := GetProviderChecksums(req.NewInputs)
+	if err != nil {
+		return plugin.CheckResponse{Failures: []plugin.CheckFailure{{
+			Property: resource.PropertyKey(pluginChecksumsKey), Reason: err.Error(),
+		}}}, nil
+	}
 	provider, err := loadParameterizedProvider(
-		ctx, name, version, downloadURL, nil, parameter, r.pctx, r.builtins, buildEnvWithMappings(envVarMappings))
+		ctx, name, version, downloadURL, checksums, parameter, r.pctx, r.builtins, buildEnvWithMappings(envVarMappings))
 	if err != nil {
 		return plugin.CheckResponse{}, err
 	}
@@ -853,9 +874,12 @@ func (r *Registry) Same(ctx context.Context, res *pkgresource.State, fromCheck b
 			return fmt.Errorf("get environment variable mappings for %v provider '%v': %w", providerPkg, urn, err)
 		}
 
-		// TODO: We should thread checksums through here.
+		checksums, err := GetProviderChecksums(inputs)
+		if err != nil {
+			return fmt.Errorf("parse checksums for %v provider '%v': %w", providerPkg, urn, err)
+		}
 		provider, err = loadParameterizedProvider(
-			ctx, name, version, downloadURL, nil, parameter, r.pctx, r.builtins, buildEnvWithMappings(envVarMappings))
+			ctx, name, version, downloadURL, checksums, parameter, r.pctx, r.builtins, buildEnvWithMappings(envVarMappings))
 		if err != nil {
 			return fmt.Errorf("load plugin for %v provider '%v': %w", providerPkg, urn, err)
 		}
@@ -869,7 +893,7 @@ func (r *Registry) Same(ctx context.Context, res *pkgresource.State, fromCheck b
 	typ := urn.Type()
 
 	filteredInputs := FilterProviderConfig(inputs)
-	if _, err := provider.Configure(context.Background(), plugin.ConfigureRequest{
+	if err := r.configureProvider(context.Background(), provider, plugin.ConfigureRequest{
 		URN:    &urn,
 		Name:   &name,
 		Type:   &typ,
@@ -942,9 +966,13 @@ func (r *Registry) Create(ctx context.Context, req plugin.CreateRequest) (plugin
 				fmt.Errorf("get environment variable mappings for %v provider '%v': %w", providerPkg, req.URN, err)
 		}
 
-		// TODO: We should thread checksums through here.
+		checksums, err := GetProviderChecksums(req.Properties)
+		if err != nil {
+			return plugin.CreateResponse{Status: resource.StatusUnknown},
+				fmt.Errorf("parse checksums for %v provider '%v': %w", providerPkg, req.URN, err)
+		}
 		provider, err = loadParameterizedProvider(
-			ctx, name, version, downloadURL, nil, parameter, r.pctx, r.builtins, buildEnvWithMappings(envVarMappings))
+			ctx, name, version, downloadURL, checksums, parameter, r.pctx, r.builtins, buildEnvWithMappings(envVarMappings))
 		if err != nil {
 			return plugin.CreateResponse{Status: resource.StatusUnknown},
 				fmt.Errorf("load plugin for %v provider '%v': %w", providerPkg, req.URN, err)
@@ -970,7 +998,7 @@ func (r *Registry) Create(ctx context.Context, req plugin.CreateRequest) (plugin
 	typ := req.URN.Type()
 
 	filteredProperties := FilterProviderConfig(req.Properties)
-	if _, err := provider.Configure(context.Background(), plugin.ConfigureRequest{
+	if err := r.configureProvider(context.Background(), provider, plugin.ConfigureRequest{
 		URN:    &req.URN,
 		Name:   &name,
 		Type:   &typ,
@@ -1006,7 +1034,7 @@ func (r *Registry) Update(ctx context.Context, req plugin.UpdateRequest) (plugin
 	typ := req.URN.Type()
 
 	filteredProperties := FilterProviderConfig(req.NewInputs)
-	_, err := provider.Configure(ctx, plugin.ConfigureRequest{
+	err := r.configureProvider(ctx, provider, plugin.ConfigureRequest{
 		URN:    &req.URN,
 		Name:   &name,
 		Type:   &typ,

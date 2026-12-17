@@ -72,8 +72,6 @@ type Options struct {
 	Parallel int
 	// The name and URN of the parent resource in the format name=urn, where name is the variable name of the parent resource
 	Parent string
-	// Only show a preview of the import, but don't perform the import itself
-	PreviewOnly bool
 	// Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
 	Profiling string
 	// The property names to use for the import in the format name1,name2
@@ -270,13 +268,6 @@ func Parallel(v int) Option {
 func Parent(v string) Option {
 	return func(o *Options) {
 		o.Parent = v
-	}
-}
-
-// PreviewOnly returns an Option that sets PreviewOnly.
-func PreviewOnly(v bool) Option {
-	return func(o *Options) {
-		o.PreviewOnly = v
 	}
 }
 

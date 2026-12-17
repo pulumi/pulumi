@@ -1103,6 +1103,7 @@ func (g *generator) genObjectConsExpressionWithTypeName(
 	destType model.Type,
 	typeName string,
 ) {
+	typeName = strings.TrimPrefix(typeName, "*")
 	isMap := strings.HasPrefix(typeName, "map[")
 
 	// TODO: retrieve schema and propagate optionals to emit bool ptr, etc.
@@ -1111,6 +1112,8 @@ func (g *generator) genObjectConsExpressionWithTypeName(
 		if g.isPtrArg {
 			g.Fgenf(w, "&%s", typeName)
 		}
+	} else if g.isPlainObjectPtr {
+		g.Fgenf(w, "&%s", typeName)
 	} else if isMap || !strings.HasSuffix(typeName, "Args") || strings.HasSuffix(typeName, "OutputArgs") {
 		g.Fgenf(w, "%s", typeName)
 	} else if g.inPlainObjectField {
@@ -1119,6 +1122,11 @@ func (g *generator) genObjectConsExpressionWithTypeName(
 		g.Fgenf(w, "&%s", typeName)
 	}
 	g.Fgenf(w, "{\n")
+
+	defer func(ptr, inList bool) {
+		g.isPlainObjectPtr, g.inGenTupleConExprListArgs = ptr, inList
+	}(g.isPlainObjectPtr, g.inGenTupleConExprListArgs)
+	g.isPlainObjectPtr, g.inGenTupleConExprListArgs = false, false
 
 	for _, item := range expr.Items {
 		if lit, ok := g.literalKey(item.Key); ok {
@@ -1138,9 +1146,11 @@ func (g *generator) genObjectConsExpressionWithTypeName(
 		savedPlain := g.inPlainObjectField
 		if !isMap {
 			if lit, ok := g.literalKey(item.Key); ok {
-				if isSchemaPropertyPlain(destType, lit) {
+				isPlain, isPtr := isSchemaPropertyPlain(destType, lit)
+				if isPlain {
 					g.inPlainObjectField = true
 				}
+				g.isPlainObjectPtr = isPtr
 			}
 		}
 
@@ -1220,15 +1230,16 @@ func (g *generator) plainPropertyType(destType model.Type, key string) model.Typ
 // isSchemaPropertyPlain checks whether the named property is marked as Plain
 // in the schema ObjectType backing destType. This is used to detect plain
 // properties nested inside non-plain parents, where the Go SDK still expects
-// value types (no pointer, concrete map/array types).
-func isSchemaPropertyPlain(destType model.Type, propName string) bool {
+// value types (no pointer, concrete map/array types). isPtr reports whether the
+// property is an optional plain object, which the Go SDK types as a pointer.
+func isSchemaPropertyPlain(destType model.Type, propName string) (isPlain, isPtr bool) {
 	schemaType, ok := pcl.GetSchemaForType(destType)
 	if !ok {
-		return false
+		return false, false
 	}
 	objType, ok := codegen.UnwrapType(schemaType).(*schema.ObjectType)
 	if !ok {
-		return false
+		return false, false
 	}
 	for _, prop := range objType.Properties {
 		if prop.Name == propName {
@@ -1238,11 +1249,12 @@ func isSchemaPropertyPlain(destType model.Type, propName string) bool {
 			_, isInput := prop.Type.(*schema.InputType)
 			if optType, isOpt := prop.Type.(*schema.OptionalType); isOpt {
 				_, isInput = optType.ElementType.(*schema.InputType)
+				_, isPtr = optType.ElementType.(*schema.ObjectType)
 			}
-			return !isInput
+			return !isInput, isPtr
 		}
 	}
-	return false
+	return false, false
 }
 
 func (g *generator) GenRelativeTraversalExpression(w io.Writer, expr *model.RelativeTraversalExpression) {

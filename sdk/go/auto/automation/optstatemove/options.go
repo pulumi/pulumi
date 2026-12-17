@@ -58,6 +58,8 @@ type Options struct {
 	Profiling string
 	// The name of the stack to move resources from
 	Source string
+	// Append the move to the given `file` instead of performing it. Use 'pulumi state apply' to perform all staged operations
+	Stage string
 	// Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
 	Tracing string
 	// Include the tracing header with the given contents.
@@ -178,6 +180,13 @@ func Profiling(v string) Option {
 func Source(v string) Option {
 	return func(o *Options) {
 		o.Source = v
+	}
+}
+
+// Stage returns an Option that sets Stage.
+func Stage(v string) Option {
+	return func(o *Options) {
+		o.Stage = v
 	}
 }
 

@@ -154,10 +154,9 @@ func (l *LocalWorkspace) AddEnvironments(ctx context.Context, stackName string, 
 	if l.pulumiCommand.Version().LT(semver.Version{Major: 3, Minor: 95}) {
 		return errors.New("AddEnvironments requires Pulumi CLI version >= 3.95.0")
 	}
-	args := slice.Prealloc[string](6 + len(envs))
-	args = append(args, "config", "env", "add")
+	args := slice.Prealloc[string](7 + len(envs))
+	args = append(args, "config", "env", "add", "--yes", "--stack", stackName, "--")
 	args = append(args, envs...)
-	args = append(args, "--yes", "--stack", stackName)
 	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, args...)
 	if err != nil {
 		return newAutoError(fmt.Errorf("unable to add environments: %w", err), stdout, stderr, errCode)
@@ -190,7 +189,7 @@ func (l *LocalWorkspace) RemoveEnvironment(ctx context.Context, stackName string
 	if l.pulumiCommand.Version().LT(semver.Version{Major: 3, Minor: 95}) {
 		return errors.New("RemoveEnvironments requires Pulumi CLI version >= 3.95.0")
 	}
-	args := []string{"config", "env", "rm", env, "--yes", "--stack", stackName}
+	args := []string{"config", "env", "rm", "--yes", "--stack", stackName, "--", env}
 	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, args...)
 	if err != nil {
 		return newAutoError(fmt.Errorf("unable to remove environment: %w", err), stdout, stderr, errCode)
@@ -220,7 +219,7 @@ func (l *LocalWorkspace) GetConfigWithOptions(
 			args = append(args, "--config-file", opts.ConfigFile)
 		}
 	}
-	args = append(args, key, "--json", "--stack", stackName)
+	args = append(args, "--json", "--stack", stackName, "--", key)
 	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, args...)
 	if err != nil {
 		return val, newAutoError(fmt.Errorf("unable to read config: %w", err), stdout, stderr, errCode)
@@ -290,7 +289,7 @@ func (l *LocalWorkspace) SetConfigWithOptions(
 	if val.Secret {
 		secretArg = "--secret"
 	}
-	args = append(args, key, secretArg, "--", val.Value)
+	args = append(args, secretArg, "--", key, val.Value)
 
 	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, args...)
 	if err != nil {
@@ -375,7 +374,7 @@ func (l *LocalWorkspace) RemoveConfigWithOptions(
 			args = append(args, "--config-file", opts.ConfigFile)
 		}
 	}
-	args = append(args, key, "--stack", stackName)
+	args = append(args, "--stack", stackName, "--", key)
 	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, args...)
 	if err != nil {
 		return newAutoError(fmt.Errorf("could not remove config: %w", err), stdout, stderr, errCode)
@@ -404,6 +403,7 @@ func (l *LocalWorkspace) RemoveAllConfigWithOptions(
 			args = append(args, "--config-file", opts.ConfigFile)
 		}
 	}
+	args = append(args, "--")
 	args = append(args, keys...)
 	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, args...)
 	if err != nil {
@@ -429,7 +429,7 @@ func (l *LocalWorkspace) RefreshConfig(ctx context.Context, stackName string) (C
 
 // GetTag returns the value associated with the specified stack name and key.
 func (l *LocalWorkspace) GetTag(ctx context.Context, stackName string, key string) (string, error) {
-	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, "stack", "tag", "get", key, "--stack", stackName)
+	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, "stack", "tag", "get", "--stack", stackName, "--", key)
 	if err != nil {
 		return stdout, newAutoError(fmt.Errorf("unable to read tag: %w", err), stdout, stderr, errCode)
 	}
@@ -438,7 +438,7 @@ func (l *LocalWorkspace) GetTag(ctx context.Context, stackName string, key strin
 
 // SetTag sets the specified key-value pair on the provided stack name.
 func (l *LocalWorkspace) SetTag(ctx context.Context, stackName string, key string, value string) error {
-	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, "stack", "tag", "set", key, value, "--stack", stackName)
+	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, "stack", "tag", "set", "--stack", stackName, "--", key, value)
 	if err != nil {
 		return newAutoError(fmt.Errorf("unable to set tag: %w", err), stdout, stderr, errCode)
 	}
@@ -447,7 +447,7 @@ func (l *LocalWorkspace) SetTag(ctx context.Context, stackName string, key strin
 
 // RemoveTag removes the specified key-value pair on the provided stack name.
 func (l *LocalWorkspace) RemoveTag(ctx context.Context, stackName string, key string) error {
-	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, "stack", "tag", "rm", key, "--stack", stackName)
+	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, "stack", "tag", "rm", "--stack", stackName, "--", key)
 	if err != nil {
 		return newAutoError(fmt.Errorf("could not remove tag: %w", err), stdout, stderr, errCode)
 	}
@@ -638,7 +638,7 @@ func (l *LocalWorkspace) Stack(ctx context.Context) (*StackSummary, error) {
 func (l *LocalWorkspace) ChangeStackSecretsProvider(
 	ctx context.Context, stackName, newSecretsProvider string, opts *ChangeSecretsProviderOptions,
 ) error {
-	args := []string{"stack", "change-secrets-provider", "--stack", stackName, newSecretsProvider}
+	args := []string{"stack", "change-secrets-provider", "--stack", stackName, "--", newSecretsProvider}
 
 	var reader io.Reader
 	if newSecretsProvider == "passphrase" {
@@ -656,13 +656,14 @@ func (l *LocalWorkspace) ChangeStackSecretsProvider(
 
 // CreateStack creates and sets a new stack with the stack name, failing if one already exists.
 func (l *LocalWorkspace) CreateStack(ctx context.Context, stackName string) error {
-	args := []string{"stack", "init", stackName}
+	args := []string{"stack", "init"}
 	if l.secretsProvider != "" {
 		args = append(args, "--secrets-provider", l.secretsProvider)
 	}
 	if l.remote {
 		args = append(args, "--no-select")
 	}
+	args = append(args, "--", stackName)
 	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, args...)
 	if err != nil {
 		return newAutoError(fmt.Errorf("failed to create stack: %w", err), stdout, stderr, errCode)
@@ -691,7 +692,7 @@ func (l *LocalWorkspace) SelectStack(ctx context.Context, stackName string) erro
 
 // RemoveStack deletes the stack and all associated configuration and history.
 func (l *LocalWorkspace) RemoveStack(ctx context.Context, stackName string, opts ...optremove.Option) error {
-	args := []string{"stack", "rm", "--yes", stackName}
+	args := []string{"stack", "rm", "--yes"}
 
 	optRemoveOpts := &optremove.Options{}
 	for _, o := range opts {
@@ -701,6 +702,7 @@ func (l *LocalWorkspace) RemoveStack(ctx context.Context, stackName string, opts
 	if optRemoveOpts.Force {
 		args = append(args, "--force")
 	}
+	args = append(args, "--", stackName)
 
 	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, args...)
 	if err != nil {
@@ -737,7 +739,7 @@ func (l *LocalWorkspace) ListStacks(ctx context.Context, opts ...optlist.Option)
 
 // InstallPlugin acquires the plugin matching the specified name and version.
 func (l *LocalWorkspace) InstallPlugin(ctx context.Context, name string, version string) error {
-	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, "plugin", "install", "resource", name, version)
+	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, "plugin", "install", "--", "resource", name, version)
 	if err != nil {
 		return newAutoError(fmt.Errorf("failed to install plugin: %w", err), stdout, stderr, errCode)
 	}
@@ -752,7 +754,7 @@ func (l *LocalWorkspace) InstallPluginFromServer(
 	server string,
 ) error {
 	stdout, stderr, errCode, err := l.runPulumiCmdSync(
-		ctx, "plugin", "install", "resource", name, version, "--server", server)
+		ctx, "plugin", "install", "--server", server, "--", "resource", name, version)
 	if err != nil {
 		return newAutoError(fmt.Errorf("failed to install plugin: %w", err), stdout, stderr, errCode)
 	}
@@ -761,7 +763,7 @@ func (l *LocalWorkspace) InstallPluginFromServer(
 
 // RemovePlugin deletes the plugin matching the specified name and verision.
 func (l *LocalWorkspace) RemovePlugin(ctx context.Context, name string, version string) error {
-	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, "plugin", "rm", "resource", name, version, "--yes")
+	stdout, stderr, errCode, err := l.runPulumiCmdSync(ctx, "plugin", "rm", "--yes", "--", "resource", name, version)
 	if err != nil {
 		return newAutoError(fmt.Errorf("failed to remove plugin: %w", err), stdout, stderr, errCode)
 	}

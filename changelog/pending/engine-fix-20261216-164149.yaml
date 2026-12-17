@@ -1,0 +1,4 @@
+component: engine
+kind: fix
+body: Verify checksums when downloading providers on demand
+time: 2026-12-16T16:41:49.660204+01:00

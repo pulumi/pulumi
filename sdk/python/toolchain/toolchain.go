@@ -45,6 +45,8 @@ const (
 	TypeCheckerPyright
 	// TypeCheckerPyrefly is the Pyrefly type checker.
 	TypeCheckerPyrefly
+	// TypeCheckerTy is the ty type checker.
+	TypeCheckerTy
 )
 
 type toolchain int
@@ -138,6 +140,8 @@ func TypeCheckerName(tc typeChecker) string {
 		return "Pyright"
 	case TypeCheckerPyrefly:
 		return "Pyrefly"
+	case TypeCheckerTy:
+		return "ty"
 	case TypeCheckerNone:
 		fallthrough
 	default:

@@ -16,6 +16,7 @@ package workspace
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"log/slog"
 	"os"
@@ -1497,6 +1498,61 @@ packages:
 	})
 }
 
+func TestProjectPackageChecksums(t *testing.T) {
+	t.Parallel()
+
+	const platform = "linux-amd64"
+	const digest = "g8d+7BxoNINI1jYj8DxxHDUV6G5n6H9ualkhwz9/UzM="
+	const digestHex = "83c77eec1c68348348d63623f03c711c3515e86e67e87f6e6a5921c33f7f5333"
+	for _, format := range []struct {
+		path      string
+		marshaler encoding.Marshaler
+	}{
+		{path: "Pulumi.yaml", marshaler: encoding.YAML},
+		{path: "Pulumi.json", marshaler: encoding.JSON},
+	} {
+		t.Run(format.path, func(t *testing.T) {
+			t.Parallel()
+
+			load := func(checksum string) (*Project, error) {
+				t.Helper()
+				data, err := format.marshaler.Marshal(map[string]any{
+					"name":    "example",
+					"runtime": "nodejs",
+					"packages": map[string]any{
+						"aws": map[string]any{
+							"source":    "aws",
+							"version":   "6.0.0",
+							"checksums": map[string]string{platform: checksum},
+						},
+					},
+				})
+				require.NoError(t, err)
+				return LoadProjectBytes(data, format.path, format.marshaler)
+			}
+
+			proj, err := load(digest)
+			require.NoError(t, err)
+			assert.Equal(t, digestHex, hex.EncodeToString(proj.Packages["aws"].Checksums[platform]))
+
+			// Write a new project to exercise encoding from the decoded specification.
+			written, err := format.marshaler.Marshal(&Project{
+				Name: proj.Name, Runtime: proj.Runtime, Packages: proj.Packages,
+			})
+			require.NoError(t, err)
+			assert.Contains(t, string(written), digest)
+			reloaded, err := LoadProjectBytes(written, format.path, format.marshaler)
+			require.NoError(t, err)
+			assert.Equal(t, proj.Packages, reloaded.Packages)
+
+			_, err = load("invalid base64")
+			require.ErrorContains(t, err, `invalid checksum for "linux-amd64": expected base64`)
+			_, err = load("AA==")
+			require.ErrorContains(t, err, `invalid checksum for "linux-amd64": expected 32 SHA-256 bytes, got 1`)
+		})
+	}
+}
+
 func TestPackageValueSerializationExtension(t *testing.T) {
 	t.Parallel()
 
@@ -1613,16 +1669,11 @@ func requireTextualRepresentationIsSpec(t *testing.T, ps PackageSpec) PackageSpe
 	t.Helper()
 	b, err := json.Marshal(ps)
 	require.NoError(t, err)
-	var v packageSpecMarshalled
-	err = json.Unmarshal(b, &v)
-	require.NoError(t, err)
-	return PackageSpec{
-		Source:            v.Source,
-		Version:           v.Version,
-		Parameters:        v.Parameters,
-		Checksums:         v.Checksums,
-		PluginDownloadURL: v.PluginDownloadURL,
-	}
+	var object map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(b, &object))
+	var spec PackageSpec
+	require.NoError(t, json.Unmarshal(b, &spec))
+	return spec
 }
 
 func TestAddPackage(t *testing.T) {

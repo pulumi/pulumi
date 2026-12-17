@@ -87,6 +87,8 @@ type generator struct {
 	// inPlainObjectField indicates that the generator is producing a value for a plain (non-input)
 	// struct field, so the object literal should be emitted as a value rather than a pointer.
 	inPlainObjectField bool
+	// isPlainObjectPtr indicates that the plain field is an optional object, which the Go SDK types as a pointer.
+	isPlainObjectPtr bool
 	// inPlainInvokeArgs indicates that the generator is producing the arguments for a plain
 	// (non-output-versioned) invoke, which uses the plain argument structs rather than the
 	// paired ...Args input shapes.
@@ -1681,12 +1683,16 @@ func (g *generator) genResource(w io.Writer, r *pcl.Resource) {
 					for _, prop := range r.Schema.InputProperties {
 						if prop.Name == attr.Name && prop.Plain {
 							g.inPlainObjectField = true
+							if opt, ok := prop.Type.(*schema.OptionalType); ok {
+								_, g.isPlainObjectPtr = opt.ElementType.(*schema.ObjectType)
+							}
 							break
 						}
 					}
 				}
 				g.Fgenf(w, "%s: %.v,\n", structFieldName(attr.Name), attr.Value)
 				g.inPlainObjectField = false
+				g.isPlainObjectPtr = false
 			}
 			g.Fprint(w, "}")
 		} else {

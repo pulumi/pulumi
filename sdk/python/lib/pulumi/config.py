@@ -21,9 +21,10 @@ from typing import Any, Optional, overload
 from collections.abc import Callable
 
 from . import errors
-from .metadata import get_project
+from .metadata import get_organization, get_project, get_stack
 from .output import Output
 from .runtime.config import get_config
+from .runtime.settings import get_monitor
 
 
 class Config:
@@ -618,7 +619,13 @@ class ConfigMissingError(errors.RunError):
     def __init__(self, key: str, secret: bool) -> None:
         self.key = key
         self.secret = secret
+        stack_arg = ""
+        stack = get_stack()
+        project = get_project()
+        organization = get_organization()
+        if get_monitor() is not None and stack and project and organization:
+            stack_arg = f" --stack {organization}/{project}/{stack}"
         super().__init__(
             f"Missing required configuration variable '{key}'\n"
-            + f"\tplease set a value using the command `pulumi config set{' --secret ' if secret else ' '}{key} <value>`"
+            + f"\tplease set a value using the command `pulumi config set{' --secret ' if secret else ' '}{key} <value>{stack_arg}`"
         )
