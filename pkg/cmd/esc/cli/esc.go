@@ -38,7 +38,7 @@ import (
 
 type Options struct {
 	ParentPath string
-	UserAgent  string
+	UserAgent  func() string // Called each time a client is created.
 
 	Stdin  io.Reader
 	Stdout io.Writer
@@ -75,7 +75,7 @@ type escCommand struct {
 
 	login httpstate.LoginManager
 
-	userAgent string
+	userAgent func() string
 	newClient func(userAgent, backendURL, accessToken string, insecure bool) client.Client
 	client    client.Client
 	account   Account
@@ -97,7 +97,7 @@ func newESC(opts *Options) *escCommand {
 		login:     valueOrDefault(opts.Login, httpstate.NewLoginManager()),
 		helpers:   opts.CredentialHelpers,
 		ws:        valueOrDefault(opts.ws, pkgWorkspace.Instance),
-		userAgent: valueOrDefault(opts.UserAgent, fmt.Sprintf("esc-cli/1 (%s; %s)", version.Version, runtime.GOOS)),
+		userAgent: opts.UserAgent,
 		newClient: opts.newClient,
 	}
 	if esc.newClient == nil {
@@ -169,6 +169,13 @@ func getCommand(parent *cobra.Command, name string) *cobra.Command {
 		}
 	}
 	return nil
+}
+
+func (esc *escCommand) getUserAgent() string {
+	if esc.userAgent != nil {
+		return esc.userAgent()
+	}
+	return fmt.Sprintf("esc-cli/1 (%s; %s)", version.Version, runtime.GOOS)
 }
 
 func valueOrDefault[T comparable](v, def T) T {
