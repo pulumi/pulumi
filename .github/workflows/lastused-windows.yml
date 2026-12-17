@@ -1,7 +1,7 @@
 name: lastused-windows-probe
 on:
   pull_request:
-    paths: [.github/workflows/lastused-windows.yml, sdk/go/common/workspace/lastused_windows_ci_test.go]
+    paths: [.github/workflows/lastused-windows.yml, sdk/go/common/workspace/lastusedprobe/**]
 jobs:
   probe:
     runs-on: windows-latest
@@ -22,11 +22,11 @@ jobs:
           fsutil fsinfo volumeinfo $d
           fsutil fsinfo volumeinfo D:
       - name: Default temp dir
-        run: go test -count=50 -run 'TestLastUsedCI' -v ./go/common/workspace/
+        run: go test -count=50 -run 'TestLastUsedCI' -v ./go/common/workspace/lastusedprobe/
       - name: D drive temp dir
         if: always()
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force D:\probetmp | Out-Null
           $env:TMP = 'D:\probetmp'; $env:TEMP = 'D:\probetmp'
-          go test -count=50 -run 'TestLastUsedCI' -v ./go/common/workspace/
+          go test -count=50 -run 'TestLastUsedCI' -v ./go/common/workspace/lastusedprobe/
