@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
@@ -189,10 +190,8 @@ func TestProjectValidationSucceedsForCorrectDefaultValueType(t *testing.T) {
 }
 
 func writeAndLoad(t *testing.T, str string) (*Project, error) {
-	tmp, err := os.CreateTemp(t.TempDir(), "*.json")
-	require.NoError(t, err)
-	path := tmp.Name()
-	err = os.WriteFile(path, []byte(str), 0o600)
+	path := filepath.Join(t.TempDir(), "file.json")
+	err := os.WriteFile(path, []byte(str), 0o600)
 	require.NoError(t, err)
 	return LoadProject(path)
 }
@@ -403,30 +402,17 @@ func TestProjectLoadJSONInformativeErrors(t *testing.T) {
 	})
 }
 
-func deleteFile(t *testing.T, file *os.File) {
-	if file != nil {
-		err := os.Remove(file.Name())
-		require.NoError(t, err, "Error while deleting file")
-	}
-}
-
 func loadProjectFromText(t *testing.T, content string) (*Project, error) {
-	tmp, err := os.CreateTemp(t.TempDir(), "*.yaml")
+	path := filepath.Join(t.TempDir(), "file.yaml")
+	err := os.WriteFile(path, []byte(content), 0o600)
 	require.NoError(t, err)
-	path := tmp.Name()
-	err = os.WriteFile(path, []byte(content), 0o600)
-	require.NoError(t, err)
-	defer deleteFile(t, tmp)
 	return LoadProject(path)
 }
 
 func loadProjectStackFromText(t *testing.T, sink diag.Sink, project *Project, content string) (*ProjectStack, error) {
-	tmp, err := os.CreateTemp(t.TempDir(), "*.yaml")
+	path := filepath.Join(t.TempDir(), "file.yaml")
+	err := os.WriteFile(path, []byte(content), 0o600)
 	require.NoError(t, err)
-	path := tmp.Name()
-	err = os.WriteFile(path, []byte(content), 0o600)
-	require.NoError(t, err)
-	defer deleteFile(t, tmp)
 	return LoadProjectStack(sink, project, path)
 }
 
@@ -436,12 +422,9 @@ func loadProjectStackFromJSONText(
 	project *Project,
 	content string,
 ) (*ProjectStack, error) {
-	tmp, err := os.CreateTemp(t.TempDir(), "*.json")
+	path := filepath.Join(t.TempDir(), "file.json")
+	err := os.WriteFile(path, []byte(content), 0o600)
 	require.NoError(t, err)
-	path := tmp.Name()
-	err = os.WriteFile(path, []byte(content), 0o600)
-	require.NoError(t, err)
-	defer deleteFile(t, tmp)
 	return LoadProjectStack(sink, project, path)
 }
 
@@ -756,13 +739,9 @@ func TestProjectSaveLoadRoundtrip(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			tmp, err := os.CreateTemp(t.TempDir(), "*.yaml")
-			require.NoError(t, err)
-			defer deleteFile(t, tmp)
+			path := filepath.Join(t.TempDir(), "file.yaml")
 
-			path := tmp.Name()
-
-			err = tt.project.Save(path)
+			err := tt.project.Save(path)
 			require.NoError(t, err)
 
 			loadedProject, err := LoadProject(path)
@@ -810,12 +789,8 @@ func TestProjectEditRoundtrip(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			tmp, err := os.CreateTemp(t.TempDir(), "*.yaml")
-			require.NoError(t, err)
-			defer deleteFile(t, tmp)
-
-			path := tmp.Name()
-			err = os.WriteFile(path, []byte(tt.yaml), 0o600)
+			path := filepath.Join(t.TempDir(), "file.yaml")
+			err := os.WriteFile(path, []byte(tt.yaml), 0o600)
 			require.NoError(t, err)
 
 			loadedProject, err := LoadProject(path)
