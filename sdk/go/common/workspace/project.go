@@ -610,6 +610,7 @@ func ValidateProject(raw any) error {
 	}
 
 	notAllowedRe := regexp.MustCompile(`'(\w[a-zA-Z0-9_]*)' not allowed$`)
+	configEntryRe := regexp.MustCompile(`^/config/[^/]+$`)
 
 	var errs []error
 	var appendError func(err *jsonschema.ValidationError)
@@ -642,6 +643,9 @@ func ValidateProject(raw any) error {
 						msg = fmt.Sprintf("%s; the only allowed attribute is %s", msg, valid[0])
 					}
 				}
+			}
+			if configEntryRe.MatchString(err.InstanceLocation) && strings.HasSuffix(msg, "not allowed") {
+				msg += "; to set an object value, nest it under a 'value' key"
 			}
 			errs = append(errs, errorf("#"+err.InstanceLocation, "%v", msg))
 		}

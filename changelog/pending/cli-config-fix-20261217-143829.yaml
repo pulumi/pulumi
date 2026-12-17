@@ -1,0 +1,4 @@
+component: cli/config
+kind: fix
+body: Suggest nesting under `value` when an object config value in `Pulumi.yaml` fails validation
+time: 2026-12-17T14:38:29.716371+01:00

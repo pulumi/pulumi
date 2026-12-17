@@ -249,6 +249,18 @@ func TestProjectLoadJSON(t *testing.T) {
 		}
 	})
 
+	t.Run("object config value", func(t *testing.T) {
+		t.Parallel()
+
+		// Act.
+		_, err := writeAndLoad(t, `{"name": "project", "runtime": "test", "config": {"my-key": {"some-field": "x"}}}`)
+
+		// Assert.
+		assert.ErrorContains(t, err,
+			"#/config/my-key: additionalProperties 'some-field' not allowed; "+
+				"to set an object value, nest it under a 'value' key")
+	})
+
 	t.Run("multiple errors, 2", func(t *testing.T) {
 		t.Parallel()
 
