@@ -34,6 +34,10 @@ func redactSecretValues(v PropertyValue) PropertyValue {
 	switch {
 	case v.IsSecret():
 		return NewProperty("[secret]")
+	case v.IsComputed():
+		c := v.Input()
+		c.Element = redactSecretValues(c.Element)
+		return NewProperty(c)
 	case v.IsOutput():
 		o := v.OutputValue()
 		if o.Secret {
