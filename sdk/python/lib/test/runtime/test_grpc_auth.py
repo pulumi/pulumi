@@ -14,6 +14,7 @@
 
 import asyncio
 import logging
+import os
 from concurrent import futures
 from typing import Optional
 
@@ -23,6 +24,7 @@ import pytest
 from pulumi.runtime._grpc_auth import (
     aio_server_interceptors,
     auth_channel,
+    process_run_token,
     server_interceptors,
 )
 from pulumi.runtime._callbacks import _CallbackServicer
@@ -172,3 +174,14 @@ async def test_callback_servicer_requires_run_token(monkeypatch):
         )
     finally:
         await _CallbackServicer.shutdown()
+
+
+def test_process_run_token(monkeypatch):
+    monkeypatch.setenv("PULUMI_RPC_TOKEN", "")
+    token = process_run_token()
+    assert len(token) == 43
+    assert os.environ["PULUMI_RPC_TOKEN"] == token
+    assert process_run_token() == token
+
+    monkeypatch.setenv("PULUMI_RPC_TOKEN", "inherited-token")
+    assert process_run_token() == "inherited-token"

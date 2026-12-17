@@ -21,6 +21,7 @@ PULUMI_GRPC_AUTH ("disable", "warn" or "require").
 import hmac
 import logging
 import os
+import secrets
 from typing import Any, Optional
 
 import grpc
@@ -35,6 +36,18 @@ _log = logging.getLogger(__name__)
 
 def _run_token() -> str:
     return os.environ.get("PULUMI_RPC_TOKEN", "")
+
+
+def process_run_token() -> str:
+    """
+    Returns the run token shared by everything in this process. Reuses PULUMI_RPC_TOKEN if it is set, and otherwise
+    mints a token and sets PULUMI_RPC_TOKEN so that child processes and in-process clients pick it up.
+    """
+    token = _run_token()
+    if not token:
+        token = secrets.token_urlsafe(32)
+        os.environ["PULUMI_RPC_TOKEN"] = token
+    return token
 
 
 def _auth_mode() -> str:
