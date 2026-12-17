@@ -363,31 +363,35 @@ describe("LocalWorkspace - Stack", () => {
             withCloudBackend({}, "inline_node"),
         );
 
-        await stack.up({ userAgent });
-        stack.workspace.selectStack(stackName);
+        await withStack(
+            stack,
+            async () => {
+                await stack.up({ userAgent });
+                stack.workspace.selectStack(stackName);
 
-        let returned = "";
-        const renameRes = await stack.rename({
-            stackName: stackRenamed,
-            onOutput: (e) => {
-                returned += e;
+                let returned = "";
+                const renameRes = await stack.rename({
+                    stackName: stackRenamed,
+                    onOutput: (e) => {
+                        returned += e;
+                    },
+                });
+
+                const after = (await stack.workspace.listStacks()).find((x) => x.name.startsWith(shortName));
+
+                assert.strictEqual(returned, `Renamed ${shortName} to ${shortRenamed}\n`);
+                assert.strictEqual(after?.name, shortRenamed);
+
+                assert.strictEqual(renameRes.summary.kind, "rename");
+                assert.strictEqual(renameRes.summary.result, "succeeded");
+
+                // pulumi destroy
+                const destroyRes = await stack.destroy({ userAgent });
+                assert.strictEqual(destroyRes.summary.kind, "destroy");
+                assert.strictEqual(destroyRes.summary.result, "succeeded");
             },
-        });
-
-        const after = (await stack.workspace.listStacks()).find((x) => x.name.startsWith(shortName));
-
-        assert.strictEqual(returned, `Renamed ${shortName} to ${shortRenamed}\n`);
-        assert.strictEqual(after?.name, shortRenamed);
-
-        assert.strictEqual(renameRes.summary.kind, "rename");
-        assert.strictEqual(renameRes.summary.result, "succeeded");
-
-        // pulumi destroy
-        const destroyRes = await stack.destroy({ userAgent });
-        assert.strictEqual(destroyRes.summary.kind, "destroy");
-        assert.strictEqual(destroyRes.summary.result, "succeeded");
-
-        await stack.workspace.removeStack(stackRenamed);
+            { destroy: false },
+        );
     });
 
     it(`successfully initializes multiple stacks`, async () => {
