@@ -46,7 +46,7 @@ func Write(path string, plan *deploy.Plan, enc config.Encrypter, showSecrets boo
 func Read(path string, dec config.Decrypter) (*deploy.Plan, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, fmt.Errorf("could not read update plan file: %w", err)
+		return nil, fmt.Errorf("reading update plan file: %w", err)
 	}
 	defer contract.IgnoreClose(f)
 
