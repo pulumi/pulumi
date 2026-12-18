@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 )
@@ -95,6 +96,48 @@ const (
 	ResourceStatusUpdated  = "updated"
 	ResourceStatusFailed   = "failed"
 )
+
+// ResourcePropertyWriteAccess is set to "true" on an access grant that already existed and allows
+// writes, when setup was asked for read-only access.
+const ResourcePropertyWriteAccess = "writeAccess"
+
+// ReportExistingWriteAccess records the write grants that a reused identity held before a
+// read-only setup. checkErr is the error from looking those grants up; it does not fail setup.
+func (r *CloudSetupResult) ReportExistingWriteAccess(
+	identity string, grants []CloudSetupResource, checkErr error,
+) {
+	if checkErr != nil {
+		r.addMessage(fmt.Sprintf(
+			"%s already existed, and checking it for write access failed, so it may have more than "+
+				"read-only access: %v", identity, checkErr))
+		return
+	}
+	if len(grants) == 0 {
+		return
+	}
+
+	names := make([]string, 0, len(grants))
+	for _, grant := range grants {
+		grant.Status = ResourceStatusExisting
+		grant.Properties = maps.Clone(grant.Properties)
+		if grant.Properties == nil {
+			grant.Properties = map[string]string{}
+		}
+		grant.Properties[ResourcePropertyWriteAccess] = "true"
+		r.Resources = append(r.Resources, grant)
+		names = append(names, grant.Name)
+	}
+	r.addMessage(fmt.Sprintf(
+		"%s already existed and still has write access (%s). Setup added read-only access but did not "+
+			"remove the existing access.", identity, strings.Join(names, ", ")))
+}
+
+func (r *CloudSetupResult) addMessage(message string) {
+	if r.Message != "" {
+		r.Message += " "
+	}
+	r.Message += message
+}
 
 // SetupError represents an error that occurred during cloud setup
 type SetupError struct {
