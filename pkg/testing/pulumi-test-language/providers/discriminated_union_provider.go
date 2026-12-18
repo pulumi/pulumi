@@ -91,12 +91,64 @@ func (p *DiscriminatedUnionProvider) GetSchema(
 		Items: &union,
 	}
 
+	// variant builds an object type that is selected by the constant value of its "kind" property.
+	variant := func(kind schema.TypeSpec, value any, field string) schema.ComplexTypeSpec {
+		return schema.ComplexTypeSpec{ObjectTypeSpec: schema.ObjectTypeSpec{
+			Type: "object",
+			Properties: map[string]schema.PropertySpec{
+				"kind": {TypeSpec: kind, Const: value},
+				field:  {TypeSpec: schema.TypeSpec{Type: "string"}},
+			},
+			Required: []string{"kind"},
+		}}
+	}
+
+	typeRef := func(name string) string { return fmt.Sprintf("#/types/%s:index:%s", p.pkg(), name) }
+
+	// Mapping keys are always strings, so a discriminator of another type is matched by its string form.
+	boolUnion := schema.TypeSpec{
+		OneOf: []schema.TypeSpec{{Ref: typeRef("BoolVariantOne")}, {Ref: typeRef("BoolVariantTwo")}},
+		Discriminator: &schema.DiscriminatorSpec{
+			PropertyName: "kind",
+			Mapping: map[string]string{
+				"true":  typeRef("BoolVariantOne"),
+				"false": typeRef("BoolVariantTwo"),
+			},
+		},
+	}
+
+	intUnion := schema.TypeSpec{
+		OneOf: []schema.TypeSpec{{Ref: typeRef("IntVariantOne")}, {Ref: typeRef("IntVariantTwo")}},
+		Discriminator: &schema.DiscriminatorSpec{
+			PropertyName: "kind",
+			Mapping: map[string]string{
+				"1": typeRef("IntVariantOne"),
+				"2": typeRef("IntVariantTwo"),
+			},
+		},
+	}
+
+	// The mapping is optional. Without it, only the constant values tell the variants apart.
+	unmappedUnion := schema.TypeSpec{
+		OneOf:         []schema.TypeSpec{{Ref: typeRef("UnmappedVariantOne")}, {Ref: typeRef("UnmappedVariantTwo")}},
+		Discriminator: &schema.DiscriminatorSpec{PropertyName: "kind"},
+	}
+
 	resourceProperties := map[string]schema.PropertySpec{
 		"unionOf": {
 			TypeSpec: union,
 		},
 		"arrayOfUnionOf": {
 			TypeSpec: arrayOfUnion,
+		},
+		"boolUnionOf": {
+			TypeSpec: boolUnion,
+		},
+		"intUnionOf": {
+			TypeSpec: intUnion,
+		},
+		"unmappedUnionOf": {
+			TypeSpec: unmappedUnion,
 		},
 	}
 
@@ -106,6 +158,18 @@ func (p *DiscriminatedUnionProvider) GetSchema(
 		Types: map[string]schema.ComplexTypeSpec{
 			fmt.Sprintf("%s:index:VariantOne", p.pkg()): {ObjectTypeSpec: variantOneType},
 			fmt.Sprintf("%s:index:VariantTwo", p.pkg()): {ObjectTypeSpec: variantTwoType},
+			fmt.Sprintf("%s:index:BoolVariantOne", p.pkg()): variant(
+				schema.TypeSpec{Type: "boolean"}, true, "field1"),
+			fmt.Sprintf("%s:index:BoolVariantTwo", p.pkg()): variant(
+				schema.TypeSpec{Type: "boolean"}, false, "field2"),
+			fmt.Sprintf("%s:index:IntVariantOne", p.pkg()): variant(
+				schema.TypeSpec{Type: "integer"}, 1, "field1"),
+			fmt.Sprintf("%s:index:IntVariantTwo", p.pkg()): variant(
+				schema.TypeSpec{Type: "integer"}, 2, "field2"),
+			fmt.Sprintf("%s:index:UnmappedVariantOne", p.pkg()): variant(
+				schema.TypeSpec{Type: "string"}, "variant1", "field1"),
+			fmt.Sprintf("%s:index:UnmappedVariantTwo", p.pkg()): variant(
+				schema.TypeSpec{Type: "string"}, "variant2", "field2"),
 		},
 		Resources: map[string]schema.ResourceSpec{
 			fmt.Sprintf("%s:index:Example", p.pkg()): {

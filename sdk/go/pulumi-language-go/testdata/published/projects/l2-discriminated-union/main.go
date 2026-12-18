@@ -41,6 +41,40 @@ func main() {
 		if err != nil {
 			return err
 		}
+		_, err = discriminatedunion.NewExample(ctx, "example3", &discriminatedunion.ExampleArgs{
+			BoolUnionOf: &discriminatedunion.BoolVariantOneArgs{
+				Kind:   pulumi.Bool(true),
+				Field1: pulumi.String("v1 bool"),
+			},
+			IntUnionOf: &discriminatedunion.IntVariantOneArgs{
+				Kind:   pulumi.Int(1),
+				Field1: pulumi.String("v1 int"),
+			},
+			UnmappedUnionOf: &discriminatedunion.UnmappedVariantOneArgs{
+				Kind:   pulumi.String("variant1"),
+				Field1: pulumi.String("v1 unmapped"),
+			},
+		})
+		if err != nil {
+			return err
+		}
+		_, err = discriminatedunion.NewExample(ctx, "example4", &discriminatedunion.ExampleArgs{
+			BoolUnionOf: &discriminatedunion.BoolVariantTwoArgs{
+				Kind:   pulumi.Bool(false),
+				Field2: pulumi.String("v2 bool"),
+			},
+			IntUnionOf: &discriminatedunion.IntVariantTwoArgs{
+				Kind:   pulumi.Int(2),
+				Field2: pulumi.String("v2 int"),
+			},
+			UnmappedUnionOf: &discriminatedunion.UnmappedVariantTwoArgs{
+				Kind:   pulumi.String("variant2"),
+				Field2: pulumi.String("v2 unmapped"),
+			},
+		})
+		if err != nil {
+			return err
+		}
 		return nil
 	})
 }

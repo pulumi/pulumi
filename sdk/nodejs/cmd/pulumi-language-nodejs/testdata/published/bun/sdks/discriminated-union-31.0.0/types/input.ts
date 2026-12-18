@@ -5,6 +5,36 @@ import * as pulumi from "@pulumi/pulumi";
 import * as inputs from "../types/input";
 import * as outputs from "../types/output";
 
+export interface BoolVariantOneArgs {
+    field1?: pulumi.Input<string | undefined>;
+    kind: pulumi.Input<boolean>;
+}
+
+export interface BoolVariantTwoArgs {
+    field2?: pulumi.Input<string | undefined>;
+    kind: pulumi.Input<boolean>;
+}
+
+export interface IntVariantOneArgs {
+    field1?: pulumi.Input<string | undefined>;
+    kind: pulumi.Input<number>;
+}
+
+export interface IntVariantTwoArgs {
+    field2?: pulumi.Input<string | undefined>;
+    kind: pulumi.Input<number>;
+}
+
+export interface UnmappedVariantOneArgs {
+    field1?: pulumi.Input<string | undefined>;
+    kind: pulumi.Input<"variant1">;
+}
+
+export interface UnmappedVariantTwoArgs {
+    field2?: pulumi.Input<string | undefined>;
+    kind: pulumi.Input<"variant2">;
+}
+
 export interface VariantOneArgs {
     discriminantKind: pulumi.Input<"variant1">;
     field1?: pulumi.Input<string | undefined>;

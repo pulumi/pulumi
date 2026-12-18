@@ -15,11 +15,215 @@ else:
 from . import _utilities
 
 __all__ = [
+    'BoolVariantOneArgs',
+    'BoolVariantOneArgsDict',
+    'BoolVariantTwoArgs',
+    'BoolVariantTwoArgsDict',
+    'IntVariantOneArgs',
+    'IntVariantOneArgsDict',
+    'IntVariantTwoArgs',
+    'IntVariantTwoArgsDict',
+    'UnmappedVariantOneArgs',
+    'UnmappedVariantOneArgsDict',
+    'UnmappedVariantTwoArgs',
+    'UnmappedVariantTwoArgsDict',
     'VariantOneArgs',
     'VariantOneArgsDict',
     'VariantTwoArgs',
     'VariantTwoArgsDict',
 ]
+
+class BoolVariantOneArgsDict(TypedDict):
+    kind: pulumi.Input[Literal[True]]
+    field1: NotRequired[pulumi.Input[Optional[_builtins.str]]]
+
+@pulumi.input_type
+class BoolVariantOneArgs:
+    def __init__(__self__, *,
+                 kind: pulumi.Input[Literal[True]],
+                 field1: pulumi.Input[Optional[_builtins.str]] = None):
+        pulumi.set(__self__, "kind", True)
+        if field1 is not None:
+            pulumi.set(__self__, "field1", field1)
+
+    @_builtins.property
+    @pulumi.getter
+    def kind(self) -> pulumi.Input[Literal[True]]:
+        return pulumi.get(self, "kind")
+
+    @kind.setter
+    def kind(self, value: pulumi.Input[Literal[True]]):
+        pulumi.set(self, "kind", value)
+
+    @_builtins.property
+    @pulumi.getter
+    def field1(self) -> pulumi.Input[Optional[_builtins.str]]:
+        return pulumi.get(self, "field1")
+
+    @field1.setter
+    def field1(self, value: pulumi.Input[Optional[_builtins.str]]):
+        pulumi.set(self, "field1", value)
+
+
+class BoolVariantTwoArgsDict(TypedDict):
+    kind: pulumi.Input[Literal[False]]
+    field2: NotRequired[pulumi.Input[Optional[_builtins.str]]]
+
+@pulumi.input_type
+class BoolVariantTwoArgs:
+    def __init__(__self__, *,
+                 kind: pulumi.Input[Literal[False]],
+                 field2: pulumi.Input[Optional[_builtins.str]] = None):
+        pulumi.set(__self__, "kind", False)
+        if field2 is not None:
+            pulumi.set(__self__, "field2", field2)
+
+    @_builtins.property
+    @pulumi.getter
+    def kind(self) -> pulumi.Input[Literal[False]]:
+        return pulumi.get(self, "kind")
+
+    @kind.setter
+    def kind(self, value: pulumi.Input[Literal[False]]):
+        pulumi.set(self, "kind", value)
+
+    @_builtins.property
+    @pulumi.getter
+    def field2(self) -> pulumi.Input[Optional[_builtins.str]]:
+        return pulumi.get(self, "field2")
+
+    @field2.setter
+    def field2(self, value: pulumi.Input[Optional[_builtins.str]]):
+        pulumi.set(self, "field2", value)
+
+
+class IntVariantOneArgsDict(TypedDict):
+    kind: pulumi.Input[Literal[1]]
+    field1: NotRequired[pulumi.Input[Optional[_builtins.str]]]
+
+@pulumi.input_type
+class IntVariantOneArgs:
+    def __init__(__self__, *,
+                 kind: pulumi.Input[Literal[1]],
+                 field1: pulumi.Input[Optional[_builtins.str]] = None):
+        pulumi.set(__self__, "kind", 1)
+        if field1 is not None:
+            pulumi.set(__self__, "field1", field1)
+
+    @_builtins.property
+    @pulumi.getter
+    def kind(self) -> pulumi.Input[Literal[1]]:
+        return pulumi.get(self, "kind")
+
+    @kind.setter
+    def kind(self, value: pulumi.Input[Literal[1]]):
+        pulumi.set(self, "kind", value)
+
+    @_builtins.property
+    @pulumi.getter
+    def field1(self) -> pulumi.Input[Optional[_builtins.str]]:
+        return pulumi.get(self, "field1")
+
+    @field1.setter
+    def field1(self, value: pulumi.Input[Optional[_builtins.str]]):
+        pulumi.set(self, "field1", value)
+
+
+class IntVariantTwoArgsDict(TypedDict):
+    kind: pulumi.Input[Literal[2]]
+    field2: NotRequired[pulumi.Input[Optional[_builtins.str]]]
+
+@pulumi.input_type
+class IntVariantTwoArgs:
+    def __init__(__self__, *,
+                 kind: pulumi.Input[Literal[2]],
+                 field2: pulumi.Input[Optional[_builtins.str]] = None):
+        pulumi.set(__self__, "kind", 2)
+        if field2 is not None:
+            pulumi.set(__self__, "field2", field2)
+
+    @_builtins.property
+    @pulumi.getter
+    def kind(self) -> pulumi.Input[Literal[2]]:
+        return pulumi.get(self, "kind")
+
+    @kind.setter
+    def kind(self, value: pulumi.Input[Literal[2]]):
+        pulumi.set(self, "kind", value)
+
+    @_builtins.property
+    @pulumi.getter
+    def field2(self) -> pulumi.Input[Optional[_builtins.str]]:
+        return pulumi.get(self, "field2")
+
+    @field2.setter
+    def field2(self, value: pulumi.Input[Optional[_builtins.str]]):
+        pulumi.set(self, "field2", value)
+
+
+class UnmappedVariantOneArgsDict(TypedDict):
+    kind: pulumi.Input[Literal['variant1']]
+    field1: NotRequired[pulumi.Input[Optional[_builtins.str]]]
+
+@pulumi.input_type
+class UnmappedVariantOneArgs:
+    def __init__(__self__, *,
+                 kind: pulumi.Input[Literal['variant1']],
+                 field1: pulumi.Input[Optional[_builtins.str]] = None):
+        pulumi.set(__self__, "kind", 'variant1')
+        if field1 is not None:
+            pulumi.set(__self__, "field1", field1)
+
+    @_builtins.property
+    @pulumi.getter
+    def kind(self) -> pulumi.Input[Literal['variant1']]:
+        return pulumi.get(self, "kind")
+
+    @kind.setter
+    def kind(self, value: pulumi.Input[Literal['variant1']]):
+        pulumi.set(self, "kind", value)
+
+    @_builtins.property
+    @pulumi.getter
+    def field1(self) -> pulumi.Input[Optional[_builtins.str]]:
+        return pulumi.get(self, "field1")
+
+    @field1.setter
+    def field1(self, value: pulumi.Input[Optional[_builtins.str]]):
+        pulumi.set(self, "field1", value)
+
+
+class UnmappedVariantTwoArgsDict(TypedDict):
+    kind: pulumi.Input[Literal['variant2']]
+    field2: NotRequired[pulumi.Input[Optional[_builtins.str]]]
+
+@pulumi.input_type
+class UnmappedVariantTwoArgs:
+    def __init__(__self__, *,
+                 kind: pulumi.Input[Literal['variant2']],
+                 field2: pulumi.Input[Optional[_builtins.str]] = None):
+        pulumi.set(__self__, "kind", 'variant2')
+        if field2 is not None:
+            pulumi.set(__self__, "field2", field2)
+
+    @_builtins.property
+    @pulumi.getter
+    def kind(self) -> pulumi.Input[Literal['variant2']]:
+        return pulumi.get(self, "kind")
+
+    @kind.setter
+    def kind(self, value: pulumi.Input[Literal['variant2']]):
+        pulumi.set(self, "kind", value)
+
+    @_builtins.property
+    @pulumi.getter
+    def field2(self) -> pulumi.Input[Optional[_builtins.str]]:
+        return pulumi.get(self, "field2")
+
+    @field2.setter
+    def field2(self, value: pulumi.Input[Optional[_builtins.str]]):
+        pulumi.set(self, "field2", value)
+
 
 class VariantOneArgsDict(TypedDict):
     discriminant_kind: pulumi.Input[Literal['variant1']]

@@ -27,3 +27,31 @@ const example2 = new discriminated_union.Example("example2", {
         },
     ],
 });
+const example3 = new discriminated_union.Example("example3", {
+    boolUnionOf: {
+        kind: true,
+        field1: "v1 bool",
+    },
+    intUnionOf: {
+        kind: 1,
+        field1: "v1 int",
+    },
+    unmappedUnionOf: {
+        kind: "variant1",
+        field1: "v1 unmapped",
+    },
+});
+const example4 = new discriminated_union.Example("example4", {
+    boolUnionOf: {
+        kind: false,
+        field2: "v2 bool",
+    },
+    intUnionOf: {
+        kind: 2,
+        field2: "v2 int",
+    },
+    unmappedUnionOf: {
+        kind: "variant2",
+        field2: "v2 unmapped",
+    },
+});

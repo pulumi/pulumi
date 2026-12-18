@@ -63,6 +63,38 @@ func init() {
 						}),
 					}),
 				}), resource.FromResourcePropertyMap(example2.Outputs))
+
+				example3 := RequireSingleNamedResource(l, snapshot.Resources, "example3")
+				require.Equal(l, property.NewMap(map[string]property.Value{
+					"boolUnionOf": property.New(map[string]property.Value{
+						"kind":   property.New(true),
+						"field1": property.New("v1 bool"),
+					}),
+					"intUnionOf": property.New(map[string]property.Value{
+						"kind":   property.New(1.0),
+						"field1": property.New("v1 int"),
+					}),
+					"unmappedUnionOf": property.New(map[string]property.Value{
+						"kind":   property.New("variant1"),
+						"field1": property.New("v1 unmapped"),
+					}),
+				}), resource.FromResourcePropertyMap(example3.Outputs))
+
+				example4 := RequireSingleNamedResource(l, snapshot.Resources, "example4")
+				require.Equal(l, property.NewMap(map[string]property.Value{
+					"boolUnionOf": property.New(map[string]property.Value{
+						"kind":   property.New(false),
+						"field2": property.New("v2 bool"),
+					}),
+					"intUnionOf": property.New(map[string]property.Value{
+						"kind":   property.New(2.0),
+						"field2": property.New("v2 int"),
+					}),
+					"unmappedUnionOf": property.New(map[string]property.Value{
+						"kind":   property.New("variant2"),
+						"field2": property.New("v2 unmapped"),
+					}),
+				}), resource.FromResourcePropertyMap(example4.Outputs))
 			},
 		}},
 	}
