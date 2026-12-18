@@ -728,9 +728,12 @@ func (c *defaultRESTClient) Call(ctx context.Context, diag diag.Sink, cloudAPI, 
 		ctx, requestSpan, diag, c.client, cloudAPI, method, path+querystring, reqBody, tok, opts)
 	if err != nil && errors.Is(err, backenderr.LoginRequiredError{}) {
 		if r, ok := tok.(refreshable); ok {
-			if refreshErr := r.Refresh(ctx, sentAccessToken); refreshErr == nil {
+			refreshErr := r.Refresh(ctx, sentAccessToken)
+			if refreshErr == nil {
 				url, resp, err = pulumiAPICall(
 					ctx, requestSpan, diag, c.client, cloudAPI, method, path+querystring, reqBody, tok, opts)
+			} else if _, locked := errors.AsType[backenderr.AccountLockedError](refreshErr); locked {
+				err = refreshErr
 			}
 		}
 	}

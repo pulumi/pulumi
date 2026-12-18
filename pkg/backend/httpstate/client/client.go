@@ -312,9 +312,11 @@ func newDefaultHTTPClient(client *http.Client, apiURL string) *defaultHTTPClient
 
 // WithRefresh wires an OAuth refresh token + a credentials-writeback callback into this client.
 // Once configured, the client transparently exchanges the refresh token at /api/oauth/token for a
-// fresh access token whenever the service rejects the current one with 401, retrying the original
-// request before falling through to LoginRequiredError. Passing an empty refresh token is a no-op
-// so callers can guard on workspace.Account.RefreshToken without a separate branch.
+// fresh access token whenever the service rejects the current one with a 401 other than a locked
+// account, retrying the original request before falling through to LoginRequiredError. A refresh
+// refused because the account is locked returns AccountLockedError instead. Passing an empty
+// refresh token is a no-op so callers can guard on workspace.Account.RefreshToken without a
+// separate branch.
 func (pc *Client) WithRefresh(
 	refreshToken string,
 	writeback func(accessToken string, accessTokenExpiresAt time.Time, refreshToken string) error,
@@ -663,6 +665,9 @@ func (pc *Client) ExchangeOidcToken(
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
+		if err := accountLockedOAuthError(pc.apiURL, body); err != nil {
+			return nil, err
+		}
 		return nil, fmt.Errorf("%s", string(body))
 	}
 	var unmarshalledResp apitype.TokenExchangeGrantResponse
@@ -671,6 +676,19 @@ func (pc *Client) ExchangeOidcToken(
 		return nil, err
 	}
 	return &unmarshalledResp, nil
+}
+
+// accountLockedOAuthError returns a backenderr.AccountLockedError if body is an error from cloudURL's OAuth token
+// endpoint that Pulumi Cloud marked with the error_type extension for a locked account, and nil otherwise.
+func accountLockedOAuthError(cloudURL string, body []byte) error {
+	var oauthErr struct {
+		ErrorDescription string            `json:"error_description"`
+		ErrorType        apitype.ErrorType `json:"error_type"`
+	}
+	if json.Unmarshal(body, &oauthErr) != nil || oauthErr.ErrorType != errorTypeAccountLocked {
+		return nil
+	}
+	return newAccountLockedError(cloudURL, oauthErr.ErrorDescription)
 }
 
 // RefreshAccessToken exchanges a Pulumi-issued refresh token for a fresh access token via
@@ -708,6 +726,9 @@ func (pc *Client) RefreshAccessToken(
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
+		if err := accountLockedOAuthError(pc.apiURL, body); err != nil {
+			return nil, err
+		}
 		// Forward the server's RFC 6749 §5.2 error payload as the error message so callers can
 		// distinguish invalid_grant (token gone / revoked / wrong type) from unsupported_grant_type
 		// (LD kill switch flipped) and react accordingly.
