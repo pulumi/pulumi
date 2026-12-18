@@ -1069,7 +1069,7 @@ export class LocalWorkspace implements Workspace {
         const outputs: OutputMap = {};
 
         for (const [key, value] of Object.entries(plaintextOuts)) {
-            const secret = (JSON.stringify(maskedOuts[key]) ?? "").includes("[secret]");
+            const secret = JSON.stringify([maskedOuts[key]]).includes("[secret]");
             outputs[key] = { value, secret };
         }
 
