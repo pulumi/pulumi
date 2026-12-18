@@ -377,6 +377,41 @@ func TestCall_AccountLocked(t *testing.T) {
 		assert.Equal(t, int32(1), calls.Load(), "a locked account is not retried")
 		assert.Equal(t, int32(0), refreshCalls.Load(), "a locked account does not spend a refresh grant")
 	})
+
+	t.Run("returns the locked error when a refresh grant is refused for a locked account", func(t *testing.T) {
+		ptesting.IsolateCredentials(t)
+
+		var apiCalls atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+			switch req.URL.Path {
+			case "/api/oauth/token":
+				rw.WriteHeader(http.StatusUnauthorized)
+				_, _ = rw.Write([]byte(lockedOAuthErrorBody))
+			case "/api/user":
+				apiCalls.Add(1)
+				rw.WriteHeader(http.StatusUnauthorized)
+				_ = json.NewEncoder(rw).Encode(apitype.ErrorResponse{Code: 401, Message: "Unauthorized"})
+			default:
+				rw.WriteHeader(http.StatusNotFound)
+			}
+		}))
+		defer srv.Close()
+
+		var writebacks atomic.Int32
+		pc := NewClient(srv.URL, "expired-token", true, nil)
+		pc.WithRefresh("rt", func(string, time.Time, string) error {
+			writebacks.Add(1)
+			return nil
+		})
+
+		_, _, _, err := pc.GetPulumiAccountDetails(t.Context())
+
+		var lockedErr backenderr.AccountLockedError
+		require.ErrorAs(t, err, &lockedErr)
+		assert.Equal(t, "Your account is locked. Please contact support.", err.Error())
+		assert.Equal(t, int32(1), apiCalls.Load(), "the request is not retried")
+		assert.Equal(t, int32(0), writebacks.Load())
+	})
 }
 
 func TestCall_RefreshOn401(t *testing.T) {
