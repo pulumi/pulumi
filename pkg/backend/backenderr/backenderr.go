@@ -229,6 +229,17 @@ func (err LoginRequiredError) Error() string {
 	return "this command requires logging in; try running `pulumi login` first"
 }
 
+// BrowserLoginIncompleteError is returned when a browser login started by a coding agent cannot finish, because
+// the browser could not be opened or nobody completed the login in time. It is an authentication error, but not a
+// [LoginRequiredError]: its message already says how to log in.
+type BrowserLoginIncompleteError struct {
+	Message string
+}
+
+func (e BrowserLoginIncompleteError) Error() string {
+	return e.Message
+}
+
 // CancelledError represents a user-initiated cancellation of an operation
 // such as an update or destroy.
 type CancelledError struct {
@@ -266,11 +277,12 @@ func (LoginRequiredError) Is(other error) bool {
 }
 
 // IsAuthError reports whether err represents an authentication or
-// authorization failure (login required, forbidden, or a missing env var
-// required for non-interactive auth).
+// authorization failure (login required, forbidden, a missing env var
+// required for non-interactive auth, or an incomplete agent browser login).
 func IsAuthError(err error) bool {
 	_, isLoginRequired := errors.AsType[LoginRequiredError](err)
 	_, isForbidden := errors.AsType[ForbiddenError](err)
 	_, isMissingEnvVar := errors.AsType[MissingEnvVarForNonInteractiveError](err)
-	return isLoginRequired || isForbidden || isMissingEnvVar
+	_, isBrowserLoginIncomplete := errors.AsType[BrowserLoginIncompleteError](err)
+	return isLoginRequired || isForbidden || isMissingEnvVar || isBrowserLoginIncomplete
 }

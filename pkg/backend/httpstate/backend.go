@@ -127,6 +127,20 @@ func commandNameFromContext(ctx context.Context) (string, bool) {
 	return name, ok
 }
 
+type browserLoginWaitContextKey struct{}
+
+// ContextWithBrowserLoginWait returns a context in which a browser login started by a coding agent waits up to wait
+// for the person to finish, even when the browser cannot be opened, for use by `pulumi login --wait`.
+func ContextWithBrowserLoginWait(ctx context.Context, wait time.Duration) context.Context {
+	return context.WithValue(ctx, browserLoginWaitContextKey{}, wait)
+}
+
+// BrowserLoginWaitFromContext returns the wait set by ContextWithBrowserLoginWait, if any.
+func BrowserLoginWaitFromContext(ctx context.Context) (time.Duration, bool) {
+	wait, ok := ctx.Value(browserLoginWaitContextKey{}).(time.Duration)
+	return wait, ok && wait > 0
+}
+
 // MarkAgentCredentialsUsed records that this CLI command selected shared
 // temporary agent credentials for the given cloud URL.
 func MarkAgentCredentialsUsed(ctx context.Context, cloudURL string) {
@@ -350,7 +364,31 @@ func storeUserAccount(cloudURL string, account workspace.Account, setCurrent boo
 	return nil
 }
 
-// loginWithBrowser uses a web-browser to log into the cloud and returns the cloud backend for it.
+// agentBrowserLoginTimeout bounds how long a browser login started by a coding agent, with no person at a prompt,
+// waits for its callback.
+var agentBrowserLoginTimeout = 90 * time.Second
+
+// openBrowser opens a URL in the user's web browser. Tests replace it to avoid launching a real browser.
+var openBrowser = browser.OpenURL
+
+// isInteractive and readConsoleNoEcho let tests drive the interactive login prompt.
+var (
+	isInteractive     = cmdutil.Interactive
+	readConsoleNoEcho = cmdutil.ReadConsoleNoEcho
+)
+
+func newBrowserLoginIncompleteError(cloudURL, command, reason, retry string) error {
+	return backenderr.BrowserLoginIncompleteError{Message: fmt.Sprintf(
+		"%s.\n\nAsk the person you are working with to run `%s login` in their own terminal, "+
+			"or to set %s in this environment to an access token created at:\n\n    %s\n\n%s",
+		reason, command, env.AccessToken.Var().Name(), client.CloudConsoleURL(cloudURL, "user", "settings", "tokens"),
+		retry)}
+}
+
+// loginWithBrowser uses a web-browser to log into the cloud and returns the cloud backend for it. When bounded is
+// set, as it is for a coding agent with no person at a prompt, it fails at once if the browser cannot be opened and
+// gives up after agentBrowserLoginTimeout. A wait from ContextWithBrowserLoginWait replaces that timeout and keeps
+// waiting when the browser cannot be opened.
 func loginWithBrowser(
 	ctx context.Context,
 	cloudURL string,
@@ -359,6 +397,7 @@ func loginWithBrowser(
 	welcome func(display.Options),
 	current bool,
 	opts display.Options,
+	bounded bool,
 ) (*workspace.Account, error) {
 	// Locally, we generate a nonce and spin up a web server listening on a random port on localhost. We then open a
 	// browser to a special endpoint on the Pulumi.com console, passing the generated nonce as well as the port of the
@@ -374,11 +413,12 @@ func loginWithBrowser(
 	}
 
 	// Listen on localhost, have the kernel pick a random port for us
-	c := make(chan string)
+	c := make(chan string, 1)
 	l, err := net.Listen("tcp", "127.0.0.1:")
 	if err != nil {
 		return nil, fmt.Errorf("could not start listener: %w", err)
 	}
+	defer contract.IgnoreClose(l)
 
 	// Extract the port
 	_, port, err := net.SplitHostPort(l.Addr().String())
@@ -420,17 +460,51 @@ func loginWithBrowser(
 	// Start the webserver to listen to handle the response
 	go serveBrowserLoginServer(l, nonce, finalWelcomeURL, c)
 
+	wait, waitRequested := BrowserLoginWaitFromContext(ctx)
+	if !waitRequested {
+		wait = agentBrowserLoginTimeout
+	}
+
 	// Launch the web browser and navigate to the login URL.
-	if openErr := browser.OpenURL(u.String()); openErr != nil {
+	if openErr := openBrowser(u.String()); openErr != nil {
+		if bounded && !waitRequested {
+			return nil, newBrowserLoginIncompleteError(cloudURL, command, "could not open a web browser to log in",
+				"If they can open a link on this machine, run this login again with `--wait 3m`. It prints a URL "+
+					"straight away and keeps waiting, so run it in the background and give them the URL.")
+		}
 		fmt.Printf("We couldn't launch your web browser for some reason. Please visit:\n\n%s\n\n"+
 			"to finish the login process.", u)
 	} else {
 		fmt.Println("We've launched your web browser to complete the login process.")
 	}
 
-	fmt.Println("\nWaiting for login to complete...")
+	var timeout <-chan time.Time
+	if bounded {
+		fmt.Printf("\nWaiting up to %v for login to complete. If it is not done by then, "+
+			"check with the person before running this login again.\n", wait)
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
+		timeout = timer.C
+	} else {
+		fmt.Println("\nWaiting for login to complete...")
+	}
 
-	accessToken := <-c
+	longerWait := "Add `--wait 5m` to wait longer."
+	if waitRequested {
+		longerWait = "Pass a longer `--wait` to wait longer."
+	}
+
+	var accessToken string
+	select {
+	case accessToken = <-c:
+	case <-timeout:
+		return nil, newBrowserLoginIncompleteError(cloudURL, command,
+			fmt.Sprintf("login in the browser did not complete within %v", wait),
+			"The person may still be signing in or signing up in the browser. Check with them before running "+
+				"this login again: a new login starts over, and the earlier link will not finish it. "+longerWait)
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
 
 	username, organizations, tokenInfo, err := getAccountDetails(ctx, cloudURL, insecure, accessToken, "", nil)
 	if err != nil {
@@ -834,16 +908,16 @@ func (m defaultLoginManager) Login(
 	accountLink := client.CloudConsoleURL(cloudURL, "user", "settings", "tokens")
 
 	// Agents have no terminal to prompt in, but the browser flow needs no console input.
-	if !cmdutil.Interactive() && skipAgentSignup(ctx) && accountLink != "" && agentdetect.Detect(os.Getenv) != "" {
-		return loginWithBrowser(ctx, cloudURL, insecure, command, welcome, setCurrent, opts)
+	if !isInteractive() && skipAgentSignup(ctx) && accountLink != "" && agentdetect.Detect(os.Getenv) != "" {
+		return loginWithBrowser(ctx, cloudURL, insecure, command, welcome, setCurrent, opts, true)
 	}
 
 	// Point agents at `pulumi login`, which they can ask the user to run, rather than at an access token.
-	if !cmdutil.Interactive() && agentdetect.Detect(os.Getenv) != "" {
+	if !isInteractive() && agentdetect.Detect(os.Getenv) != "" {
 		return nil, backenderr.LoginRequiredError{}
 	}
 
-	if !cmdutil.Interactive() {
+	if !isInteractive() {
 		// If interactive mode isn't enabled, the only way to specify a token is through the environment variable.
 		// Fail the attempt to login.
 		return nil, backenderr.MissingEnvVarForNonInteractiveError{Var: env.AccessToken.Var()}
@@ -870,7 +944,7 @@ func (m defaultLoginManager) Login(
 	// don't offer magic log-in or text about where to find your access token.
 	if accountLink == "" {
 		for {
-			if accessToken, err = cmdutil.ReadConsoleNoEcho("Enter your access token"); err != nil {
+			if accessToken, err = readConsoleNoEcho("Enter your access token"); err != nil {
 				return nil, err
 			}
 			if accessToken != "" {
@@ -885,12 +959,12 @@ func (m defaultLoginManager) Login(
 		prompt := colors.Highlight("paste an access token from ", "access token", colors.SpecPrompt)
 		prompt = opts.Color.Colorize(prompt) + opts.Color.Hyperlink(accountLink, accountLink)
 
-		if accessToken, err = cmdutil.ReadConsoleNoEcho(prompt); err != nil {
+		if accessToken, err = readConsoleNoEcho(prompt); err != nil {
 			return nil, err
 		}
 
 		if accessToken == "" {
-			return loginWithBrowser(ctx, cloudURL, insecure, command, welcome, setCurrent, opts)
+			return loginWithBrowser(ctx, cloudURL, insecure, command, welcome, setCurrent, opts, false)
 		}
 
 		// Welcome the user since this was an interactive login.
@@ -1297,7 +1371,10 @@ func serveBrowserLoginServer(l net.Listener, expectedNonce string, destinationUR
 		}
 
 		http.Redirect(res, req, destinationURL, http.StatusTemporaryRedirect)
-		c <- tok
+		select {
+		case c <- tok:
+		default:
+		}
 	}
 
 	mux := &http.ServeMux{}

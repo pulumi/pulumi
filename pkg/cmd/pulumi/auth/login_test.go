@@ -26,9 +26,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	pkgauth "github.com/pulumi/pulumi/pkg/v3/auth"
 	pkgBackend "github.com/pulumi/pulumi/pkg/v3/backend"
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
@@ -532,6 +534,52 @@ func TestLoginEnvConflict(t *testing.T) {
 		"Warning: The PULUMI_BACKEND_URL environment variable is set to "+
 			"'https://env-backend.example.com', which conflicts with the login URL "+
 			"'https://example.com'.")
+}
+
+//nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
+func TestLoginWaitFlag(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+
+	var wait time.Duration
+	var waitSet bool
+	lm := &backend.MockLoginManager{
+		LoginF: func(
+			ctx context.Context,
+			ws pkgWorkspace.Context,
+			sink diag.Sink,
+			url string,
+			project *workspace.Project,
+			setCurrent bool,
+			insecure bool,
+			color colors.Colorization, _ ...backend.LoginOption,
+		) (pkgBackend.Backend, error) {
+			wait, waitSet = httpstate.BrowserLoginWaitFromContext(ctx)
+			return &pkgBackend.MockBackend{
+				URLF:  func() string { return url },
+				NameF: func() string { return "test-backend" },
+				CurrentUserF: func() (string, []string, *workspace.TokenInformation, error) {
+					return "test-user", nil, nil, nil
+				},
+			}, nil
+		},
+	}
+	run := func(args ...string) error {
+		cmd := NewLoginCmd(&pkgWorkspace.MockContext{}, lm, env.NewEnv(env.MapStore{}))
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(io.Discard)
+		cmd.SetContext(t.Context())
+		cmd.SetArgs(args)
+		return cmd.Execute()
+	}
+
+	require.NoError(t, run("https://example.com", "--wait", "3m"))
+	require.True(t, waitSet)
+	require.Equal(t, 3*time.Minute, wait)
+
+	require.NoError(t, run("https://example.com"))
+	require.False(t, waitSet)
+
+	require.EqualError(t, run("https://example.com", "--wait", "-1s"), "--wait must not be negative")
 }
 
 //nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
