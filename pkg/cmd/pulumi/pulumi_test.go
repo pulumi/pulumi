@@ -1132,6 +1132,7 @@ func TestEnvCommandSendsAgentInUserAgent(t *testing.T) {
 	t.Setenv("PULUMI_BACKEND_URL", srv.URL)
 	t.Setenv("PULUMI_ACCESS_TOKEN", "pul-test")
 	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
+	t.Setenv("PULUMI_CREDENTIAL_HELPER", "none")
 	t.Cleanup(func() {
 		client.SetUserAgentCommand("")
 		client.SetUserAgentAIAgent("")
