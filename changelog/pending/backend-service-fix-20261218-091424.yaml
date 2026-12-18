@@ -1,0 +1,4 @@
+component: backend/service
+kind: fix
+body: Remove the stored credentials for an account that Pulumi Cloud reports as locked
+time: 2026-12-18T09:14:24.000000-05:00
