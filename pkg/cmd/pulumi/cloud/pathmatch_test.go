@@ -44,6 +44,15 @@ func buildTestIndex(ops ...*Operation) *Index {
 	return idx
 }
 
+func requireNoMatchAPIError(t *testing.T, err error) *APIError {
+	t.Helper()
+	require.ErrorContains(t, err, "no operation with ID")
+	apiErr, ok := errors.AsType[*APIError](err)
+	require.True(t, ok)
+	require.Equal(t, ErrNoMatch, apiErr.Envelope.Error.Code)
+	return apiErr
+}
+
 func TestMatchPath_Literal(t *testing.T) {
 	t.Parallel()
 	idx := buildTestIndex(
@@ -161,6 +170,131 @@ func TestMatchByOperationID_NoMatch(t *testing.T) {
 	apiErr, ok := errors.AsType[*APIError](err)
 	require.True(t, ok)
 	assert.Equal(t, ErrNoMatch, apiErr.Envelope.Error.Code)
+}
+
+func TestMatchByOperationID_SuggestsSimilarOperationIDs(t *testing.T) {
+	t.Parallel()
+	idx := buildTestIndex(
+		&Operation{Method: "GET", Path: "/api/orgs/{orgName}/members", OperationID: "ListOrganizationMembers"},
+		&Operation{Method: "GET", Path: "/api/user", OperationID: "GetCurrentUser"},
+		&Operation{Method: "POST", Path: "/api/stacks/{orgName}", OperationID: "CreateStack"},
+	)
+	_, err := MatchByOperationID(idx, "ListOrgMembers")
+	apiErr := requireNoMatchAPIError(t, err)
+	assert.Equal(t, []string{
+		"did you mean: ListOrganizationMembers",
+		"run 'pulumi api list' to see available endpoints",
+		"operation IDs are case-insensitive but must match exactly otherwise",
+	}, apiErr.Envelope.Error.Suggestions)
+}
+
+func TestMatchByOperationID_SuggestsTyposAndTranspositions(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		id   string
+	}{
+		{name: "missing trailing letter", id: "ListOrgToken"},
+		{name: "adjacent transposition", id: "ListOrgTokesn"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			idx := buildTestIndex(
+				&Operation{Method: "GET", Path: "/api/orgs/{orgName}/tokens", OperationID: "ListOrgTokens"},
+			)
+			_, err := MatchByOperationID(idx, tc.id)
+			apiErr := requireNoMatchAPIError(t, err)
+			assert.Equal(t, []string{
+				"did you mean: ListOrgTokens",
+				"run 'pulumi api list' to see available endpoints",
+				"operation IDs are case-insensitive but must match exactly otherwise",
+			}, apiErr.Envelope.Error.Suggestions)
+		})
+	}
+}
+
+func TestMatchByOperationID_SimilarSuggestionsUseCanonicalCasing(t *testing.T) {
+	t.Parallel()
+	idx := buildTestIndex(
+		&Operation{Method: "GET", Path: "/api/orgs/{orgName}/tokens", OperationID: "ListOrgTokens"},
+	)
+	_, err := MatchByOperationID(idx, "listorgtoken")
+	apiErr := requireNoMatchAPIError(t, err)
+	assert.Equal(t, "did you mean: ListOrgTokens", apiErr.Envelope.Error.Suggestions[0])
+}
+
+func TestMatchByOperationID_SimilarSuggestionsRankByDistanceThenAlphabetical(t *testing.T) {
+	t.Parallel()
+	idx := buildTestIndex(
+		&Operation{Method: "GET", Path: "/api/a", OperationID: "AistWidge"},
+		&Operation{Method: "GET", Path: "/api/b", OperationID: "ListWidgets"},
+		&Operation{Method: "GET", Path: "/api/c", OperationID: "ListWidge"},
+	)
+	_, err := MatchByOperationID(idx, "ListWidget")
+	apiErr := requireNoMatchAPIError(t, err)
+	assert.Equal(t,
+		"did you mean: ListWidge, ListWidgets, AistWidge",
+		apiErr.Envelope.Error.Suggestions[0])
+}
+
+func TestMatchByOperationID_SimilarSuggestionsAreCappedAtThree(t *testing.T) {
+	t.Parallel()
+	idx := buildTestIndex(
+		&Operation{Method: "GET", Path: "/api/a", OperationID: "ListWidgt"},
+		&Operation{Method: "GET", Path: "/api/b", OperationID: "ListWidgets"},
+		&Operation{Method: "GET", Path: "/api/c", OperationID: "ListWidger"},
+		&Operation{Method: "GET", Path: "/api/d", OperationID: "ListWidge"},
+	)
+	_, err := MatchByOperationID(idx, "ListWidget")
+	apiErr := requireNoMatchAPIError(t, err)
+	assert.Equal(t,
+		"did you mean: ListWidge, ListWidger, ListWidgets",
+		apiErr.Envelope.Error.Suggestions[0])
+}
+
+func TestMatchByOperationID_SimilarSuggestionsDeduplicateAndSkipEmptyIDs(t *testing.T) {
+	t.Parallel()
+	idx := buildTestIndex(
+		&Operation{Method: "GET", Path: "/api/orgs/{orgName}/tokens", OperationID: "ListOrgTokens"},
+		&Operation{Method: "POST", Path: "/api/orgs/{orgName}/tokens", OperationID: "ListOrgTokens"},
+		&Operation{Method: "GET", Path: "/api/orgs/{orgName}/tokens/{tokenID}"},
+	)
+	_, err := MatchByOperationID(idx, "ListOrgToken")
+	apiErr := requireNoMatchAPIError(t, err)
+	assert.Equal(t, "did you mean: ListOrgTokens", apiErr.Envelope.Error.Suggestions[0])
+}
+
+func TestMatchByOperationID_NoSimilarSuggestionsForUnrelatedOrShortIDs(t *testing.T) {
+	t.Parallel()
+	for _, id := range []string{"Nonexistent", "FooBarBaz", "xyz", ""} {
+		t.Run("input_"+id, func(t *testing.T) {
+			t.Parallel()
+			idx := buildTestIndex(
+				&Operation{Method: "GET", Path: "/api/orgs/{orgName}/members", OperationID: "ListOrganizationMembers"},
+				&Operation{Method: "GET", Path: "/api/orgs/{orgName}/tokens", OperationID: "ListOrgTokens"},
+				&Operation{Method: "GET", Path: "/api/user", OperationID: "GetCurrentUser"},
+			)
+			_, err := MatchByOperationID(idx, id)
+			apiErr := requireNoMatchAPIError(t, err)
+			assert.Equal(t, []string{
+				"run 'pulumi api list' to see available endpoints",
+				"operation IDs are case-insensitive but must match exactly otherwise",
+			}, apiErr.Envelope.Error.Suggestions)
+		})
+	}
+}
+
+func TestMatchByOperationID_NoSimilarSuggestionsForTwoCharacterIDs(t *testing.T) {
+	t.Parallel()
+	idx := buildTestIndex(
+		&Operation{Method: "GET", Path: "/api/xz", OperationID: "Xz"},
+	)
+	_, err := MatchByOperationID(idx, "Xy")
+	apiErr := requireNoMatchAPIError(t, err)
+	assert.Equal(t, []string{
+		"run 'pulumi api list' to see available endpoints",
+		"operation IDs are case-insensitive but must match exactly otherwise",
+	}, apiErr.Envelope.Error.Suggestions)
 }
 
 func TestMatchByOperationID_Ambiguous(t *testing.T) {
