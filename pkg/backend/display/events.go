@@ -488,21 +488,21 @@ func ConvertJSONEvent(apiEvent apitype.EngineEvent) (engine.Event, error) {
 	case apiEvent.ResourcePreEvent != nil:
 		p := apiEvent.ResourcePreEvent
 		event = engine.NewEvent(engine.ResourcePreEventPayload{
-			Metadata: convertJSONStepEventMetadata(p.Metadata),
+			Metadata: ConvertJSONStepEventMetadata(p.Metadata),
 			Planning: p.Planning,
 		})
 
 	case apiEvent.ResOutputsEvent != nil:
 		p := apiEvent.ResOutputsEvent
 		event = engine.NewEvent(engine.ResourceOutputsEventPayload{
-			Metadata: convertJSONStepEventMetadata(p.Metadata),
+			Metadata: ConvertJSONStepEventMetadata(p.Metadata),
 			Planning: p.Planning,
 		})
 
 	case apiEvent.ResOpFailedEvent != nil:
 		p := apiEvent.ResOpFailedEvent
 		event = engine.NewEvent(engine.ResourceOperationFailedPayload{
-			Metadata: convertJSONStepEventMetadata(p.Metadata),
+			Metadata: ConvertJSONStepEventMetadata(p.Metadata),
 			Status:   resource.Status(p.Status),
 			Steps:    int32(p.Steps),
 			Awaited:  p.Awaited,
@@ -541,7 +541,9 @@ func ConvertJSONEvent(apiEvent apitype.EngineEvent) (engine.Event, error) {
 	return event, nil
 }
 
-func convertJSONStepEventMetadata(md apitype.StepEventMetadata) engine.StepEventMetadata {
+// ConvertJSONStepEventMetadata converts step metadata from the Pulumi REST API into the engine's. Like
+// ConvertJSONEvent, it is lossy for secrets.
+func ConvertJSONStepEventMetadata(md apitype.StepEventMetadata) engine.StepEventMetadata {
 	keys := slice.Cast[resource.PropertyKey](md.Keys)
 	diffs := slice.Cast[resource.PropertyKey](md.Diffs)
 	var detailedDiff map[string]plugin.PropertyDiff

@@ -149,10 +149,11 @@ func NewResourceJSON(urn resource.URN, op apitype.OpType, parent string) Resourc
 // stepDiff returns the property diff that the diff display prints for a step. Creates and deletes, which the
 // diff display prints as whole objects, are every property added or deleted.
 func stepDiff(step engine.StepEventMetadata, refresh bool) *property.ObjectDiff {
-	if step.Op == deploy.OpSame {
+	old, new := step.Old, step.New
+	if step.Op == deploy.OpSame || (old == nil && new == nil) {
 		return nil
 	}
-	if step.DetailedDiff != nil {
+	if step.DetailedDiff != nil && old != nil && new != nil {
 		diff, _ := engine.TranslateDetailedDiff(&step, refresh)
 		return diff
 	}
@@ -160,7 +161,7 @@ func stepDiff(step engine.StepEventMetadata, refresh bool) *property.ObjectDiff 
 	var olds, news property.Map
 	var include []resource.PropertyKey
 	var hide []resource.PropertyPath
-	switch old, new := step.Old, step.New; {
+	switch {
 	case old == nil && new.Outputs.Len() > 0:
 		news = new.Outputs
 	case old == nil:
@@ -180,6 +181,40 @@ func stepDiff(step engine.StepEventMetadata, refresh bool) *property.ObjectDiff 
 		maps.DeleteFunc(diff.Updates, func(k string, _ property.ValueDiff) bool { return excluded(k) })
 	}
 	return diff
+}
+
+// StepDiffs computes ResourceJSON.Diff from an operation's resource events. A step has a diff exactly when the
+// diff display would print one for it, which requires opts.Type to be DisplayDiff.
+type StepDiffs struct {
+	opts   Options
+	preOps map[resource.URN]display.StepOp
+}
+
+func NewStepDiffs(opts Options) *StepDiffs {
+	return &StepDiffs{opts: opts, preOps: map[resource.URN]display.StepOp{}}
+}
+
+func (d *StepDiffs) shows(step engine.StepEventMetadata) bool {
+	return d.opts.Type == DisplayDiff && shouldShow(step, d.opts)
+}
+
+// Pre returns the diff for the step of a resource pre-event, or nil if it has none yet.
+func (d *StepDiffs) Pre(step engine.StepEventMetadata) map[string]PropertyDiffJSON {
+	d.preOps[step.URN] = step.Op
+	if !d.shows(step) || diffWaitsForOutputs(step.Op) {
+		return nil
+	}
+	return diffJSONFromStep(step, false, d.opts.ShowSecrets)
+}
+
+// Outputs returns the diff for the step of a resource outputs event, or nil if the event does not bring one. The
+// resource's pre-event must have been passed to Pre.
+func (d *StepDiffs) Outputs(step engine.StepEventMetadata) map[string]PropertyDiffJSON {
+	refresh := d.preOps[step.URN] == deploy.OpRefresh
+	if !d.shows(step) || !diffReadyAtOutputs(step.Op, refresh) {
+		return nil
+	}
+	return diffJSONFromStep(step, refresh, d.opts.ShowSecrets)
 }
 
 // diffJSONFromStep flattens a step's diff into a property path → change map.
@@ -281,31 +316,23 @@ func tapSummaryJSON(in <-chan engine.Event, opts Options) <-chan engine.Event {
 		defer close(out)
 		var resources []ResourceJSON
 		var diagnostics []DiagnosticJSON
-		showDiff := func(step engine.StepEventMetadata) bool {
-			return opts.Type == DisplayDiff && shouldShow(step, opts)
-		}
-		preOps := map[resource.URN]display.StepOp{}
+		diffs := NewStepDiffs(opts)
 		for e := range in {
 			switch e.Type { //nolint:exhaustive
 			case engine.ResourcePreEvent:
 				if payload, ok := e.Payload().(engine.ResourcePreEventPayload); ok {
-					step := payload.Metadata
-					preOps[step.URN] = step.Op
+					diff := diffs.Pre(payload.Metadata)
 					if r := resourceJSONFromEvent(payload, opts.ShowSameResources); r != nil {
-						if showDiff(step) && !diffWaitsForOutputs(step.Op) {
-							r.Diff = diffJSONFromStep(step, false, opts.ShowSecrets)
-						}
+						r.Diff = diff
 						resources = append(resources, *r)
 					}
 				}
 			case engine.ResourceOutputsEvent:
 				if payload, ok := e.Payload().(engine.ResourceOutputsEventPayload); ok {
-					step := payload.Metadata
-					refresh := preOps[step.URN] == deploy.OpRefresh
-					if showDiff(step) && diffReadyAtOutputs(step.Op, refresh) {
+					if diff := diffs.Outputs(payload.Metadata); diff != nil {
 						for i, r := range slices.Backward(resources) {
-							if r.URN == string(step.URN) {
-								resources[i].Diff = diffJSONFromStep(step, refresh, opts.ShowSecrets)
+							if r.URN == string(payload.Metadata.URN) {
+								resources[i].Diff = diff
 								break
 							}
 						}

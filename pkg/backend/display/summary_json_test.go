@@ -415,6 +415,11 @@ func TestDiffJSONFromStep(t *testing.T) {
 			want: map[string]PropertyDiffJSON{"acl": {Kind: "delete", Old: "private"}},
 		},
 		{
+			name: "step without states has no diff",
+			step: engine.StepEventMetadata{Op: deploy.OpUpdate},
+			want: nil,
+		},
+		{
 			name: "same never has a diff",
 			step: engine.StepEventMetadata{
 				Op:  deploy.OpSame,

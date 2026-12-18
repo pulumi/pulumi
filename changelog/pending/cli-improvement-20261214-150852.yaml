@@ -1,0 +1,6 @@
+component: cli
+kind: improvement
+body: Add `--diff` to `pulumi stack history events --summary` to include per-property diffs
+time: 2026-12-14T15:08:52.471357+01:00
+custom:
+  PR: "26132"
