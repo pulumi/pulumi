@@ -16,7 +16,6 @@ package pcl
 
 import (
 	"slices"
-	"strings"
 
 	mapset "github.com/deckarep/golang-set/v2"
 
@@ -248,41 +247,13 @@ func resolveDiscriminatedUnions(obj *model.ObjectConsExpression, modelType model
 		return nil
 	}
 
-	objTypes := GetDiscriminatedUnionObjectMapping(modelUnion)
-	for _, item := range obj.Items {
-		name, ok := item.Key.(*model.LiteralValueExpression)
-		if !ok || name.Value.AsString() != union.Discriminator {
-			continue
-		}
-
-		// The discriminator should be a string, but it could be in the
-		// form of a *string wrapped in a __convert call so we try both.
-		var lit *model.TemplateExpression
-		lit, ok = item.Value.(*model.TemplateExpression)
-		if !ok {
-			var call *model.FunctionCallExpression
-			call, ok = item.Value.(*model.FunctionCallExpression)
-			if ok && call.Name == IntrinsicConvert {
-				lit, ok = call.Args[0].(*model.TemplateExpression)
-			}
-		}
-		if !ok {
-			continue
-		}
-
-		discriminatorValue, ok := extractStringValue(lit)
-		if !ok {
-			return nil
-		}
-
-		if ref, ok := union.Mapping[discriminatorValue]; ok {
-			discriminatorValue = strings.TrimPrefix(ref, "#/types/")
-		}
-		if t, ok := objTypes[discriminatorValue]; ok {
-			return t
-		}
+	objectType, ok := discriminatedObjectType(obj, union)
+	if !ok {
+		return nil
 	}
-
+	if t, ok := GetDiscriminatedUnionObjectMapping(modelUnion)[objectType.Token]; ok {
+		return t
+	}
 	return nil
 }
 

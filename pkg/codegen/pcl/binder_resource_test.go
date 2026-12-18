@@ -23,6 +23,7 @@ import (
 
 	"github.com/blang/semver"
 	"github.com/hashicorp/hcl/v2"
+	"github.com/pulumi/pulumi/pkg/v3/codegen"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/model"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/syntax"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
@@ -655,6 +656,100 @@ func TestBindResourceQuotedPropertyKeys(t *testing.T) {
 	outer := spec.Value.(*model.ObjectConsExpression)
 	require.Len(t, outer.Items, 1)
 	requireAnnotatedWith(outer.Items[0].Value, "foo:index:Template")
+}
+
+// TestBindResourceDiscriminatedUnion checks that the discriminator selects the member of a union for every primitive
+// type, and that a value that selects no member is a diagnostic.
+func TestBindResourceDiscriminatedUnion(t *testing.T) {
+	t.Parallel()
+
+	stringMapping := map[string]string{"one": "#/types/foo:index:One", "two": "#/types/foo:index:Two"}
+
+	tests := []struct {
+		name     string
+		kind     string
+		one, two any
+		mapping  map[string]string
+		value    string
+		// expected is the token of the selected type, or empty if the program is invalid.
+		expected string
+	}{
+		{"string", "string", "one", "two", stringMapping, `{ kind = "two" }`, "foo:index:Two"},
+		{"quoted key", "string", "one", "two", stringMapping, `{ "kind" = "two" }`, "foo:index:Two"},
+		{"unmapped string", "string", "one", "two", nil, `{ kind = "two" }`, "foo:index:Two"},
+		{
+			"boolean", "boolean", true, false,
+			map[string]string{"true": "#/types/foo:index:One", "false": "#/types/foo:index:Two"},
+			`{ kind = false }`, "foo:index:Two",
+		},
+		{"unmapped boolean", "boolean", true, false, nil, `{ kind = false }`, "foo:index:Two"},
+		{
+			"integer", "integer", 1, 2,
+			map[string]string{"1": "#/types/foo:index:One", "2": "#/types/foo:index:Two"},
+			`{ kind = 2 }`, "foo:index:Two",
+		},
+		{"number", "number", 1.5, 2.5, nil, `{ kind = 2.5 }`, "foo:index:Two"},
+		{"boolean for a string", "string", "one", "two", stringMapping, `{ kind = false }`, ""},
+		{"null for a string", "string", "one", "two", stringMapping, `{ kind = null }`, ""},
+		{"unknown value", "string", "one", "two", stringMapping, `{ kind = "three" }`, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			member := func(value any) schema.ComplexTypeSpec {
+				return schema.ComplexTypeSpec{ObjectTypeSpec: schema.ObjectTypeSpec{
+					Type: "object",
+					Properties: map[string]schema.PropertySpec{
+						"kind": {TypeSpec: schema.TypeSpec{Type: tt.kind}, Const: value},
+					},
+					Required: []string{"kind"},
+				}}
+			}
+			pkg, diags, err := schema.BindSpec(schema.PackageSpec{
+				Name:    "foo",
+				Version: "1.0.0",
+				Types: map[string]schema.ComplexTypeSpec{
+					"foo:index:One": member(tt.one),
+					"foo:index:Two": member(tt.two),
+				},
+				Resources: map[string]schema.ResourceSpec{
+					"foo:index:Foo": {InputProperties: map[string]schema.PropertySpec{
+						"union": {TypeSpec: schema.TypeSpec{
+							OneOf: []schema.TypeSpec{
+								{Ref: "#/types/foo:index:One"},
+								{Ref: "#/types/foo:index:Two"},
+							},
+							Discriminator: &schema.DiscriminatorSpec{PropertyName: "kind", Mapping: tt.mapping},
+						}},
+					}},
+				},
+			}, schema.NewNullLoader(), schema.ValidationOptions{})
+			require.NoError(t, err)
+			require.False(t, diags.HasErrors(), "BindSpec diagnostics: %v", diags)
+
+			parser := syntax.NewParser()
+			src := "resource foo \"foo:index:Foo\" {\n  union = " + tt.value + "\n}\n"
+			require.NoError(t, parser.ParseFile(strings.NewReader(src), "test.pp"))
+			require.False(t, parser.Diagnostics.HasErrors(), "parse diagnostics: %v", parser.Diagnostics)
+
+			prog, diags, err := BindProgram(parser.Files, &stubSchemaLoader{Package: pkg})
+			if tt.expected == "" {
+				require.ErrorContains(t, err, "Cannot assign value")
+				require.True(t, diags.HasErrors())
+				return
+			}
+			require.NoError(t, err)
+			require.Empty(t, diags)
+
+			res := prog.Nodes[0].(*Resource)
+			inputType, ok := GetSchemaForType(res.InputType.(*model.ObjectType).Properties["union"])
+			require.True(t, ok)
+			selected, ok := codegen.UnwrapType(inputType).(*schema.ObjectType)
+			require.True(t, ok, "the union was not resolved: %v", inputType)
+			require.Equal(t, tt.expected, selected.Token)
+		})
+	}
 }
 
 type stubSchemaLoader struct {
