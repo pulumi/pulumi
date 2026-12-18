@@ -1,6 +1,6 @@
 resource "res" "simple:index:Resource" {
     value = true
     options {
-        version = "3.0.0"
+        version = "67.0.0"
     }
 }
