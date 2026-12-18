@@ -1,0 +1,4 @@
+component: cli/engine
+kind: improvement
+body: Improve the error message when an update plan file cannot be read
+time: 2026-12-17T14:19:03.294579+01:00

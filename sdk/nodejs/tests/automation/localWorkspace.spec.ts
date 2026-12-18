@@ -437,7 +437,7 @@ describe("LocalWorkspace", () => {
                 assert.notStrictEqual(error, "");
             }
 
-            assert.match(error, /error: open halloumi/);
+            assert.match(error, /error: reading update plan file: open halloumi/);
             error = "";
 
             const upRes = await stack.up();
