@@ -81,6 +81,7 @@ func TestBareRootPrintsHelpAndFails(t *testing.T) {
 	// A bare invocation reaches the root's RunE, so the persistent init hooks
 	// run; keep the async update check from hitting the network.
 	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
+	t.Setenv("PULUMI_HOME", t.TempDir())
 
 	pulumiCmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()

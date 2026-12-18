@@ -19,14 +19,20 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/blang/semver"
+	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
 	cmdDo "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/do"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/hints"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/version"
@@ -1025,6 +1031,7 @@ func TestGroupCommandsBareInvocationExitsNonZero(t *testing.T) {
 	// PersistentPreRunE, which would otherwise fire a background network
 	// update check. t.Setenv also rules out t.Parallel here.
 	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
+	t.Setenv("PULUMI_HOME", t.TempDir())
 
 	pulumiCmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
@@ -1111,4 +1118,56 @@ func TestAgentSkillsHintForAgents(t *testing.T) {
 
 	hm.Flush(&stderr)
 	require.Contains(t, stderr.String(), "run: `pulumi skill list`")
+}
+
+// `pulumi config env` subcommands must run the root PersistentPreRunE, which applies
+// --cwd and --color and records the command and AI agent sent in the User-Agent.
+func TestConfigEnvCommandRunsRootPreRun(t *testing.T) {
+	var mu sync.Mutex
+	userAgents := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		userAgents[r.URL.Path] = r.Header.Get("User-Agent")
+		mu.Unlock()
+		if strings.HasPrefix(r.URL.Path, "/api/stacks/") {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"githubLogin":"user","name":"user","organizations":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	t.Setenv("AI_AGENT", "claude-code")
+	t.Setenv("PULUMI_HOME", t.TempDir())
+	t.Setenv("PULUMI_BACKEND_URL", srv.URL)
+	t.Setenv("PULUMI_ACCESS_TOKEN", "pul-test")
+	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
+	t.Cleanup(func() {
+		client.SetUserAgentCommand("")
+		client.SetUserAgentAIAgent("")
+	})
+	color := cmdutil.GetGlobalColorization()
+	t.Cleanup(func() { require.NoError(t, cmdutil.SetGlobalColorization(string(color))) })
+	require.NoError(t, cmdutil.SetGlobalColorization(string(colors.Always)))
+
+	project := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(project, "Pulumi.yaml"), []byte("name: proj\nruntime: yaml\n"), 0o600))
+	t.Chdir(t.TempDir())
+
+	pulumiCmd, cleanup := NewPulumiCmd(nil)
+	defer cleanup()
+
+	var stdout, stderr bytes.Buffer
+	pulumiCmd.SetOut(&stdout)
+	pulumiCmd.SetErr(&stderr)
+	pulumiCmd.SetArgs([]string{"--cwd", project, "--color", "never", "config", "env", "ls", "--stack", "org/proj/dev"})
+	err := pulumiCmd.Execute()
+	var notFound backenderr.StackNotFoundError
+	require.ErrorAs(t, err, &notFound)
+	assert.Equal(t, colors.Never, cmdutil.GetGlobalColorization())
+
+	mu.Lock()
+	defer mu.Unlock()
+	assert.Contains(t, userAgents["/api/stacks/org/proj/dev"], "cmd=config-env-list; agent=claude-code")
 }

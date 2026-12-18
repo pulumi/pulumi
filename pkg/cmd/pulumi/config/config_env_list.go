@@ -41,7 +41,7 @@ func newConfigEnvListCmd(parent *configEnvCmd) *cobra.Command {
 		Short:   "Lists imported environments.",
 		Long:    "Lists the environments imported into a stack's configuration.",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			parent.initArgs()
+			parent.initArgs(cmd)
 			return impl.run(cmd.Context(), args)
 		},
 	}

@@ -25,6 +25,7 @@ import (
 func TestNewHelp(t *testing.T) {
 	tempdir := t.TempDir()
 	t.Setenv("PULUMI_HOME", tempdir)
+	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
 
 	args := os.Args
 	os.Args = []string{"pulumi", "help", "new"}
