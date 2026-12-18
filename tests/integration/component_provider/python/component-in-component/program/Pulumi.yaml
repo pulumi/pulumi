@@ -5,4 +5,4 @@ runtime:
     toolchain: pip
     virtualenv: venv
 packages:
-  provider: ../provider@0.0.0
+  provider: ../provider@0.0.1

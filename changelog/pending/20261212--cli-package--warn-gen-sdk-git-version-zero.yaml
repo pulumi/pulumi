@@ -1,0 +1,4 @@
+component: cli/package
+kind: improvement
+body: Warn when `pulumi package gen-sdk` writes version 0.0.0 for a git plugin source
+time: 2026-12-12T03:20:00.000000000+00:00
