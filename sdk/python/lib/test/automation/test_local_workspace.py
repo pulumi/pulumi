@@ -1249,6 +1249,21 @@ class TestLocalWorkspace(unittest.TestCase):
             outputs_after_destroy = stack.outputs()
             self.assertEqual(len(outputs_after_destroy), 0)
 
+    def test_stack_outputs_nested_secret(self):
+        def program():
+            export("exp_nested", {"inner": Config().get_secret("buzz")})
+
+        project_name = "inline_python"
+        stack_name = stack_namer(project_name)
+        stack = create_stack(stack_name, program=program, project_name=project_name)
+
+        with stack_cleanup(stack):
+            stack.set_config("buzz", ConfigValue(value="secret", secret=True))
+
+            up_res = stack.up()
+            self.assertEqual(up_res.outputs["exp_nested"].value, {"inner": "secret"})
+            self.assertTrue(up_res.outputs["exp_nested"].secret)
+
     def test_pulumi_version(self):
         ws = LocalWorkspace()
         self.assertIsNotNone(ws.pulumi_version)

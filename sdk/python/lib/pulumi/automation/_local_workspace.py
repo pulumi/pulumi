@@ -713,7 +713,7 @@ class LocalWorkspace(Workspace):
         plaintext_outputs = json.loads(plaintext_result.stdout)
         outputs: OutputMap = {}
         for key in plaintext_outputs:
-            secret = masked_outputs[key] == _SECRET_SENTINEL
+            secret = _SECRET_SENTINEL in json.dumps(masked_outputs.get(key))
             outputs[key] = OutputValue(value=plaintext_outputs[key], secret=secret)
         return outputs
 
