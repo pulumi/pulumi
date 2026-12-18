@@ -5,6 +5,36 @@ import * as pulumi from "@pulumi/pulumi";
 import * as inputs from "../types/input";
 import * as outputs from "../types/output";
 
+export interface BoolVariantOne {
+    field1?: string;
+    kind: boolean;
+}
+
+export interface BoolVariantTwo {
+    field2?: string;
+    kind: boolean;
+}
+
+export interface IntVariantOne {
+    field1?: string;
+    kind: number;
+}
+
+export interface IntVariantTwo {
+    field2?: string;
+    kind: number;
+}
+
+export interface UnmappedVariantOne {
+    field1?: string;
+    kind: "variant1";
+}
+
+export interface UnmappedVariantTwo {
+    field2?: string;
+    kind: "variant2";
+}
+
 export interface VariantOne {
     discriminantKind: "variant1";
     field1?: string;

@@ -44,7 +44,10 @@ export class Example extends pulumi.CustomResource {
     }
 
     declare public readonly arrayOfUnionOf: pulumi.Output<(outputs.VariantOne | outputs.VariantTwo)[] | undefined>;
+    declare public readonly boolUnionOf: pulumi.Output<outputs.BoolVariantOne | outputs.BoolVariantTwo | undefined>;
+    declare public readonly intUnionOf: pulumi.Output<outputs.IntVariantOne | outputs.IntVariantTwo | undefined>;
     declare public readonly unionOf: pulumi.Output<outputs.VariantOne | outputs.VariantTwo | undefined>;
+    declare public readonly unmappedUnionOf: pulumi.Output<outputs.UnmappedVariantOne | outputs.UnmappedVariantTwo | undefined>;
 
     /**
      * Create a Example resource with the given unique name, arguments, and options.
@@ -58,10 +61,16 @@ export class Example extends pulumi.CustomResource {
         opts = opts || {};
         if (!opts.id) {
             resourceInputs["arrayOfUnionOf"] = args?.arrayOfUnionOf;
+            resourceInputs["boolUnionOf"] = args?.boolUnionOf;
+            resourceInputs["intUnionOf"] = args?.intUnionOf;
             resourceInputs["unionOf"] = args?.unionOf;
+            resourceInputs["unmappedUnionOf"] = args?.unmappedUnionOf;
         } else {
             resourceInputs["arrayOfUnionOf"] = undefined /*out*/;
+            resourceInputs["boolUnionOf"] = undefined /*out*/;
+            resourceInputs["intUnionOf"] = undefined /*out*/;
             resourceInputs["unionOf"] = undefined /*out*/;
+            resourceInputs["unmappedUnionOf"] = undefined /*out*/;
         }
         opts = pulumi.mergeOptions(utilities.resourceOptsDefaults(), opts);
         super(Example.__pulumiType, name, resourceInputs, opts);
@@ -73,5 +82,8 @@ export class Example extends pulumi.CustomResource {
  */
 export interface ExampleArgs {
     arrayOfUnionOf?: pulumi.Input<pulumi.Input<inputs.VariantOneArgs | inputs.VariantTwoArgs>[] | undefined>;
+    boolUnionOf?: pulumi.Input<inputs.BoolVariantOneArgs | inputs.BoolVariantTwoArgs | undefined>;
+    intUnionOf?: pulumi.Input<inputs.IntVariantOneArgs | inputs.IntVariantTwoArgs | undefined>;
     unionOf?: pulumi.Input<inputs.VariantOneArgs | inputs.VariantTwoArgs | undefined>;
+    unmappedUnionOf?: pulumi.Input<inputs.UnmappedVariantOneArgs | inputs.UnmappedVariantTwoArgs | undefined>;
 }

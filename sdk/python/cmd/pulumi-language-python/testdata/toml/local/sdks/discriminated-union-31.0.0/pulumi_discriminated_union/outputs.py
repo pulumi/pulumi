@@ -15,9 +15,135 @@ else:
 from . import _utilities
 
 __all__ = [
+    'BoolVariantOne',
+    'BoolVariantTwo',
+    'IntVariantOne',
+    'IntVariantTwo',
+    'UnmappedVariantOne',
+    'UnmappedVariantTwo',
     'VariantOne',
     'VariantTwo',
 ]
+
+@pulumi.output_type
+class BoolVariantOne(dict):
+    def __init__(__self__, *,
+                 kind: Literal[True],
+                 field1: Optional[_builtins.str] = None):
+        pulumi.set(__self__, "kind", True)
+        if field1 is not None:
+            pulumi.set(__self__, "field1", field1)
+
+    @_builtins.property
+    @pulumi.getter
+    def kind(self) -> Literal[True]:
+        return pulumi.get(self, "kind")
+
+    @_builtins.property
+    @pulumi.getter
+    def field1(self) -> Optional[_builtins.str]:
+        return pulumi.get(self, "field1")
+
+
+@pulumi.output_type
+class BoolVariantTwo(dict):
+    def __init__(__self__, *,
+                 kind: Literal[False],
+                 field2: Optional[_builtins.str] = None):
+        pulumi.set(__self__, "kind", False)
+        if field2 is not None:
+            pulumi.set(__self__, "field2", field2)
+
+    @_builtins.property
+    @pulumi.getter
+    def kind(self) -> Literal[False]:
+        return pulumi.get(self, "kind")
+
+    @_builtins.property
+    @pulumi.getter
+    def field2(self) -> Optional[_builtins.str]:
+        return pulumi.get(self, "field2")
+
+
+@pulumi.output_type
+class IntVariantOne(dict):
+    def __init__(__self__, *,
+                 kind: Literal[1],
+                 field1: Optional[_builtins.str] = None):
+        pulumi.set(__self__, "kind", 1)
+        if field1 is not None:
+            pulumi.set(__self__, "field1", field1)
+
+    @_builtins.property
+    @pulumi.getter
+    def kind(self) -> Literal[1]:
+        return pulumi.get(self, "kind")
+
+    @_builtins.property
+    @pulumi.getter
+    def field1(self) -> Optional[_builtins.str]:
+        return pulumi.get(self, "field1")
+
+
+@pulumi.output_type
+class IntVariantTwo(dict):
+    def __init__(__self__, *,
+                 kind: Literal[2],
+                 field2: Optional[_builtins.str] = None):
+        pulumi.set(__self__, "kind", 2)
+        if field2 is not None:
+            pulumi.set(__self__, "field2", field2)
+
+    @_builtins.property
+    @pulumi.getter
+    def kind(self) -> Literal[2]:
+        return pulumi.get(self, "kind")
+
+    @_builtins.property
+    @pulumi.getter
+    def field2(self) -> Optional[_builtins.str]:
+        return pulumi.get(self, "field2")
+
+
+@pulumi.output_type
+class UnmappedVariantOne(dict):
+    def __init__(__self__, *,
+                 kind: Literal['variant1'],
+                 field1: Optional[_builtins.str] = None):
+        pulumi.set(__self__, "kind", 'variant1')
+        if field1 is not None:
+            pulumi.set(__self__, "field1", field1)
+
+    @_builtins.property
+    @pulumi.getter
+    def kind(self) -> Literal['variant1']:
+        return pulumi.get(self, "kind")
+
+    @_builtins.property
+    @pulumi.getter
+    def field1(self) -> Optional[_builtins.str]:
+        return pulumi.get(self, "field1")
+
+
+@pulumi.output_type
+class UnmappedVariantTwo(dict):
+    def __init__(__self__, *,
+                 kind: Literal['variant2'],
+                 field2: Optional[_builtins.str] = None):
+        pulumi.set(__self__, "kind", 'variant2')
+        if field2 is not None:
+            pulumi.set(__self__, "field2", field2)
+
+    @_builtins.property
+    @pulumi.getter
+    def kind(self) -> Literal['variant2']:
+        return pulumi.get(self, "kind")
+
+    @_builtins.property
+    @pulumi.getter
+    def field2(self) -> Optional[_builtins.str]:
+        return pulumi.get(self, "field2")
+
 
 @pulumi.output_type
 class VariantOne(dict):

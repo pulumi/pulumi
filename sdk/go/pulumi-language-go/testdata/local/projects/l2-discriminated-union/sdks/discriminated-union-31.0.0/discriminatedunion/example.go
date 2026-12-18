@@ -14,8 +14,11 @@ import (
 type Example struct {
 	pulumi.CustomResourceState
 
-	ArrayOfUnionOf pulumi.ArrayOutput `pulumi:"arrayOfUnionOf"`
-	UnionOf        pulumi.AnyOutput   `pulumi:"unionOf"`
+	ArrayOfUnionOf  pulumi.ArrayOutput `pulumi:"arrayOfUnionOf"`
+	BoolUnionOf     pulumi.AnyOutput   `pulumi:"boolUnionOf"`
+	IntUnionOf      pulumi.AnyOutput   `pulumi:"intUnionOf"`
+	UnionOf         pulumi.AnyOutput   `pulumi:"unionOf"`
+	UnmappedUnionOf pulumi.AnyOutput   `pulumi:"unmappedUnionOf"`
 }
 
 // NewExample registers a new resource with the given unique name, arguments, and options.
@@ -64,14 +67,20 @@ func ExampleExists(ctx *pulumi.Context,
 }
 
 type exampleArgs struct {
-	ArrayOfUnionOf []interface{} `pulumi:"arrayOfUnionOf"`
-	UnionOf        interface{}   `pulumi:"unionOf"`
+	ArrayOfUnionOf  []interface{} `pulumi:"arrayOfUnionOf"`
+	BoolUnionOf     interface{}   `pulumi:"boolUnionOf"`
+	IntUnionOf      interface{}   `pulumi:"intUnionOf"`
+	UnionOf         interface{}   `pulumi:"unionOf"`
+	UnmappedUnionOf interface{}   `pulumi:"unmappedUnionOf"`
 }
 
 // The set of arguments for constructing a Example resource.
 type ExampleArgs struct {
-	ArrayOfUnionOf pulumi.ArrayInput
-	UnionOf        pulumi.Input
+	ArrayOfUnionOf  pulumi.ArrayInput
+	BoolUnionOf     pulumi.Input
+	IntUnionOf      pulumi.Input
+	UnionOf         pulumi.Input
+	UnmappedUnionOf pulumi.Input
 }
 
 func (ExampleArgs) ElementType() reflect.Type {
@@ -115,8 +124,20 @@ func (o ExampleOutput) ArrayOfUnionOf() pulumi.ArrayOutput {
 	return o.ApplyT(func(v *Example) pulumi.ArrayOutput { return v.ArrayOfUnionOf }).(pulumi.ArrayOutput)
 }
 
+func (o ExampleOutput) BoolUnionOf() pulumi.AnyOutput {
+	return o.ApplyT(func(v *Example) pulumi.AnyOutput { return v.BoolUnionOf }).(pulumi.AnyOutput)
+}
+
+func (o ExampleOutput) IntUnionOf() pulumi.AnyOutput {
+	return o.ApplyT(func(v *Example) pulumi.AnyOutput { return v.IntUnionOf }).(pulumi.AnyOutput)
+}
+
 func (o ExampleOutput) UnionOf() pulumi.AnyOutput {
 	return o.ApplyT(func(v *Example) pulumi.AnyOutput { return v.UnionOf }).(pulumi.AnyOutput)
+}
+
+func (o ExampleOutput) UnmappedUnionOf() pulumi.AnyOutput {
+	return o.ApplyT(func(v *Example) pulumi.AnyOutput { return v.UnmappedUnionOf }).(pulumi.AnyOutput)
 }
 
 func init() {

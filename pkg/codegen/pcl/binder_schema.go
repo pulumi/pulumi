@@ -557,23 +557,27 @@ func (b *binder) schemaTypeToType(src schema.Type) model.Type {
 func (b *binder) schemaTypeToTypeOrConst(typ schema.Type, prop *schema.Property) model.Type {
 	t := b.schemaTypeToType(typ)
 	if prop.ConstValue != nil {
-		var value cty.Value
-		switch v := prop.ConstValue.(type) {
-		case bool:
-			value = cty.BoolVal(v)
-		case int32:
-			value = cty.NumberIntVal(int64(v))
-		case float64:
-			value = ctyNumberFromFloat64(v)
-		case string:
-			value = cty.StringVal(v)
-		default:
-			contract.Failf("unexpected constant type %T", v)
-		}
-		t = model.NewConstType(t, value)
+		t = model.NewConstType(t, constCtyValue(prop.ConstValue))
 	}
 
 	return t
+}
+
+// constCtyValue converts the value of a constant property to a cty.Value.
+func constCtyValue(value any) cty.Value {
+	switch v := value.(type) {
+	case bool:
+		return cty.BoolVal(v)
+	case int32:
+		return cty.NumberIntVal(int64(v))
+	case float64:
+		return ctyNumberFromFloat64(v)
+	case string:
+		return cty.StringVal(v)
+	default:
+		contract.Failf("unexpected constant type %T", v)
+		return cty.NilVal
+	}
 }
 
 var schemaArrayTypes = make(map[schema.Type]*schema.ArrayType)

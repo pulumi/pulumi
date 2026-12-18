@@ -34,6 +34,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/zclconf/go-cty/cty"
+	"github.com/zclconf/go-cty/cty/convert"
 )
 
 func baseResourceSyntax(node BaseResource) *hclsyntax.Block {
@@ -282,51 +283,94 @@ func AnnotateResourceInputs(node *Resource) {
 // then tries to find out which type from the union is the one that matches the object expression.
 // We do this based on the discriminator field in the object expression.
 func resolveUnionOfObjects(objectExpr *model.ObjectConsExpression, union *schema.UnionType) schema.Type {
-	var discriminatorValue string
-	for _, item := range objectExpr.Items {
-		if key, ok := item.Key.(*model.LiteralValueExpression); ok {
-			if key.Value.AsString() == union.Discriminator {
-				if value, ok := item.Value.(*model.LiteralValueExpression); ok {
-					discriminatorValue = value.Value.AsString()
-					break
-				}
-
-				if value, ok := item.Value.(*model.TemplateExpression); ok && len(value.Parts) == 1 {
-					if literalValue, ok := value.Parts[0].(*model.LiteralValueExpression); ok {
-						discriminatorValue = literalValue.Value.AsString()
-						break
-					}
-				}
-			}
-		}
+	if objectType, ok := discriminatedObjectType(objectExpr, union); ok {
+		return objectType
 	}
-
-	if discriminatorValue == "" {
-		return union
-	}
-
-	if correspondingTypeToken, ok := union.Mapping[discriminatorValue]; ok {
-		for _, schemaType := range union.ElementTypes {
-			if schemaObjectType, ok := codegen.UnwrapType(schemaType).(*schema.ObjectType); ok {
-				parsedTypeToken, err := tokens.ParseTypeToken(correspondingTypeToken)
-				if err != nil {
-					continue
-				}
-
-				parsedObjectToken, err := tokens.ParseTypeToken(schemaObjectType.Token)
-				if err != nil {
-					continue
-				}
-
-				if string(parsedTypeToken.Name()) == string(parsedObjectToken.Name()) {
-					// found the corresponding object type
-					return schemaObjectType
-				}
-			}
-		}
-	}
-
 	return union
+}
+
+// discriminatedObjectType returns the member of the union that the discriminator in the object expression selects.
+//
+// The discriminator property may have any primitive type, but the keys of the union's mapping are always strings.
+// Values are therefore compared by their string form. If the mapping does not name the value, the member whose
+// discriminator property is constant with that value is selected.
+func discriminatedObjectType(
+	objectExpr *model.ObjectConsExpression, union *schema.UnionType,
+) (*schema.ObjectType, bool) {
+	if union.Discriminator == "" {
+		return nil, false
+	}
+
+	value, ok := discriminatorValue(objectExpr, union.Discriminator)
+	if !ok {
+		return nil, false
+	}
+
+	var members []*schema.ObjectType
+	for _, t := range union.ElementTypes {
+		if t, ok := codegen.UnwrapType(t).(*schema.ObjectType); ok {
+			members = append(members, t)
+		}
+	}
+
+	if ref, ok := union.Mapping[value]; ok {
+		return mappedObjectType(members, strings.TrimPrefix(ref, "#/types/"))
+	}
+
+	for _, member := range members {
+		property, ok := member.Property(union.Discriminator)
+		if !ok || property.ConstValue == nil {
+			continue
+		}
+		constant, err := convert.Convert(constCtyValue(property.ConstValue), cty.String)
+		if err == nil && constant.AsString() == value {
+			return member, true
+		}
+	}
+
+	return nil, false
+}
+
+// mappedObjectType finds the object type that a discriminator mapping refers to. An exact token match is preferred to a
+// match on only the name of the type.
+func mappedObjectType(members []*schema.ObjectType, ref string) (*schema.ObjectType, bool) {
+	for _, member := range members {
+		if member.Token == ref {
+			return member, true
+		}
+	}
+
+	refToken, err := tokens.ParseTypeToken(ref)
+	if err != nil {
+		return nil, false
+	}
+	for _, member := range members {
+		memberToken, err := tokens.ParseTypeToken(member.Token)
+		if err == nil && memberToken.Name() == refToken.Name() {
+			return member, true
+		}
+	}
+	return nil, false
+}
+
+// discriminatorValue returns the string form of the literal assigned to the discriminator property, if there is one.
+func discriminatorValue(objectExpr *model.ObjectConsExpression, discriminator string) (string, bool) {
+	for _, item := range objectExpr.Items {
+		key, ok := literalExprValue(item.Key)
+		if !ok || !key.RawEquals(cty.StringVal(discriminator)) {
+			continue
+		}
+
+		value := item.Value
+		if call, ok := value.(*model.FunctionCallExpression); ok && call.Name == IntrinsicConvert {
+			value = call.Args[0]
+		}
+		if literal, ok := literalExprValue(value); ok {
+			value = &model.LiteralValueExpression{Value: literal}
+		}
+		return convertLiteralToString(value)
+	}
+	return "", false
 }
 
 // resolveInputUnions will take input expressions and their corresponding schema type,

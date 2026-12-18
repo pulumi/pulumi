@@ -13,6 +13,894 @@ import (
 
 var _ = internal.GetEnvOrDefault
 
+type BoolVariantOne struct {
+	Field1 *string `pulumi:"field1"`
+	Kind   bool    `pulumi:"kind"`
+}
+
+// BoolVariantOneInput is an input type that accepts BoolVariantOneArgs and BoolVariantOneOutput values.
+// You can construct a concrete instance of `BoolVariantOneInput` via:
+//
+//	BoolVariantOneArgs{...}
+type BoolVariantOneInput interface {
+	pulumi.Input
+
+	ToBoolVariantOneOutput() BoolVariantOneOutput
+	ToBoolVariantOneOutputWithContext(context.Context) BoolVariantOneOutput
+}
+
+type BoolVariantOneArgs struct {
+	Field1 pulumi.StringPtrInput `pulumi:"field1"`
+	Kind   pulumi.BoolInput      `pulumi:"kind"`
+}
+
+func (BoolVariantOneArgs) ElementType() reflect.Type {
+	return reflect.TypeOf((*BoolVariantOne)(nil)).Elem()
+}
+
+func (i BoolVariantOneArgs) ToBoolVariantOneOutput() BoolVariantOneOutput {
+	return i.ToBoolVariantOneOutputWithContext(context.Background())
+}
+
+func (i BoolVariantOneArgs) ToBoolVariantOneOutputWithContext(ctx context.Context) BoolVariantOneOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(BoolVariantOneOutput)
+}
+
+func (i BoolVariantOneArgs) ToBoolVariantOnePtrOutput() BoolVariantOnePtrOutput {
+	return i.ToBoolVariantOnePtrOutputWithContext(context.Background())
+}
+
+func (i BoolVariantOneArgs) ToBoolVariantOnePtrOutputWithContext(ctx context.Context) BoolVariantOnePtrOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(BoolVariantOneOutput).ToBoolVariantOnePtrOutputWithContext(ctx)
+}
+
+// BoolVariantOnePtrInput is an input type that accepts BoolVariantOneArgs, BoolVariantOnePtr and BoolVariantOnePtrOutput values.
+// You can construct a concrete instance of `BoolVariantOnePtrInput` via:
+//
+//	        BoolVariantOneArgs{...}
+//
+//	or:
+//
+//	        nil
+type BoolVariantOnePtrInput interface {
+	pulumi.Input
+
+	ToBoolVariantOnePtrOutput() BoolVariantOnePtrOutput
+	ToBoolVariantOnePtrOutputWithContext(context.Context) BoolVariantOnePtrOutput
+}
+
+type boolVariantOnePtrType BoolVariantOneArgs
+
+func BoolVariantOnePtr(v *BoolVariantOneArgs) BoolVariantOnePtrInput {
+	return (*boolVariantOnePtrType)(v)
+}
+
+func (*boolVariantOnePtrType) ElementType() reflect.Type {
+	return reflect.TypeOf((**BoolVariantOne)(nil)).Elem()
+}
+
+func (i *boolVariantOnePtrType) ToBoolVariantOnePtrOutput() BoolVariantOnePtrOutput {
+	return i.ToBoolVariantOnePtrOutputWithContext(context.Background())
+}
+
+func (i *boolVariantOnePtrType) ToBoolVariantOnePtrOutputWithContext(ctx context.Context) BoolVariantOnePtrOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(BoolVariantOnePtrOutput)
+}
+
+type BoolVariantOneOutput struct{ *pulumi.OutputState }
+
+func (BoolVariantOneOutput) ElementType() reflect.Type {
+	return reflect.TypeOf((*BoolVariantOne)(nil)).Elem()
+}
+
+func (o BoolVariantOneOutput) ToBoolVariantOneOutput() BoolVariantOneOutput {
+	return o
+}
+
+func (o BoolVariantOneOutput) ToBoolVariantOneOutputWithContext(ctx context.Context) BoolVariantOneOutput {
+	return o
+}
+
+func (o BoolVariantOneOutput) ToBoolVariantOnePtrOutput() BoolVariantOnePtrOutput {
+	return o.ToBoolVariantOnePtrOutputWithContext(context.Background())
+}
+
+func (o BoolVariantOneOutput) ToBoolVariantOnePtrOutputWithContext(ctx context.Context) BoolVariantOnePtrOutput {
+	return o.ApplyTWithContext(ctx, func(_ context.Context, v BoolVariantOne) *BoolVariantOne {
+		return &v
+	}).(BoolVariantOnePtrOutput)
+}
+
+func (o BoolVariantOneOutput) Field1() pulumi.StringPtrOutput {
+	return o.ApplyT(func(v BoolVariantOne) *string { return v.Field1 }).(pulumi.StringPtrOutput)
+}
+
+func (o BoolVariantOneOutput) Kind() pulumi.BoolOutput {
+	return o.ApplyT(func(v BoolVariantOne) bool { return v.Kind }).(pulumi.BoolOutput)
+}
+
+type BoolVariantOnePtrOutput struct{ *pulumi.OutputState }
+
+func (BoolVariantOnePtrOutput) ElementType() reflect.Type {
+	return reflect.TypeOf((**BoolVariantOne)(nil)).Elem()
+}
+
+func (o BoolVariantOnePtrOutput) ToBoolVariantOnePtrOutput() BoolVariantOnePtrOutput {
+	return o
+}
+
+func (o BoolVariantOnePtrOutput) ToBoolVariantOnePtrOutputWithContext(ctx context.Context) BoolVariantOnePtrOutput {
+	return o
+}
+
+func (o BoolVariantOnePtrOutput) Elem() BoolVariantOneOutput {
+	return o.ApplyT(func(v *BoolVariantOne) BoolVariantOne {
+		if v != nil {
+			return *v
+		}
+		var ret BoolVariantOne
+		return ret
+	}).(BoolVariantOneOutput)
+}
+
+func (o BoolVariantOnePtrOutput) Field1() pulumi.StringPtrOutput {
+	return o.ApplyT(func(v *BoolVariantOne) *string {
+		if v == nil {
+			return nil
+		}
+		return v.Field1
+	}).(pulumi.StringPtrOutput)
+}
+
+func (o BoolVariantOnePtrOutput) Kind() pulumi.BoolPtrOutput {
+	return o.ApplyT(func(v *BoolVariantOne) *bool {
+		if v == nil {
+			return nil
+		}
+		return &v.Kind
+	}).(pulumi.BoolPtrOutput)
+}
+
+type BoolVariantTwo struct {
+	Field2 *string `pulumi:"field2"`
+	Kind   bool    `pulumi:"kind"`
+}
+
+// BoolVariantTwoInput is an input type that accepts BoolVariantTwoArgs and BoolVariantTwoOutput values.
+// You can construct a concrete instance of `BoolVariantTwoInput` via:
+//
+//	BoolVariantTwoArgs{...}
+type BoolVariantTwoInput interface {
+	pulumi.Input
+
+	ToBoolVariantTwoOutput() BoolVariantTwoOutput
+	ToBoolVariantTwoOutputWithContext(context.Context) BoolVariantTwoOutput
+}
+
+type BoolVariantTwoArgs struct {
+	Field2 pulumi.StringPtrInput `pulumi:"field2"`
+	Kind   pulumi.BoolInput      `pulumi:"kind"`
+}
+
+func (BoolVariantTwoArgs) ElementType() reflect.Type {
+	return reflect.TypeOf((*BoolVariantTwo)(nil)).Elem()
+}
+
+func (i BoolVariantTwoArgs) ToBoolVariantTwoOutput() BoolVariantTwoOutput {
+	return i.ToBoolVariantTwoOutputWithContext(context.Background())
+}
+
+func (i BoolVariantTwoArgs) ToBoolVariantTwoOutputWithContext(ctx context.Context) BoolVariantTwoOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(BoolVariantTwoOutput)
+}
+
+func (i BoolVariantTwoArgs) ToBoolVariantTwoPtrOutput() BoolVariantTwoPtrOutput {
+	return i.ToBoolVariantTwoPtrOutputWithContext(context.Background())
+}
+
+func (i BoolVariantTwoArgs) ToBoolVariantTwoPtrOutputWithContext(ctx context.Context) BoolVariantTwoPtrOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(BoolVariantTwoOutput).ToBoolVariantTwoPtrOutputWithContext(ctx)
+}
+
+// BoolVariantTwoPtrInput is an input type that accepts BoolVariantTwoArgs, BoolVariantTwoPtr and BoolVariantTwoPtrOutput values.
+// You can construct a concrete instance of `BoolVariantTwoPtrInput` via:
+//
+//	        BoolVariantTwoArgs{...}
+//
+//	or:
+//
+//	        nil
+type BoolVariantTwoPtrInput interface {
+	pulumi.Input
+
+	ToBoolVariantTwoPtrOutput() BoolVariantTwoPtrOutput
+	ToBoolVariantTwoPtrOutputWithContext(context.Context) BoolVariantTwoPtrOutput
+}
+
+type boolVariantTwoPtrType BoolVariantTwoArgs
+
+func BoolVariantTwoPtr(v *BoolVariantTwoArgs) BoolVariantTwoPtrInput {
+	return (*boolVariantTwoPtrType)(v)
+}
+
+func (*boolVariantTwoPtrType) ElementType() reflect.Type {
+	return reflect.TypeOf((**BoolVariantTwo)(nil)).Elem()
+}
+
+func (i *boolVariantTwoPtrType) ToBoolVariantTwoPtrOutput() BoolVariantTwoPtrOutput {
+	return i.ToBoolVariantTwoPtrOutputWithContext(context.Background())
+}
+
+func (i *boolVariantTwoPtrType) ToBoolVariantTwoPtrOutputWithContext(ctx context.Context) BoolVariantTwoPtrOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(BoolVariantTwoPtrOutput)
+}
+
+type BoolVariantTwoOutput struct{ *pulumi.OutputState }
+
+func (BoolVariantTwoOutput) ElementType() reflect.Type {
+	return reflect.TypeOf((*BoolVariantTwo)(nil)).Elem()
+}
+
+func (o BoolVariantTwoOutput) ToBoolVariantTwoOutput() BoolVariantTwoOutput {
+	return o
+}
+
+func (o BoolVariantTwoOutput) ToBoolVariantTwoOutputWithContext(ctx context.Context) BoolVariantTwoOutput {
+	return o
+}
+
+func (o BoolVariantTwoOutput) ToBoolVariantTwoPtrOutput() BoolVariantTwoPtrOutput {
+	return o.ToBoolVariantTwoPtrOutputWithContext(context.Background())
+}
+
+func (o BoolVariantTwoOutput) ToBoolVariantTwoPtrOutputWithContext(ctx context.Context) BoolVariantTwoPtrOutput {
+	return o.ApplyTWithContext(ctx, func(_ context.Context, v BoolVariantTwo) *BoolVariantTwo {
+		return &v
+	}).(BoolVariantTwoPtrOutput)
+}
+
+func (o BoolVariantTwoOutput) Field2() pulumi.StringPtrOutput {
+	return o.ApplyT(func(v BoolVariantTwo) *string { return v.Field2 }).(pulumi.StringPtrOutput)
+}
+
+func (o BoolVariantTwoOutput) Kind() pulumi.BoolOutput {
+	return o.ApplyT(func(v BoolVariantTwo) bool { return v.Kind }).(pulumi.BoolOutput)
+}
+
+type BoolVariantTwoPtrOutput struct{ *pulumi.OutputState }
+
+func (BoolVariantTwoPtrOutput) ElementType() reflect.Type {
+	return reflect.TypeOf((**BoolVariantTwo)(nil)).Elem()
+}
+
+func (o BoolVariantTwoPtrOutput) ToBoolVariantTwoPtrOutput() BoolVariantTwoPtrOutput {
+	return o
+}
+
+func (o BoolVariantTwoPtrOutput) ToBoolVariantTwoPtrOutputWithContext(ctx context.Context) BoolVariantTwoPtrOutput {
+	return o
+}
+
+func (o BoolVariantTwoPtrOutput) Elem() BoolVariantTwoOutput {
+	return o.ApplyT(func(v *BoolVariantTwo) BoolVariantTwo {
+		if v != nil {
+			return *v
+		}
+		var ret BoolVariantTwo
+		return ret
+	}).(BoolVariantTwoOutput)
+}
+
+func (o BoolVariantTwoPtrOutput) Field2() pulumi.StringPtrOutput {
+	return o.ApplyT(func(v *BoolVariantTwo) *string {
+		if v == nil {
+			return nil
+		}
+		return v.Field2
+	}).(pulumi.StringPtrOutput)
+}
+
+func (o BoolVariantTwoPtrOutput) Kind() pulumi.BoolPtrOutput {
+	return o.ApplyT(func(v *BoolVariantTwo) *bool {
+		if v == nil {
+			return nil
+		}
+		return &v.Kind
+	}).(pulumi.BoolPtrOutput)
+}
+
+type IntVariantOne struct {
+	Field1 *string `pulumi:"field1"`
+	Kind   int     `pulumi:"kind"`
+}
+
+// IntVariantOneInput is an input type that accepts IntVariantOneArgs and IntVariantOneOutput values.
+// You can construct a concrete instance of `IntVariantOneInput` via:
+//
+//	IntVariantOneArgs{...}
+type IntVariantOneInput interface {
+	pulumi.Input
+
+	ToIntVariantOneOutput() IntVariantOneOutput
+	ToIntVariantOneOutputWithContext(context.Context) IntVariantOneOutput
+}
+
+type IntVariantOneArgs struct {
+	Field1 pulumi.StringPtrInput `pulumi:"field1"`
+	Kind   pulumi.IntInput       `pulumi:"kind"`
+}
+
+func (IntVariantOneArgs) ElementType() reflect.Type {
+	return reflect.TypeOf((*IntVariantOne)(nil)).Elem()
+}
+
+func (i IntVariantOneArgs) ToIntVariantOneOutput() IntVariantOneOutput {
+	return i.ToIntVariantOneOutputWithContext(context.Background())
+}
+
+func (i IntVariantOneArgs) ToIntVariantOneOutputWithContext(ctx context.Context) IntVariantOneOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(IntVariantOneOutput)
+}
+
+func (i IntVariantOneArgs) ToIntVariantOnePtrOutput() IntVariantOnePtrOutput {
+	return i.ToIntVariantOnePtrOutputWithContext(context.Background())
+}
+
+func (i IntVariantOneArgs) ToIntVariantOnePtrOutputWithContext(ctx context.Context) IntVariantOnePtrOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(IntVariantOneOutput).ToIntVariantOnePtrOutputWithContext(ctx)
+}
+
+// IntVariantOnePtrInput is an input type that accepts IntVariantOneArgs, IntVariantOnePtr and IntVariantOnePtrOutput values.
+// You can construct a concrete instance of `IntVariantOnePtrInput` via:
+//
+//	        IntVariantOneArgs{...}
+//
+//	or:
+//
+//	        nil
+type IntVariantOnePtrInput interface {
+	pulumi.Input
+
+	ToIntVariantOnePtrOutput() IntVariantOnePtrOutput
+	ToIntVariantOnePtrOutputWithContext(context.Context) IntVariantOnePtrOutput
+}
+
+type intVariantOnePtrType IntVariantOneArgs
+
+func IntVariantOnePtr(v *IntVariantOneArgs) IntVariantOnePtrInput {
+	return (*intVariantOnePtrType)(v)
+}
+
+func (*intVariantOnePtrType) ElementType() reflect.Type {
+	return reflect.TypeOf((**IntVariantOne)(nil)).Elem()
+}
+
+func (i *intVariantOnePtrType) ToIntVariantOnePtrOutput() IntVariantOnePtrOutput {
+	return i.ToIntVariantOnePtrOutputWithContext(context.Background())
+}
+
+func (i *intVariantOnePtrType) ToIntVariantOnePtrOutputWithContext(ctx context.Context) IntVariantOnePtrOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(IntVariantOnePtrOutput)
+}
+
+type IntVariantOneOutput struct{ *pulumi.OutputState }
+
+func (IntVariantOneOutput) ElementType() reflect.Type {
+	return reflect.TypeOf((*IntVariantOne)(nil)).Elem()
+}
+
+func (o IntVariantOneOutput) ToIntVariantOneOutput() IntVariantOneOutput {
+	return o
+}
+
+func (o IntVariantOneOutput) ToIntVariantOneOutputWithContext(ctx context.Context) IntVariantOneOutput {
+	return o
+}
+
+func (o IntVariantOneOutput) ToIntVariantOnePtrOutput() IntVariantOnePtrOutput {
+	return o.ToIntVariantOnePtrOutputWithContext(context.Background())
+}
+
+func (o IntVariantOneOutput) ToIntVariantOnePtrOutputWithContext(ctx context.Context) IntVariantOnePtrOutput {
+	return o.ApplyTWithContext(ctx, func(_ context.Context, v IntVariantOne) *IntVariantOne {
+		return &v
+	}).(IntVariantOnePtrOutput)
+}
+
+func (o IntVariantOneOutput) Field1() pulumi.StringPtrOutput {
+	return o.ApplyT(func(v IntVariantOne) *string { return v.Field1 }).(pulumi.StringPtrOutput)
+}
+
+func (o IntVariantOneOutput) Kind() pulumi.IntOutput {
+	return o.ApplyT(func(v IntVariantOne) int { return v.Kind }).(pulumi.IntOutput)
+}
+
+type IntVariantOnePtrOutput struct{ *pulumi.OutputState }
+
+func (IntVariantOnePtrOutput) ElementType() reflect.Type {
+	return reflect.TypeOf((**IntVariantOne)(nil)).Elem()
+}
+
+func (o IntVariantOnePtrOutput) ToIntVariantOnePtrOutput() IntVariantOnePtrOutput {
+	return o
+}
+
+func (o IntVariantOnePtrOutput) ToIntVariantOnePtrOutputWithContext(ctx context.Context) IntVariantOnePtrOutput {
+	return o
+}
+
+func (o IntVariantOnePtrOutput) Elem() IntVariantOneOutput {
+	return o.ApplyT(func(v *IntVariantOne) IntVariantOne {
+		if v != nil {
+			return *v
+		}
+		var ret IntVariantOne
+		return ret
+	}).(IntVariantOneOutput)
+}
+
+func (o IntVariantOnePtrOutput) Field1() pulumi.StringPtrOutput {
+	return o.ApplyT(func(v *IntVariantOne) *string {
+		if v == nil {
+			return nil
+		}
+		return v.Field1
+	}).(pulumi.StringPtrOutput)
+}
+
+func (o IntVariantOnePtrOutput) Kind() pulumi.IntPtrOutput {
+	return o.ApplyT(func(v *IntVariantOne) *int {
+		if v == nil {
+			return nil
+		}
+		return &v.Kind
+	}).(pulumi.IntPtrOutput)
+}
+
+type IntVariantTwo struct {
+	Field2 *string `pulumi:"field2"`
+	Kind   int     `pulumi:"kind"`
+}
+
+// IntVariantTwoInput is an input type that accepts IntVariantTwoArgs and IntVariantTwoOutput values.
+// You can construct a concrete instance of `IntVariantTwoInput` via:
+//
+//	IntVariantTwoArgs{...}
+type IntVariantTwoInput interface {
+	pulumi.Input
+
+	ToIntVariantTwoOutput() IntVariantTwoOutput
+	ToIntVariantTwoOutputWithContext(context.Context) IntVariantTwoOutput
+}
+
+type IntVariantTwoArgs struct {
+	Field2 pulumi.StringPtrInput `pulumi:"field2"`
+	Kind   pulumi.IntInput       `pulumi:"kind"`
+}
+
+func (IntVariantTwoArgs) ElementType() reflect.Type {
+	return reflect.TypeOf((*IntVariantTwo)(nil)).Elem()
+}
+
+func (i IntVariantTwoArgs) ToIntVariantTwoOutput() IntVariantTwoOutput {
+	return i.ToIntVariantTwoOutputWithContext(context.Background())
+}
+
+func (i IntVariantTwoArgs) ToIntVariantTwoOutputWithContext(ctx context.Context) IntVariantTwoOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(IntVariantTwoOutput)
+}
+
+func (i IntVariantTwoArgs) ToIntVariantTwoPtrOutput() IntVariantTwoPtrOutput {
+	return i.ToIntVariantTwoPtrOutputWithContext(context.Background())
+}
+
+func (i IntVariantTwoArgs) ToIntVariantTwoPtrOutputWithContext(ctx context.Context) IntVariantTwoPtrOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(IntVariantTwoOutput).ToIntVariantTwoPtrOutputWithContext(ctx)
+}
+
+// IntVariantTwoPtrInput is an input type that accepts IntVariantTwoArgs, IntVariantTwoPtr and IntVariantTwoPtrOutput values.
+// You can construct a concrete instance of `IntVariantTwoPtrInput` via:
+//
+//	        IntVariantTwoArgs{...}
+//
+//	or:
+//
+//	        nil
+type IntVariantTwoPtrInput interface {
+	pulumi.Input
+
+	ToIntVariantTwoPtrOutput() IntVariantTwoPtrOutput
+	ToIntVariantTwoPtrOutputWithContext(context.Context) IntVariantTwoPtrOutput
+}
+
+type intVariantTwoPtrType IntVariantTwoArgs
+
+func IntVariantTwoPtr(v *IntVariantTwoArgs) IntVariantTwoPtrInput {
+	return (*intVariantTwoPtrType)(v)
+}
+
+func (*intVariantTwoPtrType) ElementType() reflect.Type {
+	return reflect.TypeOf((**IntVariantTwo)(nil)).Elem()
+}
+
+func (i *intVariantTwoPtrType) ToIntVariantTwoPtrOutput() IntVariantTwoPtrOutput {
+	return i.ToIntVariantTwoPtrOutputWithContext(context.Background())
+}
+
+func (i *intVariantTwoPtrType) ToIntVariantTwoPtrOutputWithContext(ctx context.Context) IntVariantTwoPtrOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(IntVariantTwoPtrOutput)
+}
+
+type IntVariantTwoOutput struct{ *pulumi.OutputState }
+
+func (IntVariantTwoOutput) ElementType() reflect.Type {
+	return reflect.TypeOf((*IntVariantTwo)(nil)).Elem()
+}
+
+func (o IntVariantTwoOutput) ToIntVariantTwoOutput() IntVariantTwoOutput {
+	return o
+}
+
+func (o IntVariantTwoOutput) ToIntVariantTwoOutputWithContext(ctx context.Context) IntVariantTwoOutput {
+	return o
+}
+
+func (o IntVariantTwoOutput) ToIntVariantTwoPtrOutput() IntVariantTwoPtrOutput {
+	return o.ToIntVariantTwoPtrOutputWithContext(context.Background())
+}
+
+func (o IntVariantTwoOutput) ToIntVariantTwoPtrOutputWithContext(ctx context.Context) IntVariantTwoPtrOutput {
+	return o.ApplyTWithContext(ctx, func(_ context.Context, v IntVariantTwo) *IntVariantTwo {
+		return &v
+	}).(IntVariantTwoPtrOutput)
+}
+
+func (o IntVariantTwoOutput) Field2() pulumi.StringPtrOutput {
+	return o.ApplyT(func(v IntVariantTwo) *string { return v.Field2 }).(pulumi.StringPtrOutput)
+}
+
+func (o IntVariantTwoOutput) Kind() pulumi.IntOutput {
+	return o.ApplyT(func(v IntVariantTwo) int { return v.Kind }).(pulumi.IntOutput)
+}
+
+type IntVariantTwoPtrOutput struct{ *pulumi.OutputState }
+
+func (IntVariantTwoPtrOutput) ElementType() reflect.Type {
+	return reflect.TypeOf((**IntVariantTwo)(nil)).Elem()
+}
+
+func (o IntVariantTwoPtrOutput) ToIntVariantTwoPtrOutput() IntVariantTwoPtrOutput {
+	return o
+}
+
+func (o IntVariantTwoPtrOutput) ToIntVariantTwoPtrOutputWithContext(ctx context.Context) IntVariantTwoPtrOutput {
+	return o
+}
+
+func (o IntVariantTwoPtrOutput) Elem() IntVariantTwoOutput {
+	return o.ApplyT(func(v *IntVariantTwo) IntVariantTwo {
+		if v != nil {
+			return *v
+		}
+		var ret IntVariantTwo
+		return ret
+	}).(IntVariantTwoOutput)
+}
+
+func (o IntVariantTwoPtrOutput) Field2() pulumi.StringPtrOutput {
+	return o.ApplyT(func(v *IntVariantTwo) *string {
+		if v == nil {
+			return nil
+		}
+		return v.Field2
+	}).(pulumi.StringPtrOutput)
+}
+
+func (o IntVariantTwoPtrOutput) Kind() pulumi.IntPtrOutput {
+	return o.ApplyT(func(v *IntVariantTwo) *int {
+		if v == nil {
+			return nil
+		}
+		return &v.Kind
+	}).(pulumi.IntPtrOutput)
+}
+
+type UnmappedVariantOne struct {
+	Field1 *string `pulumi:"field1"`
+	Kind   string  `pulumi:"kind"`
+}
+
+// UnmappedVariantOneInput is an input type that accepts UnmappedVariantOneArgs and UnmappedVariantOneOutput values.
+// You can construct a concrete instance of `UnmappedVariantOneInput` via:
+//
+//	UnmappedVariantOneArgs{...}
+type UnmappedVariantOneInput interface {
+	pulumi.Input
+
+	ToUnmappedVariantOneOutput() UnmappedVariantOneOutput
+	ToUnmappedVariantOneOutputWithContext(context.Context) UnmappedVariantOneOutput
+}
+
+type UnmappedVariantOneArgs struct {
+	Field1 pulumi.StringPtrInput `pulumi:"field1"`
+	Kind   pulumi.StringInput    `pulumi:"kind"`
+}
+
+func (UnmappedVariantOneArgs) ElementType() reflect.Type {
+	return reflect.TypeOf((*UnmappedVariantOne)(nil)).Elem()
+}
+
+func (i UnmappedVariantOneArgs) ToUnmappedVariantOneOutput() UnmappedVariantOneOutput {
+	return i.ToUnmappedVariantOneOutputWithContext(context.Background())
+}
+
+func (i UnmappedVariantOneArgs) ToUnmappedVariantOneOutputWithContext(ctx context.Context) UnmappedVariantOneOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(UnmappedVariantOneOutput)
+}
+
+func (i UnmappedVariantOneArgs) ToUnmappedVariantOnePtrOutput() UnmappedVariantOnePtrOutput {
+	return i.ToUnmappedVariantOnePtrOutputWithContext(context.Background())
+}
+
+func (i UnmappedVariantOneArgs) ToUnmappedVariantOnePtrOutputWithContext(ctx context.Context) UnmappedVariantOnePtrOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(UnmappedVariantOneOutput).ToUnmappedVariantOnePtrOutputWithContext(ctx)
+}
+
+// UnmappedVariantOnePtrInput is an input type that accepts UnmappedVariantOneArgs, UnmappedVariantOnePtr and UnmappedVariantOnePtrOutput values.
+// You can construct a concrete instance of `UnmappedVariantOnePtrInput` via:
+//
+//	        UnmappedVariantOneArgs{...}
+//
+//	or:
+//
+//	        nil
+type UnmappedVariantOnePtrInput interface {
+	pulumi.Input
+
+	ToUnmappedVariantOnePtrOutput() UnmappedVariantOnePtrOutput
+	ToUnmappedVariantOnePtrOutputWithContext(context.Context) UnmappedVariantOnePtrOutput
+}
+
+type unmappedVariantOnePtrType UnmappedVariantOneArgs
+
+func UnmappedVariantOnePtr(v *UnmappedVariantOneArgs) UnmappedVariantOnePtrInput {
+	return (*unmappedVariantOnePtrType)(v)
+}
+
+func (*unmappedVariantOnePtrType) ElementType() reflect.Type {
+	return reflect.TypeOf((**UnmappedVariantOne)(nil)).Elem()
+}
+
+func (i *unmappedVariantOnePtrType) ToUnmappedVariantOnePtrOutput() UnmappedVariantOnePtrOutput {
+	return i.ToUnmappedVariantOnePtrOutputWithContext(context.Background())
+}
+
+func (i *unmappedVariantOnePtrType) ToUnmappedVariantOnePtrOutputWithContext(ctx context.Context) UnmappedVariantOnePtrOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(UnmappedVariantOnePtrOutput)
+}
+
+type UnmappedVariantOneOutput struct{ *pulumi.OutputState }
+
+func (UnmappedVariantOneOutput) ElementType() reflect.Type {
+	return reflect.TypeOf((*UnmappedVariantOne)(nil)).Elem()
+}
+
+func (o UnmappedVariantOneOutput) ToUnmappedVariantOneOutput() UnmappedVariantOneOutput {
+	return o
+}
+
+func (o UnmappedVariantOneOutput) ToUnmappedVariantOneOutputWithContext(ctx context.Context) UnmappedVariantOneOutput {
+	return o
+}
+
+func (o UnmappedVariantOneOutput) ToUnmappedVariantOnePtrOutput() UnmappedVariantOnePtrOutput {
+	return o.ToUnmappedVariantOnePtrOutputWithContext(context.Background())
+}
+
+func (o UnmappedVariantOneOutput) ToUnmappedVariantOnePtrOutputWithContext(ctx context.Context) UnmappedVariantOnePtrOutput {
+	return o.ApplyTWithContext(ctx, func(_ context.Context, v UnmappedVariantOne) *UnmappedVariantOne {
+		return &v
+	}).(UnmappedVariantOnePtrOutput)
+}
+
+func (o UnmappedVariantOneOutput) Field1() pulumi.StringPtrOutput {
+	return o.ApplyT(func(v UnmappedVariantOne) *string { return v.Field1 }).(pulumi.StringPtrOutput)
+}
+
+func (o UnmappedVariantOneOutput) Kind() pulumi.StringOutput {
+	return o.ApplyT(func(v UnmappedVariantOne) string { return v.Kind }).(pulumi.StringOutput)
+}
+
+type UnmappedVariantOnePtrOutput struct{ *pulumi.OutputState }
+
+func (UnmappedVariantOnePtrOutput) ElementType() reflect.Type {
+	return reflect.TypeOf((**UnmappedVariantOne)(nil)).Elem()
+}
+
+func (o UnmappedVariantOnePtrOutput) ToUnmappedVariantOnePtrOutput() UnmappedVariantOnePtrOutput {
+	return o
+}
+
+func (o UnmappedVariantOnePtrOutput) ToUnmappedVariantOnePtrOutputWithContext(ctx context.Context) UnmappedVariantOnePtrOutput {
+	return o
+}
+
+func (o UnmappedVariantOnePtrOutput) Elem() UnmappedVariantOneOutput {
+	return o.ApplyT(func(v *UnmappedVariantOne) UnmappedVariantOne {
+		if v != nil {
+			return *v
+		}
+		var ret UnmappedVariantOne
+		return ret
+	}).(UnmappedVariantOneOutput)
+}
+
+func (o UnmappedVariantOnePtrOutput) Field1() pulumi.StringPtrOutput {
+	return o.ApplyT(func(v *UnmappedVariantOne) *string {
+		if v == nil {
+			return nil
+		}
+		return v.Field1
+	}).(pulumi.StringPtrOutput)
+}
+
+func (o UnmappedVariantOnePtrOutput) Kind() pulumi.StringPtrOutput {
+	return o.ApplyT(func(v *UnmappedVariantOne) *string {
+		if v == nil {
+			return nil
+		}
+		return &v.Kind
+	}).(pulumi.StringPtrOutput)
+}
+
+type UnmappedVariantTwo struct {
+	Field2 *string `pulumi:"field2"`
+	Kind   string  `pulumi:"kind"`
+}
+
+// UnmappedVariantTwoInput is an input type that accepts UnmappedVariantTwoArgs and UnmappedVariantTwoOutput values.
+// You can construct a concrete instance of `UnmappedVariantTwoInput` via:
+//
+//	UnmappedVariantTwoArgs{...}
+type UnmappedVariantTwoInput interface {
+	pulumi.Input
+
+	ToUnmappedVariantTwoOutput() UnmappedVariantTwoOutput
+	ToUnmappedVariantTwoOutputWithContext(context.Context) UnmappedVariantTwoOutput
+}
+
+type UnmappedVariantTwoArgs struct {
+	Field2 pulumi.StringPtrInput `pulumi:"field2"`
+	Kind   pulumi.StringInput    `pulumi:"kind"`
+}
+
+func (UnmappedVariantTwoArgs) ElementType() reflect.Type {
+	return reflect.TypeOf((*UnmappedVariantTwo)(nil)).Elem()
+}
+
+func (i UnmappedVariantTwoArgs) ToUnmappedVariantTwoOutput() UnmappedVariantTwoOutput {
+	return i.ToUnmappedVariantTwoOutputWithContext(context.Background())
+}
+
+func (i UnmappedVariantTwoArgs) ToUnmappedVariantTwoOutputWithContext(ctx context.Context) UnmappedVariantTwoOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(UnmappedVariantTwoOutput)
+}
+
+func (i UnmappedVariantTwoArgs) ToUnmappedVariantTwoPtrOutput() UnmappedVariantTwoPtrOutput {
+	return i.ToUnmappedVariantTwoPtrOutputWithContext(context.Background())
+}
+
+func (i UnmappedVariantTwoArgs) ToUnmappedVariantTwoPtrOutputWithContext(ctx context.Context) UnmappedVariantTwoPtrOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(UnmappedVariantTwoOutput).ToUnmappedVariantTwoPtrOutputWithContext(ctx)
+}
+
+// UnmappedVariantTwoPtrInput is an input type that accepts UnmappedVariantTwoArgs, UnmappedVariantTwoPtr and UnmappedVariantTwoPtrOutput values.
+// You can construct a concrete instance of `UnmappedVariantTwoPtrInput` via:
+//
+//	        UnmappedVariantTwoArgs{...}
+//
+//	or:
+//
+//	        nil
+type UnmappedVariantTwoPtrInput interface {
+	pulumi.Input
+
+	ToUnmappedVariantTwoPtrOutput() UnmappedVariantTwoPtrOutput
+	ToUnmappedVariantTwoPtrOutputWithContext(context.Context) UnmappedVariantTwoPtrOutput
+}
+
+type unmappedVariantTwoPtrType UnmappedVariantTwoArgs
+
+func UnmappedVariantTwoPtr(v *UnmappedVariantTwoArgs) UnmappedVariantTwoPtrInput {
+	return (*unmappedVariantTwoPtrType)(v)
+}
+
+func (*unmappedVariantTwoPtrType) ElementType() reflect.Type {
+	return reflect.TypeOf((**UnmappedVariantTwo)(nil)).Elem()
+}
+
+func (i *unmappedVariantTwoPtrType) ToUnmappedVariantTwoPtrOutput() UnmappedVariantTwoPtrOutput {
+	return i.ToUnmappedVariantTwoPtrOutputWithContext(context.Background())
+}
+
+func (i *unmappedVariantTwoPtrType) ToUnmappedVariantTwoPtrOutputWithContext(ctx context.Context) UnmappedVariantTwoPtrOutput {
+	return pulumi.ToOutputWithContext(ctx, i).(UnmappedVariantTwoPtrOutput)
+}
+
+type UnmappedVariantTwoOutput struct{ *pulumi.OutputState }
+
+func (UnmappedVariantTwoOutput) ElementType() reflect.Type {
+	return reflect.TypeOf((*UnmappedVariantTwo)(nil)).Elem()
+}
+
+func (o UnmappedVariantTwoOutput) ToUnmappedVariantTwoOutput() UnmappedVariantTwoOutput {
+	return o
+}
+
+func (o UnmappedVariantTwoOutput) ToUnmappedVariantTwoOutputWithContext(ctx context.Context) UnmappedVariantTwoOutput {
+	return o
+}
+
+func (o UnmappedVariantTwoOutput) ToUnmappedVariantTwoPtrOutput() UnmappedVariantTwoPtrOutput {
+	return o.ToUnmappedVariantTwoPtrOutputWithContext(context.Background())
+}
+
+func (o UnmappedVariantTwoOutput) ToUnmappedVariantTwoPtrOutputWithContext(ctx context.Context) UnmappedVariantTwoPtrOutput {
+	return o.ApplyTWithContext(ctx, func(_ context.Context, v UnmappedVariantTwo) *UnmappedVariantTwo {
+		return &v
+	}).(UnmappedVariantTwoPtrOutput)
+}
+
+func (o UnmappedVariantTwoOutput) Field2() pulumi.StringPtrOutput {
+	return o.ApplyT(func(v UnmappedVariantTwo) *string { return v.Field2 }).(pulumi.StringPtrOutput)
+}
+
+func (o UnmappedVariantTwoOutput) Kind() pulumi.StringOutput {
+	return o.ApplyT(func(v UnmappedVariantTwo) string { return v.Kind }).(pulumi.StringOutput)
+}
+
+type UnmappedVariantTwoPtrOutput struct{ *pulumi.OutputState }
+
+func (UnmappedVariantTwoPtrOutput) ElementType() reflect.Type {
+	return reflect.TypeOf((**UnmappedVariantTwo)(nil)).Elem()
+}
+
+func (o UnmappedVariantTwoPtrOutput) ToUnmappedVariantTwoPtrOutput() UnmappedVariantTwoPtrOutput {
+	return o
+}
+
+func (o UnmappedVariantTwoPtrOutput) ToUnmappedVariantTwoPtrOutputWithContext(ctx context.Context) UnmappedVariantTwoPtrOutput {
+	return o
+}
+
+func (o UnmappedVariantTwoPtrOutput) Elem() UnmappedVariantTwoOutput {
+	return o.ApplyT(func(v *UnmappedVariantTwo) UnmappedVariantTwo {
+		if v != nil {
+			return *v
+		}
+		var ret UnmappedVariantTwo
+		return ret
+	}).(UnmappedVariantTwoOutput)
+}
+
+func (o UnmappedVariantTwoPtrOutput) Field2() pulumi.StringPtrOutput {
+	return o.ApplyT(func(v *UnmappedVariantTwo) *string {
+		if v == nil {
+			return nil
+		}
+		return v.Field2
+	}).(pulumi.StringPtrOutput)
+}
+
+func (o UnmappedVariantTwoPtrOutput) Kind() pulumi.StringPtrOutput {
+	return o.ApplyT(func(v *UnmappedVariantTwo) *string {
+		if v == nil {
+			return nil
+		}
+		return &v.Kind
+	}).(pulumi.StringPtrOutput)
+}
+
 type VariantOne struct {
 	DiscriminantKind string  `pulumi:"discriminantKind"`
 	Field1           *string `pulumi:"field1"`
@@ -310,10 +1198,34 @@ func (o VariantTwoPtrOutput) Field2() pulumi.StringPtrOutput {
 }
 
 func init() {
+	pulumi.RegisterInputType(reflect.TypeOf((*BoolVariantOneInput)(nil)).Elem(), BoolVariantOneArgs{})
+	pulumi.RegisterInputType(reflect.TypeOf((*BoolVariantOnePtrInput)(nil)).Elem(), BoolVariantOneArgs{})
+	pulumi.RegisterInputType(reflect.TypeOf((*BoolVariantTwoInput)(nil)).Elem(), BoolVariantTwoArgs{})
+	pulumi.RegisterInputType(reflect.TypeOf((*BoolVariantTwoPtrInput)(nil)).Elem(), BoolVariantTwoArgs{})
+	pulumi.RegisterInputType(reflect.TypeOf((*IntVariantOneInput)(nil)).Elem(), IntVariantOneArgs{})
+	pulumi.RegisterInputType(reflect.TypeOf((*IntVariantOnePtrInput)(nil)).Elem(), IntVariantOneArgs{})
+	pulumi.RegisterInputType(reflect.TypeOf((*IntVariantTwoInput)(nil)).Elem(), IntVariantTwoArgs{})
+	pulumi.RegisterInputType(reflect.TypeOf((*IntVariantTwoPtrInput)(nil)).Elem(), IntVariantTwoArgs{})
+	pulumi.RegisterInputType(reflect.TypeOf((*UnmappedVariantOneInput)(nil)).Elem(), UnmappedVariantOneArgs{})
+	pulumi.RegisterInputType(reflect.TypeOf((*UnmappedVariantOnePtrInput)(nil)).Elem(), UnmappedVariantOneArgs{})
+	pulumi.RegisterInputType(reflect.TypeOf((*UnmappedVariantTwoInput)(nil)).Elem(), UnmappedVariantTwoArgs{})
+	pulumi.RegisterInputType(reflect.TypeOf((*UnmappedVariantTwoPtrInput)(nil)).Elem(), UnmappedVariantTwoArgs{})
 	pulumi.RegisterInputType(reflect.TypeOf((*VariantOneInput)(nil)).Elem(), VariantOneArgs{})
 	pulumi.RegisterInputType(reflect.TypeOf((*VariantOnePtrInput)(nil)).Elem(), VariantOneArgs{})
 	pulumi.RegisterInputType(reflect.TypeOf((*VariantTwoInput)(nil)).Elem(), VariantTwoArgs{})
 	pulumi.RegisterInputType(reflect.TypeOf((*VariantTwoPtrInput)(nil)).Elem(), VariantTwoArgs{})
+	pulumi.RegisterOutputType(BoolVariantOneOutput{})
+	pulumi.RegisterOutputType(BoolVariantOnePtrOutput{})
+	pulumi.RegisterOutputType(BoolVariantTwoOutput{})
+	pulumi.RegisterOutputType(BoolVariantTwoPtrOutput{})
+	pulumi.RegisterOutputType(IntVariantOneOutput{})
+	pulumi.RegisterOutputType(IntVariantOnePtrOutput{})
+	pulumi.RegisterOutputType(IntVariantTwoOutput{})
+	pulumi.RegisterOutputType(IntVariantTwoPtrOutput{})
+	pulumi.RegisterOutputType(UnmappedVariantOneOutput{})
+	pulumi.RegisterOutputType(UnmappedVariantOnePtrOutput{})
+	pulumi.RegisterOutputType(UnmappedVariantTwoOutput{})
+	pulumi.RegisterOutputType(UnmappedVariantTwoPtrOutput{})
 	pulumi.RegisterOutputType(VariantOneOutput{})
 	pulumi.RegisterOutputType(VariantOnePtrOutput{})
 	pulumi.RegisterOutputType(VariantTwoOutput{})

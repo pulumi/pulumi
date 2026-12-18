@@ -22,14 +22,23 @@ __all__ = ['ExampleArgs', 'Example']
 class ExampleArgs:
     def __init__(__self__, *,
                  array_of_union_of: pulumi.Input[Optional[Sequence[pulumi.Input[Union['VariantOneArgs', 'VariantTwoArgs']]]]] = None,
-                 union_of: pulumi.Input[Optional[Union['VariantOneArgs', 'VariantTwoArgs']]] = None):
+                 bool_union_of: pulumi.Input[Optional[Union['BoolVariantOneArgs', 'BoolVariantTwoArgs']]] = None,
+                 int_union_of: pulumi.Input[Optional[Union['IntVariantOneArgs', 'IntVariantTwoArgs']]] = None,
+                 union_of: pulumi.Input[Optional[Union['VariantOneArgs', 'VariantTwoArgs']]] = None,
+                 unmapped_union_of: pulumi.Input[Optional[Union['UnmappedVariantOneArgs', 'UnmappedVariantTwoArgs']]] = None):
         """
         The set of arguments for constructing a Example resource.
         """
         if array_of_union_of is not None:
             pulumi.set(__self__, "array_of_union_of", array_of_union_of)
+        if bool_union_of is not None:
+            pulumi.set(__self__, "bool_union_of", bool_union_of)
+        if int_union_of is not None:
+            pulumi.set(__self__, "int_union_of", int_union_of)
         if union_of is not None:
             pulumi.set(__self__, "union_of", union_of)
+        if unmapped_union_of is not None:
+            pulumi.set(__self__, "unmapped_union_of", unmapped_union_of)
 
     @_builtins.property
     @pulumi.getter(name="arrayOfUnionOf")
@@ -41,6 +50,24 @@ class ExampleArgs:
         pulumi.set(self, "array_of_union_of", value)
 
     @_builtins.property
+    @pulumi.getter(name="boolUnionOf")
+    def bool_union_of(self) -> pulumi.Input[Optional[Union['BoolVariantOneArgs', 'BoolVariantTwoArgs']]]:
+        return pulumi.get(self, "bool_union_of")
+
+    @bool_union_of.setter
+    def bool_union_of(self, value: pulumi.Input[Optional[Union['BoolVariantOneArgs', 'BoolVariantTwoArgs']]]):
+        pulumi.set(self, "bool_union_of", value)
+
+    @_builtins.property
+    @pulumi.getter(name="intUnionOf")
+    def int_union_of(self) -> pulumi.Input[Optional[Union['IntVariantOneArgs', 'IntVariantTwoArgs']]]:
+        return pulumi.get(self, "int_union_of")
+
+    @int_union_of.setter
+    def int_union_of(self, value: pulumi.Input[Optional[Union['IntVariantOneArgs', 'IntVariantTwoArgs']]]):
+        pulumi.set(self, "int_union_of", value)
+
+    @_builtins.property
     @pulumi.getter(name="unionOf")
     def union_of(self) -> pulumi.Input[Optional[Union['VariantOneArgs', 'VariantTwoArgs']]]:
         return pulumi.get(self, "union_of")
@@ -48,6 +75,15 @@ class ExampleArgs:
     @union_of.setter
     def union_of(self, value: pulumi.Input[Optional[Union['VariantOneArgs', 'VariantTwoArgs']]]):
         pulumi.set(self, "union_of", value)
+
+    @_builtins.property
+    @pulumi.getter(name="unmappedUnionOf")
+    def unmapped_union_of(self) -> pulumi.Input[Optional[Union['UnmappedVariantOneArgs', 'UnmappedVariantTwoArgs']]]:
+        return pulumi.get(self, "unmapped_union_of")
+
+    @unmapped_union_of.setter
+    def unmapped_union_of(self, value: pulumi.Input[Optional[Union['UnmappedVariantOneArgs', 'UnmappedVariantTwoArgs']]]):
+        pulumi.set(self, "unmapped_union_of", value)
 
 
 @pulumi.type_token("discriminated-union:index:Example")
@@ -57,7 +93,10 @@ class Example(pulumi.CustomResource):
                  resource_name: str,
                  opts: Optional[pulumi.ResourceOptions] = None,
                  array_of_union_of: pulumi.Input[Optional[Sequence[pulumi.Input[Union[Union['VariantOneArgs', 'VariantOneArgsDict', 'outputs.VariantOne'], Union['VariantTwoArgs', 'VariantTwoArgsDict', 'outputs.VariantTwo']]]]]] = None,
+                 bool_union_of: pulumi.Input[Optional[Union[Union['BoolVariantOneArgs', 'BoolVariantOneArgsDict', 'outputs.BoolVariantOne'], Union['BoolVariantTwoArgs', 'BoolVariantTwoArgsDict', 'outputs.BoolVariantTwo']]]] = None,
+                 int_union_of: pulumi.Input[Optional[Union[Union['IntVariantOneArgs', 'IntVariantOneArgsDict', 'outputs.IntVariantOne'], Union['IntVariantTwoArgs', 'IntVariantTwoArgsDict', 'outputs.IntVariantTwo']]]] = None,
                  union_of: pulumi.Input[Optional[Union[Union['VariantOneArgs', 'VariantOneArgsDict', 'outputs.VariantOne'], Union['VariantTwoArgs', 'VariantTwoArgsDict', 'outputs.VariantTwo']]]] = None,
+                 unmapped_union_of: pulumi.Input[Optional[Union[Union['UnmappedVariantOneArgs', 'UnmappedVariantOneArgsDict', 'outputs.UnmappedVariantOne'], Union['UnmappedVariantTwoArgs', 'UnmappedVariantTwoArgsDict', 'outputs.UnmappedVariantTwo']]]] = None,
                  __props__=None):
         """
         Create a Example resource with the given unique name, props, and options.
@@ -90,7 +129,10 @@ class Example(pulumi.CustomResource):
                  resource_name: str,
                  opts: Optional[pulumi.ResourceOptions] = None,
                  array_of_union_of: pulumi.Input[Optional[Sequence[pulumi.Input[Union[Union['VariantOneArgs', 'VariantOneArgsDict', 'outputs.VariantOne'], Union['VariantTwoArgs', 'VariantTwoArgsDict', 'outputs.VariantTwo']]]]]] = None,
+                 bool_union_of: pulumi.Input[Optional[Union[Union['BoolVariantOneArgs', 'BoolVariantOneArgsDict', 'outputs.BoolVariantOne'], Union['BoolVariantTwoArgs', 'BoolVariantTwoArgsDict', 'outputs.BoolVariantTwo']]]] = None,
+                 int_union_of: pulumi.Input[Optional[Union[Union['IntVariantOneArgs', 'IntVariantOneArgsDict', 'outputs.IntVariantOne'], Union['IntVariantTwoArgs', 'IntVariantTwoArgsDict', 'outputs.IntVariantTwo']]]] = None,
                  union_of: pulumi.Input[Optional[Union[Union['VariantOneArgs', 'VariantOneArgsDict', 'outputs.VariantOne'], Union['VariantTwoArgs', 'VariantTwoArgsDict', 'outputs.VariantTwo']]]] = None,
+                 unmapped_union_of: pulumi.Input[Optional[Union[Union['UnmappedVariantOneArgs', 'UnmappedVariantOneArgsDict', 'outputs.UnmappedVariantOne'], Union['UnmappedVariantTwoArgs', 'UnmappedVariantTwoArgsDict', 'outputs.UnmappedVariantTwo']]]] = None,
                  __props__=None):
         opts = pulumi.ResourceOptions.merge(_utilities.get_resource_opts_defaults(), opts)
         if not isinstance(opts, pulumi.ResourceOptions):
@@ -101,7 +143,10 @@ class Example(pulumi.CustomResource):
             __props__ = ExampleArgs.__new__(ExampleArgs)
 
             __props__.__dict__["array_of_union_of"] = array_of_union_of
+            __props__.__dict__["bool_union_of"] = bool_union_of
+            __props__.__dict__["int_union_of"] = int_union_of
             __props__.__dict__["union_of"] = union_of
+            __props__.__dict__["unmapped_union_of"] = unmapped_union_of
         super(Example, __self__).__init__(
             'discriminated-union:index:Example',
             resource_name,
@@ -125,7 +170,10 @@ class Example(pulumi.CustomResource):
         __props__ = ExampleArgs.__new__(ExampleArgs)
 
         __props__.__dict__["array_of_union_of"] = None
+        __props__.__dict__["bool_union_of"] = None
+        __props__.__dict__["int_union_of"] = None
         __props__.__dict__["union_of"] = None
+        __props__.__dict__["unmapped_union_of"] = None
         return Example(resource_name, opts=opts, __props__=__props__)
 
     @staticmethod
@@ -140,7 +188,22 @@ class Example(pulumi.CustomResource):
         return pulumi.get(self, "array_of_union_of")
 
     @_builtins.property
+    @pulumi.getter(name="boolUnionOf")
+    def bool_union_of(self) -> pulumi.Output[Optional[Union['outputs.BoolVariantOne', 'outputs.BoolVariantTwo']]]:
+        return pulumi.get(self, "bool_union_of")
+
+    @_builtins.property
+    @pulumi.getter(name="intUnionOf")
+    def int_union_of(self) -> pulumi.Output[Optional[Union['outputs.IntVariantOne', 'outputs.IntVariantTwo']]]:
+        return pulumi.get(self, "int_union_of")
+
+    @_builtins.property
     @pulumi.getter(name="unionOf")
     def union_of(self) -> pulumi.Output[Optional[Union['outputs.VariantOne', 'outputs.VariantTwo']]]:
         return pulumi.get(self, "union_of")
+
+    @_builtins.property
+    @pulumi.getter(name="unmappedUnionOf")
+    def unmapped_union_of(self) -> pulumi.Output[Optional[Union['outputs.UnmappedVariantOne', 'outputs.UnmappedVariantTwo']]]:
+        return pulumi.get(self, "unmapped_union_of")
 
