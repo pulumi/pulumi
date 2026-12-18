@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -41,6 +42,7 @@ import (
 	hashihclsyntax "github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/hashicorp/hcl/v2/hclwrite"
 
+	"github.com/pulumi/pulumi/pkg/v3/codegen"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/model"
 	hclsyntax "github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/syntax"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/pcl"
@@ -356,10 +358,11 @@ func (host *pclLanguageHost) GetRequiredPackages(
 	packages := slice.Prealloc[*pulumirpc.PackageDependency](len(deps))
 	for _, descriptor := range deps {
 		pkg := &pulumirpc.PackageDependency{
-			Name:    descriptor.Name,
-			Kind:    string(apitype.ResourcePlugin),
-			Server:  descriptor.DownloadURL,
-			Version: "",
+			Name:      descriptor.Name,
+			Kind:      string(apitype.ResourcePlugin),
+			Server:    descriptor.DownloadURL,
+			Version:   "",
+			Checksums: descriptor.Checksums,
 		}
 		if descriptor.Version != nil {
 			pkg.Version = descriptor.Version.String()
@@ -736,6 +739,11 @@ func (host *pclLanguageHost) GeneratePackage(
 		}
 	}
 
+	checksums := req.GetPluginChecksums()
+	if _, err := codegen.PluginVersionForChecksums(baseProviderVersion, nil, checksums); err != nil {
+		return nil, err
+	}
+
 	var version string
 	if pkg.Version != nil {
 		version = "-" + pkg.Version.String()
@@ -759,6 +767,13 @@ func (host *pclLanguageHost) GeneratePackage(
 	}
 	if baseProviderDownloadURL != "" {
 		body.SetAttributeValue("baseProviderDownloadUrl", cty.StringVal(baseProviderDownloadURL))
+	}
+	if len(checksums) > 0 {
+		checksumValues := make(map[string]cty.Value, len(checksums))
+		for platform, digest := range checksums {
+			checksumValues[platform] = cty.StringVal("sha256:" + hex.EncodeToString(digest))
+		}
+		body.SetAttributeValue("baseProviderChecksums", cty.ObjectVal(checksumValues))
 	}
 	if parameterization != nil {
 		paramBlock := body.AppendNewBlock("parameterization", nil)

@@ -23,10 +23,10 @@ import (
 )
 
 func init() {
-	version := semver.Version{Major: 2, Patch: 1}
-	linux := sha256.Sum256([]byte("simple-2.0.1-linux-amd64"))
-	darwin := sha256.Sum256([]byte("simple-2.0.1-darwin-arm64"))
-	windows := sha256.Sum256([]byte("simple-2.0.1-windows-amd64"))
+	version := semver.Version{Major: 3}
+	linux := sha256.Sum256([]byte("simple-" + version.String() + "-linux-amd64"))
+	darwin := sha256.Sum256([]byte("simple-" + version.String() + "-darwin-arm64"))
+	windows := sha256.Sum256([]byte("simple-" + version.String() + "-windows-amd64"))
 	expected := map[string][]byte{
 		"linux-amd64":   linux[:],
 		"darwin-arm64":  darwin[:],

@@ -2401,9 +2401,13 @@ func TestNodeJSProviderPluginChecksums(t *testing.T) {
 			e := ptesting.NewEnvironment(t)
 			t.Cleanup(e.DeleteIfNotFailed)
 			e.SetBackend(e.LocalURL())
-			e.SetEnvVars("PULUMI_IGNORE_AMBIENT_PLUGINS=true")
-			e.SetEnvVars("PULUMI_LANGUAGE_NODEJS_RUN_PATH=" + filepath.Join(coreSDK, "cmd", "run"))
+			e.SetEnvVars(
+				"PULUMI_IGNORE_AMBIENT_PLUGINS=true",
+				"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false",
+				"PULUMI_LANGUAGE_NODEJS_RUN_PATH="+filepath.ToSlash(filepath.Join(coreSDK, "cmd", "run")),
+			)
 			e.WriteTestFile("Pulumi.yaml", "name: plugin-checksums\nruntime: nodejs\n")
+			e.WriteTestFile("package.json", `{"private":true}`)
 			e.WriteTestFile("index.js", fmt.Sprintf(`
 const pulumi = require(%q);
 new pulumi.CustomResource("testprovider:index:Random", "example", { length: 5 });
