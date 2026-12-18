@@ -44,6 +44,11 @@ const (
 	ResourceTypeGCPIAMBinding               = "gcp:iam:binding"
 )
 
+const viewerRole = "roles/viewer"
+
+// writeRoles are the project roles that Pulumi's setup flows offer and that allow writes.
+var writeRoles = []string{"roles/editor", "roles/owner", "roles/admin"}
+
 type Config struct {
 	AccessToken string
 }
@@ -309,6 +314,11 @@ func (c *client) SetupOIDCInfrastructure(
 		Status: rbStatus,
 	})
 
+	if saExisted && role == viewerRole {
+		grants, err := c.existingWriteGrants(ctx, project.ProjectId, saEmail)
+		result.ReportExistingWriteAccess("Service account "+saEmail, grants, err)
+	}
+
 	result.Success = true
 	return result, nil
 }
@@ -391,6 +401,27 @@ func (c *client) bindProjectRole(ctx context.Context, projectID, role, member st
 		}
 	}
 	return "", explainProjectPolicyError(projectID, role, lastErr)
+}
+
+// existingWriteGrants returns the project bindings of a service account whose role is in writeRoles.
+func (c *client) existingWriteGrants(
+	ctx context.Context, projectID, saEmail string,
+) ([]cloudsetup.CloudSetupResource, error) {
+	policy, err := c.crmClient.GetProjectPolicy(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	var grants []cloudsetup.CloudSetupResource
+	for _, role := range writeRoles {
+		if projectBindingExists(policy.Bindings, role, "serviceAccount:"+saEmail) {
+			grants = append(grants, cloudsetup.CloudSetupResource{
+				Type: ResourceTypeGCPIAMBinding,
+				ID:   fmt.Sprintf("%s/%s", saEmail, role),
+				Name: role,
+			})
+		}
+	}
+	return grants, nil
 }
 
 func explainProjectPolicyError(projectID, role string, err error) error {

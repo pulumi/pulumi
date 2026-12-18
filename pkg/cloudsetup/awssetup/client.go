@@ -50,6 +50,12 @@ const (
 	ResourceTypeAWSRolePolicyAttachment = "aws:iam:role-policy-attachment"
 )
 
+// Resource parts of the AWS managed policy ARNs, which are the same in every partition.
+const (
+	readOnlyAccessPolicy      = ":iam::aws:policy/ReadOnlyAccess"
+	administratorAccessPolicy = ":iam::aws:policy/AdministratorAccess"
+)
+
 // AWS IAM throttles per-account at low rates (e.g. CreateOpenIDConnectProvider at ~5 req/sec),
 // which can be exceeded during bulk onboarding flows. Bumping the SDK's default retry budget
 // (3 attempts / 20s max backoff) gives the standard exponential-backoff retryer enough headroom
@@ -106,6 +112,9 @@ type IamClient interface {
 	AttachRolePolicy(
 		ctx context.Context, input *iam.AttachRolePolicyInput, options ...func(*iam.Options),
 	) (*iam.AttachRolePolicyOutput, error)
+	ListAttachedRolePolicies(
+		ctx context.Context, input *iam.ListAttachedRolePoliciesInput, options ...func(*iam.Options),
+	) (*iam.ListAttachedRolePoliciesOutput, error)
 	UpdateAssumeRolePolicy(
 		ctx context.Context, input *iam.UpdateAssumeRolePolicyInput, options ...func(*iam.Options),
 	) (*iam.UpdateAssumeRolePolicyOutput, error)
@@ -469,6 +478,7 @@ func (c *client) SetupOIDCInfrastructure(
 	}
 
 	// Create role
+	roleExisted := false
 	roleArn := fmt.Sprintf("arn:%s:iam::%s:role/%s", partition, accountID, oidcRoleName)
 	_, err = c.iamClient.CreateRole(ctx, &iam.CreateRoleInput{
 		RoleName:                 aws.String(oidcRoleName),
@@ -479,6 +489,7 @@ func (c *client) SetupOIDCInfrastructure(
 	})
 	if err != nil {
 		if isEntityExists(err) {
+			roleExisted = true
 			if _, err := c.iamClient.UpdateAssumeRolePolicy(ctx, &iam.UpdateAssumeRolePolicyInput{
 				RoleName:       aws.String(oidcRoleName),
 				PolicyDocument: aws.String(string(trustPolicyJSON)),
@@ -503,7 +514,7 @@ func (c *client) SetupOIDCInfrastructure(
 		})
 	}
 
-	// Attach AdministratorAccess policy
+	// Attach the requested policy
 	_, err = c.iamClient.AttachRolePolicy(ctx, &iam.AttachRolePolicyInput{
 		RoleName:  aws.String(oidcRoleName),
 		PolicyArn: aws.String(policyArn),
@@ -519,9 +530,42 @@ func (c *client) SetupOIDCInfrastructure(
 		Status: cloudsetup.ResourceStatusCreated,
 	})
 
+	if roleExisted && strings.HasSuffix(policyArn, readOnlyAccessPolicy) {
+		grants, err := c.existingWriteGrants(ctx, oidcRoleName, roleArn)
+		result.ReportExistingWriteAccess("IAM role "+oidcRoleName, grants, err)
+	}
+
 	result.Success = true
 
 	return result, nil
+}
+
+// existingWriteGrants returns the attached policies of a role that Cloud Setup offers and that allow writes.
+func (c *client) existingWriteGrants(
+	ctx context.Context, roleName, roleArn string,
+) ([]cloudsetup.CloudSetupResource, error) {
+	var grants []cloudsetup.CloudSetupResource
+	pager := iam.NewListAttachedRolePoliciesPaginator(c.iamClient, &iam.ListAttachedRolePoliciesInput{
+		RoleName: aws.String(roleName),
+	})
+	for pager.HasMorePages() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, attached := range page.AttachedPolicies {
+			attachedArn := aws.ToString(attached.PolicyArn)
+			if !strings.HasSuffix(attachedArn, administratorAccessPolicy) {
+				continue
+			}
+			grants = append(grants, cloudsetup.CloudSetupResource{
+				Type: ResourceTypeAWSRolePolicyAttachment,
+				ID:   fmt.Sprintf("%s/%s", roleArn, attachedArn),
+				Name: aws.ToString(attached.PolicyName),
+			})
+		}
+	}
+	return grants, nil
 }
 
 // assumeRolePolicy trusts only tokens whose subject names escEnvironmentName, the
