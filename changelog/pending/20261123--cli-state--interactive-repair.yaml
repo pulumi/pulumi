@@ -1,0 +1,4 @@
+component: cli/state
+kind: improvement
+body: "Add interactive mode to `pulumi state repair` for currently unrepairable problems"
+time: 2026-11-23T21:10:00.000000000+02:00
