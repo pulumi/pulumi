@@ -1,0 +1,4 @@
+component: cli/config
+kind: fix
+body: Improve the error for object config values in `Pulumi.yaml` that are not nested under `value`
+time: 2026-12-17T14:38:29.716371+01:00
