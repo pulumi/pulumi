@@ -44,6 +44,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
 func TestRetryPolicy_String(t *testing.T) {
@@ -337,9 +338,20 @@ func lockedTransport(t *testing.T, calls *atomic.Int32) *defaultHTTPClient {
 func TestCall_AccountLocked(t *testing.T) {
 	sink := diag.DefaultSink(io.Discard, io.Discard, diag.FormatOptions{Color: colors.Never})
 	const lockedURL = "https://api.example.com"
+	const otherURL = "https://api.other.example.com"
+
+	storeAccounts := func(t *testing.T, lockedToken string) {
+		ptesting.IsolateCredentials(t)
+		require.NoError(t, workspace.StoreAccount(lockedURL, workspace.Account{
+			AccessToken: lockedToken, Username: "locked-user",
+		}, true))
+		require.NoError(t, workspace.StoreAccount(otherURL, workspace.Account{
+			AccessToken: "other-token", Username: "other-user",
+		}, false))
+	}
 
 	t.Run("surfaces the server's message instead of a login prompt", func(t *testing.T) {
-		ptesting.IsolateCredentials(t)
+		storeAccounts(t, "locked-token")
 
 		var calls atomic.Int32
 		_, _, err := pulumiAPICall(
@@ -355,8 +367,8 @@ func TestCall_AccountLocked(t *testing.T) {
 		assert.True(t, backenderr.IsAuthError(err))
 	})
 
-	t.Run("does not retry or refresh for a locked account", func(t *testing.T) {
-		ptesting.IsolateCredentials(t)
+	t.Run("removes the stored credentials that hold the rejected token", func(t *testing.T) {
+		storeAccounts(t, "locked-token")
 
 		var calls, refreshCalls atomic.Int32
 		rest := &defaultRESTClient{client: lockedTransport(t, &calls)}
@@ -376,9 +388,15 @@ func TestCall_AccountLocked(t *testing.T) {
 		require.ErrorAs(t, err, &lockedErr)
 		assert.Equal(t, int32(1), calls.Load(), "a locked account is not retried")
 		assert.Equal(t, int32(0), refreshCalls.Load(), "a locked account does not spend a refresh grant")
+
+		creds, err := workspace.GetStoredCredentials()
+		require.NoError(t, err)
+		assert.NotContains(t, creds.Accounts, lockedURL)
+		assert.Empty(t, creds.Current)
+		assert.Contains(t, creds.Accounts, otherURL, "other backends stay logged in")
 	})
 
-	t.Run("returns the locked error when a refresh grant is refused for a locked account", func(t *testing.T) {
+	t.Run("a refresh grant refused for a locked account removes the stored credentials", func(t *testing.T) {
 		ptesting.IsolateCredentials(t)
 
 		var apiCalls atomic.Int32
@@ -397,6 +415,13 @@ func TestCall_AccountLocked(t *testing.T) {
 		}))
 		defer srv.Close()
 
+		require.NoError(t, workspace.StoreAccount(srv.URL, workspace.Account{
+			AccessToken: "expired-token", RefreshToken: "rt", Username: "locked-user",
+		}, true))
+		require.NoError(t, workspace.StoreAccount(otherURL, workspace.Account{
+			AccessToken: "other-token", Username: "other-user",
+		}, false))
+
 		var writebacks atomic.Int32
 		pc := NewClient(srv.URL, "expired-token", true, nil)
 		pc.WithRefresh("rt", func(string, time.Time, string) error {
@@ -411,6 +436,144 @@ func TestCall_AccountLocked(t *testing.T) {
 		assert.Equal(t, "Your account is locked. Please contact support.", err.Error())
 		assert.Equal(t, int32(1), apiCalls.Load(), "the request is not retried")
 		assert.Equal(t, int32(0), writebacks.Load())
+
+		creds, err := workspace.GetStoredCredentials()
+		require.NoError(t, err)
+		assert.NotContains(t, creds.Accounts, srv.URL)
+		assert.Empty(t, creds.Current)
+		assert.Contains(t, creds.Accounts, otherURL, "other backends stay logged in")
+	})
+
+	retryWritebacks := map[string]func(at string, _ time.Time, rt string) error{
+		"the stored refreshed credentials": func(at string, _ time.Time, rt string) error {
+			return workspace.StoreAccount(lockedURL, workspace.Account{
+				AccessToken: at, RefreshToken: rt, Username: "locked-user",
+			}, true)
+		},
+		"stored credentials refreshed only in memory": func(string, time.Time, string) error { return nil },
+	}
+	for name, writeback := range retryWritebacks {
+		t.Run("a retry rejected as locked after a refresh removes "+name, func(t *testing.T) {
+			storeAccounts(t, "stale-token")
+
+			unauthorized, err := json.Marshal(apitype.ErrorResponse{Code: 401, Message: "Unauthorized"})
+			require.NoError(t, err)
+			var calls, lockedCalls atomic.Int32
+			locked := lockedTransport(t, &lockedCalls)
+			rest := &defaultRESTClient{client: &defaultHTTPClient{
+				client: &http.Client{Transport: &errorTransport{
+					roundTripFunc: func(req *http.Request) (*http.Response, error) {
+						if calls.Add(1) == 1 {
+							return &http.Response{
+								StatusCode: 401, Status: "401 Unauthorized",
+								Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(unauthorized)),
+							}, nil
+						}
+						return locked.client.Transport.RoundTrip(req)
+					},
+				}},
+			}}
+
+			var refreshCalls atomic.Int32
+			tok := &refreshableAPIAccessToken{
+				accessToken:  "stale-token",
+				refreshToken: "rt",
+				refresh: func(context.Context, string) (string, time.Time, string, error) {
+					refreshCalls.Add(1)
+					return "fresh-token", time.Time{}, "rt", nil
+				},
+				writeback: writeback,
+			}
+
+			err = rest.Call(t.Context(), sink, lockedURL, "GET", "/api/user", nil, nil, nil, tok, httpCallOptions{})
+
+			var lockedErr backenderr.AccountLockedError
+			require.ErrorAs(t, err, &lockedErr)
+			assert.Equal(t, int32(2), calls.Load())
+			assert.Equal(t, int32(1), refreshCalls.Load())
+
+			creds, err := workspace.GetStoredCredentials()
+			require.NoError(t, err)
+			assert.NotContains(t, creds.Accounts, lockedURL)
+			assert.Empty(t, creds.Current)
+			assert.Contains(t, creds.Accounts, otherURL, "other backends stay logged in")
+		})
+	}
+
+	t.Run("removes shared agent credentials that hold the rejected token", func(t *testing.T) {
+		ptesting.IsolateCredentials(t)
+		t.Setenv("PULUMI_TEST_ALLOW_AGENT_FALLBACK", "true")
+		t.Setenv("CODEX_SANDBOX", "1")
+		require.NoError(t, workspace.StoreAgentAccount(lockedURL, workspace.Account{
+			AccessToken: "agent-token", Username: "locked-agent",
+		}, true))
+
+		var calls atomic.Int32
+		rest := &defaultRESTClient{client: lockedTransport(t, &calls)}
+		err := rest.Call(t.Context(), sink, lockedURL, "GET", "/api/user", nil, nil, nil,
+			apiAccessToken("agent-token"), httpCallOptions{})
+
+		var lockedErr backenderr.AccountLockedError
+		require.ErrorAs(t, err, &lockedErr)
+
+		account, err := workspace.GetAgentAccount(lockedURL)
+		require.NoError(t, err)
+		assert.False(t, account.HasCredential())
+	})
+
+	t.Run("keeps stored credentials that hold a different token", func(t *testing.T) {
+		storeAccounts(t, "stored-token")
+
+		var calls atomic.Int32
+		rest := &defaultRESTClient{client: lockedTransport(t, &calls)}
+		err := rest.Call(t.Context(), sink, lockedURL, "GET", "/api/user", nil, nil, nil,
+			apiAccessToken("env-token"), httpCallOptions{})
+
+		var lockedErr backenderr.AccountLockedError
+		require.ErrorAs(t, err, &lockedErr)
+
+		account, err := workspace.GetAccount(lockedURL)
+		require.NoError(t, err)
+		assert.Equal(t, "stored-token", account.AccessToken)
+	})
+
+	t.Run("keeps stored credentials on a 401 without the account_locked marker", func(t *testing.T) {
+		storeAccounts(t, "locked-token")
+
+		body, err := json.Marshal(apitype.ErrorResponse{Code: 401, Message: "Unauthorized"})
+		require.NoError(t, err)
+		rest := &defaultRESTClient{client: &defaultHTTPClient{
+			client: &http.Client{Transport: &errorTransport{
+				roundTripFunc: func(req *http.Request) (*http.Response, error) {
+					return &http.Response{
+						StatusCode: 401, Status: "401 Unauthorized",
+						Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(body)),
+					}, nil
+				},
+			}},
+		}}
+		err = rest.Call(t.Context(), sink, lockedURL, "GET", "/api/user", nil, nil, nil,
+			apiAccessToken("locked-token"), httpCallOptions{})
+
+		require.ErrorIs(t, err, backenderr.LoginRequiredError{})
+		account, err := workspace.GetAccount(lockedURL)
+		require.NoError(t, err)
+		assert.Equal(t, "locked-token", account.AccessToken)
+	})
+
+	t.Run("keeps stored credentials when an update token is rejected as locked", func(t *testing.T) {
+		storeAccounts(t, "locked-token")
+
+		var calls atomic.Int32
+		rest := &defaultRESTClient{client: lockedTransport(t, &calls)}
+		err := rest.Call(t.Context(), sink, lockedURL, "POST", "/api/stacks/o/p/s/update/u/events", nil, nil, nil,
+			updateAccessToken(updateTokenStaticSource("locked-token")), httpCallOptions{})
+
+		var lockedErr backenderr.AccountLockedError
+		require.ErrorAs(t, err, &lockedErr)
+		account, err := workspace.GetAccount(lockedURL)
+		require.NoError(t, err)
+		assert.Equal(t, "locked-token", account.AccessToken)
 	})
 }
 
