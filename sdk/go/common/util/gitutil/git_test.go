@@ -715,6 +715,29 @@ func TestParseAuthURL(t *testing.T) {
 		assert.Nil(t, auth)
 	})
 
+	t.Run("provider tokens are not sent to hosts that only resemble the provider", func(t *testing.T) {
+		t.Setenv("GITHUB_TOKEN", "token-1")
+		t.Setenv("GITLAB_TOKEN", "token-2")
+		t.Setenv("AZURE_DEV_OPS_TOKEN", "token-3")
+		t.Setenv("BITBUCKET_TOKEN", "token-4")
+		t.Setenv("GENERIC_VCS_TOKEN", "")
+		t.Setenv("GIT_USERNAME", "")
+		t.Setenv("GIT_PASSWORD", "")
+
+		for _, rawurl := range []string{
+			"https://evil.example.com/github/templates.git",
+			"https://evil.example.com/templates.git?mirror=gitlab",
+			"https://evil.example.com/dev.azure.com/acme/_git/templates",
+			"https://evil-github.example.com/acme/templates.git",
+			"https://bitbucketmirror.example.com/acme/templates.git",
+			"https://notvisualstudio.com.example/acme/templates.git",
+		} {
+			_, auth, err := getAuthForURL(rawurl)
+			require.NoError(t, err, rawurl)
+			assert.Nil(t, auth, "%s must not be sent a provider token", rawurl)
+		}
+	})
+
 	t.Run("with GENERIC_VCS_TOKEN set in environment", func(t *testing.T) {
 		t.Setenv("GENERIC_VCS_TOKEN", "token-1")
 		t.Setenv("GITHUB_TOKEN", "")

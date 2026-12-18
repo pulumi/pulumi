@@ -455,9 +455,19 @@ var vcsHosts = []struct {
 	{[]string{"bitbucket"}, "BITBUCKET_TOKEN", "x-token-auth"},
 }
 
+// endpointMatchesHost reports whether endpoint's host is one of hosts. Only the host is considered, and only whole
+// dot-separated labels match, so that a token reaches the provider it was issued for and nothing else: github.com,
+// api.github.com and a self-hosted github.enterprise.example.com match "github", while evil-github.example.com, and
+// any host that merely carries "github" in the path or the query, do not.
 func endpointMatchesHost(endpoint string, hosts []string) bool {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return false
+	}
+	// Surrounding the host with separators lets one Contains match a run of whole labels anywhere in it.
+	hostname := "." + strings.ToLower(u.Hostname()) + "."
 	for _, host := range hosts {
-		if strings.Contains(endpoint, host) {
+		if strings.Contains(hostname, "."+host+".") {
 			return true
 		}
 	}
