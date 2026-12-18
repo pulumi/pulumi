@@ -22,7 +22,7 @@
             "cwd": "sdk/nodejs/cmd/pulumi-language-nodejs",
             "args": [
                 "-test.run",
-                "TestLanguage/.*/${input:testName}"
+                "${input:testName}"
             ]
         },
 
@@ -37,7 +37,7 @@
             "cwd": "sdk/python/cmd/pulumi-language-python",
             "args": [
                 "-test.run",
-                "TestLanguage/.*/${input:testName}"
+                "${input:testName}"
             ]
         },
 
@@ -52,7 +52,7 @@
             "cwd": "sdk/go/pulumi-language-go",
             "args": [
                 "-test.run",
-                "TestLanguage/.*/${input:testName}"
+                "${input:testName}"
             ]
         },
 
