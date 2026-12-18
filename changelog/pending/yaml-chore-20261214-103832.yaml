@@ -1,0 +1,4 @@
+component: yaml
+kind: chore
+body: Upgrade yaml to v1.41.0
+time: 2026-12-14T10:38:32.5835161Z

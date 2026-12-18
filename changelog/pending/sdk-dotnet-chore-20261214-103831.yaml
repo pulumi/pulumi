@@ -1,0 +1,4 @@
+component: sdk/dotnet
+kind: chore
+body: Upgrade dotnet to v3.122.0
+time: 2026-12-14T10:38:31.352424521Z
