@@ -354,6 +354,10 @@ func (a *API) About(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -433,6 +437,10 @@ func (a *API) AboutEnv(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -510,6 +518,10 @@ func (a *API) Agent(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -573,6 +585,10 @@ func (a *API) AgentAutomation(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -663,6 +679,10 @@ func (a *API) AgentAutomationEdit(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -775,6 +795,10 @@ func (a *API) AgentAutomationGet(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -862,6 +886,10 @@ func (a *API) AgentAutomationList(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -956,6 +984,10 @@ func (a *API) AgentAutomationNew(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -1065,6 +1097,10 @@ func (a *API) AgentAutomationRemove(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -1185,6 +1221,10 @@ func (a *API) AgentEdit(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -1279,6 +1319,10 @@ func (a *API) AgentGet(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -1361,6 +1405,10 @@ func (a *API) AgentList(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -1470,6 +1518,10 @@ func (a *API) AgentNew(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -1570,6 +1622,10 @@ func (a *API) AgentRemove(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -1646,6 +1702,10 @@ func (a *API) AgentTask(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -1720,6 +1780,10 @@ func (a *API) AgentTaskCancel(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -1808,6 +1872,10 @@ func (a *API) AgentTaskGet(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -1910,6 +1978,10 @@ func (a *API) AgentTaskList(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -1993,6 +2065,10 @@ func (a *API) AgentTaskNew(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -2086,6 +2162,10 @@ func (a *API) AgentTaskReply(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -2198,6 +2278,10 @@ func (a *API) Api(
 
 	if o.Method != "" {
 		final = append(final, "--method", fmt.Sprint(o.Method))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -2328,6 +2412,10 @@ func (a *API) ApiDescribe(
 
 	if o.Method != "" {
 		final = append(final, "--method", fmt.Sprint(o.Method))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -2478,6 +2566,10 @@ func (a *API) ApiList(
 		final = append(final, "--method", fmt.Sprint(o.Method))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -2565,6 +2657,10 @@ func (a *API) Cancel(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -2655,6 +2751,10 @@ func (a *API) Config(
 		final = append(final, "--open")
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -2742,6 +2842,10 @@ func (a *API) ConfigCopy(
 
 	if o.Open {
 		final = append(final, "--open")
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -2843,6 +2947,10 @@ func (a *API) ConfigEnvAdd(
 
 	if o.Open {
 		final = append(final, "--open")
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -2949,6 +3057,10 @@ func (a *API) ConfigEnvInit(
 		final = append(final, "--open")
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -3032,6 +3144,10 @@ func (a *API) ConfigEnvList(
 
 	if o.Open {
 		final = append(final, "--open")
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -3118,6 +3234,10 @@ func (a *API) ConfigEnvRemove(
 
 	if o.Open {
 		final = append(final, "--open")
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -3218,6 +3338,10 @@ func (a *API) ConfigGet(
 		final = append(final, "--open")
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -3314,6 +3438,10 @@ func (a *API) ConfigRefresh(
 		final = append(final, "--open")
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -3401,6 +3529,10 @@ func (a *API) ConfigRemove(
 
 	if o.Open {
 		final = append(final, "--open")
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -3502,6 +3634,10 @@ func (a *API) ConfigRemoveAll(
 
 	if o.Open {
 		final = append(final, "--open")
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -3614,6 +3750,10 @@ func (a *API) ConfigSet(
 
 	if o.Open {
 		final = append(final, "--open")
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -3751,6 +3891,10 @@ func (a *API) ConfigSetAll(
 		final = append(final, "--open")
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -3869,6 +4013,10 @@ func (a *API) Convert(
 		final = append(final, "--name", fmt.Sprint(o.Name))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -3949,6 +4097,10 @@ func (a *API) Delivery(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -4102,6 +4254,10 @@ func (a *API) DeliveryRegister(
 
 	if o.NeoTaskOnFailure {
 		final = append(final, "--neo-task-on-failure")
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -4285,6 +4441,10 @@ func (a *API) Deployment(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -4362,6 +4522,10 @@ func (a *API) DeploymentCancel(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -4452,6 +4616,10 @@ func (a *API) DeploymentGet(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -4552,6 +4720,10 @@ func (a *API) DeploymentList(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -4658,6 +4830,10 @@ func (a *API) DeploymentLog(
 
 	if o.Offset != 0 {
 		final = append(final, "--offset", fmt.Sprint(o.Offset))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -4807,6 +4983,10 @@ func (a *API) DeploymentRun(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -4902,6 +5082,10 @@ func (a *API) DeploymentSettings(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -4969,6 +5153,10 @@ func (a *API) DeploymentSettingsDestroy(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -5180,6 +5368,10 @@ func (a *API) DeploymentSettingsEdit(
 		final = append(final, "--oidc-gcp-workload-pool-id", fmt.Sprint(o.OidcGcpWorkloadPoolId))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -5341,6 +5533,10 @@ func (a *API) DeploymentSettingsGet(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -5487,6 +5683,10 @@ func (a *API) Destroy(
 
 	if o.Neo {
 		final = append(final, "--neo")
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -5636,6 +5836,10 @@ func (a *API) Do(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -5721,6 +5925,10 @@ func (a *API) DoShowResources(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -5822,6 +6030,10 @@ func (a *API) EnvApprovalApply(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -5912,6 +6124,10 @@ func (a *API) EnvApprovalApprove(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -5994,6 +6210,10 @@ func (a *API) EnvApprovalClose(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -6074,6 +6294,10 @@ func (a *API) EnvApprovalComment(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -6150,6 +6374,10 @@ func (a *API) EnvApprovalDiff(
 
 	if o.Organization != "" {
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -6235,6 +6463,10 @@ func (a *API) EnvApprovalGet(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -6313,6 +6545,10 @@ func (a *API) EnvApprovalList(
 
 	if o.Organization != "" {
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -6399,6 +6635,10 @@ func (a *API) EnvApprovalLog(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -6481,6 +6721,10 @@ func (a *API) EnvApprovalRebase(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -6557,6 +6801,10 @@ func (a *API) EnvApprovalUnapprove(
 
 	if o.Organization != "" {
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -6644,6 +6892,10 @@ func (a *API) EnvChangeRequestApply(
 
 	if o.Organization != "" {
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -6736,6 +6988,10 @@ func (a *API) EnvChangeRequestApprove(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -6818,6 +7074,10 @@ func (a *API) EnvChangeRequestClose(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -6898,6 +7158,10 @@ func (a *API) EnvChangeRequestComment(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -6974,6 +7238,10 @@ func (a *API) EnvChangeRequestDiff(
 
 	if o.Organization != "" {
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -7059,6 +7327,10 @@ func (a *API) EnvChangeRequestGet(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -7137,6 +7409,10 @@ func (a *API) EnvChangeRequestList(
 
 	if o.Organization != "" {
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -7223,6 +7499,10 @@ func (a *API) EnvChangeRequestLog(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -7305,6 +7585,10 @@ func (a *API) EnvChangeRequestRebase(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -7383,6 +7667,10 @@ func (a *API) EnvChangeRequestUnapprove(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -7456,6 +7744,10 @@ func (a *API) EnvClone(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -7555,6 +7847,10 @@ func (a *API) EnvDiff(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -7657,6 +7953,10 @@ func (a *API) EnvEdit(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -7742,6 +8042,10 @@ func (a *API) EnvGet(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -7833,6 +8137,10 @@ func (a *API) EnvInit(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -7910,6 +8218,10 @@ func (a *API) EnvList(
 
 	if o.Organization != "" {
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -8002,6 +8314,10 @@ func (a *API) EnvOpen(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -8084,6 +8400,10 @@ func (a *API) EnvOpenRequest(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -8183,6 +8503,10 @@ func (a *API) EnvProviderAwsLoginOidc(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -8291,6 +8615,10 @@ func (a *API) EnvProviderAwsLoginStatic(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -8392,6 +8720,10 @@ func (a *API) EnvProviderAzureLoginOidc(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -8496,6 +8828,10 @@ func (a *API) EnvProviderAzureLoginStatic(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -8594,6 +8930,10 @@ func (a *API) EnvProviderGcpLoginOidc(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -8716,6 +9056,10 @@ func (a *API) EnvProviderGcpLoginStatic(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -8829,6 +9173,10 @@ func (a *API) EnvReferrerList(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -8906,6 +9254,10 @@ func (a *API) EnvRemove(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -8977,6 +9329,10 @@ func (a *API) EnvRotate(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -9080,6 +9436,10 @@ func (a *API) EnvRun(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -9165,6 +9525,10 @@ func (a *API) EnvScheduleEdit(
 		final = append(final, "--once", fmt.Sprint(o.Once))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -9238,6 +9602,10 @@ func (a *API) EnvScheduleGet(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -9323,6 +9691,10 @@ func (a *API) EnvScheduleHistory(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -9404,6 +9776,10 @@ func (a *API) EnvScheduleList(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -9496,6 +9872,10 @@ func (a *API) EnvScheduleNew(
 		final = append(final, "--once", fmt.Sprint(o.Once))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -9570,6 +9950,10 @@ func (a *API) EnvScheduleRemove(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -9655,6 +10039,10 @@ func (a *API) EnvSet(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -9753,6 +10141,10 @@ func (a *API) EnvSettingsGet(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -9828,6 +10220,10 @@ func (a *API) EnvSettingsSet(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -9941,6 +10337,10 @@ func (a *API) EnvSetupAws(
 
 	if o.Organization != "" {
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -10072,6 +10472,10 @@ func (a *API) EnvSetupAzure(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -10182,6 +10586,10 @@ func (a *API) EnvSetupGcp(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -10263,6 +10671,10 @@ func (a *API) EnvTag(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -10342,6 +10754,10 @@ func (a *API) EnvTagGet(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -10419,6 +10835,10 @@ func (a *API) EnvTagList(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -10502,6 +10922,10 @@ func (a *API) EnvTagMove(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -10579,6 +11003,10 @@ func (a *API) EnvTagRemove(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -10650,6 +11078,10 @@ func (a *API) EnvVersion(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -10730,6 +11162,10 @@ func (a *API) EnvVersionHistory(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -10819,6 +11255,10 @@ func (a *API) EnvVersionRetract(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -10914,6 +11354,10 @@ func (a *API) EnvVersionRollback(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -10989,6 +11433,10 @@ func (a *API) EnvVersionTag(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -11068,6 +11516,10 @@ func (a *API) EnvVersionTagList(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -11151,6 +11603,10 @@ func (a *API) EnvVersionTagRemove(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -11232,6 +11688,10 @@ func (a *API) EnvWebhookDeliveryList(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -11358,6 +11818,10 @@ func (a *API) EnvWebhookEdit(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -11453,6 +11917,10 @@ func (a *API) EnvWebhookGet(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -11530,6 +11998,10 @@ func (a *API) EnvWebhookList(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -11638,6 +12110,10 @@ func (a *API) EnvWebhookNew(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -11720,6 +12196,10 @@ func (a *API) EnvWebhookPing(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -11791,6 +12271,10 @@ func (a *API) EnvWebhookRemove(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -11963,6 +12447,10 @@ func (a *API) Import(
 		final = append(final, "--message", fmt.Sprint(o.Message))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -12089,6 +12577,10 @@ func (a *API) Insights(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -12152,6 +12644,10 @@ func (a *API) InsightsAccount(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -12242,6 +12738,10 @@ func (a *API) InsightsAccountList(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -12337,6 +12837,10 @@ func (a *API) InsightsAccountNew(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -12441,6 +12945,10 @@ func (a *API) InsightsAccountScan(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -12542,6 +13050,10 @@ func (a *API) InsightsAccountScanGet(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -12660,6 +13172,10 @@ func (a *API) InsightsAccountScanList(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -12783,6 +13299,10 @@ func (a *API) InsightsAccountScanLog(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -12868,6 +13388,10 @@ func (a *API) InsightsResource(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -12950,6 +13474,10 @@ func (a *API) InsightsResourceGet(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -13055,6 +13583,10 @@ func (a *API) InsightsResourceSearch(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -13152,6 +13684,10 @@ func (a *API) Install(
 
 	if o.NoPlugins {
 		final = append(final, "--no-plugins")
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -13319,6 +13855,10 @@ func (a *API) Login(
 		final = append(final, "--oidc-user", fmt.Sprint(o.OidcUser))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -13435,6 +13975,10 @@ func (a *API) Logout(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -13520,6 +14064,10 @@ func (a *API) LogsDecrypt(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -13596,6 +14144,10 @@ func (a *API) LogsList(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -13690,6 +14242,10 @@ func (a *API) LogsRemove(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -13778,6 +14334,10 @@ func (a *API) LogsShare(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -13949,6 +14509,10 @@ func (a *API) New(
 		final = append(final, "--offline")
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -14047,6 +14611,10 @@ func (a *API) Org(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -14110,6 +14678,10 @@ func (a *API) OrgAuditLog(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -14208,6 +14780,10 @@ func (a *API) OrgAuditLogExport(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -14314,6 +14890,10 @@ func (a *API) OrgAuditLogList(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -14391,6 +14971,10 @@ func (a *API) OrgGetDefault(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -14484,6 +15068,10 @@ func (a *API) OrgInvite(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -14560,6 +15148,10 @@ func (a *API) OrgMember(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -14650,6 +15242,10 @@ func (a *API) OrgMemberEdit(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -14750,6 +15346,10 @@ func (a *API) OrgMemberList(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -14831,6 +15431,10 @@ func (a *API) OrgMemberRemove(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -14901,6 +15505,10 @@ func (a *API) OrgRole(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -14982,6 +15590,10 @@ func (a *API) OrgRoleAssign(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -15084,6 +15696,10 @@ func (a *API) OrgRoleEdit(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -15166,6 +15782,10 @@ func (a *API) OrgRoleList(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -15255,6 +15875,10 @@ func (a *API) OrgRoleNew(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -15358,6 +15982,10 @@ func (a *API) OrgRoleRemove(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -15438,6 +16066,10 @@ func (a *API) OrgSearch(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -15525,6 +16157,10 @@ func (a *API) OrgSearchAI(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -15605,6 +16241,10 @@ func (a *API) OrgSetDefault(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -15690,6 +16330,10 @@ func (a *API) OrgStartTrial(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -15753,6 +16397,10 @@ func (a *API) OrgUsage(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -15847,6 +16495,10 @@ func (a *API) OrgUsageGet(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -15912,6 +16564,10 @@ func (a *API) OrgWebhook(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -15975,6 +16631,10 @@ func (a *API) OrgWebhookDelivery(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -16053,6 +16713,10 @@ func (a *API) OrgWebhookDeliveryList(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -16161,6 +16825,10 @@ func (a *API) OrgWebhookEdit(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -16274,6 +16942,10 @@ func (a *API) OrgWebhookList(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -16376,6 +17048,10 @@ func (a *API) OrgWebhookNew(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -16460,6 +17136,10 @@ func (a *API) OrgWebhookPing(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -16547,6 +17227,10 @@ func (a *API) OrgWebhookRemove(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -16682,6 +17366,10 @@ func (a *API) PackageAdd(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -16778,6 +17466,10 @@ func (a *API) PackageGenSdk(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -16883,6 +17575,10 @@ func (a *API) PackageGetMapping(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -16979,6 +17675,10 @@ func (a *API) PackageGetSchema(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -17078,6 +17778,10 @@ func (a *API) PackageInfo(
 
 	if o.Module != "" {
 		final = append(final, "--module", fmt.Sprint(o.Module))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -17200,6 +17904,10 @@ func (a *API) PackageNew(
 		final = append(final, "--offline")
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -17276,6 +17984,10 @@ func (a *API) PackagePackSdk(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -17375,6 +18087,10 @@ func (a *API) PackagePublish(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -17467,6 +18183,10 @@ func (a *API) PackagePublishSdk(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -17563,6 +18283,10 @@ func (a *API) PackageRemove(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -17681,6 +18405,10 @@ func (a *API) PluginInstall(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -17794,6 +18522,10 @@ func (a *API) PluginList(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -17884,6 +18616,10 @@ func (a *API) PluginRemove(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -17972,6 +18708,10 @@ func (a *API) PluginRun(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -18073,6 +18813,10 @@ func (a *API) PolicyAnalyze(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -18148,6 +18892,10 @@ func (a *API) PolicyCompliance(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -18238,6 +18986,10 @@ func (a *API) PolicyComplianceList(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -18311,6 +19063,10 @@ func (a *API) PolicyDisable(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -18410,6 +19166,10 @@ func (a *API) PolicyEnable(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -18487,6 +19247,10 @@ func (a *API) PolicyException(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -18550,6 +19314,10 @@ func (a *API) PolicyExceptionApproval(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -18639,6 +19407,10 @@ func (a *API) PolicyExceptionApprovalApprove(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -18726,6 +19498,10 @@ func (a *API) PolicyExceptionApprovalClose(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -18807,6 +19583,10 @@ func (a *API) PolicyExceptionApprovalComment(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -18892,6 +19672,10 @@ func (a *API) PolicyExceptionApprovalGet(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -18975,6 +19759,10 @@ func (a *API) PolicyExceptionApprovalList(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -19054,6 +19842,10 @@ func (a *API) PolicyExceptionApprovalLog(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -19131,6 +19923,10 @@ func (a *API) PolicyExceptionApprovalUnapprove(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -19220,6 +20016,10 @@ func (a *API) PolicyExceptionGet(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -19305,6 +20105,10 @@ func (a *API) PolicyExceptionList(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -19444,6 +20248,10 @@ func (a *API) PolicyExceptionNew(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -19557,6 +20365,10 @@ func (a *API) PolicyExceptionRemove(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -19642,6 +20454,10 @@ func (a *API) PolicyGet(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -19778,6 +20594,10 @@ func (a *API) PolicyGroupEdit(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -19907,6 +20727,10 @@ func (a *API) PolicyGroupGet(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -19998,6 +20822,10 @@ func (a *API) PolicyGroupList(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -20131,6 +20959,10 @@ func (a *API) PolicyGroupNew(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -20225,6 +21057,10 @@ func (a *API) PolicyGroupRemove(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -20301,6 +21137,10 @@ func (a *API) PolicyInstall(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -20368,6 +21208,10 @@ func (a *API) PolicyIssue(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -20457,6 +21301,10 @@ func (a *API) PolicyIssueEdit(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -20573,6 +21421,10 @@ func (a *API) PolicyIssueExport(
 
 	if o.Org != "" {
 		final = append(final, "--org", fmt.Sprint(o.Org))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -20694,6 +21546,10 @@ func (a *API) PolicyIssueGet(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -20807,6 +21663,10 @@ func (a *API) PolicyIssueList(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -20913,6 +21773,10 @@ func (a *API) PolicyList(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -21013,6 +21877,10 @@ func (a *API) PolicyNew(
 		final = append(final, "--offline")
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -21105,6 +21973,10 @@ func (a *API) PolicyPublish(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -21192,6 +22064,10 @@ func (a *API) PolicyRemove(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -21276,6 +22152,10 @@ func (a *API) PolicyValidateConfig(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -21435,6 +22315,10 @@ func (a *API) Preview(
 
 	if o.NeoTaskOnFailure {
 		final = append(final, "--neo-task-on-failure")
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -21616,6 +22500,10 @@ func (a *API) ProjectList(
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -21770,6 +22658,10 @@ func (a *API) ProjectNew(
 
 	if o.Offline {
 		final = append(final, "--offline")
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -21952,6 +22844,10 @@ func (a *API) Refresh(
 		final = append(final, "--neo")
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -22100,6 +22996,10 @@ func (a *API) SchemaCheck(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -22184,6 +23084,10 @@ func (a *API) SkillGet(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -22263,6 +23167,10 @@ func (a *API) SkillInstall(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -22347,6 +23255,10 @@ func (a *API) SkillList(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -22412,6 +23324,10 @@ func (a *API) Stack(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -22514,6 +23430,10 @@ func (a *API) StackChangeSecretsProvider(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -22604,6 +23524,10 @@ func (a *API) StackDrift(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -22710,6 +23634,10 @@ func (a *API) StackDriftList(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -22800,6 +23728,10 @@ func (a *API) StackDriftStatus(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -22898,6 +23830,10 @@ func (a *API) StackExport(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -22994,6 +23930,10 @@ func (a *API) StackGet(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -23102,6 +24042,10 @@ func (a *API) StackGraph(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -23240,6 +24184,10 @@ func (a *API) StackHistoryEvents(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -23366,6 +24314,10 @@ func (a *API) StackImport(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -23473,6 +24425,10 @@ func (a *API) StackList(
 
 	if o.Organization != "" {
 		final = append(final, "--organization", fmt.Sprint(o.Organization))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -23602,6 +24558,10 @@ func (a *API) StackMigrate(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -23752,6 +24712,10 @@ func (a *API) StackNew(
 		final = append(final, "--no-select")
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -23858,6 +24822,10 @@ func (a *API) StackPolicy(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -23953,6 +24921,10 @@ func (a *API) StackPolicyList(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -24052,6 +25024,10 @@ func (a *API) StackRemove(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -24167,6 +25143,10 @@ func (a *API) StackRename(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -24257,6 +25237,10 @@ func (a *API) StackSchedule(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -24375,6 +25359,10 @@ func (a *API) StackScheduleEdit(
 		final = append(final, "--operation", fmt.Sprint(o.Operation))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -24470,6 +25458,10 @@ func (a *API) StackScheduleGet(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -24570,6 +25562,10 @@ func (a *API) StackScheduleList(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -24702,6 +25698,10 @@ func (a *API) StackScheduleNew(
 		final = append(final, "--operation", fmt.Sprint(o.Operation))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -24792,6 +25792,10 @@ func (a *API) StackScheduleRemove(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -24899,6 +25903,10 @@ func (a *API) StackSelect(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -25000,6 +26008,10 @@ func (a *API) StackTagGet(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -25096,6 +26108,10 @@ func (a *API) StackTagList(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -25182,6 +26198,10 @@ func (a *API) StackTagRemove(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -25278,6 +26298,10 @@ func (a *API) StackTagSet(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -25378,6 +26402,10 @@ func (a *API) StackUnselect(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -25463,6 +26491,10 @@ func (a *API) StackWebhook(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -25546,6 +26578,10 @@ func (a *API) StackWebhookDelivery(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -25646,6 +26682,10 @@ func (a *API) StackWebhookDeliveryList(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -25751,6 +26791,10 @@ func (a *API) StackWebhookDeliveryRedeliver(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -25879,6 +26923,10 @@ func (a *API) StackWebhookEdit(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -25995,6 +27043,10 @@ func (a *API) StackWebhookGet(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -26093,6 +27145,10 @@ func (a *API) StackWebhookList(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -26216,6 +27272,10 @@ func (a *API) StackWebhookNew(
 		final = append(final, "--name", fmt.Sprint(o.Name))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -26324,6 +27384,10 @@ func (a *API) StackWebhookPing(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -26424,6 +27488,10 @@ func (a *API) StackWebhookRemove(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -26530,6 +27598,10 @@ func (a *API) StateApply(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -26606,6 +27678,10 @@ func (a *API) StateEdit(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -26685,6 +27761,10 @@ func (a *API) StateGet(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -26799,6 +27879,10 @@ func (a *API) StateMove(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -26900,6 +27984,10 @@ func (a *API) StatePromote(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -26997,6 +28085,10 @@ func (a *API) StateProtect(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -27101,6 +28193,10 @@ func (a *API) StateRemove(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -27196,6 +28292,10 @@ func (a *API) StateRename(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -27288,6 +28388,10 @@ func (a *API) StateRepair(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -27364,6 +28468,10 @@ func (a *API) StateTaint(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -27457,6 +28565,10 @@ func (a *API) StateUnprotect(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -27548,6 +28660,10 @@ func (a *API) StateUntaint(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -27630,6 +28746,10 @@ func (a *API) StateUpgrade(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -27715,6 +28835,10 @@ func (a *API) TemplateList(
 		final = append(final, "--org", fmt.Sprint(o.Org))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -27790,6 +28914,10 @@ func (a *API) TemplatePublish(
 	}
 
 	final = append(final, "--name", fmt.Sprint(o.Name))
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
 
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
@@ -27963,6 +29091,10 @@ func (a *API) Up(
 
 	if o.NeoTaskOnFailure {
 		final = append(final, "--neo-task-on-failure")
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {
@@ -28157,6 +29289,10 @@ func (a *API) Version(
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
 	}
 
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
+	}
+
 	if o.OtelTraces != "" {
 		final = append(final, "--otel-traces", fmt.Sprint(o.OtelTraces))
 	}
@@ -28228,6 +29364,10 @@ func (a *API) Whoami(
 
 	if o.Memprofilerate != 0 {
 		final = append(final, "--memprofilerate", fmt.Sprint(o.Memprofilerate))
+	}
+
+	if o.OtelMetrics != "" {
+		final = append(final, "--otel-metrics", fmt.Sprint(o.OtelMetrics))
 	}
 
 	if o.OtelTraces != "" {

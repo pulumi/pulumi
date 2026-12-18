@@ -107,6 +107,8 @@ type Options struct {
 	OidcGcpTokenLifetime string
 	// GCP OIDC: workload identity pool ID
 	OidcGcpWorkloadPoolId string
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// Replace the path filter list (repeatable; pass once per filter); empty string clears it
@@ -459,6 +461,13 @@ func OidcGcpTokenLifetime(v string) Option {
 func OidcGcpWorkloadPoolId(v string) Option {
 	return func(o *Options) {
 		o.OidcGcpWorkloadPoolId = v
+	}
+}
+
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
 	}
 }
 
