@@ -21,7 +21,6 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"runtime"
 
 	"github.com/spf13/cobra"
 
@@ -32,13 +31,11 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/version"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
 type Options struct {
 	ParentPath string
-	UserAgent  string
 
 	Stdin  io.Reader
 	Stdout io.Writer
@@ -75,7 +72,6 @@ type escCommand struct {
 
 	login httpstate.LoginManager
 
-	userAgent string
 	newClient func(userAgent, backendURL, accessToken string, insecure bool) client.Client
 	client    client.Client
 	account   Account
@@ -97,7 +93,6 @@ func newESC(opts *Options) *escCommand {
 		login:     valueOrDefault(opts.Login, httpstate.NewLoginManager()),
 		helpers:   opts.CredentialHelpers,
 		ws:        valueOrDefault(opts.ws, pkgWorkspace.Instance),
-		userAgent: valueOrDefault(opts.UserAgent, fmt.Sprintf("esc-cli/1 (%s; %s)", version.Version, runtime.GOOS)),
 		newClient: opts.newClient,
 	}
 	if esc.newClient == nil {
