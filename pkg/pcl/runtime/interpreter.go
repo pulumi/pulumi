@@ -445,11 +445,21 @@ func (i *Interpreter) getResource(ctx context.Context, ref property.ResourceRefe
 	if err != nil {
 		return property.Map{}, fmt.Errorf("unmarshal stack outputs: %w", err)
 	}
-	return outputs.Get("state").AsMap().
-		Set("id", ref.ID).
+	state := outputs.Get("state").AsMap()
+	if !ref.ID.IsNull() {
+		state = withResourceID(state, ref.ID)
+	}
+	return state.
 		Set("urn", property.New(string(ref.URN))).
 		Set("__name", property.New(ref.URN.Name())).
 		Set("__type", property.New(string(ref.URN.Type()))), nil
+}
+
+// withResourceID sets a custom resource's engine-assigned ID. "id" is what programs read, and "__id" is what the
+// interpreter uses to rebuild a resource reference: components have no ID, so their outputs may include an
+// ordinary "id" that must not be mistaken for one.
+func withResourceID(obj property.Map, id property.Value) property.Map {
+	return obj.Set("id", id).Set("__id", id)
 }
 
 // effectiveName returns the name to use when registering a resource or component with the given
@@ -1088,13 +1098,10 @@ func unwrapResource(value property.Value) (string, property.Value, error) {
 	if !ok || urnVal.IsNull() || urnVal.IsComputed() || !urnVal.IsString() {
 		return "", property.Value{}, errors.New("expected resource object with known urn property")
 	}
-	idVal, ok := obj.GetOk("id")
-	if !ok || idVal.IsNull() {
-		return "", property.Value{}, errors.New("expected resource object with id property of type string")
-	}
-
-	if !idVal.IsComputed() && !idVal.IsString() {
-		return "", property.Value{}, errors.New("expected resource object with id property of type string")
+	// A component has no ID, so a missing "__id" gives a null one.
+	idVal := obj.Get("__id")
+	if !idVal.IsNull() && !idVal.IsComputed() && !idVal.IsString() {
+		return "", property.Value{}, errors.New("expected resource object with __id property of type string")
 	}
 
 	return urnVal.AsString(), idVal, nil
@@ -1119,12 +1126,11 @@ func collapseResourceReferences(value property.Value) property.Value {
 		// Resource references are expanded into resource-shaped objects for evaluation.
 		// Collapse these back before marshaling register requests.
 		urn, hasURN := collapsed["urn"]
-		id, hasID := collapsed["id"]
 		typ, hasType := collapsed["__type"]
-		if hasURN && hasID && hasType && urn.IsString() && typ.IsString() {
+		if hasURN && hasType && urn.IsString() && typ.IsString() {
 			ref := property.NewResourceReference(
 				resource.URN(urn.AsString()),
-				id,
+				collapsed["__id"],
 				"",
 			)
 			// A dependency on only the referenced resource adds nothing to the reference itself.
@@ -1904,10 +1910,12 @@ func (i *Interpreter) registerResourceWith(
 	// During previews a created resource has no ID yet, and a skipped create never gets
 	// one; represent it as unknown rather than a known empty string so it can't be
 	// observed as a real value.
-	if id := resp.GetId(); id == "" && (i.info.DryRun || unknown) {
-		outputs = outputs.Set("id", property.New(property.Computed))
-	} else {
-		outputs = outputs.Set("id", property.New(id))
+	if custom {
+		if id := resp.GetId(); id == "" && (i.info.DryRun || unknown) {
+			outputs = withResourceID(outputs, property.New(property.Computed))
+		} else {
+			outputs = withResourceID(outputs, property.New(id))
+		}
 	}
 	outputs = outputs.
 		Set("urn", property.New(resp.GetUrn())).
@@ -2055,8 +2063,7 @@ func (i *Interpreter) registerReadResource(ctx context.Context, res *pcl.ReadRes
 	default:
 		idValue = property.New(request.Id)
 	}
-	outputs = outputs.
-		Set("id", idValue).
+	outputs = withResourceID(outputs, idValue).
 		Set("urn", property.New(resp.GetUrn())).
 		Set("__name", property.New(logicalName)).
 		Set("__type", property.New(token))
@@ -2261,7 +2268,6 @@ func (i *Interpreter) setComponentVariable(
 	componentOutputs property.Map,
 ) hcl.Diagnostics {
 	result := property.New(componentOutputs.
-		Set("id", property.New(resp.GetId())).
 		Set("urn", property.New(resp.GetUrn()))).
 		WithDependencies([]resource.URN{resource.URN(resp.GetUrn())})
 
