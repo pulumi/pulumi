@@ -17,9 +17,7 @@ if [ -z "${1+x}" ]; then
 
     cd "$ROOT/sdk/go/pulumi-language-go" && go test . -v -count=1 -run '^[a-z]'
 
-    cd "$ROOT/sdk/nodejs/cmd/pulumi-language-nodejs" && go test . -v -count=1 -run "TestLanguageTSC"
-    cd "$ROOT/sdk/nodejs/cmd/pulumi-language-nodejs" && go test . -v -count=1 -run "TestLanguageTSNode"
-    cd "$ROOT/sdk/nodejs/cmd/pulumi-language-nodejs" && go test . -v -count=1 -run "TestLanguageBun"
+    cd "$ROOT/sdk/nodejs/cmd/pulumi-language-nodejs" && go test . -v -count=1 -run '^[a-z]'
 
     cd "$ROOT/sdk/python/cmd/pulumi-language-python" && go test . -v -count=1 -run "TestLanguageDefault"
     cd "$ROOT/sdk/python/cmd/pulumi-language-python" && go test . -v -count=1 -run "TestLanguageTOML"
@@ -33,9 +31,7 @@ cd "$ROOT/sdk/pcl/cmd/pulumi-language-pcl" && go test . -v -count=1 -run "$1"
 
 cd "$ROOT/sdk/go/pulumi-language-go" && go test . -v -count=1 -run "$1"
 
-cd "$ROOT/sdk/nodejs/cmd/pulumi-language-nodejs" && go test . -v -count=1 -run "TestLanguageTSC/.*/$1"
-cd "$ROOT/sdk/nodejs/cmd/pulumi-language-nodejs" && go test . -v -count=1 -run "TestLanguageTSNode/.*/$1"
-cd "$ROOT/sdk/nodejs/cmd/pulumi-language-nodejs" && go test . -v -count=1 -run "TestLanguageBun/.*/$1"
+cd "$ROOT/sdk/nodejs/cmd/pulumi-language-nodejs" && go test . -v -count=1 -run "$1"
 
 cd "$ROOT/sdk/python/cmd/pulumi-language-python" && go test . -v -count=1 -run "TestLanguageDefault/.*/$1"
 cd "$ROOT/sdk/python/cmd/pulumi-language-python" && go test . -v -count=1 -run "TestLanguageTOML/.*/$1"
