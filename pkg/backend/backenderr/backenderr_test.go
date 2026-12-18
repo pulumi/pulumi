@@ -25,3 +25,43 @@ func TestNotFoundErrorIs(t *testing.T) {
 	t.Parallel()
 	assert.ErrorIs(t, ErrNotFound, registry.ErrNotFound)
 }
+
+func TestAccountLockedErrorMessage(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		err  AccountLockedError
+		want string
+	}{
+		{
+			name: "server message",
+			err:  AccountLockedError{Message: "Your account is locked. Please contact support."},
+			want: "Your account is locked. Please contact support.",
+		},
+		{
+			name: "server message with support link",
+			err: AccountLockedError{
+				Message:    "Your account is locked. Please contact support.",
+				SupportURL: "https://www.pulumi.com/support/",
+			},
+			want: "Your account is locked. Please contact support https://www.pulumi.com/support/",
+		},
+		{
+			name: "no server message",
+			err:  AccountLockedError{},
+			want: "your account is locked; please contact support",
+		},
+		{
+			name: "no server message with support link",
+			err:  AccountLockedError{SupportURL: "https://www.pulumi.com/support/"},
+			want: "your account is locked; please contact support https://www.pulumi.com/support/",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tt.want, tt.err.Error())
+		})
+	}
+}

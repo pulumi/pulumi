@@ -43,6 +43,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
+	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 )
 
 func TestRetryPolicy_String(t *testing.T) {
@@ -308,6 +309,90 @@ func TestPulumiAPICall_401_LoginRequired(t *testing.T) {
 		)
 
 		assert.True(t, errors.Is(err, backenderr.LoginRequiredError{}))
+	})
+}
+
+// lockedTransport answers every request with the 401 Pulumi Cloud sends for a locked account.
+func lockedTransport(t *testing.T, calls *atomic.Int32) *defaultHTTPClient {
+	body, err := json.Marshal(apitype.ErrorResponse{
+		Code:    401,
+		Message: "Your account is locked. Please contact support.",
+		Errors:  []apitype.RequestError{{Resource: "user", ErrorType: "account_locked"}},
+	})
+	require.NoError(t, err)
+	return &defaultHTTPClient{
+		client: &http.Client{Transport: &errorTransport{
+			roundTripFunc: func(req *http.Request) (*http.Response, error) {
+				calls.Add(1)
+				return &http.Response{
+					StatusCode: 401, Status: "401 Unauthorized",
+					Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(body)),
+				}, nil
+			},
+		}},
+	}
+}
+
+//nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
+func TestCall_AccountLocked(t *testing.T) {
+	sink := diag.DefaultSink(io.Discard, io.Discard, diag.FormatOptions{Color: colors.Never})
+	const lockedURL = "https://api.example.com"
+
+	t.Run("surfaces the server's message instead of a login prompt", func(t *testing.T) {
+		ptesting.IsolateCredentials(t)
+
+		var calls atomic.Int32
+		_, _, err := pulumiAPICall(
+			t.Context(), opentracing.NoopTracer{}.StartSpan("test"), sink,
+			lockedTransport(t, &calls), lockedURL, "GET", "/api/user", nil,
+			apiAccessToken("locked-token"), httpCallOptions{},
+		)
+
+		var lockedErr backenderr.AccountLockedError
+		require.ErrorAs(t, err, &lockedErr)
+		assert.Equal(t, "Your account is locked. Please contact support.", err.Error())
+		assert.NotErrorIs(t, err, backenderr.LoginRequiredError{})
+		assert.True(t, backenderr.IsAuthError(err))
+	})
+
+	for _, cloudURL := range []string{PulumiCloudURL, PulumiCloudURL + "/"} {
+		t.Run("links to Pulumi support for Pulumi Cloud at "+cloudURL, func(t *testing.T) {
+			ptesting.IsolateCredentials(t)
+
+			var calls atomic.Int32
+			_, _, err := pulumiAPICall(
+				t.Context(), opentracing.NoopTracer{}.StartSpan("test"), sink,
+				lockedTransport(t, &calls), cloudURL, "GET", "/api/user", nil,
+				apiAccessToken("locked-token"), httpCallOptions{},
+			)
+
+			var lockedErr backenderr.AccountLockedError
+			require.ErrorAs(t, err, &lockedErr)
+			assert.Equal(t, "Your account is locked. Please contact support https://www.pulumi.com/support/", err.Error())
+		})
+	}
+
+	t.Run("does not retry or refresh for a locked account", func(t *testing.T) {
+		ptesting.IsolateCredentials(t)
+
+		var calls, refreshCalls atomic.Int32
+		rest := &defaultRESTClient{client: lockedTransport(t, &calls)}
+		tok := &refreshableAPIAccessToken{
+			accessToken:  "locked-token",
+			refreshToken: "rt",
+			refresh: func(context.Context, string) (string, time.Time, string, error) {
+				refreshCalls.Add(1)
+				return "fresh", time.Time{}, "rt", nil
+			},
+			writeback: func(string, time.Time, string) error { return nil },
+		}
+
+		err := rest.Call(t.Context(), sink, lockedURL, "GET", "/api/user", nil, nil, nil, tok, httpCallOptions{})
+
+		var lockedErr backenderr.AccountLockedError
+		require.ErrorAs(t, err, &lockedErr)
+		assert.Equal(t, int32(1), calls.Load(), "a locked account is not retried")
+		assert.Equal(t, int32(0), refreshCalls.Load(), "a locked account does not spend a refresh grant")
 	})
 }
 
