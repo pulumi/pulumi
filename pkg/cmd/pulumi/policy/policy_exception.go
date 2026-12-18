@@ -34,7 +34,6 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 )
 
@@ -132,7 +131,6 @@ func newPolicyExceptionCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) 
 			"A policy exception exempts violations of the policies it lists on the resources it lists, so\n" +
 			"they don't fail an operation. Each exception belongs to one Policy Pack, and is stored in\n" +
 			"Pulumi Cloud.",
-		Hidden: !env.Experimental.Value(),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return cmd.Help()
 		},
