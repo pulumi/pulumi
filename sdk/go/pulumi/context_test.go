@@ -1202,7 +1202,7 @@ func TestTransformKeepsOutputValueDependencies(t *testing.T) {
 		Type:       "test:index:Component",
 		Name:       "component",
 		Properties: rpcProps,
-		Options:    &pulumirpc.TransformResourceOptions{},
+		Options:    &pulumirpc.ResourceOptions{},
 	})
 	require.NoError(t, err)
 
@@ -1230,8 +1230,8 @@ func TestTransformKeepsOutputValueDependencies(t *testing.T) {
 // identityTransformOptions sends options through a transform that returns its arguments
 // unchanged, and returns the options of the response.
 func identityTransformOptions(
-	t *testing.T, options *pulumirpc.TransformResourceOptions,
-) *pulumirpc.TransformResourceOptions {
+	t *testing.T, options *pulumirpc.ResourceOptions,
+) *pulumirpc.ResourceOptions {
 	request, err := proto.Marshal(&pulumirpc.TransformRequest{
 		Type:    "test:index:Resource",
 		Name:    "resource",
@@ -1240,7 +1240,7 @@ func identityTransformOptions(
 	})
 	require.NoError(t, err)
 
-	var actual *pulumirpc.TransformResourceOptions
+	var actual *pulumirpc.ResourceOptions
 	err = RunErr(func(ctx *Context) error {
 		ctx.state.supportsTransforms = true
 		callback, err := ctx.registerTransform(
@@ -1262,10 +1262,10 @@ func identityTransformOptions(
 func TestTransformKeepsHideDiffs(t *testing.T) {
 	t.Parallel()
 
-	actual := identityTransformOptions(t, &pulumirpc.TransformResourceOptions{
+	actual := identityTransformOptions(t, &pulumirpc.ResourceOptions{
 		HideDiff: []string{"foo"},
 	})
-	assert.Equal(t, &pulumirpc.TransformResourceOptions{
+	assert.Equal(t, &pulumirpc.ResourceOptions{
 		Protect:        new(false),
 		RetainOnDelete: new(false),
 		HideDiff:       []string{"foo"},
@@ -1276,10 +1276,10 @@ func TestTransformKeepsHideDiffs(t *testing.T) {
 func TestTransformKeepsDeletedWith(t *testing.T) {
 	t.Parallel()
 
-	actual := identityTransformOptions(t, &pulumirpc.TransformResourceOptions{
+	actual := identityTransformOptions(t, &pulumirpc.ResourceOptions{
 		DeletedWith: "urn:pulumi:stack::project::test:index:Resource::other",
 	})
-	assert.Equal(t, &pulumirpc.TransformResourceOptions{
+	assert.Equal(t, &pulumirpc.ResourceOptions{
 		Protect:        new(false),
 		RetainOnDelete: new(false),
 		DeletedWith:    "urn:pulumi:stack::project::test:index:Resource::other",
@@ -1290,13 +1290,13 @@ func TestTransformKeepsDeletedWith(t *testing.T) {
 func TestTransformKeepsReplaceWith(t *testing.T) {
 	t.Parallel()
 
-	actual := identityTransformOptions(t, &pulumirpc.TransformResourceOptions{
+	actual := identityTransformOptions(t, &pulumirpc.ResourceOptions{
 		ReplaceWith: []string{
 			"urn:pulumi:stack::project::test:index:Resource::a",
 			"urn:pulumi:stack::project::test:index:Resource::b",
 		},
 	})
-	assert.Equal(t, &pulumirpc.TransformResourceOptions{
+	assert.Equal(t, &pulumirpc.ResourceOptions{
 		Protect:        new(false),
 		RetainOnDelete: new(false),
 		ReplaceWith: []string{
@@ -1310,10 +1310,10 @@ func TestTransformKeepsReplaceWith(t *testing.T) {
 func TestTransformKeepsReplacementTrigger(t *testing.T) {
 	t.Parallel()
 
-	actual := identityTransformOptions(t, &pulumirpc.TransformResourceOptions{
+	actual := identityTransformOptions(t, &pulumirpc.ResourceOptions{
 		ReplacementTrigger: structpb.NewStringValue("trigger"),
 	})
-	assert.Equal(t, &pulumirpc.TransformResourceOptions{
+	assert.Equal(t, &pulumirpc.ResourceOptions{
 		Protect:            new(false),
 		RetainOnDelete:     new(false),
 		ReplacementTrigger: structpb.NewStringValue("trigger"),
