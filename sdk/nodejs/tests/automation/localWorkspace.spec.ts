@@ -306,6 +306,7 @@ describe("LocalWorkspace", () => {
                 exp_static: "foo",
                 exp_cfg: config.get("bar"),
                 exp_secret: config.getSecret("buzz"),
+                exp_nested: { inner: config.getSecret("buzz") },
             };
         };
         const projectName = "inline_node";
@@ -323,13 +324,15 @@ describe("LocalWorkspace", () => {
 
             // pulumi up
             const upRes = await stack.up({ userAgent });
-            assert.strictEqual(Object.keys(upRes.outputs).length, 3);
+            assert.strictEqual(Object.keys(upRes.outputs).length, 4);
             assert.strictEqual(upRes.outputs["exp_static"].value, "foo");
             assert.strictEqual(upRes.outputs["exp_static"].secret, false);
             assert.strictEqual(upRes.outputs["exp_cfg"].value, "abc");
             assert.strictEqual(upRes.outputs["exp_cfg"].secret, false);
             assert.strictEqual(upRes.outputs["exp_secret"].value, "secret");
             assert.strictEqual(upRes.outputs["exp_secret"].secret, true);
+            assert.deepStrictEqual(upRes.outputs["exp_nested"].value, { inner: "secret" });
+            assert.strictEqual(upRes.outputs["exp_nested"].secret, true);
             assert.strictEqual(upRes.summary.kind, "update");
             assert.strictEqual(upRes.summary.result, "succeeded");
 
