@@ -632,24 +632,8 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 			g.Fgen(w, ", nil")
 		}
 		g.Fgen(w, ")")
-	case "max":
-		g.Fgen(w, "max(")
-		for i, arg := range expr.Args {
-			if i > 0 {
-				g.Fgen(w, ", ")
-			}
-			g.Fgenf(w, "%v", arg)
-		}
-		g.Fgen(w, ")")
-	case "min":
-		g.Fgen(w, "min(")
-		for i, arg := range expr.Args {
-			if i > 0 {
-				g.Fgen(w, ", ")
-			}
-			g.Fgenf(w, "%v", arg)
-		}
-		g.Fgen(w, ")")
+	case "max", "min":
+		g.genMinMax(w, expr)
 	case "split":
 		g.Fgenf(w, "strings.Split(%v, %v)", expr.Args[1], expr.Args[0])
 	case "join":
@@ -2473,6 +2457,9 @@ func (g *generator) genFunctionPackages(x *model.FunctionCallExpression) []strin
 			return []string{"github.com/rivo/uniseg"}
 		}
 	}
+	if (x.Name == "min" || x.Name == "max") && x.ExpandFinal {
+		return []string{"slices"}
+	}
 	return functionPackages[x.Name]
 }
 
@@ -2488,4 +2475,30 @@ func isResourceReference(t model.Type) bool {
 	}
 	_, ok = model.GetObjectTypeAnnotation[*pcl.ResourceAnnotation](obj)
 	return ok
+}
+
+func (g *generator) genMinMax(w io.Writer, expr *model.FunctionCallExpression) {
+	fn := expr.Name
+	sliceFn := "slices.Max"
+	if fn == "min" {
+		sliceFn = "slices.Min"
+	}
+
+	if expr.ExpandFinal && len(expr.Args) == 1 {
+		g.Fgenf(w, "%s(%v)", sliceFn, expr.Args[0])
+		return
+	}
+
+	g.Fgenf(w, "%s(", fn)
+	for i, arg := range expr.Args {
+		if i > 0 {
+			g.Fgen(w, ", ")
+		}
+		if expr.ExpandFinal && i == len(expr.Args)-1 {
+			g.Fgenf(w, "%s(%v)", sliceFn, arg)
+		} else {
+			g.Fgenf(w, "%v", arg)
+		}
+	}
+	g.Fgen(w, ")")
 }
