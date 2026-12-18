@@ -1,9 +1,9 @@
 package "simple" {
   baseProviderName    = "simple"
-  baseProviderVersion = "3.0.0"
+  baseProviderVersion = "67.0.0"
   baseProviderChecksums = {
-    darwin-arm64  = "sha256:e55b33e1777c487ac13478569c2dd1f9ca81eb8d9eab502a078545bdc0de2851"
-    linux-amd64   = "sha256:652c3cd518e11ed03fe208185929b3a4e5982fb762c8718ac8578f965899c501"
-    windows-amd64 = "sha256:3573a0b3d966441f757fcb04769ebd0016d2b3b2a964eed2b0e339f734cb5f6f"
+    darwin-arm64  = "sha256:dfdf1c0de665675db79bccb9a92856b166d7936bb3f390d8aa0f4ce45d62fc1b"
+    linux-amd64   = "sha256:644e6ba34252cdecbeaba1827e77b7901ce22872be1a914d1acf9550ede032a9"
+    windows-amd64 = "sha256:a5043b0a4cf27b45427ae6e0b7fbbd3348429d82bb9106739e81257b58993c21"
   }
 }

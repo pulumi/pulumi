@@ -1,7 +1,7 @@
 package main
 
 import (
-	"example.com/pulumi-simple/sdk/go/v3/simple"
+	"example.com/pulumi-simple/sdk/go/v67/simple"
 	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
 )
 
