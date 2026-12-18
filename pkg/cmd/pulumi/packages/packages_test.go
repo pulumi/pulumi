@@ -147,6 +147,8 @@ func (m mockInstallContext) LinkIntoProject(
 	return assert.AnError
 }
 
+func (mockInstallContext) MarkPluginUsed(context.Context, workspace.PluginDescriptor) {}
+
 func (m mockInstallContext) RunPackage(
 	_ context.Context, _, pluginPath string,
 	_ plugin.ParameterizeParameters, originalSpec workspace.PackageSpec,
