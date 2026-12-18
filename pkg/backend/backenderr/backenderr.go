@@ -229,6 +229,19 @@ func (err LoginRequiredError) Error() string {
 	return "this command requires logging in; try running `pulumi login` first"
 }
 
+// AccountLockedError is returned when Pulumi Cloud rejects a request because the user's account is locked.
+type AccountLockedError struct {
+	// Message is the message from Pulumi Cloud, which says whom to contact about the lock.
+	Message string
+}
+
+func (err AccountLockedError) Error() string {
+	if err.Message == "" {
+		return "your account is locked; please contact support"
+	}
+	return err.Message
+}
+
 // CancelledError represents a user-initiated cancellation of an operation
 // such as an update or destroy.
 type CancelledError struct {
@@ -266,11 +279,12 @@ func (LoginRequiredError) Is(other error) bool {
 }
 
 // IsAuthError reports whether err represents an authentication or
-// authorization failure (login required, forbidden, or a missing env var
-// required for non-interactive auth).
+// authorization failure (login required, forbidden, a locked account, or a
+// missing env var required for non-interactive auth).
 func IsAuthError(err error) bool {
 	_, isLoginRequired := errors.AsType[LoginRequiredError](err)
 	_, isForbidden := errors.AsType[ForbiddenError](err)
 	_, isMissingEnvVar := errors.AsType[MissingEnvVarForNonInteractiveError](err)
-	return isLoginRequired || isForbidden || isMissingEnvVar
+	_, isAccountLocked := errors.AsType[AccountLockedError](err)
+	return isLoginRequired || isForbidden || isMissingEnvVar || isAccountLocked
 }
