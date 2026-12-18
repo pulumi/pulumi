@@ -212,6 +212,7 @@ func TestRemoveWithForce(t *testing.T) {
 		t.Errorf("failed to initialize stack, err: %v", err)
 		t.FailNow()
 	}
+	removeStackOnCleanup(t, &s)
 
 	err = s.SetAllConfig(ctx, cfg)
 	if err != nil {
@@ -293,11 +294,7 @@ func TestNewStackLocalSource(t *testing.T) {
 		t.FailNow()
 	}
 
-	defer func() {
-		// -- pulumi stack rm --
-		err = s.Workspace().RemoveStack(ctx, s.Name())
-		require.NoError(t, err, "failed to remove stack. Resources have leaked.")
-	}()
+	removeStackOnCleanup(t, &s)
 
 	err = s.SetAllConfig(ctx, cfg)
 	if err != nil {
@@ -930,11 +927,7 @@ func TestNewStackInlineSource(t *testing.T) {
 		t.FailNow()
 	}
 
-	defer func() {
-		// -- pulumi stack rm --
-		err = s.Workspace().RemoveStack(ctx, s.Name())
-		require.NoError(t, err, "failed to remove stack. Resources have leaked.")
-	}()
+	removeStackOnCleanup(t, &s)
 
 	require.NoError(t, s.SetAllConfig(ctx, cfg))
 
@@ -2359,10 +2352,7 @@ func TestEnvFunctions(t *testing.T) {
 	s, err := UpsertStackLocalSource(ctx, stackName, pDir)
 	require.NoError(t, err, "failed to initialize stack, err: %v", err)
 
-	defer func() {
-		err = s.Workspace().RemoveStack(ctx, stackName)
-		require.NoError(t, err, "failed to remove stack. Resources have leaked.")
-	}()
+	removeStackOnCleanup(t, &s)
 
 	// Errors when trying to add a non-existent env
 	assert.Error(t, s.AddEnvironments(ctx, "non-existent-env")) //nolint:forbidigo // pre-existing
@@ -2381,27 +2371,26 @@ func TestEnvFunctions(t *testing.T) {
 	assert.Equal(t, "test_value", cfg["testproj:new_key"].Value)
 	assert.Equal(t, "business", cfg["testproj:also"].Value)
 
-	err = s.RemoveEnvironment(ctx, "automation-api-test-env")
+	require.NoError(t, s.RemoveEnvironment(ctx, "automation-api-test-env"), "removing environment failed")
 	envs, err = s.ListEnvironments(ctx)
 	require.NoError(t, err, "listing environments failed, err: %v", err)
 	assert.Equal(t, []string{"automation-api-test-env-2"}, envs)
 
-	require.NoError(t, err, "removing environment failed, err: %v", err)
 	_, err = s.GetConfig(ctx, "new_key")
 	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	v, err := s.GetConfig(ctx, "also")
+	require.NoError(t, err, "getting config failed, err: %v", err)
 	assert.Equal(t, "business", v.Value)
 
-	err = s.RemoveEnvironment(ctx, "automation-api-test-env-2")
+	require.NoError(t, s.RemoveEnvironment(ctx, "automation-api-test-env-2"), "removing environment failed")
 	envs, err = s.ListEnvironments(ctx)
 	require.NoError(t, err, "listing environments failed, err: %v", err)
 	require.Len(t, envs, 0)
-	require.NoError(t, err, "removing environment failed, err: %v", err)
 	_, err = s.GetConfig(ctx, "also")
 	assert.Error(t, err) //nolint:forbidigo // pre-existing
 
 	require.NoError(t, s.AddEnvironments(ctx, "secrets-test-env-DO-NOT-DELETE"),
-		"adding environments failed, err: %v", err)
+		"adding environments failed")
 	envs, err = s.ListEnvironments(ctx)
 	require.NoError(t, err, "listing environments failed, err: %v", err)
 	assert.Contains(t, envs, "secrets-test-env-DO-NOT-DELETE")
@@ -2711,11 +2700,7 @@ func TestSupportsStackOutputs(t *testing.T) {
 		t.FailNow()
 	}
 
-	defer func() {
-		// -- pulumi stack rm --
-		err = s.Workspace().RemoveStack(ctx, s.Name())
-		require.NoError(t, err, "failed to remove stack. Resources have leaked.")
-	}()
+	removeStackOnCleanup(t, &s)
 
 	err = s.SetAllConfig(ctx, cfg)
 	if err != nil {
