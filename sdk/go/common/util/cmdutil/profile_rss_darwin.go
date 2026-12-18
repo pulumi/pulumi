@@ -16,6 +16,7 @@ package cmdutil
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -66,35 +67,59 @@ type darwinRSSAPI struct {
 
 const rssSupported = true
 
-func readRSS() (rssSample, error) {
+func (api darwinRSSAPI) taskInfo(pid, parent int) (darwinRSSInfo, error) {
+	const procPIDTaskAllInfo = 2
+	var info darwinRSSInfo
+	size := int32(unsafe.Sizeof(info))
+	if api.info(int32(pid), procPIDTaskAllInfo, 0, &info, size) != size ||
+		(parent != 0 && int(info.parent) != parent) {
+		return darwinRSSInfo{}, fmt.Errorf("cannot read process info for PID %d", pid)
+	}
+	return info, nil
+}
+
+func (info darwinRSSInfo) startID() uint64 {
+	return info.startSec*1_000_000 + info.startUsec
+}
+
+func currentProcessStartID() (uint64, error) {
 	api, err := darwinRSSLibproc()
 	if err != nil {
-		return rssSample{}, err
+		return 0, err
+	}
+	info, err := api.taskInfo(os.Getpid(), 0)
+	return info.startID(), err
+}
+
+func readRSS(ctx context.Context) (RSSSample, error) {
+	api, err := darwinRSSLibproc()
+	if err != nil {
+		return RSSSample{}, err
 	}
 	pid := os.Getpid()
-	read := func(pid, parent int) (rssProcess, error) {
-		const procPIDTaskAllInfo = 2
-		var info darwinRSSInfo
-		size := int32(unsafe.Sizeof(info))
-		if api.info(int32(pid), procPIDTaskAllInfo, 0, &info, size) != size ||
-			(parent != 0 && int(info.parent) != parent) {
-			return rssProcess{}, fmt.Errorf("cannot read RSS for process %d", pid)
+	read := func(pid, parent int) (RSSProcess, error) {
+		info, err := api.taskInfo(pid, parent)
+		if err != nil {
+			return RSSProcess{}, err
 		}
 		name, _, _ := bytes.Cut(info.name[:], []byte{0})
 		if len(name) == 0 {
 			name, _, _ = bytes.Cut(info.comm[:], []byte{0})
 		}
-		return rssProcess{
-			PID: pid, Start: info.startSec*1_000_000 + info.startUsec,
+		return RSSProcess{
+			PID: pid, Start: info.startID(),
 			Name: strings.ToValidUTF8(string(name), "�"), Bytes: int64(info.resident),
 		}, nil
 	}
 	self, err := read(pid, 0)
 	if err != nil {
-		return rssSample{}, err
+		return RSSSample{}, err
 	}
 	children := func(parent int) ([]int, bool) {
 		for size := 16; ; size *= 2 {
+			if ctx.Err() != nil {
+				return nil, false
+			}
 			buf := make([]int32, size)
 			n := api.children(int32(parent), &buf[0], int32(len(buf)*4))
 			if n < 0 || int(n) > len(buf) {
@@ -110,6 +135,6 @@ func readRSS() (rssSample, error) {
 			return pids, true
 		}
 	}
-	descendants, complete := collectDescendantRSS(pid, children, read)
-	return rssSample{Self: self, Descendants: descendants, Complete: complete}, nil
+	descendants, complete := collectDescendantRSS(ctx, pid, children, read)
+	return RSSSample{Self: self, Descendants: descendants, Complete: complete}, nil
 }

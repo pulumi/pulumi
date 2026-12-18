@@ -33,6 +33,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/collector/pdata/pmetric"
 	"go.opentelemetry.io/collector/pdata/pmetric/pmetricotlp"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/sdk/resource"
 )
 
 func TestRSSDescendantTotal(t *testing.T) {
@@ -48,18 +50,18 @@ func TestRSSDescendantTotal(t *testing.T) {
 		{map[int]int64{1: 500, 2: 100, 3: 300, 4: 50}, 450, true},
 		{map[int]int64{1: 500, 2: 200, 4: 300}, 500, false},
 	} {
-		descendants, complete := collectDescendantRSS(1, func(parent int) ([]int, bool) {
+		descendants, complete := collectDescendantRSS(t.Context(), 1, func(parent int) ([]int, bool) {
 			return children[parent], true
-		}, func(pid, _ int) (rssProcess, error) {
+		}, func(pid, _ int) (RSSProcess, error) {
 			bytes, ok := test.processes[pid]
 			if !ok {
-				return rssProcess{}, os.ErrNotExist
+				return RSSProcess{}, os.ErrNotExist
 			}
-			return rssProcess{PID: pid, Bytes: bytes}, nil
+			return RSSProcess{PID: pid, Bytes: bytes}, nil
 		})
-		sample := rssSample{Descendants: descendants, Complete: complete}
+		sample := RSSSample{Descendants: descendants, Complete: complete}
 		sample.sumDescendants()
-		require.Equal(t, test.total, sample.Total)
+		require.Equal(t, test.total, sample.DescendantBytes)
 		require.Equal(t, test.complete, sample.Complete)
 	}
 }
@@ -88,11 +90,14 @@ func TestRSSNative(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, byte('r'), ready[0])
 
-	sample, err := readRSS()
+	sample, err := MeasureRSS(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, os.Getpid(), sample.Self.PID)
+	start, err := CurrentProcessStartID()
+	require.NoError(t, err)
+	require.Equal(t, sample.Self.Start, start)
 	require.Positive(t, sample.Self.Bytes)
-	index := slices.IndexFunc(sample.Descendants, func(child rssProcess) bool {
+	index := slices.IndexFunc(sample.Descendants, func(child RSSProcess) bool {
 		return child.PID == cmd.Process.Pid
 	})
 	require.NotEqual(t, -1, index)
@@ -111,7 +116,56 @@ func TestRSSHelperProcess(t *testing.T) {
 	require.NoError(t, err)
 }
 
-func TestRSSMetricsFile(t *testing.T) {
+func TestSamplersShareTickAndStop(t *testing.T) {
+	t.Parallel()
+
+	started := make(chan struct{})
+	var samples []metricSample
+	first := true
+	groups := map[time.Duration][]metricSampler{
+		10 * time.Millisecond: {
+			func(ctx context.Context, sink MetricsReporter) error {
+				if first {
+					first = false
+					sink.GaugeInt64("first", "1", 1)
+					return nil
+				}
+				close(started)
+				<-ctx.Done()
+				return ctx.Err()
+			},
+			func(_ context.Context, sink MetricsReporter) error {
+				sink.GaugeInt64("second", "1", 2)
+				return nil
+			},
+		},
+	}
+	stop := startSamplers(t.Context(), groups, func(_ context.Context, sample metricSample) {
+		samples = append(samples, sample)
+	})
+	t.Cleanup(func() { require.NoError(t, stop()) })
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		require.FailNow(t, "second sampling tick did not start")
+	}
+	require.NoError(t, stop())
+	require.Len(t, samples, 2)
+	require.Equal(t, samples[0].at, samples[1].at)
+	require.Equal(t, "first", samples[0].gauges[0].name)
+	require.Equal(t, "second", samples[1].gauges[0].name)
+}
+
+const rssTestInvocationID = "80930293-eebe-498f-a3cc-769846c7a353"
+
+func testMetricSample(at time.Time, value int64) metricSample {
+	sample := metricSample{at: at}
+	sample.GaugeInt64("pulumi.test.gauge", "By", value)
+	sample.LocalGaugeInt64("pulumi.test.local", "By", value+1, attribute.String("label", "local"))
+	return sample
+}
+
+func TestSampledMetricsFile(t *testing.T) {
 	t.Parallel()
 
 	path := filepath.Join(t.TempDir(), "rss.jsonl")
@@ -120,19 +174,20 @@ func TestRSSMetricsFile(t *testing.T) {
 		urlPath = "/" + urlPath
 	}
 	endpoint := url.URL{Scheme: "file", Path: urlPath}
-	exporter, err := newRSSMetricsExporter(t.Context(), endpoint.String())
-	require.NoError(t, err)
+	require.NoError(t, InitOtelMetrics(t.Context(), endpoint.String(), rssTestInvocationID,
+		attribute.Int("pulumi.cli.pid", 1234), attribute.String("pulumi.cli.start_id", "5678"),
+	))
+	t.Cleanup(func() { require.NoError(t, CloseOtelMetrics()) })
+	require.True(t, IsOTelMetricsEnabled())
+	otelMu.RLock()
+	session := otelMetrics
+	otelMu.RUnlock()
 
 	start := time.Unix(123, 0)
-	input := make(chan rssSample, 3)
-	input <- rssSample{
-		Time: start, Self: rssProcess{Bytes: 20}, Descendants: []rssProcess{{PID: 2, Bytes: 10}},
-		Total: 10, Complete: true,
-	}
-	input <- rssSample{Time: start.Add(100 * time.Millisecond), Self: rssProcess{Bytes: 35}, Complete: true}
-	input <- rssSample{Time: start.Add(200 * time.Millisecond), Self: rssProcess{Bytes: 40}}
-	close(input)
-	require.NoError(t, errors.Join(exporter.run(t.Context(), input), exporter.close(t.Context())))
+	session.submit(testMetricSample(start, 20))
+	session.submit(testMetricSample(start.Add(100*time.Millisecond), 35))
+	require.NoError(t, CloseOtelMetrics())
+	require.False(t, IsOTelMetricsEnabled())
 
 	f, err := os.Open(path)
 	require.NoError(t, err)
@@ -144,15 +199,13 @@ func TestRSSMetricsFile(t *testing.T) {
 	require.False(t, reader.Scan())
 	require.NoError(t, reader.Err())
 
-	checkRSSMetricPoints(t, data, start, map[string][]int64{
-		"pulumi.cli.rss":             {20, 35, 40},
-		"pulumi.cli.total.rss":       {30, 35},
-		"pulumi.cli.descendants.rss": {10, 0},
-		"pulumi.cli.descendant.rss":  {10},
+	checkMetricPoints(t, data, start, map[string][]int64{
+		"pulumi.test.gauge": {20, 35},
+		"pulumi.test.local": {21, 36},
 	})
 }
 
-func TestRSSMetricsHTTP(t *testing.T) {
+func TestSampledMetricsHTTP(t *testing.T) {
 	t.Parallel()
 
 	received := make(chan pmetric.Metrics, 1)
@@ -180,26 +233,33 @@ func TestRSSMetricsHTTP(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	exporter, err := newRSSMetricsExporter(t.Context(), server.URL)
+	exporter, err := newOtelMetricsExporter(t.Context(), server.URL)
 	require.NoError(t, err)
 	start := time.Unix(123, 0)
-	input := make(chan rssSample, 2)
-	input <- rssSample{Time: start, Self: rssProcess{Bytes: 20}, Total: 10, Complete: true}
-	input <- rssSample{Time: start.Add(100 * time.Millisecond), Self: rssProcess{Bytes: 30}, Complete: true}
+	input := make(chan metricSample, 2)
+	input <- testMetricSample(start, 20)
+	input <- testMetricSample(start.Add(100*time.Millisecond), 30)
 	close(input)
-	require.NoError(t, errors.Join(exporter.run(t.Context(), input), exporter.close(t.Context())))
+	metricsResource := resource.NewSchemaless(
+		attribute.String("pulumi.cli.invocation_id", rssTestInvocationID),
+		attribute.Int("pulumi.cli.pid", 1234),
+		attribute.String("pulumi.cli.start_id", "5678"),
+	)
+	require.NoError(t, errors.Join(exporter.run(t.Context(), input, metricsResource), exporter.close(t.Context())))
 	require.Len(t, received, 1)
-	checkRSSMetricPoints(t, <-received, start, map[string][]int64{
-		"pulumi.cli.rss":             {20, 30},
-		"pulumi.cli.total.rss":       {30, 30},
-		"pulumi.cli.descendants.rss": {10, 0},
-	})
+	checkMetricPoints(t, <-received, start, map[string][]int64{"pulumi.test.gauge": {20, 30}})
 }
 
-func checkRSSMetricPoints(t *testing.T, data pmetric.Metrics, start time.Time, want map[string][]int64) {
+func checkMetricPoints(t *testing.T, data pmetric.Metrics, start time.Time, want map[string][]int64) {
 	t.Helper()
 
-	metrics := data.ResourceMetrics().At(0).ScopeMetrics().At(0).Metrics()
+	rm := data.ResourceMetrics().At(0)
+	attrs := rm.Resource().Attributes().AsRaw()
+	require.Equal(t, rssTestInvocationID, attrs["pulumi.cli.invocation_id"])
+	require.Equal(t, int64(1234), attrs["pulumi.cli.pid"])
+	require.Equal(t, "5678", attrs["pulumi.cli.start_id"])
+
+	metrics := rm.ScopeMetrics().At(0).Metrics()
 	require.Equal(t, len(want), metrics.Len())
 	for i := range metrics.Len() {
 		metric := metrics.At(i)

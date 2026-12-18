@@ -16,10 +16,17 @@
 
 package cmdutil
 
-import "errors"
+import (
+	"context"
+	"errors"
+)
 
 const rssSupported = false
 
-func readRSS() (rssSample, error) {
-	return rssSample{}, errors.ErrUnsupported
+func currentProcessStartID() (uint64, error) {
+	return 0, errors.ErrUnsupported
+}
+
+func readRSS(context.Context) (RSSSample, error) {
+	return RSSSample{}, errors.ErrUnsupported
 }

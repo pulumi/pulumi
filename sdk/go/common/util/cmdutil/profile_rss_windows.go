@@ -15,6 +15,7 @@
 package cmdutil
 
 import (
+	"context"
 	"errors"
 	"os"
 	"unsafe"
@@ -44,52 +45,66 @@ func windowsRSS(process windows.Handle) (windowsRSSInfo, error) {
 	return info, nil
 }
 
-func readRSS() (rssSample, error) {
+func currentProcessStartID() (uint64, error) {
+	return windowsProcessStartID(windows.CurrentProcess())
+}
+
+func windowsProcessStartID(handle windows.Handle) (uint64, error) {
+	var created, exited, kernel, user windows.Filetime
+	if err := windows.GetProcessTimes(handle, &created, &exited, &kernel, &user); err != nil {
+		return 0, err
+	}
+	if exited.HighDateTime != 0 || exited.LowDateTime != 0 {
+		return 0, os.ErrProcessDone
+	}
+	return uint64(created.HighDateTime)<<32 | uint64(created.LowDateTime), nil
+}
+
+func readRSS(ctx context.Context) (RSSSample, error) {
 	names := make(map[int]string)
-	read := func(pid, _ int) (rssProcess, error) {
+	read := func(pid, _ int) (RSSProcess, error) {
 		handle, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))
 		if err != nil {
-			return rssProcess{}, err
+			return RSSProcess{}, err
 		}
 		defer windows.CloseHandle(handle)
 		info, err := windowsRSS(handle)
 		if err != nil {
-			return rssProcess{}, err
+			return RSSProcess{}, err
 		}
-		var created, exited, kernel, user windows.Filetime
-		if err := windows.GetProcessTimes(handle, &created, &exited, &kernel, &user); err != nil {
-			return rssProcess{}, err
+		start, err := windowsProcessStartID(handle)
+		if err != nil {
+			return RSSProcess{}, err
 		}
-		if exited.HighDateTime != 0 || exited.LowDateTime != 0 {
-			return rssProcess{}, os.ErrProcessDone
-		}
-		return rssProcess{
-			PID: pid, Start: uint64(created.HighDateTime)<<32 | uint64(created.LowDateTime),
-			Name: names[pid], Bytes: int64(info.workingSet),
-		}, nil
+		return RSSProcess{PID: pid, Start: start, Name: names[pid], Bytes: int64(info.workingSet)}, nil
 	}
 	pid := os.Getpid()
 	self, err := read(pid, 0)
 	if err != nil {
-		return rssSample{}, err
+		return RSSSample{}, err
 	}
 	snapshot, err := windows.CreateToolhelp32Snapshot(windows.TH32CS_SNAPPROCESS, 0)
 	if err != nil {
-		return rssSample{Self: self}, nil
+		return RSSSample{Self: self}, nil
 	}
 	defer windows.CloseHandle(snapshot)
 	byParent := make(map[int][]int)
 	var entry windows.ProcessEntry32
 	entry.Size = uint32(unsafe.Sizeof(entry))
 	for err = windows.Process32First(snapshot, &entry); err == nil; err = windows.Process32Next(snapshot, &entry) {
+		if err := ctx.Err(); err != nil {
+			return RSSSample{}, err
+		}
 		parent := int(entry.ParentProcessID)
 		child := int(entry.ProcessID)
 		byParent[parent] = append(byParent[parent], child)
 		names[child] = windows.UTF16ToString(entry.ExeFile[:])
 	}
 	self.Name = names[pid]
-	descendants, complete := collectDescendantRSS(pid, func(parent int) ([]int, bool) {
+	descendants, complete := collectDescendantRSS(ctx, pid, func(parent int) ([]int, bool) {
 		return byParent[parent], true
 	}, read)
-	return rssSample{Self: self, Descendants: descendants, Complete: complete && errors.Is(err, windows.ERROR_NO_MORE_FILES)}, nil
+	return RSSSample{
+		Self: self, Descendants: descendants, Complete: complete && errors.Is(err, windows.ERROR_NO_MORE_FILES),
+	}, nil
 }

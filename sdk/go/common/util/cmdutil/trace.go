@@ -25,7 +25,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -350,31 +349,110 @@ func InitOtelTracing(serviceName, endpoint string) error {
 	return nil
 }
 
-type rssMetricsExporter struct {
-	export     func(context.Context, *metricdata.ResourceMetrics) error
-	close      func(context.Context) error
-	perProcess bool
+type otelMetricsSession struct {
+	input   chan metricSample
+	done    chan error
+	cancel  context.CancelFunc
+	dropped int
 }
 
-func newRSSMetricsExporter(ctx context.Context, endpoint string) (*rssMetricsExporter, error) {
+var otelMetrics *otelMetricsSession
+
+func InitOtelMetrics(ctx context.Context, endpoint, invocationID string, attrs ...attribute.KeyValue) error {
+	if endpoint == "" {
+		return nil
+	}
+	otelMu.Lock()
+	defer otelMu.Unlock()
+	if otelMetrics != nil {
+		return errors.New("OpenTelemetry metrics are already initialized")
+	}
+	exporter, err := newOtelMetricsExporter(ctx, endpoint)
+	if err != nil {
+		return err
+	}
+	exportCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	session := &otelMetricsSession{
+		input: make(chan metricSample, 256), done: make(chan error, 1), cancel: cancel,
+	}
+	otelMetrics = session
+	resourceAttrs := make([]attribute.KeyValue, 0, len(attrs)+3)
+	resourceAttrs = append(resourceAttrs, attrs...)
+	resourceAttrs = append(resourceAttrs,
+		attribute.String("service.name", "pulumi-cli"),
+		attribute.String("os.type", runtime.GOOS),
+		attribute.String("pulumi.cli.invocation_id", invocationID),
+	)
+	metricsResource := resource.NewSchemaless(resourceAttrs...)
+	go func() {
+		session.done <- errors.Join(exporter.run(exportCtx, session.input, metricsResource), exporter.close(exportCtx))
+	}()
+	return nil
+}
+
+func IsOTelMetricsEnabled() bool {
+	otelMu.RLock()
+	defer otelMu.RUnlock()
+	return otelMetrics != nil
+}
+
+func CloseOtelMetrics() error {
+	otelMu.Lock()
+	session := otelMetrics
+	otelMetrics = nil
+	otelMu.Unlock()
+	if session == nil {
+		return nil
+	}
+	close(session.input)
+	timer := time.AfterFunc(5*time.Second, session.cancel)
+	defer timer.Stop()
+	defer session.cancel()
+	err := <-session.done
+	if session.dropped != 0 {
+		err = errors.Join(err, fmt.Errorf("dropped %d metric samples", session.dropped))
+	}
+	return err
+}
+
+func (s *otelMetricsSession) submit(sample metricSample) {
+	otelMu.Lock()
+	defer otelMu.Unlock()
+	if otelMetrics != s {
+		return
+	}
+	select {
+	case s.input <- sample:
+	default:
+		s.dropped++
+	}
+}
+
+type otelMetricsExporter struct {
+	export       func(context.Context, *metricdata.ResourceMetrics) error
+	close        func(context.Context) error
+	includeLocal bool
+}
+
+func newOtelMetricsExporter(ctx context.Context, endpoint string) (*otelMetricsExporter, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil {
-		return nil, errors.New("invalid RSS metrics endpoint URL")
+		return nil, errors.New("invalid metrics endpoint URL")
 	}
 	switch u.Scheme {
 	case "file":
 		if u.Path == "" || (u.Host != "" && u.Host != "localhost") {
-			return nil, errors.New("RSS metrics file endpoint requires a local path")
+			return nil, errors.New("metrics file endpoint requires a local path")
 		}
 		f, err := os.Create(filepath.FromSlash(fsutil.NormalizeFileURLPath(u.Path)))
 		if err != nil {
 			return nil, err
 		}
-		return &rssMetricsExporter{
-			perProcess: true,
-			close:      func(context.Context) error { return f.Close() },
+		return &otelMetricsExporter{
+			includeLocal: true,
+			close:        func(context.Context) error { return f.Close() },
 			export: func(_ context.Context, data *metricdata.ResourceMetrics) error {
-				encoded, err := marshalRSSMetricsJSON(data)
+				encoded, err := marshalMetricsJSON(data)
 				if err != nil {
 					return err
 				}
@@ -384,7 +462,7 @@ func newRSSMetricsExporter(ctx context.Context, endpoint string) (*rssMetricsExp
 		}, nil
 	case "grpc", "grpcs":
 		if u.Host == "" {
-			return nil, errors.New("RSS metrics gRPC endpoint requires a host")
+			return nil, errors.New("metrics gRPC endpoint requires a host")
 		}
 		scheme := "https"
 		if u.Scheme == "grpc" {
@@ -395,10 +473,10 @@ func newRSSMetricsExporter(ctx context.Context, endpoint string) (*rssMetricsExp
 		if err != nil {
 			return nil, err
 		}
-		return &rssMetricsExporter{export: exporter.Export, close: exporter.Shutdown}, nil
+		return &otelMetricsExporter{export: exporter.Export, close: exporter.Shutdown}, nil
 	case "http", "https":
 		if u.Host == "" {
-			return nil, errors.New("RSS metrics HTTP endpoint requires a host")
+			return nil, errors.New("metrics HTTP endpoint requires a host")
 		}
 		if u.Path == "" || u.Path == "/" {
 			u.Path = "/v1/metrics"
@@ -407,61 +485,44 @@ func newRSSMetricsExporter(ctx context.Context, endpoint string) (*rssMetricsExp
 		if err != nil {
 			return nil, err
 		}
-		return &rssMetricsExporter{export: exporter.Export, close: exporter.Shutdown}, nil
+		return &otelMetricsExporter{export: exporter.Export, close: exporter.Shutdown}, nil
 	default:
-		return nil, fmt.Errorf("unsupported RSS metrics endpoint scheme: %q", u.Scheme)
+		return nil, fmt.Errorf("unsupported metrics endpoint scheme: %q", u.Scheme)
 	}
 }
 
-func encodeRSSMetrics(samples []rssSample, perProcess bool) *metricdata.ResourceMetrics {
-	self := make([]metricdata.DataPoint[int64], 0, len(samples))
-	var total, descendants, processes []metricdata.DataPoint[int64]
+func encodeSampledMetrics(
+	samples []metricSample, metricsResource *resource.Resource, includeLocal bool,
+) *metricdata.ResourceMetrics {
+	type gaugeKey struct{ name, unit string }
+	gauges := map[gaugeKey][]metricdata.DataPoint[int64]{}
 	for _, sample := range samples {
-		self = append(self, metricdata.DataPoint[int64]{Time: sample.Time, Value: sample.Self.Bytes})
-		if sample.Complete {
-			total = append(total, metricdata.DataPoint[int64]{Time: sample.Time, Value: sample.Self.Bytes + sample.Total})
-			descendants = append(descendants, metricdata.DataPoint[int64]{Time: sample.Time, Value: sample.Total})
-		}
-		if perProcess {
-			for _, process := range sample.Descendants {
-				attrs := []attribute.KeyValue{
-					attribute.Int("process.pid", process.PID),
-					attribute.String("pulumi.process.start_id", strconv.FormatUint(process.Start, 10)),
-				}
-				if process.Name != "" {
-					attrs = append(attrs, attribute.String("process.executable.name", process.Name))
-				}
-				processes = append(processes, metricdata.DataPoint[int64]{
-					Time: sample.Time, Value: process.Bytes, Attributes: attribute.NewSet(attrs...),
-				})
+		for _, gauge := range sample.gauges {
+			if gauge.localOnly && !includeLocal {
+				continue
 			}
-		}
-	}
-	scope := metricdata.ScopeMetrics{Scope: instrumentation.Scope{Name: "pulumi.cli.rss"}}
-	for _, entry := range []struct {
-		name   string
-		points []metricdata.DataPoint[int64]
-	}{
-		{"pulumi.cli.rss", self},
-		{"pulumi.cli.total.rss", total},
-		{"pulumi.cli.descendants.rss", descendants},
-		{"pulumi.cli.descendant.rss", processes},
-	} {
-		if len(entry.points) != 0 {
-			scope.Metrics = append(scope.Metrics, metricdata.Metrics{
-				Name: entry.name, Unit: "By", Data: metricdata.Gauge[int64]{DataPoints: entry.points},
+			id := gaugeKey{gauge.name, gauge.unit}
+			gauges[id] = append(gauges[id], metricdata.DataPoint[int64]{
+				Time: sample.at, Value: gauge.value, Attributes: gauge.attrs,
 			})
 		}
 	}
-	return &metricdata.ResourceMetrics{
-		Resource: resource.NewSchemaless(
-			attribute.String("service.name", "pulumi-cli"), attribute.String("os.type", runtime.GOOS),
-		),
-		ScopeMetrics: []metricdata.ScopeMetrics{scope},
+	if len(gauges) == 0 {
+		return nil
 	}
+	scope := metricdata.ScopeMetrics{
+		Scope:   instrumentation.Scope{Name: "pulumi.cli"},
+		Metrics: make([]metricdata.Metrics, 0, len(gauges)),
+	}
+	for key, points := range gauges {
+		scope.Metrics = append(scope.Metrics, metricdata.Metrics{
+			Name: key.name, Unit: key.unit, Data: metricdata.Gauge[int64]{DataPoints: points},
+		})
+	}
+	return &metricdata.ResourceMetrics{Resource: metricsResource, ScopeMetrics: []metricdata.ScopeMetrics{scope}}
 }
 
-func marshalRSSMetricsJSON(data *metricdata.ResourceMetrics) ([]byte, error) {
+func marshalMetricsJSON(data *metricdata.ResourceMetrics) ([]byte, error) {
 	out := pmetric.NewMetrics()
 	rm := out.ResourceMetrics().AppendEmpty()
 	putAttributes := func(dst pcommon.Map, attrs []attribute.KeyValue) error {
@@ -481,7 +542,7 @@ func marshalRSSMetricsJSON(data *metricdata.ResourceMetrics) ([]byte, error) {
 		for _, metric := range scope.Metrics {
 			gauge, ok := metric.Data.(metricdata.Gauge[int64])
 			if !ok {
-				return nil, fmt.Errorf("unexpected RSS metric type: %T", metric.Data)
+				return nil, fmt.Errorf("unsupported metric type in JSON export: %T", metric.Data)
 			}
 			m := sm.Metrics().AppendEmpty()
 			m.SetName(metric.Name)
@@ -500,16 +561,21 @@ func marshalRSSMetricsJSON(data *metricdata.ResourceMetrics) ([]byte, error) {
 	return (&pmetric.JSONMarshaler{}).MarshalMetrics(out)
 }
 
-func (e *rssMetricsExporter) run(ctx context.Context, input <-chan rssSample) error {
+func (e *otelMetricsExporter) run(
+	ctx context.Context, input <-chan metricSample, metricsResource *resource.Resource,
+) error {
 	const batchSize = 10
-	batch := make([]rssSample, 0, batchSize)
+	batch := make([]metricSample, 0, batchSize)
 	var firstErr error
 	flush := func() {
 		if len(batch) == 0 {
 			return
 		}
-		data := encodeRSSMetrics(batch, e.perProcess)
+		data := encodeSampledMetrics(batch, metricsResource, e.includeLocal)
 		batch = batch[:0]
+		if data == nil {
+			return
+		}
 		exportCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
 		if err := e.export(exportCtx, data); err != nil && firstErr == nil {
