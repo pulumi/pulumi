@@ -46,6 +46,8 @@ type Options struct {
 	Memprofilerate int
 	// Open and resolve any environments listed in the stack configuration. Defaults to true if --show-secrets is set, false otherwise
 	Open bool
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// The key contains a path to a property in a map or list to remove
@@ -134,6 +136,13 @@ func Memprofilerate(v int) Option {
 func Open(v bool) Option {
 	return func(o *Options) {
 		o.Open = v
+	}
+}
+
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
 	}
 }
 

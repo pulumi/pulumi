@@ -50,6 +50,8 @@ type Options struct {
 	Logtostderr bool
 	// Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
 	Memprofilerate int
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// Sets the color of parent edges in the graph
@@ -160,6 +162,13 @@ func Logtostderr(v bool) Option {
 func Memprofilerate(v int) Option {
 	return func(o *Options) {
 		o.Memprofilerate = v
+	}
+}
+
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
 	}
 }
 

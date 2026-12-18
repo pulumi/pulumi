@@ -50,6 +50,8 @@ type Options struct {
 	Memprofilerate int
 	// The offset within the step's logs (0 to leave unset)
 	Offset int
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
@@ -150,6 +152,13 @@ func Memprofilerate(v int) Option {
 func Offset(v int) Option {
 	return func(o *Options) {
 		o.Offset = v
+	}
+}
+
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
 	}
 }
 
