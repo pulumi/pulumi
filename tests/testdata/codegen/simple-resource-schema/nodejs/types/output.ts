@@ -5,7 +5,7 @@ import * as pulumi from "@pulumi/pulumi";
 import * as inputs from "../types/input";
 import * as outputs from "../types/output";
 
-import {Resource} from "..";
+import {Resource} from "../index";
 
 export interface ConfigMap {
     config?: string;
