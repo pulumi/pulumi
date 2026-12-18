@@ -6,6 +6,6 @@
 	"dependencies": {
 		"typescript": "^4.7.0",
 		"@pulumi/pulumi": "ROOT/artifacts/pulumi-pulumi-CORE.VERSION.tgz",
-		"@pulumi/simple": "ROOT/artifacts/pulumi-simple-2.0.1.tgz"
+		"@pulumi/simple": "ROOT/artifacts/pulumi-simple-3.0.0.tgz"
 	}
 }
