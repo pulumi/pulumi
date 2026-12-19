@@ -16,12 +16,11 @@ package ocikms_test
 
 import (
 	"context"
-	"errors"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	_ "github.com/pulumi/pulumi/pkg/v3/secrets/cloud/internal/ocikms"
+	"github.com/stretchr/testify/require"
 	"gocloud.dev/secrets"
 )
 
@@ -42,12 +41,8 @@ func TestInvalidURLsFailBeforeAuthentication(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			_, err := secrets.OpenKeeper(t.Context(), tc.uri)
-			if err == nil || !strings.Contains(err.Error(), tc.want) {
-				t.Fatalf("wanted %q validation error, got %v", tc.want, err)
-			}
-			if strings.Contains(err.Error(), "do-not-print") {
-				t.Fatal("validation error disclosed URL input")
-			}
+			require.ErrorContains(t, err, tc.want)
+			require.NotContains(t, err.Error(), "do-not-print", "validation error disclosed URL input")
 		})
 	}
 }
@@ -57,15 +52,11 @@ func TestCanceledOpenDoesNotLoadCredentials(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, err := secrets.OpenKeeper(ctx, "ocikms://crypto.example.invalid/key")
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("wanted cancellation before authentication, got %v", err)
-	}
+	require.ErrorIs(t, err, context.Canceled)
 }
 
 func TestUnsupportedAuthenticationFailsExplicitly(t *testing.T) {
 	t.Setenv("OCI_CLI_AUTH", "unsupported")
 	_, err := secrets.OpenKeeper(t.Context(), "ocikms://crypto.example.invalid/key")
-	if err == nil || !strings.Contains(err.Error(), "unsupported OCI_CLI_AUTH") {
-		t.Fatalf("wanted authentication selection error, got %v", err)
-	}
+	require.ErrorContains(t, err, "unsupported OCI_CLI_AUTH")
 }

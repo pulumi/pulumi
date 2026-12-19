@@ -23,6 +23,7 @@ import (
 
 	"github.com/oracle/oci-go-sdk/v65/common"
 	"github.com/oracle/oci-go-sdk/v65/keymanagement"
+	"github.com/stretchr/testify/require"
 	"gocloud.dev/gcerrors"
 )
 
@@ -82,21 +83,13 @@ func TestKeeperEncryptSendsBase64Plaintext(t *testing.T) {
 	})
 
 	got, err := k.Encrypt(t.Context(), plaintext, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != ciphertext {
-		t.Fatalf("Encrypt returned %q, want %q", got, ciphertext)
-	}
-	if request.Plaintext == nil || *request.Plaintext != base64.StdEncoding.EncodeToString(plaintext) {
-		t.Fatalf("OCI received plaintext %v, want its Base64 form", request.Plaintext)
-	}
-	if request.KeyId == nil || *request.KeyId != k.keyid {
-		t.Fatalf("OCI received key %v, want %s", request.KeyId, k.keyid)
-	}
-	if request.EncryptionAlgorithm != keymanagement.EncryptDataDetailsEncryptionAlgorithmAes256Gcm {
-		t.Fatalf("OCI received algorithm %s, want AES_256_GCM", request.EncryptionAlgorithm)
-	}
+	require.NoError(t, err)
+	require.Equal(t, ciphertext, string(got))
+	require.NotNil(t, request.Plaintext)
+	require.Equal(t, base64.StdEncoding.EncodeToString(plaintext), *request.Plaintext)
+	require.NotNil(t, request.KeyId)
+	require.Equal(t, k.keyid, *request.KeyId)
+	require.Equal(t, keymanagement.EncryptDataDetailsEncryptionAlgorithmAes256Gcm, request.EncryptionAlgorithm)
 }
 
 func TestKeeperDecryptDecodesBase64Plaintext(t *testing.T) {
@@ -115,15 +108,10 @@ func TestKeeperDecryptDecodesBase64Plaintext(t *testing.T) {
 	})
 
 	got, err := k.Decrypt(t.Context(), []byte("opaque-ciphertext"), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != string(plaintext) {
-		t.Fatalf("Decrypt returned %v, want %v", got, plaintext)
-	}
-	if request.Ciphertext == nil || *request.Ciphertext != "opaque-ciphertext" {
-		t.Fatalf("OCI received ciphertext %v unchanged from the keeper", request.Ciphertext)
-	}
+	require.NoError(t, err)
+	require.Equal(t, plaintext, got)
+	require.NotNil(t, request.Ciphertext)
+	require.Equal(t, "opaque-ciphertext", *request.Ciphertext)
 }
 
 func TestKeeperRejectsIncompleteResponses(t *testing.T) {
@@ -134,18 +122,16 @@ func TestKeeperRejectsIncompleteResponses(t *testing.T) {
 			return keymanagement.EncryptResponse{}, nil
 		},
 	})
-	if _, err := encryptKeeper.Encrypt(t.Context(), []byte("x"), nil); err == nil {
-		t.Fatal("Encrypt accepted a response without ciphertext")
-	}
+	_, err := encryptKeeper.Encrypt(t.Context(), []byte("x"), nil)
+	require.ErrorContains(t, err, "omitted ciphertext")
 
 	decryptKeeper := newKeeper(fakeCrypto{
 		decrypt: func(context.Context, keymanagement.DecryptRequest) (keymanagement.DecryptResponse, error) {
 			return keymanagement.DecryptResponse{}, nil
 		},
 	})
-	if _, err := decryptKeeper.Decrypt(t.Context(), []byte("x"), nil); err == nil {
-		t.Fatal("Decrypt accepted a response without plaintext")
-	}
+	_, err = decryptKeeper.Decrypt(t.Context(), []byte("x"), nil)
+	require.ErrorContains(t, err, "omitted plaintext")
 }
 
 func TestKeeperRejectsInvalidPlaintextEncoding(t *testing.T) {
@@ -159,9 +145,9 @@ func TestKeeperRejectsInvalidPlaintextEncoding(t *testing.T) {
 			}, nil
 		},
 	})
-	if _, err := k.Decrypt(t.Context(), []byte("x"), nil); err == nil {
-		t.Fatal("Decrypt accepted a non-Base64 plaintext from OCI")
-	}
+	_, err := k.Decrypt(t.Context(), []byte("x"), nil)
+	var corrupt base64.CorruptInputError
+	require.ErrorAs(t, err, &corrupt)
 }
 
 func TestKeeperClassifiesNativeServiceErrors(t *testing.T) {
@@ -180,17 +166,10 @@ func TestKeeperClassifiesNativeServiceErrors(t *testing.T) {
 	} {
 		k := newKeeper(nil)
 		err := fmt.Errorf("wrapped: %w", fakeServiceError{status: tc.status, code: "code"})
-		if got := k.ErrorCode(err); got != tc.want {
-			t.Errorf("status %d: ErrorCode = %v, want %v", tc.status, got, tc.want)
-		}
+		require.Equal(t, tc.want, k.ErrorCode(err), "status %d", tc.status)
 		var native common.ServiceError
-		if !k.ErrorAs(err, &native) {
-			t.Errorf("status %d: ErrorAs did not expose the OCI error", tc.status)
-			continue
-		}
-		if native.GetHTTPStatusCode() != tc.status {
-			t.Errorf("status %d: ErrorAs exposed status %d", tc.status, native.GetHTTPStatusCode())
-		}
+		require.True(t, k.ErrorAs(err, &native), "status %d: ErrorAs did not expose the OCI error", tc.status)
+		require.Equal(t, tc.status, native.GetHTTPStatusCode())
 	}
 }
 
@@ -205,10 +184,6 @@ func TestKeeperPropagatesCancellation(t *testing.T) {
 		},
 	})
 	_, err := k.Encrypt(ctx, []byte("x"), nil)
-	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("Encrypt returned %v, want context.Canceled", err)
-	}
-	if got := k.ErrorCode(err); got != gcerrors.Canceled {
-		t.Fatalf("ErrorCode = %v, want Canceled", got)
-	}
+	require.ErrorIs(t, err, context.Canceled)
+	require.Equal(t, gcerrors.Canceled, k.ErrorCode(err))
 }
