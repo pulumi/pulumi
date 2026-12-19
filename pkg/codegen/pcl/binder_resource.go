@@ -282,18 +282,28 @@ func AnnotateResourceInputs(node *Resource) {
 // then tries to find out which type from the union is the one that matches the object expression.
 // We do this based on the discriminator field in the object expression.
 func resolveUnionOfObjects(objectExpr *model.ObjectConsExpression, union *schema.UnionType) schema.Type {
+	// Only known, non-null strings can name a type. Anything else (e.g. a bool or a number
+	// in a malformed input) leaves the union unresolved so binding reports a type error
+	// instead of panicking in AsString.
+	stringValue := func(v cty.Value) (string, bool) {
+		if !v.IsKnown() || v.IsNull() || !v.Type().Equals(cty.String) {
+			return "", false
+		}
+		return v.AsString(), true
+	}
+
 	var discriminatorValue string
 	for _, item := range objectExpr.Items {
 		if key, ok := item.Key.(*model.LiteralValueExpression); ok {
-			if key.Value.AsString() == union.Discriminator {
+			if keyValue, ok := stringValue(key.Value); ok && keyValue == union.Discriminator {
 				if value, ok := item.Value.(*model.LiteralValueExpression); ok {
-					discriminatorValue = value.Value.AsString()
+					discriminatorValue, _ = stringValue(value.Value)
 					break
 				}
 
 				if value, ok := item.Value.(*model.TemplateExpression); ok && len(value.Parts) == 1 {
 					if literalValue, ok := value.Parts[0].(*model.LiteralValueExpression); ok {
-						discriminatorValue = literalValue.Value.AsString()
+						discriminatorValue, _ = stringValue(literalValue.Value)
 						break
 					}
 				}
