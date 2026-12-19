@@ -289,7 +289,6 @@ jobs:
       fail-fast: ${{ inputs.fail-fast }}
     with:
       ref: ${{ inputs.ref }}
-      version-set: ${{ needs.setup.outputs.version-set }}
 
   build-binaries:
     name: build binaries

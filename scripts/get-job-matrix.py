@@ -15,6 +15,7 @@ import itertools
 import json
 import subprocess as sp
 import sys
+import tomllib
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
@@ -159,10 +160,28 @@ MINIMUM_SUPPORTED_VERSION_SET = {
     **{lang: versions[0] for lang, versions in ALL_VERSION_SET.items()}
 }
 
-CURRENT_VERSION_SET = {
-    "name": "current",
-    **{lang: versions[-1] for lang, versions in ALL_VERSION_SET.items()}
-}
+def get_current_version_set() -> VersionSet:
+    """Use the local toolchain pins for the canonical CI configuration."""
+    with (Path(__file__).resolve().parent.parent / "mise.lock").open("rb") as lockfile:
+        tools = tomllib.load(lockfile)["tools"]
+
+    versions: VersionSet = {"name": "current"}
+    for name, tool in {
+        "dotnet": "dotnet",
+        "go": "go",
+        "nodejs": "node",
+        "python": "python",
+        "bun": "bun",
+        "java": "java",
+        "pnpm": "npm:pnpm",
+        "uv": "uv",
+        "yarn": "npm:yarn",
+    }.items():
+        [locked] = tools[tool]
+        versions[name] = locked["version"]
+    # setup-java takes the distribution and version as separate inputs.
+    versions["java"] = versions["java"].removeprefix("temurin-")
+    return versions
 
 
 def run_list_packages(module_dir: str, tags: List[str]) -> Set[str]:
@@ -362,7 +381,7 @@ def get_version_sets(args: argparse.Namespace):
         if named_version_set == "minimum":
             version_sets.append(MINIMUM_SUPPORTED_VERSION_SET)
         elif named_version_set == "current":
-            version_sets.append(CURRENT_VERSION_SET)
+            version_sets.append(get_current_version_set())
         elif named_version_set == "all":
             longest = len(ALL_VERSION_SET[max(ALL_VERSION_SET, key=lambda k: len(ALL_VERSION_SET[k]))])
             for i in range(0, longest):

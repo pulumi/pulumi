@@ -40,8 +40,14 @@ which you can do as follows:
    Re-run this when the tool list or lockfile changes. For commands run without
    shell activation, use `mise exec --locked -- <command>`.
 
-When updating development tools, edit `.mise.toml` and run `mise lock` to refresh
-the locked versions and platform metadata. Commit `.mise.toml`, `mise.lock`, and
-any updated dependency files under `.mise/locks/` together.
+CI's `current` build, lint, and test jobs use `mise install --locked` to
+install their tools from the same lockfile. The test jobs run
+`scripts/check-toolchain.py` to check the versions actually on `PATH`.
+The other CI version sets test compatibility with different language versions.
+
+To refresh a tool within its existing version range, run `mise lock --bump <tool>`.
+To change a version or range, edit `.mise.toml` and run `mise lock <tool>`.
+Commit the lockfile and any changed manifest or dependency files under
+`.mise/locks/` together.
 
 Use of Mise is currently experimental and optional.

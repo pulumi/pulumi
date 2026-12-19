@@ -71,11 +71,8 @@ brew::
 		-tags="${GO_BUILD_TAGS}" \
 		-ldflags "-X github.com/pulumi/pulumi/sdk/v3/go/common/version.Version=${BREW_VERSION}" ${LANGHOST_PKG}
 
-lint:: .make/ensure/golangci-lint
-	cd .. && golangci-lint run -c ../.golangci.yml --timeout 5m --path-prefix ..
-
-	cd pulumi-language-go && \
-		golangci-lint run -c ../../../.golangci.yml --timeout 5m --path-prefix pulumi-language-go
+lint::
+	$(MAKE) -C ../.. lint_golang LINT_GOLANG_PKGS="sdk sdk/go/pulumi-language-go"
 
 clean::
 	rm -rf .make
