@@ -12,7 +12,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-//nolint:lll
 package nodejs
 
 import (
@@ -53,8 +52,11 @@ func TestGeneratePackageThree(t *testing.T) {
 func testGeneratePackageBatch(t *testing.T, testCases []*test.SDKTest) {
 	test.TestSDKCodegen(t, &test.SDKCodegenOptions{
 		Language: "nodejs",
-		GenPackage: func(s string, p *schema.Package, m map[string][]byte, l schema.ReferenceLoader) (map[string][]byte, error) {
-			return GeneratePackage(s, p, m, nil, false, l)
+		GenPackage: func(
+			tool string, pkg *schema.Package, files map[string][]byte, loader schema.ReferenceLoader,
+			pluginChecksums map[string][]byte,
+		) (map[string][]byte, error) {
+			return GeneratePackage(tool, pkg, files, nil, false, loader, pluginChecksums)
 		},
 		Checks: map[string]test.CodegenCheck{
 			"nodejs/compile": func(t *testing.T, pwd string) {
@@ -159,7 +161,7 @@ func TestGenerateSelfReferencingResource(t *testing.T) {
 			}, nil, schema.NewNullLoader(), schema.ValidationOptions{})
 			require.NoError(t, err)
 
-			files, err := GeneratePackage("test", pkg, nil, nil, false, nil)
+			files, err := GeneratePackage("test", pkg, nil, nil, false, nil, nil)
 			require.NoError(t, err)
 			require.Contains(t, files, "node.ts")
 			source := string(files["node.ts"])
