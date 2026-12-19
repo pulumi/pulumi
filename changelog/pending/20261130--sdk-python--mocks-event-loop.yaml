@@ -1,0 +1,4 @@
+component: sdk/python
+kind: fix
+body: Close the event loop that mock monitor RPCs create on worker threads, so unit
+  tests no longer report an unclosed event loop
