@@ -27,6 +27,7 @@ import (
 	"github.com/oracle/oci-go-sdk/v65/keymanagement"
 	"gocloud.dev/gcerrors"
 	"gocloud.dev/secrets"
+	"gocloud.dev/secrets/driver"
 )
 
 func OpenKeeper(
@@ -69,8 +70,15 @@ func OpenKeeper(
 	}), nil
 }
 
+// cryptoClient is the narrow OCI KMS surface the keeper needs; the SDK crypto
+// client implements it and tests provide it without a network.
+type cryptoClient interface {
+	Encrypt(context.Context, keymanagement.EncryptRequest) (keymanagement.EncryptResponse, error)
+	Decrypt(context.Context, keymanagement.DecryptRequest) (keymanagement.DecryptResponse, error)
+}
+
 type keeper struct {
-	client keymanagement.KmsCryptoClient
+	client cryptoClient
 	keyid  string
 	algo   string
 }
@@ -79,7 +87,12 @@ type keeper struct {
 func (k *keeper) Close() error { return nil }
 
 // Decrypt implements driver.Keeper.
-func (k *keeper) Decrypt(ctx context.Context, ciphertext []byte) ([]byte, error) {
+func (k *keeper) Decrypt(ctx context.Context, ciphertext []byte, opts *driver.DecryptOptions) ([]byte, error) {
+	if opts != nil && opts.BeforeDecrypt != nil {
+		if err := opts.BeforeDecrypt(func(any) bool { return false }); err != nil {
+			return nil, err
+		}
+	}
 	encoded := string(ciphertext)
 	req := keymanagement.DecryptRequest{
 		DecryptDataDetails: keymanagement.DecryptDataDetails{
@@ -99,7 +112,12 @@ func (k *keeper) Decrypt(ctx context.Context, ciphertext []byte) ([]byte, error)
 }
 
 // Encrypt implements driver.Keeper.
-func (k *keeper) Encrypt(ctx context.Context, plaintext []byte) ([]byte, error) {
+func (k *keeper) Encrypt(ctx context.Context, plaintext []byte, opts *driver.EncryptOptions) ([]byte, error) {
+	if opts != nil && opts.BeforeEncrypt != nil {
+		if err := opts.BeforeEncrypt(func(any) bool { return false }); err != nil {
+			return nil, err
+		}
+	}
 	encoded := base64.StdEncoding.EncodeToString(plaintext)
 	encryptReq := keymanagement.EncryptRequest{
 		EncryptDataDetails: keymanagement.EncryptDataDetails{
