@@ -25,6 +25,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	cmdEnv "github.com/pulumi/pulumi/sdk/v3/go/common/env"
+	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 	declared "github.com/pulumi/pulumi/sdk/v3/go/common/util/env"
 )
 
@@ -40,6 +41,7 @@ func runAboutEnv(t *testing.T, args ...string) string {
 
 //nolint:paralleltest // sets environment variables
 func TestAboutEnvJSON(t *testing.T) {
+	ptesting.Unsetenv(t, cmdEnv.SkipUpdateCheck.Var().Name())
 	t.Setenv(cmdEnv.AccessToken.Var().Name(), "pul-not-a-real-token")
 	t.Setenv(cmdEnv.BackendURL.Var().Name(), "file://~")
 

@@ -16,6 +16,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -198,6 +199,40 @@ func TestAboutEnvListsOptionVariablesOnce(t *testing.T) {
 	require.Contains(t, buf.String(), "PULUMI_SKIP_UPDATE_CHECK")
 	require.Equal(t, 1, counts["PULUMI_OPTION_YES"])
 	require.Equal(t, 1, counts["PULUMI_OPTION_DIFF"])
+	for name, n := range counts {
+		require.Equal(t, 1, n, name)
+	}
+}
+
+// The JSON output lists the same variables as the table, so each PULUMI_OPTION_* name appears once
+// there too.
+//
+//nolint:paralleltest // NewPulumiCmd registers env vars in a process-wide registry
+func TestAboutEnvJSONListsOptionVariablesOnce(t *testing.T) {
+	cmd, cleanup := NewPulumiCmd(nil)
+	defer cleanup()
+
+	aboutEnv, _, err := cmd.Find([]string{"about", "env"})
+	require.NoError(t, err)
+	require.NoError(t, aboutEnv.ParseFlags([]string{"--json"}))
+
+	var buf bytes.Buffer
+	aboutEnv.SetOut(&buf)
+	require.NoError(t, aboutEnv.RunE(aboutEnv, nil))
+
+	var vars []struct {
+		Name string `json:"name"`
+	}
+	require.NoError(t, json.Unmarshal(buf.Bytes(), &vars))
+
+	counts := map[string]int{}
+	for _, v := range vars {
+		if strings.HasPrefix(v.Name, "PULUMI_OPTION_") {
+			counts[v.Name]++
+		}
+	}
+
+	require.Equal(t, 1, counts["PULUMI_OPTION_YES"])
 	for name, n := range counts {
 		require.Equal(t, 1, n, name)
 	}
