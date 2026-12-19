@@ -25,7 +25,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -95,9 +94,7 @@ func TestWelcomeUserNewProjectHint(t *testing.T) {
 //nolint:paralleltest // mutates global configuration
 func TestEnabledFullyQualifiedStackNames(t *testing.T) {
 	// Arrange
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 
@@ -136,9 +133,7 @@ func TestEnabledFullyQualifiedStackNames(t *testing.T) {
 //nolint:paralleltest // mutates global configuration
 func TestDisabledFullyQualifiedStackNames(t *testing.T) {
 	// Arrange
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 
@@ -172,6 +167,81 @@ func TestDisabledFullyQualifiedStackNames(t *testing.T) {
 
 	// Assert
 	assert.Equal(t, expected, actual)
+}
+
+func TestCloudBackendGetCurrentUserOrg(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name       string
+		tokenInfo  *workspace.TokenInformation
+		defaultOrg string
+		defaultErr error
+		expected   string
+	}{
+		{
+			name:     "personal token returns the login",
+			expected: "login",
+		},
+		{
+			name:       "personal token ignores the default org",
+			defaultOrg: "default-org",
+			expected:   "login",
+		},
+		{
+			name:       "organization token returns the login",
+			tokenInfo:  &workspace.TokenInformation{Name: "t", Organization: "Default Org"},
+			defaultOrg: "default-org",
+			expected:   "login",
+		},
+		{
+			name:       "service principal token returns the default org, not the organization display name",
+			tokenInfo:  &workspace.TokenInformation{Name: "t", Organization: "Default Org", ServicePrincipal: "ci-bot"},
+			defaultOrg: "default-org",
+			expected:   "default-org",
+		},
+		{
+			name:      "service principal token without a default org returns the login",
+			tokenInfo: &workspace.TokenInformation{Name: "t", Organization: "Default Org", ServicePrincipal: "ci-bot"},
+			expected:  "login",
+		},
+		{
+			name:       "team token returns the default org, not the organization display name",
+			tokenInfo:  &workspace.TokenInformation{Name: "t", Organization: "Default Org", Team: "my-team"},
+			defaultOrg: "default-org",
+			expected:   "default-org",
+		},
+		{
+			name:      "team token without a default org returns the login",
+			tokenInfo: &workspace.TokenInformation{Name: "t", Team: "my-team"},
+			expected:  "login",
+		},
+		{
+			name:       "team token returns the login when the default org lookup fails",
+			tokenInfo:  &workspace.TokenInformation{Name: "t", Organization: "Default Org", Team: "my-team"},
+			defaultErr: errors.New("lookup failed"),
+			expected:   "login",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			user := &promise.CompletionSource[userInfo]{}
+			user.MustFulfill(userInfo{username: "login", tokenInfo: c.tokenInfo})
+			defaultOrg := &promise.CompletionSource[string]{}
+			if c.defaultErr != nil {
+				defaultOrg.MustReject(c.defaultErr)
+			} else {
+				defaultOrg.MustFulfill(c.defaultOrg)
+			}
+			b := &cloudBackend{userInfo: user.Promise(), defaultOrg: defaultOrg.Promise()}
+
+			org, err := b.GetCurrentUserOrg(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, c.expected, org)
+		})
+	}
 }
 
 func TestURLIsConsoleRoot(t *testing.T) {
@@ -508,9 +578,7 @@ func TestParseStackReferenceExplicitOrgBeatsEnvVar(t *testing.T) {
 
 //nolint:paralleltest // mutates global state
 func TestDisableIntegrityChecking(t *testing.T) {
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 
@@ -665,9 +733,7 @@ func (t *mockTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 //nolint:paralleltest // mutates global configuration
 func TestListStackNames(t *testing.T) {
 	// Arrange
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 
@@ -782,9 +848,7 @@ func TestListStackNames(t *testing.T) {
 //nolint:paralleltest // mutates global configuration
 func TestListStackNamesVsListStacks(t *testing.T) {
 	// Arrange
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	ctx := t.Context()
 

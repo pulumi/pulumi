@@ -139,7 +139,8 @@ func TestNoGlobalPulumi(t *testing.T) {
 	projectName := "autoInstall"
 	stackName := ptesting.RandomStackName()
 
-	_, err = UpsertStackInlineSource(ctx, stackName, projectName, deployFunc, Pulumi(pulumiCommand))
+	backend := localBackend(t)
+	_, err = UpsertStackInlineSource(ctx, stackName, projectName, deployFunc, Pulumi(pulumiCommand), backend)
 	require.NoError(t, err)
 }
 

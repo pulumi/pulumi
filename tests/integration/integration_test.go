@@ -68,9 +68,7 @@ func TestStackTagValidation(t *testing.T) {
 		t.Parallel()
 
 		// This test requires the service, as only the service supports stack tags.
-		if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-			t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-		}
+		ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 		if os.Getenv("PULUMI_TEST_OWNER") == "" {
 			t.Skipf("Skipping: PULUMI_TEST_OWNER is not set")
 		}
@@ -257,9 +255,7 @@ func TestDestroyStackRef_LocalProject(t *testing.T) {
 func TestDestroyStackRef_Cloud(t *testing.T) {
 	t.Parallel()
 
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -969,9 +965,7 @@ func TestProjectRename_LocalProject(t *testing.T) {
 //nolint:paralleltest // TODO: https://github.com/pulumi/pulumi-service/issues/31668
 func TestProjectRename_Cloud(t *testing.T) {
 	t.Skip("https://github.com/pulumi/pulumi/issues/20410")
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -1077,9 +1071,7 @@ func TestStackRmConfig_LocalProject(t *testing.T) {
 func TestStackRmConfig_Cloud(t *testing.T) {
 	t.Parallel()
 
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
@@ -1272,9 +1264,7 @@ func TestPolicyPackNew(t *testing.T) {
 
 func TestPolicyPackPublish(t *testing.T) {
 	t.Parallel()
-	if os.Getenv("PULUMI_ACCESS_TOKEN") == "" {
-		t.Skipf("Skipping: PULUMI_ACCESS_TOKEN is not set")
-	}
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 	testOrg := os.Getenv("PULUMI_TEST_ORG")
 	if testOrg == "" {
 		t.Skipf("Skipping: PULUMI_TEST_ORG is not set")
@@ -1285,8 +1275,17 @@ func TestPolicyPackPublish(t *testing.T) {
 	e.RunCommand("pulumi", "policy", "new", "aws-typescript", "--force")
 	// Change the name of the policy in case `aws-typescript` is already published
 	// and so that we have a clear indication that this is coming from a test.
-	// We do our best to clean up the policy after the test completes;
 	name := fmt.Sprintf("test-policy-pack-publish-%d", time.Now().UnixNano())
+	// Registered before publishing, so a publish that fails part way through is still cleaned up.
+	// Deferred rather than t.Cleanup: removal needs the credentials DeleteIfNotFailed removes.
+	defer func() {
+		stdout, stderr, err := e.GetCommandResults(
+			"pulumi", "policy", "rm", testOrg+"/"+name, "all", "--yes")
+		if err != nil {
+			t.Logf("failed to remove policy pack %q, it has leaked: %v\nstdout: %s\nstderr: %s",
+				name, err, stdout, stderr)
+		}
+	}()
 	policyIndexPath := filepath.Join(e.RootPath, "index.ts")
 	policyContent, err := os.ReadFile(policyIndexPath)
 	require.NoError(t, err)
@@ -1298,9 +1297,6 @@ func TestPolicyPackPublish(t *testing.T) {
 	require.NoError(t, err)
 
 	stdout, stderr := e.RunCommand("pulumi", "policy", "publish", testOrg)
-	t.Logf("stdout: %s\nstderr: %s", stdout, stderr)
-
-	stdout, stderr = e.RunCommand("pulumi", "policy", "rm", testOrg+"/"+name, "all", "--yes")
 	t.Logf("stdout: %s\nstderr: %s", stdout, stderr)
 }
 

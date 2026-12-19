@@ -170,12 +170,9 @@ func TestListStacksPagination(t *testing.T) {
 		orgFilter:  testOrgName,
 		projFilter: testProjName,
 	}
-	if err := runStackLS(ctx, &pkgWorkspace.MockContext{}, mockLoginManager(mockBackend), args); err != nil {
-		t.Fatalf("runStackLS returned an error: %v", err)
-	}
-	if len(requestsMade) != 4 {
-		t.Fatalf("runStackLS didn't call backend::ListStacks the expected number of times (%d vs 4.)", len(requestsMade))
-	}
+	err := runStackLS(ctx, &pkgWorkspace.MockContext{}, mockLoginManager(mockBackend), args)
+	require.NoError(t, err)
+	require.Len(t, requestsMade, 4, "runStackLS didn't call backend::ListStacks the expected number of times")
 
 	assertFilterIsAsExpected := func(filter backend.ListStacksFilter) {
 		assert.Equal(t, testOrgName, *filter.Organization)

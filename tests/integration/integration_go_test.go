@@ -26,6 +26,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -257,36 +258,6 @@ func TestConfigBasicGo(t *testing.T) {
 			{Key: "a.b[1].c", Value: "false", Path: true},
 			{Key: "tokens[0]", Value: "shh", Path: true, Secret: true},
 			{Key: "foo.bar", Value: "don't tell", Path: true, Secret: true},
-		},
-	})
-}
-
-// Tests configuration error from the perspective of a Pulumi Go program.
-//
-//nolint:paralleltest // ProgramTest calls t.Parallel()
-func TestConfigMissingGo(t *testing.T) {
-	integration.ProgramTest(t, &integration.ProgramTestOptions{
-		Dir: filepath.Join("config_missing", "go"),
-		Dependencies: []string{
-			"github.com/pulumi/pulumi/sdk/v3",
-		},
-		Quick:         true,
-		ExpectFailure: true,
-		ExtraRuntimeValidation: func(t *testing.T, stackInfo integration.RuntimeValidationStackInfo) {
-			assert.NotEmpty(t, stackInfo.Events)
-			text1 := "Missing required configuration variable 'config_missing_go:notFound'"
-			text2 := "\tplease set a value using the command `pulumi config set --secret config_missing_go:notFound <value>`"
-			var found1, found2 bool
-			for _, event := range stackInfo.Events {
-				if event.DiagnosticEvent != nil && strings.Contains(event.DiagnosticEvent.Message, text1) {
-					found1 = true
-				}
-				if event.DiagnosticEvent != nil && strings.Contains(event.DiagnosticEvent.Message, text2) {
-					found2 = true
-				}
-			}
-			assert.True(t, found1, "expected error %q", text1)
-			assert.True(t, found2, "expected error %q", text2)
 		},
 	})
 }
@@ -1346,7 +1317,7 @@ func TestSourcePositionGo(t *testing.T) {
 		return position{File: path.Base(file), Line: line}
 	}
 
-	positions, traceHeads := map[string]position{}, map[string]position{}
+	positions := map[string]position{}
 	for _, r := range deployment.Resources {
 		name := r.URN.Name()
 		if name != "reg" && name != "read" {
@@ -1354,7 +1325,10 @@ func TestSourcePositionGo(t *testing.T) {
 		}
 		positions[name] = parse(r.SourcePosition)
 		require.NotEmpty(t, r.StackTrace, "no stack trace recorded for %q", name)
-		traceHeads[name] = parse(r.StackTrace[0].SourcePosition)
+		assert.Equal(t, apitype.StackFrameOriginPulumi, r.StackTrace[0].Origin, "stack for %q starts in the SDK", name)
+		assert.True(t, slices.ContainsFunc(r.StackTrace, func(frame apitype.StackFrameV1) bool {
+			return frame.SourcePosition == r.SourcePosition
+		}), "stack for %q is missing the user call site %q", name, r.SourcePosition)
 	}
 
 	// These are the lines of the pkg.NewRandom and pkg.GetRandom calls in main.go.
@@ -1363,7 +1337,6 @@ func TestSourcePositionGo(t *testing.T) {
 		"read": {File: "main.go", Line: "19"},
 	}
 	assert.Equal(t, expected, positions)
-	assert.Equal(t, expected, traceHeads)
 }
 
 // getPluginVersion finds the highest version of a plugin by name
@@ -1686,7 +1659,7 @@ outer:
 		case *dap.ExitedEvent:
 			// Ignore; its order relative to the terminated event is not guaranteed.
 		default:
-			t.Fatalf("unexpected DAP message waiting for terminated event: %T", resp)
+			require.FailNowf(t, "unexpected DAP message", "waiting for terminated event: %T", resp)
 		}
 	}
 	require.True(t, sawTerminated, "expected a terminated event")
@@ -1710,6 +1683,7 @@ func TestPluginDebuggerAttach(t *testing.T) {
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
+	e.RunCommand("pulumi", "plugin", "install", "language", "yaml")
 
 	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
 	e.ImportDirectory(filepath.Join("debug-plugin"))

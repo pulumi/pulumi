@@ -123,7 +123,7 @@ func TestCreateStackWithRetryDefaultOrgFailureIsFatal(t *testing.T) {
 	prompt := func(yes bool, valueType, defaultValue string, secret bool,
 		isValidFn func(string) error, opts display.Options,
 	) (string, error) {
-		t.Fatal("unexpected prompt: a buildStackName failure must not retry")
+		require.FailNow(t, "unexpected prompt: a buildStackName failure must not retry")
 		return "", nil
 	}
 

@@ -773,6 +773,7 @@ class PolicyInfo(google.protobuf.message.Message):
     TAGS_FIELD_NUMBER: builtins.int
     REMEDIATION_STEPS_FIELD_NUMBER: builtins.int
     URL_FIELD_NUMBER: builtins.int
+    ID_FIELD_NUMBER: builtins.int
     name: builtins.str
     """Name of the policy."""
     displayName: builtins.str
@@ -791,6 +792,8 @@ class PolicyInfo(google.protobuf.message.Message):
     """A description of the steps to take to remediate a policy violation."""
     url: builtins.str
     """A URL to more information about the policy."""
+    id: builtins.str
+    """Identifies the same check across a publisher's policy packs."""
     @property
     def configSchema(self) -> global___PolicyConfigSchema:
         """Config schema for the policy."""
@@ -818,9 +821,10 @@ class PolicyInfo(google.protobuf.message.Message):
         tags: collections.abc.Iterable[builtins.str] | None = ...,
         remediation_steps: builtins.str = ...,
         url: builtins.str = ...,
+        id: builtins.str = ...,
     ) -> None: ...
     def HasField(self, field_name: typing.Literal["configSchema", b"configSchema", "framework", b"framework"]) -> builtins.bool: ...
-    def ClearField(self, field_name: typing.Literal["configSchema", b"configSchema", "description", b"description", "displayName", b"displayName", "enforcementLevel", b"enforcementLevel", "framework", b"framework", "message", b"message", "name", b"name", "policy_type", b"policy_type", "remediation_steps", b"remediation_steps", "severity", b"severity", "tags", b"tags", "url", b"url"]) -> None: ...
+    def ClearField(self, field_name: typing.Literal["configSchema", b"configSchema", "description", b"description", "displayName", b"displayName", "enforcementLevel", b"enforcementLevel", "framework", b"framework", "id", b"id", "message", b"message", "name", b"name", "policy_type", b"policy_type", "remediation_steps", b"remediation_steps", "severity", b"severity", "tags", b"tags", "url", b"url"]) -> None: ...
 
 global___PolicyInfo = PolicyInfo
 

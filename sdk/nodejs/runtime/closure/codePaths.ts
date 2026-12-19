@@ -497,7 +497,10 @@ function findDependency(directory: string, name: string): PackageInfo | undefine
     // Consider module.findPackageJSON once it is stable
     // https://nodejs.org/api/module.html#modulefindpackagejsonspecifier-base
     const require = createRequire(upath.join(directory, "package.json"));
-    for (const searchPath of require.resolve.paths(name) || []) {
+    // `require.resolve.paths` returns null for the names of Node.js built-in modules, such as
+    // `buffer` or `events`, which are also the names of npm packages. With a trailing slash the
+    // name is never treated as a built-in, and the search paths are the same.
+    for (const searchPath of require.resolve.paths(name + "/") || []) {
         const packagePath = upath.join(searchPath, name);
         const manifestPath = upath.join(packagePath, "package.json");
         if (fs.existsSync(manifestPath)) {

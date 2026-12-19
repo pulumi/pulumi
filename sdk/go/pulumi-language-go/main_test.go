@@ -726,7 +726,7 @@ func TestLinkImportInstructions(t *testing.T) {
 		}
 		pkg, diags, err := schema.BindSpec(spec, &testSchemaLoader{}, schema.ValidationOptions{})
 		require.NoError(t, err)
-		require.False(t, diags.HasErrors(), "%v", diags)
+		require.False(t, diags.HasErrors(), diags)
 		return pkg
 	}
 

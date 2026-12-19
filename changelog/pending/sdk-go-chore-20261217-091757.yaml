@@ -1,0 +1,4 @@
+component: sdk/go
+kind: chore
+body: Redact secrets inside computed values in plaintext logs
+time: 2026-12-17T09:17:57.984483+01:00

@@ -1,0 +1,4 @@
+component: cli/env
+kind: fix
+body: Send the command and the detected AI agent in the User-Agent of `pulumi env` requests
+time: 2026-12-17T10:07:24.045639-06:00

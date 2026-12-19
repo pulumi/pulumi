@@ -16,12 +16,14 @@ package cmdutil
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -31,15 +33,22 @@ import (
 	"github.com/pulumi/appdash"
 	appdash_opentracing "github.com/pulumi/appdash/opentracing"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/otelreceiver"
 	otellog "github.com/pulumi/pulumi/sdk/v3/go/common/util/otelreceiver/logging"
 	jaeger "github.com/uber/jaeger-client-go"
 	"github.com/uber/jaeger-client-go/transport/zipkin"
+	"go.opentelemetry.io/collector/pdata/pcommon"
+	"go.opentelemetry.io/collector/pdata/pmetric"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetricgrpc"
+	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/sdk/instrumentation"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
@@ -338,6 +347,249 @@ func InitOtelTracing(serviceName, endpoint string) error {
 	otel.SetTextMapPropagator(propagation.TraceContext{})
 
 	return nil
+}
+
+type otelMetricsSession struct {
+	input   chan metricSample
+	done    chan error
+	cancel  context.CancelFunc
+	dropped int
+}
+
+var otelMetrics *otelMetricsSession
+
+func InitOtelMetrics(ctx context.Context, endpoint, invocationID string, attrs ...attribute.KeyValue) error {
+	if endpoint == "" {
+		return nil
+	}
+	otelMu.Lock()
+	defer otelMu.Unlock()
+	if otelMetrics != nil {
+		return errors.New("OpenTelemetry metrics are already initialized")
+	}
+	exporter, err := newOtelMetricsExporter(ctx, endpoint)
+	if err != nil {
+		return err
+	}
+	exportCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	session := &otelMetricsSession{
+		input: make(chan metricSample, 256), done: make(chan error, 1), cancel: cancel,
+	}
+	otelMetrics = session
+	resourceAttrs := make([]attribute.KeyValue, 0, len(attrs)+3)
+	resourceAttrs = append(resourceAttrs, attrs...)
+	resourceAttrs = append(resourceAttrs,
+		attribute.String("service.name", "pulumi-cli"),
+		attribute.String("os.type", runtime.GOOS),
+		attribute.String("pulumi.cli.invocation_id", invocationID),
+	)
+	metricsResource := resource.NewSchemaless(resourceAttrs...)
+	go func() {
+		session.done <- errors.Join(exporter.run(exportCtx, session.input, metricsResource), exporter.close(exportCtx))
+	}()
+	return nil
+}
+
+func IsOTelMetricsEnabled() bool {
+	otelMu.RLock()
+	defer otelMu.RUnlock()
+	return otelMetrics != nil
+}
+
+func CloseOtelMetrics() error {
+	otelMu.Lock()
+	session := otelMetrics
+	otelMetrics = nil
+	otelMu.Unlock()
+	if session == nil {
+		return nil
+	}
+	close(session.input)
+	timer := time.AfterFunc(5*time.Second, session.cancel)
+	defer timer.Stop()
+	defer session.cancel()
+	err := <-session.done
+	if session.dropped != 0 {
+		err = errors.Join(err, fmt.Errorf("dropped %d metric samples", session.dropped))
+	}
+	return err
+}
+
+func (s *otelMetricsSession) submit(sample metricSample) {
+	otelMu.Lock()
+	defer otelMu.Unlock()
+	if otelMetrics != s {
+		return
+	}
+	select {
+	case s.input <- sample:
+	default:
+		s.dropped++
+	}
+}
+
+type otelMetricsExporter struct {
+	export       func(context.Context, *metricdata.ResourceMetrics) error
+	close        func(context.Context) error
+	includeLocal bool
+}
+
+func newOtelMetricsExporter(ctx context.Context, endpoint string) (*otelMetricsExporter, error) {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return nil, errors.New("invalid metrics endpoint URL")
+	}
+	switch u.Scheme {
+	case "file":
+		if u.Path == "" || (u.Host != "" && u.Host != "localhost") {
+			return nil, errors.New("metrics file endpoint requires a local path")
+		}
+		f, err := os.Create(filepath.FromSlash(fsutil.NormalizeFileURLPath(u.Path)))
+		if err != nil {
+			return nil, err
+		}
+		return &otelMetricsExporter{
+			includeLocal: true,
+			close:        func(context.Context) error { return f.Close() },
+			export: func(_ context.Context, data *metricdata.ResourceMetrics) error {
+				encoded, err := marshalMetricsJSON(data)
+				if err != nil {
+					return err
+				}
+				_, err = f.Write(append(encoded, '\n'))
+				return err
+			},
+		}, nil
+	case "grpc", "grpcs":
+		if u.Host == "" {
+			return nil, errors.New("metrics gRPC endpoint requires a host")
+		}
+		scheme := "https"
+		if u.Scheme == "grpc" {
+			scheme = "http"
+		}
+		target := url.URL{Scheme: scheme, Host: u.Host}
+		exporter, err := otlpmetricgrpc.New(ctx, otlpmetricgrpc.WithEndpointURL(target.String()))
+		if err != nil {
+			return nil, err
+		}
+		return &otelMetricsExporter{export: exporter.Export, close: exporter.Shutdown}, nil
+	case "http", "https":
+		if u.Host == "" {
+			return nil, errors.New("metrics HTTP endpoint requires a host")
+		}
+		if u.Path == "" || u.Path == "/" {
+			u.Path = "/v1/metrics"
+		}
+		exporter, err := otlpmetrichttp.New(ctx, otlpmetrichttp.WithEndpointURL(u.String()))
+		if err != nil {
+			return nil, err
+		}
+		return &otelMetricsExporter{export: exporter.Export, close: exporter.Shutdown}, nil
+	default:
+		return nil, fmt.Errorf("unsupported metrics endpoint scheme: %q", u.Scheme)
+	}
+}
+
+func encodeSampledMetrics(
+	samples []metricSample, metricsResource *resource.Resource, includeLocal bool,
+) *metricdata.ResourceMetrics {
+	type gaugeKey struct{ name, unit string }
+	gauges := map[gaugeKey][]metricdata.DataPoint[int64]{}
+	for _, sample := range samples {
+		for _, gauge := range sample.gauges {
+			if gauge.localOnly && !includeLocal {
+				continue
+			}
+			id := gaugeKey{gauge.name, gauge.unit}
+			gauges[id] = append(gauges[id], metricdata.DataPoint[int64]{
+				Time: sample.at, Value: gauge.value, Attributes: gauge.attrs,
+			})
+		}
+	}
+	if len(gauges) == 0 {
+		return nil
+	}
+	scope := metricdata.ScopeMetrics{
+		Scope:   instrumentation.Scope{Name: "pulumi.cli"},
+		Metrics: make([]metricdata.Metrics, 0, len(gauges)),
+	}
+	for key, points := range gauges {
+		scope.Metrics = append(scope.Metrics, metricdata.Metrics{
+			Name: key.name, Unit: key.unit, Data: metricdata.Gauge[int64]{DataPoints: points},
+		})
+	}
+	return &metricdata.ResourceMetrics{Resource: metricsResource, ScopeMetrics: []metricdata.ScopeMetrics{scope}}
+}
+
+func marshalMetricsJSON(data *metricdata.ResourceMetrics) ([]byte, error) {
+	out := pmetric.NewMetrics()
+	rm := out.ResourceMetrics().AppendEmpty()
+	putAttributes := func(dst pcommon.Map, attrs []attribute.KeyValue) error {
+		for _, attr := range attrs {
+			if err := dst.PutEmpty(string(attr.Key)).FromRaw(attr.Value.AsInterface()); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := putAttributes(rm.Resource().Attributes(), data.Resource.Attributes()); err != nil {
+		return nil, err
+	}
+	for _, scope := range data.ScopeMetrics {
+		sm := rm.ScopeMetrics().AppendEmpty()
+		sm.Scope().SetName(scope.Scope.Name)
+		for _, metric := range scope.Metrics {
+			gauge, ok := metric.Data.(metricdata.Gauge[int64])
+			if !ok {
+				return nil, fmt.Errorf("unsupported metric type in JSON export: %T", metric.Data)
+			}
+			m := sm.Metrics().AppendEmpty()
+			m.SetName(metric.Name)
+			m.SetUnit(metric.Unit)
+			points := m.SetEmptyGauge().DataPoints()
+			for _, point := range gauge.DataPoints {
+				dp := points.AppendEmpty()
+				dp.SetTimestamp(pcommon.NewTimestampFromTime(point.Time))
+				dp.SetIntValue(point.Value)
+				if err := putAttributes(dp.Attributes(), point.Attributes.ToSlice()); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return (&pmetric.JSONMarshaler{}).MarshalMetrics(out)
+}
+
+func (e *otelMetricsExporter) run(
+	ctx context.Context, input <-chan metricSample, metricsResource *resource.Resource,
+) error {
+	const batchSize = 10
+	batch := make([]metricSample, 0, batchSize)
+	var firstErr error
+	flush := func() {
+		if len(batch) == 0 {
+			return
+		}
+		data := encodeSampledMetrics(batch, metricsResource, e.includeLocal)
+		batch = batch[:0]
+		if data == nil {
+			return
+		}
+		exportCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		if err := e.export(exportCtx, data); err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+	for sample := range input {
+		batch = append(batch, sample)
+		if len(batch) == batchSize {
+			flush()
+		}
+	}
+	flush()
+	return firstErr
 }
 
 // SetAppDashTraceParent tells the AppDash bridge to remap all incoming

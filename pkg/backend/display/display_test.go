@@ -106,7 +106,7 @@ func TestStartEventLogger_ClosesOutputOnInputClose(t *testing.T) {
 	select {
 	case <-drained:
 	case <-time.After(2 * time.Second):
-		t.Fatal("outEvents was not closed after the input was drained")
+		require.FailNow(t, "outEvents was not closed after the input was drained")
 	}
 
 	close(outDone)

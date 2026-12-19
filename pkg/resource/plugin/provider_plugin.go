@@ -22,17 +22,18 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/blang/semver"
 	"github.com/grpc-ecosystem/grpc-opentracing/go/otgrpc"
-	multierror "github.com/hashicorp/go-multierror"
 	"github.com/opentracing/opentracing-go"
 	"go.opentelemetry.io/otel"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -1069,9 +1070,9 @@ func restoreElidedAssetContents(original property.Map, transformed property.Map)
 			}
 			return v
 		case v.IsArray():
-			arr := v.AsArray().AsSlice()
-			out := make([]property.Value, len(arr))
-			for i, e := range arr {
+			arr := v.AsArray()
+			out := make([]property.Value, arr.Len())
+			for i, e := range arr.All() {
 				out[i] = rebuild(e)
 			}
 			return property.WithGoValue(v, property.NewArray(out))
@@ -1179,9 +1180,8 @@ func (p *provider) Configure(ctx context.Context, req ConfigureRequest) (Configu
 	if err != nil {
 		rpcError := rpcerror.Convert(err)
 		logging.V(7).Infof("%s failed: err=%v", label, rpcError.Message())
-		err = createConfigureError(rpcError)
-		p.configSource.MustReject(err)
-		return ConfigureResponse{}, err
+		p.configSource.MustReject(rpcError)
+		return ConfigureResponse{}, rpcError
 	}
 
 	if p.protocol == nil {
@@ -2226,8 +2226,12 @@ func (p *provider) Construct(ctx context.Context, req ConstructRequest) (Constru
 		}
 	}
 
-	resp, err := client.Construct(p.requestContext(), rpcReq)
+	var trailers metadata.MD
+	resp, err := client.Construct(p.requestContext(), rpcReq, grpc.Trailer(&trailers))
 	if err != nil {
+		if slices.Contains(trailers.Get(ErrorAlreadyReportedTrailer), "true") {
+			return ConstructResult{}, &ErrorAlreadyReported{Err: err}
+		}
 		return ConstructResult{}, err
 	}
 
@@ -2578,30 +2582,52 @@ func (p *provider) Close() error {
 	return p.plug.Close()
 }
 
-// createConfigureError creates a nice error message from an RPC error that
-// originated from `Configure`.
-//
-// If we requested that a resource configure itself but omitted required configuration
-// variables, resource providers will respond with a list of missing variables and their descriptions.
-// If that is what occurred, we'll use that information here to construct a nice error message.
-func createConfigureError(rpcerr *rpcerror.Error) error {
-	var err error
-	for _, detail := range rpcerr.Details() {
-		if missingKeys, ok := detail.(*pulumirpc.ConfigureErrorMissingKeys); ok {
-			for _, missingKey := range missingKeys.MissingKeys {
-				singleError := fmt.Errorf("missing required configuration key \"%s\": %s\n"+
-					"Set a value using the command `pulumi config set %s <value>`.",
-					missingKey.Name, missingKey.Description, missingKey.Name)
-				err = multierror.Append(err, singleError)
+// MissingConfigKey describes one configuration key required by a provider.
+type MissingConfigKey struct {
+	Name        string
+	Description string
+}
+
+func (k MissingConfigKey) String() string {
+	return fmt.Sprintf("missing required configuration key %q: %s", k.Name, k.Description)
+}
+
+// MissingConfigKeys returns the keys a provider reported missing during Configure.
+func MissingConfigKeys(err error) []MissingConfigKey {
+	if err == nil {
+		return nil
+	}
+	rpcErr, ok := rpcerror.FromError(err)
+	if !ok {
+		return nil
+	}
+	var keys []MissingConfigKey
+	for _, detail := range rpcErr.Details() {
+		if missing, ok := detail.(*pulumirpc.ConfigureErrorMissingKeys); ok {
+			for _, key := range missing.GetMissingKeys() {
+				keys = append(keys, MissingConfigKey{Name: key.GetName(), Description: key.GetDescription()})
 			}
 		}
 	}
+	return keys
+}
 
-	if err != nil {
+// ConfigureError adds stack config hints for missing keys and returns other errors unchanged.
+func ConfigureError(err error, stackName string) error {
+	keys := MissingConfigKeys(err)
+	if len(keys) == 0 {
 		return err
 	}
-
-	return rpcerr
+	stackArg := ""
+	if stackName != "" {
+		stackArg = " --stack " + stackName
+	}
+	problems := make([]error, 0, len(keys))
+	for _, key := range keys {
+		problems = append(problems, fmt.Errorf("%s\nSet a value using the command `pulumi config set %s <value>%s`.",
+			key, key.Name, stackArg))
+	}
+	return errors.Join(problems...)
 }
 
 // resourceStateAndError interprets an error obtained from a gRPC endpoint.
@@ -2678,14 +2704,10 @@ type InitError struct {
 var _ error = (*InitError)(nil)
 
 func (ie *InitError) Error() string {
-	var err error
-	for _, reason := range ie.Reasons {
-		err = multierror.Append(err, errors.New(reason))
-	}
-	if err == nil {
+	if len(ie.Reasons) == 0 {
 		return "resource init failed"
 	}
-	return err.Error()
+	return strings.Join(ie.Reasons, "\n")
 }
 
 // AwaitError indicates the provider had to await the operation. Unlike InitError, no resource state was written

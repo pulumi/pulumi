@@ -381,7 +381,7 @@ func TestSession_OutputWritesFinalContentAndReturnsCleanly(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(2 * time.Second):
-		t.Fatal("Session.Run did not return after the final assistant message — " +
+		require.FailNow(t, "Session.Run did not return after the final assistant message — "+
 			"Output mode must terminate without relying on the server to close the stream")
 	}
 
@@ -414,7 +414,7 @@ func TestSession_OutputSkipsEmptyContent(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(2 * time.Second):
-		t.Fatal("Session.Run did not return after a final empty assistant message")
+		require.FailNow(t, "Session.Run did not return after a final empty assistant message")
 	}
 
 	assert.Empty(t, out.String())
@@ -461,7 +461,7 @@ func TestSession_OutputRunsCliCallsThenWritesFinal(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(2 * time.Second):
-		t.Fatal("Session.Run did not return after the final assistant message")
+		require.FailNow(t, "Session.Run did not return after the final assistant message")
 	}
 
 	assert.Equal(t, "done.\n", out.String(), "Output must carry the final message's Content only")
@@ -1610,7 +1610,7 @@ func TestSession_CancelledEventDeliveredWhileLocalToolRuns(t *testing.T) {
 	select {
 	case <-started:
 	case <-time.After(5 * time.Second):
-		t.Fatal("tool handler never started")
+		require.FailNow(t, "tool handler never started")
 	}
 
 	streamer.stream <- client.NeoStreamEvent{Data: mustAgentResponseEnvelope(t, apitype.AgentBackendEventCancelled{
@@ -1637,7 +1637,7 @@ func TestSession_CancelledEventDeliveredWhileLocalToolRuns(t *testing.T) {
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second):
-		t.Fatal("session did not exit")
+		require.FailNow(t, "session did not exit")
 	}
 }
 
@@ -1681,7 +1681,7 @@ func TestSession_CancelledEventCancelsInFlightBatchContext(t *testing.T) {
 	select {
 	case <-started:
 	case <-time.After(5 * time.Second):
-		t.Fatal("tool handler never started")
+		require.FailNow(t, "tool handler never started")
 	}
 
 	streamer.stream <- client.NeoStreamEvent{Data: mustAgentResponseEnvelope(t, apitype.AgentBackendEventCancelled{
@@ -1691,7 +1691,7 @@ func TestSession_CancelledEventCancelsInFlightBatchContext(t *testing.T) {
 	case err := <-finished:
 		require.ErrorIs(t, err, context.Canceled)
 	case <-time.After(5 * time.Second):
-		t.Fatal("cancelled event did not cancel the in-flight tool context")
+		require.FailNow(t, "cancelled event did not cancel the in-flight tool context")
 	}
 
 	streamer.stream <- client.NeoStreamEvent{Data: mustAgentResponseEnvelope(t, apitype.AgentBackendEventAssistantMessage{
@@ -1704,7 +1704,7 @@ func TestSession_CancelledEventCancelsInFlightBatchContext(t *testing.T) {
 	case err := <-secondCtxErr:
 		require.NoError(t, err, "batch after a cancelled turn must get a fresh context")
 	case <-time.After(5 * time.Second):
-		t.Fatal("second tool call never ran")
+		require.FailNow(t, "second tool call never ran")
 	}
 
 	close(streamer.stream)
@@ -1712,7 +1712,7 @@ func TestSession_CancelledEventCancelsInFlightBatchContext(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("session did not exit")
+		require.FailNow(t, "session did not exit")
 	}
 
 	// Both turns post exec_tool_call and a tool_result; the cancelled one is
@@ -1793,7 +1793,7 @@ func TestSession_UserCancelEventCancelsInFlightBatch(t *testing.T) {
 	select {
 	case <-started:
 	case <-time.After(5 * time.Second):
-		t.Fatal("tool handler never started")
+		require.FailNow(t, "tool handler never started")
 	}
 
 	streamer.stream <- client.NeoStreamEvent{Data: mustUserInputEnvelope(t,
@@ -1822,7 +1822,7 @@ func TestSession_UserCancelEventCancelsInFlightBatch(t *testing.T) {
 	assert.Equal(t, cancelledContent(), result.ToolResults[1].Content)
 	select {
 	case <-secondRan:
-		t.Fatal("a call queued behind the cancelled one must not start")
+		require.FailNow(t, "a call queued behind the cancelled one must not start")
 	default:
 	}
 
@@ -1831,7 +1831,7 @@ func TestSession_UserCancelEventCancelsInFlightBatch(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("session did not exit")
+		require.FailNow(t, "session did not exit")
 	}
 }
 
@@ -1884,7 +1884,7 @@ func TestSession_OwnToolEchoesNotForwardedToUI(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("session did not exit")
+		require.FailNow(t, "session did not exit")
 	}
 	close(uiCh)
 
@@ -1946,7 +1946,7 @@ func TestSession_BatchesRunSeriallyAcrossAssistantMessages(t *testing.T) {
 		select {
 		case <-ran:
 		case <-time.After(5 * time.Second):
-			t.Fatal("tool call never completed")
+			require.FailNow(t, "tool call never completed")
 		}
 	}
 
@@ -1955,7 +1955,7 @@ func TestSession_BatchesRunSeriallyAcrossAssistantMessages(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("session did not exit")
+		require.FailNow(t, "session did not exit")
 	}
 
 	mu.Lock()

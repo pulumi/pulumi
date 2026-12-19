@@ -153,7 +153,7 @@ func TestResolvePackageFromName(t *testing.T) {
 					}, nil
 				}
 				// Should not reach pulumi since private succeeded
-				t.Fatal("Should not check pulumi when private succeeds")
+				require.FailNow(t, "Should not check pulumi when private succeeds")
 				return apitype.PackageMetadata{}, nil
 			},
 		}
@@ -250,7 +250,7 @@ func TestResolvePackageFromName(t *testing.T) {
 				if source == "private" {
 					return apitype.PackageMetadata{}, networkErr
 				}
-				t.Fatal("Should not reach pulumi when private returns other error")
+				require.FailNow(t, "Should not reach pulumi when private returns other error")
 				return apitype.PackageMetadata{}, nil
 			},
 		}

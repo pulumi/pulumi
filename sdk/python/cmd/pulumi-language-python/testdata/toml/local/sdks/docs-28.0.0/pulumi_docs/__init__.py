@@ -7,6 +7,7 @@ from . import _utilities
 import typing
 # Export this package's modules as members:
 from .fun import *
+from .multi_word import *
 from .provider import *
 from .resource import *
 from . import outputs

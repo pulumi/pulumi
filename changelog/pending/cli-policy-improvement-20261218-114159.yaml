@@ -1,0 +1,4 @@
+component: cli/policy
+kind: improvement
+body: Show `pulumi policy exception` in the `pulumi policy` command list
+time: 2026-12-18T11:41:59.095073-03:00

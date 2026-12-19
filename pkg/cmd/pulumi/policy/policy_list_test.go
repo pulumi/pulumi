@@ -40,7 +40,7 @@ func TestPolicyLsCmd_QueriesPolicyPacksByOrgNameNotUserName(t *testing.T) {
 			return "default-org", nil
 		},
 		CurrentUserF: func() (string, []string, *workspace.TokenInformation, error) {
-			t.Fatal("CurrentUser should not be called when resolving org for policy ls")
+			require.FailNow(t, "CurrentUser should not be called when resolving org for policy ls")
 			return "", nil, nil, nil
 		},
 		ListPolicyPacksF: func(

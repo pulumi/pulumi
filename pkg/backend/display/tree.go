@@ -484,7 +484,7 @@ func (r *treeRenderer) handleKey(key string) {
 	case terminal.KeyCtrlO:
 		if r.permalink != "" {
 			if err := browser.OpenURL(r.permalink); err != nil {
-				r.showStatusMessage(colors.Red+"could not open browser"+colors.Reset, 5*time.Second)
+				r.showStatusMessage(colors.SpecError+"could not open browser"+colors.Reset, 5*time.Second)
 			}
 		}
 	case terminal.KeyUp, "k":

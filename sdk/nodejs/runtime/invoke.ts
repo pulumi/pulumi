@@ -362,7 +362,8 @@ function getInvokeSourcePosition(stackTrace: (SourcePosition | undefined)[]): So
             continue;
         }
         const callerIndex = index + 1; // skip the wrapper in the SDK
-        return stackTrace[callerIndex] ?? stackTrace[index];
+        const caller = stackTrace[callerIndex];
+        return caller && !caller.uri.startsWith("node:") ? caller : stackTrace[index];
     }
     return undefined;
 }

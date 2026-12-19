@@ -25,19 +25,30 @@ import (
 
 func TestPackagePublishLifecycle(t *testing.T) {
 	t.Parallel()
+	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 
 	name := "test-publish" + randomSuffix()
 	e := ptesting.NewEnvironment(t)
+	defer e.DeleteIfNotFailed()
 	e.WriteTestFile("schema.json", `{
     "name": "`+name+`",
     "version": "1.2.3"
 }`)
 	org := os.Getenv("PULUMI_TEST_ORG")
 	require.NotEmpty(t, org, "Missing PULUMI_TEST_ORG")
+	// Registered before publishing, so a publish that fails part way through is still cleaned up.
+	// Deferred rather than t.Cleanup: deletion needs the credentials DeleteIfNotFailed removes.
+	defer func() {
+		stdout, stderr, err := e.GetCommandResults(
+			"pulumi", "package", "delete", "--yes", // non-interactive mode requires --yes flag
+			org+"/"+name+"@1.2.3")
+		if err != nil {
+			t.Logf("failed to delete package %q, it has leaked: %v\nstdout: %s\nstderr: %s",
+				name, err, stdout, stderr)
+		}
+	}()
 	e.WriteTestFile("README.md", "# test-publish\n")
 	e.RunCommand("pulumi", "package", "publish", "./schema.json", "--readme", "./README.md", "--publisher", org)
-	e.RunCommand("pulumi", "package", "delete", "--yes", // non-interactive mode requires --yes flag
-		org+"/"+name+"@1.2.3")
 }
 
 func randomSuffix() string {

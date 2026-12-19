@@ -15,6 +15,7 @@
 package diag
 
 import (
+	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 )
 
@@ -31,6 +32,9 @@ type Diag struct {
 	// An ID used to collate a stream of conceptually sequential messages.  0 means that the message
 	// is not part of any sequential message stream.
 	StreamID int32
+
+	// SourceContext describes the program call associated with this diagnostic.
+	SourceContext *apitype.DiagnosticSourceContext
 }
 
 // Message returns an anonymous diagnostic message without any source or ID information.

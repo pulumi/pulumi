@@ -141,7 +141,7 @@ func TestFilesystem_EditReadOverrideGenericErrorDoesNotCreate(t *testing.T) {
 		return "", readErr
 	}
 	fs.WriteFileOverride = func(_ context.Context, _, _ string) error {
-		t.Fatal("a failed read must not trigger a write")
+		require.FailNow(t, "a failed read must not trigger a write")
 		return nil
 	}
 

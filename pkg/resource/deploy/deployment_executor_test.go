@@ -470,7 +470,7 @@ func TestSourceIteratorCloseGetsGracePeriodOnError(t *testing.T) {
 	case bounded := <-hasGracePeriod:
 		require.True(t, bounded, "source shutdown should start with a live context and a deadline")
 	default:
-		t.Fatal("execution returned before closing the source iterator")
+		require.FailNow(t, "execution returned before closing the source iterator")
 	}
 }
 
@@ -508,11 +508,11 @@ func TestSourceIteratorCloseOnErrorIsBounded(t *testing.T) {
 	case err := <-done:
 		require.ErrorContains(t, err, "BAIL")
 	case <-time.After(10 * time.Second):
-		t.Fatal("execution did not return while source cancellation was blocked")
+		require.FailNow(t, "execution did not return while source cancellation was blocked")
 	}
 	select {
 	case <-cancelFinished:
-		t.Fatal("source cancellation unexpectedly finished")
+		require.FailNow(t, "source cancellation unexpectedly finished")
 	default:
 	}
 }

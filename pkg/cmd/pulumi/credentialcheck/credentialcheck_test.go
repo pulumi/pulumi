@@ -51,7 +51,7 @@ func schemaProvider(schemaJSON string) *plugin.MockProvider {
 func probeProblem(t *testing.T, info Info, prov plugin.Provider, news property.Map) string {
 	t.Helper()
 	var problem *Problem
-	require.ErrorAs(t, probe(t.Context(), info, prov, news), &problem)
+	require.ErrorAs(t, probe(t.Context(), info, prov, news, ""), &problem)
 	return problem.Error()
 }
 
@@ -157,7 +157,7 @@ func TestCheckFailsWhenASecretCannotBeDecrypted(t *testing.T) {
 
 	prov := schemaProvider(`{"name":"aws","validateCredentialsOnNew":true}`)
 	prov.CheckConfigF = func(context.Context, plugin.CheckConfigRequest) (plugin.CheckConfigResponse, error) {
-		t.Fatal("the provider must not be checked without the stack's secrets")
+		require.FailNow(t, "the provider must not be checked without the stack's secrets")
 		return plugin.CheckConfigResponse{}, nil
 	}
 
@@ -204,7 +204,7 @@ func TestProbeFailures(t *testing.T) {
 			}}, nil
 		},
 		ConfigureF: func(context.Context, plugin.ConfigureRequest) (plugin.ConfigureResponse, error) {
-			t.Fatal("Configure must not be called when CheckConfig fails")
+			require.FailNow(t, "Configure must not be called when CheckConfig fails")
 			return plugin.ConfigureResponse{}, nil
 		},
 	}
@@ -236,7 +236,7 @@ func TestProbeSuccess(t *testing.T) {
 	}
 
 	news := property.NewMap(map[string]property.Value{"region": property.New("us-east-1")})
-	require.NoError(t, probe(t.Context(), awsProvider, mock, news))
+	require.NoError(t, probe(t.Context(), awsProvider, mock, news, ""))
 	assert.True(t, configured)
 }
 
@@ -340,7 +340,7 @@ func TestProbeConfigureTimeout(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
 	defer cancel()
-	err := probe(ctx, awsProvider, mock, property.Map{})
+	err := probe(ctx, awsProvider, mock, property.Map{}, "")
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	var problem *Problem
 	assert.NotErrorAs(t, err, &problem, "a cancelled check says nothing about the credentials")
@@ -358,7 +358,7 @@ func TestProbeTimeout(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Millisecond)
 	defer cancel()
-	err := probe(ctx, awsProvider, mock, property.Map{})
+	err := probe(ctx, awsProvider, mock, property.Map{}, "")
 	require.ErrorIs(t, err, context.DeadlineExceeded)
 	var problem *Problem
 	assert.NotErrorAs(t, err, &problem, "a cancelled check says nothing about the credentials")
@@ -385,7 +385,7 @@ func TestProbeRemediation(t *testing.T) {
 			},
 		}
 		var problem *Problem
-		require.ErrorAs(t, probe(t.Context(), awsProvider, mock, property.Map{}), &problem)
+		require.ErrorAs(t, probe(t.Context(), awsProvider, mock, property.Map{}, ""), &problem)
 		assert.Equal(t, &signIn, problem.Remediation())
 	})
 
@@ -400,7 +400,7 @@ func TestProbeRemediation(t *testing.T) {
 			},
 		}
 		var problem *Problem
-		require.ErrorAs(t, probe(t.Context(), awsProvider, mock, property.Map{}), &problem)
+		require.ErrorAs(t, probe(t.Context(), awsProvider, mock, property.Map{}, ""), &problem)
 		assert.Nil(t, problem.Remediation())
 	})
 }

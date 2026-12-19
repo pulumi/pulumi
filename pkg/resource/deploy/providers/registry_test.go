@@ -16,9 +16,11 @@ package providers
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"sync"
 	"testing"
 
@@ -210,10 +212,10 @@ func newProviderState(pkg, name, id string, del bool, inputs property.Map) *pkgr
 func TestNewRegistryNoOldState(t *testing.T) {
 	t.Parallel()
 
-	r := NewRegistry(newTestContext(&plugin.MockHost{}), false, nil)
+	r := NewRegistry(newTestContext(&plugin.MockHost{}), "", false, nil)
 	require.NotNil(t, r)
 
-	r = NewRegistry(newTestContext(&plugin.MockHost{}), true, nil)
+	r = NewRegistry(newTestContext(&plugin.MockHost{}), "", true, nil)
 	require.NotNil(t, r)
 }
 
@@ -243,7 +245,7 @@ func TestNewRegistryOldState(t *testing.T) {
 	}
 	host := newPluginHost(t, loaders)
 
-	r := NewRegistry(newTestContext(host), false, nil)
+	r := NewRegistry(newTestContext(host), "", false, nil)
 	require.NotNil(t, r)
 
 	for _, old := range olds {
@@ -292,7 +294,7 @@ func TestCRUD(t *testing.T) {
 	}
 	host := newPluginHost(t, loaders)
 
-	r := NewRegistry(newTestContext(host), false, nil)
+	r := NewRegistry(newTestContext(host), "", false, nil)
 	require.NotNil(t, r)
 
 	for _, old := range olds {
@@ -478,7 +480,7 @@ func TestCRUDPreview(t *testing.T) {
 	}
 	host := newPluginHost(t, loaders)
 
-	r := NewRegistry(newTestContext(host), true, nil)
+	r := NewRegistry(newTestContext(host), "", true, nil)
 	require.NotNil(t, r)
 
 	for _, old := range olds {
@@ -614,7 +616,7 @@ func TestCRUDNoProviders(t *testing.T) {
 
 	host := newPluginHost(t, []*providerLoader{})
 
-	r := NewRegistry(newTestContext(host), false, nil)
+	r := NewRegistry(newTestContext(host), "", false, nil)
 	require.NotNil(t, r)
 
 	typ := providers.MakeProviderType("pkgA")
@@ -640,7 +642,7 @@ func TestCRUDWrongPackage(t *testing.T) {
 	}
 	host := newPluginHost(t, loaders)
 
-	r := NewRegistry(newTestContext(host), false, nil)
+	r := NewRegistry(newTestContext(host), "", false, nil)
 	require.NotNil(t, r)
 
 	typ := providers.MakeProviderType("pkgA")
@@ -666,7 +668,7 @@ func TestCRUDWrongVersion(t *testing.T) {
 	}
 	host := newPluginHost(t, loaders)
 
-	r := NewRegistry(newTestContext(host), false, nil)
+	r := NewRegistry(newTestContext(host), "", false, nil)
 	require.NotNil(t, r)
 
 	typ := providers.MakeProviderType("pkgA")
@@ -692,7 +694,7 @@ func TestCRUDBadVersionNotString(t *testing.T) {
 	}
 	host := newPluginHost(t, loaders)
 
-	r := NewRegistry(newTestContext(host), false, nil)
+	r := NewRegistry(newTestContext(host), "", false, nil)
 	require.NotNil(t, r)
 
 	typ := providers.MakeProviderType("pkgA")
@@ -719,7 +721,7 @@ func TestCRUDBadVersion(t *testing.T) {
 	}
 	host := newPluginHost(t, loaders)
 
-	r := NewRegistry(newTestContext(host), false, nil)
+	r := NewRegistry(newTestContext(host), "", false, nil)
 	require.NotNil(t, r)
 
 	typ := providers.MakeProviderType("pkgA")
@@ -785,6 +787,47 @@ func TestLoadProvider_missingError(t *testing.T) {
 	})
 }
 
+func TestRegistryRejectsInvalidPluginChecksum(t *testing.T) {
+	t.Setenv("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION", "false")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("plugin archive"))
+	}))
+	t.Cleanup(srv.Close)
+
+	const name = "checksum-plugin"
+	version := semver.MustParse("1.2.3")
+	host := &plugin.MockHost{
+		LogF: testLogF(t),
+		ProviderF: func(_ *plugin.Context, descriptor workspace.PluginDescriptor, _ env.Env) (plugin.Provider, error) {
+			return nil, workspace.NewMissingError(descriptor, false)
+		},
+	}
+	registry := NewRegistry(newTestContext(host), "", false, nil)
+	inputs := SetProviderVersion(property.Map{}, &version)
+	inputs = SetProviderURL(inputs, srv.URL)
+	// Use an all-zero SHA-256 digest so it differs from the response body's digest.
+	inputs = SetProviderChecksums(inputs, map[string][]byte{
+		runtime.GOOS + "-" + runtime.GOARCH: make([]byte, sha256.Size),
+	})
+	state := newProviderState(name, "provider", "id", false, inputs)
+
+	t.Run("Check", func(t *testing.T) {
+		t.Parallel()
+		_, err := registry.Check(t.Context(), plugin.CheckRequest{URN: state.URN, NewInputs: inputs})
+		require.ErrorContains(t, err, "invalid checksum")
+	})
+	t.Run("Same", func(t *testing.T) {
+		t.Parallel()
+		err := registry.Same(t.Context(), state, false)
+		require.ErrorContains(t, err, "invalid checksum")
+	})
+	t.Run("Create", func(t *testing.T) {
+		t.Parallel()
+		_, err := registry.Create(t.Context(), plugin.CreateRequest{URN: state.URN, Properties: inputs})
+		require.ErrorContains(t, err, "invalid checksum")
+	})
+}
+
 func TestConcurrentRegistryUsage(t *testing.T) {
 	// Regression test for https://github.com/pulumi/pulumi/issues/13491, make sure we can use registry in
 	// parallel.
@@ -796,7 +839,7 @@ func TestConcurrentRegistryUsage(t *testing.T) {
 	}
 	host := newPluginHost(t, loaders)
 
-	r := NewRegistry(newTestContext(host), false, nil)
+	r := NewRegistry(newTestContext(host), "", false, nil)
 	require.NotNil(t, r)
 
 	// We're going to create a few thousand providers in parallel, registering a load of aliases for each of
@@ -1021,7 +1064,7 @@ func TestEnvironmentVariableMappings(t *testing.T) {
 		}
 		host := newPluginHost(t, loaders)
 
-		r := NewRegistry(newTestContext(host), false, nil)
+		r := NewRegistry(newTestContext(host), "", false, nil)
 		require.NotNil(t, r)
 
 		// Same the provider
@@ -1050,7 +1093,7 @@ func TestEnvironmentVariableMappings(t *testing.T) {
 		}
 		host := newPluginHost(t, loaders)
 
-		r := NewRegistry(newTestContext(host), false, nil)
+		r := NewRegistry(newTestContext(host), "", false, nil)
 		require.NotNil(t, r)
 
 		typ := providers.MakeProviderType(tokens.Package("testPackage"))
@@ -1084,7 +1127,7 @@ func TestEnvironmentVariableMappings(t *testing.T) {
 		}
 		host := newPluginHost(t, loaders)
 
-		r := NewRegistry(newTestContext(host), false, nil)
+		r := NewRegistry(newTestContext(host), "", false, nil)
 		require.NotNil(t, r)
 
 		typ := providers.MakeProviderType(tokens.Package("testPackage"))
@@ -1151,7 +1194,7 @@ func TestEnvMappingsPassedToHost(t *testing.T) {
 		},
 	}
 
-	r := NewRegistry(newTestContext(customHost), false, nil)
+	r := NewRegistry(newTestContext(customHost), "", false, nil)
 	require.NotNil(t, r)
 
 	typ := providers.MakeProviderType(tokens.Package("testPackage"))
@@ -1238,7 +1281,7 @@ func TestSameUpdateRace_UpdateFirst(t *testing.T) {
 	}
 	host := newPluginHost(t, []*providerLoader{loader})
 
-	r := NewRegistry(newTestContext(host), false, nil)
+	r := NewRegistry(newTestContext(host), "", false, nil)
 
 	urn := resource.NewURN("test", "test", "", providers.MakeProviderType("pkgA"), "default")
 	id := resource.ID("id1")
@@ -1326,7 +1369,7 @@ func TestSameUpdateRace_SameFirst(t *testing.T) {
 	}
 	host := newPluginHost(t, []*providerLoader{loader})
 
-	r := NewRegistry(newTestContext(host), false, nil)
+	r := NewRegistry(newTestContext(host), "", false, nil)
 
 	urn := resource.NewURN("test", "test", "", providers.MakeProviderType("pkgA"), "default")
 	id := resource.ID("id1")
@@ -1425,7 +1468,7 @@ func TestSameUpdateRace_Concurrent(t *testing.T) {
 			}
 			host := newPluginHost(t, []*providerLoader{loader})
 
-			r := NewRegistry(newTestContext(host), false, nil)
+			r := NewRegistry(newTestContext(host), "", false, nil)
 
 			urn := resource.NewURN("test", "test", "", providers.MakeProviderType("pkgA"), "default")
 			id := resource.ID("id1")

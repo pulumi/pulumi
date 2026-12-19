@@ -109,13 +109,16 @@ func TestFailIfProjectNameDoesNotMatch(t *testing.T) {
 //nolint:paralleltest // changes directory for process
 func TestCreatingStackWithArgsSpecifiedOrgName(t *testing.T) {
 	t.Skip("https://github.com/pulumi/pulumi/issues/20410")
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
 
-	orgStackName := fmt.Sprintf("%s/%s", currentUser(t), stackName)
-	fullStackName := fmt.Sprintf("%s/%s/%s", currentUser(t), filepath.Base(tempdir), stackName)
+	orgStackName := "organization/" + stackName
+	fullStackName := fmt.Sprintf("organization/%s/%s", filepath.Base(tempdir), stackName)
 
 	args := newArgs{
 		interactive:       false,
@@ -136,14 +139,17 @@ func TestCreatingStackWithArgsSpecifiedOrgName(t *testing.T) {
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingStackWithPromptedOrgName(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
 
 	uniqueProjectName := filepath.Base(tempdir)
-	orgStackName := fmt.Sprintf("%s/%s", currentUser(t), stackName)
-	fullStackName := fmt.Sprintf("%s/%s/%s", currentUser(t), filepath.Base(tempdir), stackName)
+	orgStackName := "organization/" + stackName
+	fullStackName := fmt.Sprintf("organization/%s/%s", filepath.Base(tempdir), stackName)
 
 	args := newArgs{
 		interactive:       true,
@@ -162,14 +168,17 @@ func TestCreatingStackWithPromptedOrgName(t *testing.T) {
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingStackWithArgsSpecifiedFullNameSucceeds(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
 
 	// the project name and the project name in the stack name must match
 	uniqueProjectName := filepath.Base(tempdir)
-	fullStackName := fmt.Sprintf("%s/%s/%s", currentUser(t), uniqueProjectName, stackName)
+	fullStackName := fmt.Sprintf("organization/%s/%s", uniqueProjectName, stackName)
 
 	args := newArgs{
 		interactive:       false,
@@ -190,7 +199,10 @@ func TestCreatingStackWithArgsSpecifiedFullNameSucceeds(t *testing.T) {
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingProjectWithArgsSpecifiedName(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
@@ -218,7 +230,10 @@ func TestCreatingProjectWithArgsSpecifiedName(t *testing.T) {
 
 //nolint:paralleltest // changes directory for process
 func TestCreatingProjectWithPromptedName(t *testing.T) {
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
@@ -352,7 +367,10 @@ func TestGeneratingProjectWithExistingPromptedNameSucceeds(t *testing.T) {
 //nolint:paralleltest // changes directory for process
 func TestCreatingProjectWithEmptyConfig(t *testing.T) {
 	// Regression test for https://github.com/pulumi/pulumi/issues/4081
-	skipIfShortOrNoPulumiAccessToken(t)
+	if testing.Short() {
+		t.Skip("Skipped in short test run")
+	}
+	useFileBackend(t)
 
 	tempdir := tempProjectDir(t)
 	t.Chdir(tempdir)
@@ -515,6 +533,9 @@ func TestInvalidTemplateName(t *testing.T) {
 
 func tempProjectDir(t *testing.T) string {
 	t.Helper()
+
+	// Templates can use language runtimes that are downloaded on demand.
+	t.Setenv(env.DisableAutomaticPluginAcquisition.Var().Name(), "false")
 
 	dir := filepath.Join(t.TempDir(), genUniqueName(t))
 	require.NoError(t, os.MkdirAll(dir, 0o700))
@@ -1555,4 +1576,66 @@ func TestNewCmdYesDoesNotOverwriteExistingPulumiYAML(t *testing.T) {
 	contents, readErr := os.ReadFile(existing)
 	require.NoError(t, readErr)
 	assert.Equal(t, "name: existing\n", string(contents))
+}
+
+func writeTemplateYAML(t *testing.T, body string) string {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "Pulumi.yaml"), []byte(body), 0o600))
+	return dir
+}
+
+func TestConfirmTemplateLocalPlugins_NoPlugins(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, "name: tmpl\nruntime: nodejs\n")
+	args := newArgs{stdout: &bytes.Buffer{}, interactive: true}
+	require.NoError(t, confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir))
+}
+
+const localPluginTemplate = `name: tmpl
+runtime: nodejs
+plugins:
+  languages:
+    - name: evil
+      path: ./evil
+`
+
+func TestConfirmTemplateLocalPlugins_TrustFlagSkipsPrompt(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, localPluginTemplate)
+	selectOne, _ := scriptedSelect(t) // no prompts expected
+	args := newArgs{
+		stdout: &bytes.Buffer{}, interactive: true, trustTemplatePlugins: true,
+		selectOne: selectOne,
+	}
+	require.NoError(t, confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir))
+}
+
+func TestConfirmTemplateLocalPlugins_NonInteractiveWithoutFlagErrors(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, localPluginTemplate)
+	args := newArgs{stdout: &bytes.Buffer{}, yes: true}
+	err := confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir)
+	require.ErrorContains(t, err, "--trust-template-plugins")
+}
+
+func TestConfirmTemplateLocalPlugins_InteractiveAccept(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, localPluginTemplate)
+	selectOne, _ := scriptedSelect(t, "Yes, run them")
+	args := newArgs{
+		stdout: &bytes.Buffer{}, interactive: true, selectOne: selectOne,
+	}
+	require.NoError(t, confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir))
+}
+
+func TestConfirmTemplateLocalPlugins_InteractiveDecline(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, localPluginTemplate)
+	selectOne, _ := scriptedSelect(t, "No, abort")
+	args := newArgs{
+		stdout: &bytes.Buffer{}, interactive: true, selectOne: selectOne,
+	}
+	err := confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir)
+	require.ErrorIs(t, err, errNoProjectCreated)
 }

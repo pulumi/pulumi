@@ -99,23 +99,24 @@ func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
 
 // Add test names here that are expected to fail and the reason why they are failing
 var expectedFailures = map[string]string{
-	"l2-resource-any":               "a list inside an any-typed input generates pulumi.Any{...}, but pulumi.Any is a func not a type; does not compile", //nolint:lll
-	"l2-config-default-from-invoke": "config variable defaulting to an invoke result is never declared; generated code does not compile",                 //nolint:lll
-	"l1-config-types-object":        "fails to compile",
-	"l1-operator-precedence":        "exporting a conditional expression of type string passes a string, not a pulumi.Input; does not compile", //nolint:lll
-	"l1-config-types-optional":      "fails to compile: cfg.GetObject signature mismatch (same as l1-config-types-object)",                     //nolint:lll
-	"l1-builtin-try":                "pulumi#18506 Support try in Go program generation",
-	"l1-expand-final":               "Go program generation does not support `...` argument expansion",
-	"l1-builtin-can":                "pulumi#18570 Support can in Go program generation",
-	"l1-builtin-list":               "list(string) config decoded as string; element/split emit TODO stubs",
-	"l1-builtin-object":             "entries/lookup emit TODO stubs",
-	"l1-builtin-range":              "range emits a TODO stub",
-	"l2-builtin-object":             "entries/lookup emit TODO stubs",
-	"l1-builtin-to-json":            "Go doesn't support output based toJSON",
-	"l2-resource-config-objects":    "cannot convert plainBooleanMap (variable of type string) to type pulumi.BoolMap",
-	"l2-resource-schema-secret":     "does not preserve schema-secret unknown outputs",
-
-	"l2-plain": "map literals nested in plain list elements render without a type; generated code does not compile",
+	"l2-quoted-names":                    "program generation does not support property names that are not identifiers",
+	"l2-resource-any":                    "a list inside an any-typed input generates pulumi.Any{...}, but pulumi.Any is a func not a type; does not compile",                    //nolint:lll
+	"l2-resource-array-or-any-primitive": "oneOf[array, Any] inputs generate pulumi.Any{...} on the Any arm, but pulumi.Any is a func not a type; does not compile (see #17181)", //nolint:lll
+	"l2-resource-array-or-any-object":    "oneOf[array, Any] inputs generate pulumi.Any{...} on the Any arm, but pulumi.Any is a func not a type; does not compile (see #17181)", //nolint:lll
+	"l2-config-default-from-invoke":      "config variable defaulting to an invoke result is never declared; generated code does not compile",                                    //nolint:lll
+	"l1-config-types-object":             "fails to compile",
+	"l1-operator-precedence":             "exporting a conditional expression of type string passes a string, not a pulumi.Input; does not compile", //nolint:lll
+	"l1-config-types-optional":           "fails to compile: cfg.GetObject signature mismatch (same as l1-config-types-object)",                     //nolint:lll
+	"l1-builtin-try":                     "pulumi#18506 Support try in Go program generation",
+	"l1-expand-final":                    "Go program generation does not support `...` argument expansion",
+	"l1-builtin-can":                     "pulumi#18570 Support can in Go program generation",
+	"l1-builtin-list":                    "list(string) config decoded as string; element/split emit TODO stubs",
+	"l1-builtin-object":                  "entries/lookup emit TODO stubs",
+	"l1-builtin-range":                   "range emits a TODO stub",
+	"l2-builtin-object":                  "entries/lookup emit TODO stubs",
+	"l1-builtin-to-json":                 "Go doesn't support output based toJSON",
+	"l2-resource-config-objects":         "cannot convert plainBooleanMap (variable of type string) to type pulumi.BoolMap", //nolint:lll
+	"l2-resource-schema-secret":          "does not preserve schema-secret unknown outputs",
 
 	// pulumi/pulumi#18345
 	"l2-component-program-resource-ref":   "pulumi#18140: cannot use ref.Value (variable of type pulumi.StringOutput) as string value in return statement",               //nolint:lll
@@ -152,6 +153,14 @@ var expectedFailures = map[string]string{
 
 // Add program overrides here for programs that can't yet be generated correctly due to programgen bugs.
 var programOverrides = map[string]*testingrpc.PrepareLanguageTestsRequest_ProgramOverride{
+	// config.Require panics. We override the test with one that has a defer to capture the panic and return it
+	// as an error so we can assert on it.
+	"l1-config-missing": {
+		Paths: []string{
+			filepath.Join("testdata", "overrides", "l1-config-missing"),
+			filepath.Join("testdata", "overrides", "l1-config-missing"),
+		},
+	},
 	// TODO[pulumi/pulumi#18202]: Delete this override when the programgen issue is addressed.
 	"l2-component-property-deps": {
 		Paths: []string{

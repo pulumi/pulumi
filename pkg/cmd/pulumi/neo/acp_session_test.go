@@ -85,7 +85,7 @@ func TestPumpForwardsUpdatesAndEndsTurn(t *testing.T) {
 		require.NoError(t, tr.err)
 		assert.Equal(t, acp.StopEndTurn, tr.reason)
 	case <-time.After(2 * time.Second):
-		t.Fatal("turn did not finish")
+		require.FailNow(t, "turn did not finish")
 	}
 
 	fc.mu.Lock()
@@ -144,7 +144,7 @@ func TestPumpKeepsDrainingWhileEditorIsSlow(t *testing.T) {
 		select {
 		case uiCh <- UIAssistantMessage{Content: "x"}:
 		case <-time.After(2 * time.Second):
-			t.Fatalf("pump stopped draining at event %d while the editor was slow", i)
+			require.FailNowf(t, "pump stopped draining", "pump stopped draining at event %d while the editor was slow", i)
 		}
 	}
 	uiCh <- UITaskIdle{}
@@ -152,7 +152,7 @@ func TestPumpKeepsDrainingWhileEditorIsSlow(t *testing.T) {
 	// The turn can't end before its updates reach the (still-blocked) editor.
 	select {
 	case <-done:
-		t.Fatal("turn resolved before the editor drained its updates")
+		require.FailNow(t, "turn resolved before the editor drained its updates")
 	case <-time.After(50 * time.Millisecond):
 	}
 
@@ -162,7 +162,7 @@ func TestPumpKeepsDrainingWhileEditorIsSlow(t *testing.T) {
 		require.NoError(t, tr.err)
 		assert.Equal(t, acp.StopEndTurn, tr.reason)
 	case <-time.After(2 * time.Second):
-		t.Fatal("turn did not finish after the editor caught up")
+		require.FailNow(t, "turn did not finish after the editor caught up")
 	}
 	assert.Equal(t, n, fc.count(), "every notification should be delivered, none dropped")
 }
@@ -196,7 +196,7 @@ func TestPumpBoundaryReasons(t *testing.T) {
 			case tr := <-done:
 				tt.check(t, tr)
 			case <-time.After(2 * time.Second):
-				t.Fatal("turn did not finish")
+				require.FailNow(t, "turn did not finish")
 			}
 		})
 	}
@@ -228,7 +228,7 @@ func TestPumpTeardownResolvesActiveTurn(t *testing.T) {
 		require.Error(t, tr.err) //nolint:forbidigo // pre-existing
 		assert.ErrorContains(t, tr.err, "event stream lost")
 	case <-time.After(2 * time.Second):
-		t.Fatal("session teardown did not resolve the waiting turn")
+		require.FailNow(t, "session teardown did not resolve the waiting turn")
 	}
 }
 
@@ -393,7 +393,7 @@ func TestRunTurnConcurrentPromptsExactlyOneWins(t *testing.T) {
 	case err := <-errs:
 		require.ErrorContains(t, err, "already in progress")
 	case <-time.After(2 * time.Second):
-		t.Fatal("neither prompt returned; expected one to be rejected immediately")
+		require.FailNow(t, "neither prompt returned; expected one to be rejected immediately")
 	}
 
 	// Resolve the winner's turn the way the pump would, once its post landed.
@@ -408,7 +408,7 @@ func TestRunTurnConcurrentPromptsExactlyOneWins(t *testing.T) {
 	case err := <-errs:
 		require.NoError(t, err, "the winning prompt should complete once the turn resolves")
 	case <-time.After(2 * time.Second):
-		t.Fatal("winning prompt did not resolve after finishTurn")
+		require.FailNow(t, "winning prompt did not resolve after finishTurn")
 	}
 }
 

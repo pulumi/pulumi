@@ -1,0 +1,4 @@
+component: auto
+kind: feat
+body: Add `stack` commands to the generated automation APIs
+time: 2026-12-14T23:01:51.997987+01:00

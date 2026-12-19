@@ -646,7 +646,7 @@ func TestSystemEventDoesNotDeadlockMessageRenderer(t *testing.T) {
 	case <-doneChannel:
 		// Success: display completed without deadlocking.
 	case <-time.After(10 * time.Second):
-		t.Fatal("display deadlocked processing system event with messageRenderer")
+		require.FailNow(t, "display deadlocked processing system event with messageRenderer")
 	}
 }
 

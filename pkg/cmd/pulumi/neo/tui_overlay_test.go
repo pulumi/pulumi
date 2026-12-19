@@ -210,7 +210,8 @@ func TestModel_Update_EscClosesOverlay_NoCancel(t *testing.T) {
 
 	select {
 	case ev := <-outCh:
-		t.Fatalf("esc in overlay must not post any outbound event, got %T", ev.event)
+		require.FailNowf(t, "unexpected outbound event",
+			"esc in overlay must not post any outbound event, got %T", ev.event)
 	default:
 	}
 }
@@ -238,7 +239,8 @@ func TestModel_Update_CtrlCAndCtrlDCloseOverlay(t *testing.T) {
 
 		select {
 		case ev := <-outCh:
-			t.Fatalf("ctrl+%c in overlay must not post any outbound event, got %T", r, ev.event)
+			require.FailNowf(t, "unexpected outbound event",
+				"ctrl+%c in overlay must not post any outbound event, got %T", r, ev.event)
 		default:
 		}
 	}

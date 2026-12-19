@@ -145,9 +145,7 @@ func TestParseAndRenderDocs(t *testing.T) {
 
 	schemaFS := utils.SchemaFS()
 	files, err := fs.ReadDir(schemaFS, ".")
-	if err != nil {
-		t.Fatalf("could not read test data: %v", err)
-	}
+	require.NoError(t, err)
 
 	loader := NewPluginLoader(utils.NewContext(testdataPath))
 
@@ -160,23 +158,15 @@ func TestParseAndRenderDocs(t *testing.T) {
 			t.Parallel()
 
 			contents, err := fs.ReadFile(schemaFS, f.Name())
-			if err != nil {
-				t.Fatalf("could not read %v: %v", f.Name(), err)
-			}
+			require.NoError(t, err)
 
 			var spec PackageSpec
-			if err = json.Unmarshal(contents, &spec); err != nil {
-				t.Fatalf("could not unmarshal package spec: %v", err)
-			}
+			require.NoError(t, json.Unmarshal(contents, &spec))
 			pkg, diags, err := BindSpec(spec, loader, ValidationOptions{
 				AllowDanglingReferences: true,
 			})
-			if err != nil {
-				t.Fatalf("could not bind package: %v", err)
-			}
-			if diags.HasErrors() {
-				t.Fatalf("could not bind package: %v", diags)
-			}
+			require.NoError(t, err)
+			require.False(t, diags.HasErrors(), "could not bind package: %v", diags)
 
 			for _, doc := range getDocsForPackage(pkg) {
 				original := []byte(doc.content)

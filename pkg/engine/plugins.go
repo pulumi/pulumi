@@ -28,7 +28,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/hashicorp/go-multierror"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 	"github.com/pulumi/pulumi/pkg/v3/pluginstorage"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
@@ -553,21 +552,20 @@ func ensurePluginsAreInstalled(ctx context.Context, opts *deploymentOptions, d d
 func ensurePluginsAreLoaded(plugctx *plugin.Context, plugins PluginSet, kinds plugin.Flags) error {
 	host := plugctx.Host
 
-	// Use a multieerror to track failures so we can return one big list of all failures at the end.
-	var result error
+	var errs []error
 	for _, p := range plugins {
 		switch p.Kind {
 		case apitype.LanguagePlugin:
 			if kinds&plugin.LanguagePlugins != 0 {
 				if _, err := host.LanguageRuntime(plugctx, p.Name); err != nil {
-					result = multierror.Append(result,
+					errs = append(errs,
 						fmt.Errorf("failed to load language plugin %s: %w", p.Name, err))
 				}
 			}
 		case apitype.ResourcePlugin:
 			if kinds&plugin.ResourcePlugins != 0 {
 				if _, err := host.Provider(plugctx, p, env.Global()); err != nil {
-					result = multierror.Append(result,
+					errs = append(errs,
 						fmt.Errorf("failed to load resource plugin %s: %w", p.Name, err))
 				}
 			}
@@ -576,7 +574,7 @@ func ensurePluginsAreLoaded(plugctx *plugin.Context, plugins PluginSet, kinds pl
 		}
 	}
 
-	return result
+	return errors.Join(errs...)
 }
 
 // installPlugin installs a plugin from the given backend client.

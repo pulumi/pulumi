@@ -488,8 +488,14 @@ func (sg *stepGenerator) validateSteps(steps []Step) ([]Step, error) {
 	for _, s := range steps {
 		logging.V(5).Infof("Checking step %s for %s", s.Op(), s.URN())
 
+		// Untargeted same steps retain the old URN, but their plans use the aliased program URN.
+		urn, isAliased := sg.aliased[s.URN()]
+		if !isAliased {
+			urn = s.URN()
+		}
+
 		if sg.deployment.plan != nil {
-			if resourcePlan, ok := sg.deployment.plan.ResourcePlans[s.URN()]; ok {
+			if resourcePlan, ok := sg.deployment.plan.ResourcePlans[urn]; ok {
 				if len(resourcePlan.Ops) == 0 {
 					return nil, fmt.Errorf("%v is not allowed by the plan: no more steps were expected for this resource", s.Op())
 				}
@@ -510,15 +516,12 @@ func (sg *stepGenerator) validateSteps(steps []Step) ([]Step, error) {
 
 		// If we're generating plans add the operation to the plan being generated
 		if sg.deployment.opts.GeneratePlan {
-			// Resource plan might be aliased
-			urn, isAliased := sg.aliased[s.URN()]
-			if !isAliased {
-				urn = s.URN()
-			}
 			if resourcePlan, ok := sg.deployment.newPlans.get(urn); ok {
 				// If the resource is in the plan, add the operation to the plan.
 				resourcePlan.Ops = append(resourcePlan.Ops, s.Op())
-			} else if !ConstrainedTo(s.Op(), OpSame) {
+			} else if ConstrainedTo(s.Op(), OpSame) {
+				sg.deployment.newPlans.deferSame(urn)
+			} else {
 				return nil, fmt.Errorf("Expected a new resource plan for %v", urn)
 			}
 		}
@@ -951,7 +954,7 @@ func (sg *stepGenerator) generateResourceSteps(
 			// but a goroutine blocked on Result and then posting to a channel is very cheap.
 			state, err := cts.Promise().Result(context.Background())
 			// alias this new "old" state in the dependency graph to it's original state.
-			if state != nil {
+			if state != nil && state != old {
 				// This mutates depGraph but this in a goroutine so might race other Alias calls so we need to lock around this.
 				sg.refreshAliasLock.Lock()
 				sg.deployment.depGraph.Alias(state, old)
@@ -1465,7 +1468,7 @@ func (sg *stepGenerator) continueStepsFromImport(
 		if recreating || wasExternal || sg.isTargetedReplace(urn, old) || old == nil {
 			oldInputs = nil
 		}
-		inputDiff := oldInputs.Diff(inputs)
+		inputDiff := resource.FromResourceObjectDiff(oldInputs.Diff(inputs))
 
 		// Generate the output goal plan, if we're recreating or imported this it should already exist
 		if recreating || imported {
@@ -1494,11 +1497,17 @@ func (sg *stepGenerator) continueStepsFromImport(
 		if !ok {
 			if old == nil {
 				// We could error here, but we'll trigger an error later on anyway that Create isn't valid here
-			} else if err := checkMissingPlan(old, inputs, goal, sg.deployment.opts.ShowSecrets); err != nil {
+			} else if err := checkMissingPlan(
+				old,
+				resource.FromResourcePropertyMap(inputs),
+				goal, sg.deployment.opts.ShowSecrets); err != nil {
 				return nil, false, fmt.Errorf("resource %s violates plan: %w", urn, err)
 			}
 		} else {
-			if err := resourcePlan.checkGoal(oldInputs, inputs, goal, sg.deployment.opts.ShowSecrets); err != nil {
+			if err := resourcePlan.checkGoal(
+				resource.FromResourcePropertyMap(oldInputs),
+				resource.FromResourcePropertyMap(inputs),
+				goal, sg.deployment.opts.ShowSecrets); err != nil {
 				return nil, false, fmt.Errorf("resource %s violates plan: %w", urn, err)
 			}
 		}
@@ -2221,7 +2230,8 @@ func (sg *stepGenerator) continueStepsFromDiff(diffEvent ContinueResourceDiffEve
 					// This resource might already be pending-delete
 					if dependentResource.Delete {
 						oldViews := sg.deployment.GetOldViews(dependentResource.URN)
-						steps = append(steps, NewDeleteStep(sg.deployment, sg.deletes, dependentResource, oldViews))
+						steps = append(steps, NewDeleteReplacementStep(
+							sg.deployment, sg.deletes, dependentResource, false, oldViews))
 					} else {
 						// Check if the resource is protected, if it is we can't do this replacement chain.
 						if dependentResource.Protect && !sg.deployment.opts.IgnoreProtect {
@@ -3192,7 +3202,15 @@ func unwrapResourcePropertySecretsAndOutputs(value resource.PropertyValue) resou
 func issueCheckErrors(deployment *Deployment, new *pkgresource.State, urn resource.URN,
 	failures []plugin.CheckFailure,
 ) bool {
-	return issueCheckFailures(deployment.Diag().Errorf, new, urn, failures, deployment.opts.ShowSecrets)
+	if len(failures) == 0 {
+		return false
+	}
+	sourceContext := renderSourceContext(deployment.sourceContextProjectRoot(), new.SourcePosition, new.StackTrace)
+	return issueCheckFailures(func(d *diag.Diag, args ...any) {
+		d.SourceContext = sourceContext
+		deployment.Diag().Errorf(d, args...)
+		sourceContext = nil
+	}, new, urn, failures, deployment.opts.ShowSecrets)
 }
 
 // issueCheckFailures prints any check failures to printf, redacting secret values unless showSecrets is set.
@@ -3917,9 +3935,9 @@ func downgradeOutputPropertyValue(v property.Value) property.Value {
 	case v.IsMap():
 		v = property.WithGoValue(v, downgradeOutputValues(v.AsMap()))
 	case v.IsArray():
-		arr := v.AsArray().AsSlice()
-		newArr := make([]property.Value, len(arr))
-		for i, elem := range arr {
+		arr := v.AsArray()
+		newArr := make([]property.Value, arr.Len())
+		for i, elem := range arr.All() {
 			newArr[i] = downgradeOutputPropertyValue(elem)
 		}
 		v = property.WithGoValue(v, property.NewArray(newArr))

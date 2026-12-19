@@ -25,7 +25,7 @@ import {
     RemoteWorkspace,
     RemoteWorkspaceOptions,
 } from "../../automation";
-import { getTestOrg, getTestSuffix } from "./util";
+import { getCloudTestOrg, getTestSuffix, requireSecret } from "./util";
 
 const testRepo = "https://github.com/pulumi/test-repo.git";
 
@@ -57,7 +57,7 @@ describe("RemoteWorkspace", () => {
                         url: "foo",
                     },
                 },
-                expected: ["--remote", "foo"],
+                expected: ["--remote"],
             },
             {
                 name: "path",
@@ -69,7 +69,7 @@ describe("RemoteWorkspace", () => {
                         projectPath: "mypath",
                     },
                 },
-                expected: ["--remote", "foo", "--remote-git-repo-dir", "mypath"],
+                expected: ["--remote", "--remote-git-repo-dir", "mypath"],
             },
             {
                 name: "branch",
@@ -81,7 +81,7 @@ describe("RemoteWorkspace", () => {
                         branch: "mybranch",
                     },
                 },
-                expected: ["--remote", "foo", "--remote-git-branch", "mybranch"],
+                expected: ["--remote", "--remote-git-branch", "mybranch"],
             },
             {
                 name: "commit",
@@ -93,7 +93,7 @@ describe("RemoteWorkspace", () => {
                         commitHash: "mycommit",
                     },
                 },
-                expected: ["--remote", "foo", "--remote-git-commit", "mycommit"],
+                expected: ["--remote", "--remote-git-commit", "mycommit"],
             },
             {
                 name: "auth access token",
@@ -107,7 +107,7 @@ describe("RemoteWorkspace", () => {
                         },
                     },
                 },
-                expected: ["--remote", "foo", "--remote-git-auth-access-token", "mytoken"],
+                expected: ["--remote", "--remote-git-auth-access-token", "mytoken"],
             },
             {
                 name: "auth ssh key",
@@ -121,7 +121,7 @@ describe("RemoteWorkspace", () => {
                         },
                     },
                 },
-                expected: ["--remote", "foo", "--remote-git-auth-ssh-private-key", "mykey"],
+                expected: ["--remote", "--remote-git-auth-ssh-private-key", "mykey"],
             },
             {
                 name: "auth ssh key path",
@@ -135,7 +135,7 @@ describe("RemoteWorkspace", () => {
                         },
                     },
                 },
-                expected: ["--remote", "foo", "--remote-git-auth-ssh-private-key-path", "mykeypath"],
+                expected: ["--remote", "--remote-git-auth-ssh-private-key-path", "mykeypath"],
             },
             {
                 name: "auth ssh password",
@@ -150,14 +150,7 @@ describe("RemoteWorkspace", () => {
                         },
                     },
                 },
-                expected: [
-                    "--remote",
-                    "foo",
-                    "--remote-git-auth-password",
-                    "mypass",
-                    "--remote-git-auth-username",
-                    "myuser",
-                ],
+                expected: ["--remote", "--remote-git-auth-password", "mypass", "--remote-git-auth-username", "myuser"],
             },
             {
                 name: "env",
@@ -171,7 +164,7 @@ describe("RemoteWorkspace", () => {
                         foo: "bar",
                     },
                 },
-                expected: ["--remote", "foo", "--remote-env", "foo=bar"],
+                expected: ["--remote", "--remote-env", "foo=bar"],
             },
             {
                 name: "env secret",
@@ -185,7 +178,7 @@ describe("RemoteWorkspace", () => {
                         foo: { secret: "bar" },
                     },
                 },
-                expected: ["--remote", "foo", "--remote-env-secret", "foo=bar"],
+                expected: ["--remote", "--remote-env-secret", "foo=bar"],
             },
             {
                 name: "pre-run command",
@@ -197,7 +190,7 @@ describe("RemoteWorkspace", () => {
                     },
                     remotePreRunCommands: ["whoami"],
                 },
-                expected: ["--remote", "foo", "--remote-pre-run-command", "whoami"],
+                expected: ["--remote", "--remote-pre-run-command", "whoami"],
             },
             {
                 name: "skip install dependencies",
@@ -209,7 +202,7 @@ describe("RemoteWorkspace", () => {
                     },
                     remoteSkipInstallDependencies: true,
                 },
-                expected: ["--remote", "foo", "--remote-skip-install-dependencies"],
+                expected: ["--remote", "--remote-skip-install-dependencies"],
             },
             {
                 name: "inherit settings",
@@ -257,6 +250,7 @@ describe("RemoteWorkspace", () => {
                 const ws = await LocalWorkspace.create(test.opts);
                 const actual = ws.remoteArgs();
                 assert.deepStrictEqual(actual, test.expected);
+                assert.strictEqual(ws.remoteUrl(), test.opts.remoteGitProgramArgs?.url);
             });
         });
     });
@@ -272,10 +266,7 @@ describe("RemoteWorkspace", () => {
             // This test requires the service with access to Pulumi Deployments.
             // Set PULUMI_ACCESS_TOKEN to an access token with access to Pulumi Deployments
             // and set PULUMI_TEST_DEPLOYMENTS_API to any value to enable the test.
-            if (!process.env.PULUMI_ACCESS_TOKEN) {
-                this.skip();
-                return;
-            }
+            requireSecret(this, "PULUMI_ACCESS_TOKEN");
             if (!process.env.PULUMI_TEST_DEPLOYMENTS_API) {
                 this.skip();
                 return;
@@ -292,10 +283,7 @@ describe("RemoteWorkspace", () => {
             // This test requires the service with access to Pulumi Deployments.
             // Set PULUMI_ACCESS_TOKEN to an access token with access to Pulumi Deployments
             // and set PULUMI_TEST_DEPLOYMENTS_API to any value to enable the test.
-            if (!process.env.PULUMI_ACCESS_TOKEN) {
-                this.skip();
-                return;
-            }
+            requireSecret(this, "PULUMI_ACCESS_TOKEN");
             if (!process.env.PULUMI_TEST_DEPLOYMENTS_API) {
                 this.skip();
                 return;
@@ -408,7 +396,7 @@ function testErrors(fn: (args: RemoteGitProgramArgs, opts?: RemoteWorkspaceOptio
 }
 
 async function testLifecycle(fn: (args: RemoteGitProgramArgs, opts?: RemoteWorkspaceOptions) => Promise<RemoteStack>) {
-    const stackName = fullyQualifiedStackName(getTestOrg(), "go_remote_proj", `int_test${getTestSuffix()}`);
+    const stackName = fullyQualifiedStackName(getCloudTestOrg(), "go_remote_proj", `int_test${getTestSuffix()}`);
     const stack = await fn(
         {
             stackName,

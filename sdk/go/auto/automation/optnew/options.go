@@ -82,6 +82,8 @@ type Options struct {
 	Tracing string
 	// Include the tracing header with the given contents.
 	TracingHeader string
+	// Allow the template to run local plugin executables it declares in Pulumi.yaml. Required when running a template with local plugins non-interactively
+	TrustTemplatePlugins bool
 	// Enable verbose logging (e.g., v=3); anything >3 is very verbose
 	Verbose int
 }
@@ -303,6 +305,13 @@ func Tracing(v string) Option {
 func TracingHeader(v string) Option {
 	return func(o *Options) {
 		o.TracingHeader = v
+	}
+}
+
+// TrustTemplatePlugins returns an Option that sets TrustTemplatePlugins.
+func TrustTemplatePlugins(v bool) Option {
+	return func(o *Options) {
+		o.TrustTemplatePlugins = v
 	}
 }
 

@@ -29,7 +29,6 @@ import (
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 
 	"github.com/blang/semver"
-	"github.com/hashicorp/go-multierror"
 	"github.com/hashicorp/hcl/v2"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -339,10 +338,9 @@ func parseImportFile(
 		takenNames[spec.Name] = false
 	}
 
-	// TODO: When Go 1.21 is released, switch to errors.Join.
-	var errs error
+	var errs []error
 	pusherrf := func(format string, args ...any) {
-		errs = multierror.Append(errs, fmt.Errorf(format, args...))
+		errs = append(errs, fmt.Errorf(format, args...))
 	}
 
 	// Attempts to generate a human-readable description of the given import spec
@@ -423,8 +421,8 @@ func parseImportFile(
 	}
 
 	// If we've got errors already just exit
-	if errs != nil {
-		return nil, nil, errs
+	if len(errs) != 0 {
+		return nil, nil, errors.Join(errs...)
 	}
 
 	// A mapping from name to URN, prefilled with emptys and what was in the name table so we can do existence checks
@@ -445,7 +443,7 @@ func parseImportFile(
 	// We need to keep going till all the resources are resolved.
 	dones := make([]bool, len(f.Resources))
 	done := func() bool {
-		if errs != nil {
+		if len(errs) != 0 {
 			return true
 		}
 		for _, done := range dones {
@@ -541,8 +539,8 @@ func parseImportFile(
 	}
 
 	// If we've got errors already just exit
-	if errs != nil {
-		return nil, nil, errs
+	if len(errs) != 0 {
+		return nil, nil, errors.Join(errs...)
 	}
 
 	imports := make([]deploy.Import, len(f.Resources))
@@ -678,7 +676,7 @@ func parseImportFile(
 		imports[i] = imp
 	}
 
-	return imports, names, errs
+	return imports, names, errors.Join(errs...)
 }
 
 type programGeneratorFunc func(

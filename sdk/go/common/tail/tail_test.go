@@ -103,16 +103,12 @@ func TestWaitsForFileToExistRelativePath(t *testing.T) {
 	t.Chdir(tailTest.path)
 
 	tail, err := File("test.txt", Config{})
-	if err != nil {
-		tailTest.Fatal(err)
-	}
+	require.NoError(t, err)
 
 	go tailTest.VerifyTailOutput(tail, []string{"hello", "world"}, false)
 
 	<-time.After(100 * time.Millisecond)
-	if err := os.WriteFile("test.txt", []byte("hello\nworld\n"), 0o600); err != nil {
-		tailTest.Fatal(err)
-	}
+	require.NoError(t, os.WriteFile("test.txt", []byte("hello\nworld\n"), 0o600))
 	tailTest.Cleanup(tail, true)
 }
 
@@ -754,63 +750,45 @@ func NewTailTest(name string, t *testing.T) (*TailTest, func()) {
 
 func (t *TailTest) CreateFile(name string, contents string) {
 	err := os.WriteFile(t.path+"/"+name, []byte(contents), 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 }
 
 func (t *TailTest) AppendToFile(name string, contents string) {
 	err := os.WriteFile(t.path+"/"+name, []byte(contents), 0o600|os.ModeAppend)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 }
 
 func (t *TailTest) RemoveFile(name string) {
 	err := os.Remove(t.path + "/" + name)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 }
 
 func (t *TailTest) RenameFile(oldname string, newname string) {
 	oldname = t.path + "/" + oldname
 	newname = t.path + "/" + newname
 	err := os.Rename(oldname, newname) //nolint:forbidigo // test file
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 }
 
 func (t *TailTest) AppendFile(name string, contents string) {
 	f, err := os.OpenFile(t.path+"/"+name, os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	defer f.Close()
 	_, err = f.WriteString(contents)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 }
 
 func (t *TailTest) TruncateFile(name string, contents string) {
 	f, err := os.OpenFile(t.path+"/"+name, os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	defer f.Close()
 	_, err = f.WriteString(contents)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 }
 
 func (t *TailTest) StartTail(name string, config Config) *Tail {
 	tail, err := File(t.path+"/"+name, config)
-	if err != nil {
-		t.Fatal(err)
-	}
+	require.NoError(t, err)
 	return tail
 }
 
@@ -856,15 +834,10 @@ func (t *TailTest) readLines(tail *Tail, lines []string, useCursor bool, expecte
 			tailedLine, ok := <-tail.Lines
 			if !ok {
 				// tail.Lines is closed and empty.
-				err := tail.Err()
-				if err != expectedErr {
-					t.Fatalf("tail ended with unexpected error: %v", err)
-				}
-				t.Fatalf("tail ended early; expecting more: %v", lines[cursor:])
+				require.Equal(t, expectedErr, tail.Err(), "tail ended with unexpected error")
+				require.FailNowf(t, "tail ended early", "expecting more: %v", lines[cursor:])
 			}
-			if tailedLine == nil {
-				t.Fatalf("tail.Lines returned nil; not possible")
-			}
+			require.NotNil(t, tailedLine, "tail.Lines returned nil; not possible")
 
 			if useCursor && tailedLine.Num < cursor {
 				// skip lines up until cursor
@@ -873,12 +846,7 @@ func (t *TailTest) readLines(tail *Tail, lines []string, useCursor bool, expecte
 
 			// Note: not checking .Err as the `lines` argument is designed
 			// to match error strings as well.
-			if tailedLine.Text != line {
-				t.Fatalf(
-					"unexpected line/err from tail: "+
-						"expecting <<%s>>>, but got <<<%s>>>",
-					line, tailedLine.Text)
-			}
+			require.Equal(t, line, tailedLine.Text, "unexpected line/err from tail")
 			t.matchCount.Add(1)
 			cursor++
 			break

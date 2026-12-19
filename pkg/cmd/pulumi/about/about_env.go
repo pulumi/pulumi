@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -75,7 +76,7 @@ func newAboutEnvCmd() *cobra.Command {
 		Use:   "env",
 		Short: "An overview of the environmental variables used by pulumi",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			vars := declared.Variables()
+			vars := listedVariables()
 			foundError := reportInvalidEnvVars(cmdutil.Diag(), vars)
 			if err := output.Get()(cmd.OutOrStdout(), vars); err != nil {
 				return err
@@ -94,6 +95,26 @@ func newAboutEnvCmd() *cobra.Command {
 	outputflag.VarWithJSONAlias(cmd, cmd.Flags(), &output)
 
 	return cmd
+}
+
+// listedVariables returns the declared variables to list. The same flag is declared on many
+// commands, so each PULUMI_OPTION_* name is registered once per command. Keep the first
+// declaration.
+func listedVariables() []declared.Var {
+	seenOption := map[string]struct{}{}
+	optionPrefix := declared.Prefix + "OPTION_"
+	var vars []declared.Var
+	for _, v := range declared.Variables() {
+		name := v.Name()
+		if strings.HasPrefix(name, optionPrefix) {
+			if _, ok := seenOption[name]; ok {
+				continue
+			}
+			seenOption[name] = struct{}{}
+		}
+		vars = append(vars, v)
+	}
+	return vars
 }
 
 // reportInvalidEnvVars emits a diagnostic for every variable with an invalid value,

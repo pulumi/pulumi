@@ -167,6 +167,11 @@ type Backend interface {
 	// user. Returns an empty string if there is no default org configured.
 	GetDefaultOrg(ctx context.Context) (string, error)
 
+	// GetCurrentUserOrg returns the organization the current credentials act in, for use where an organization is
+	// needed and none was given or configured: the default organization for team and service principal tokens,
+	// whose logins are not organization names, and otherwise the current user's name.
+	GetCurrentUserOrg(ctx context.Context) (string, error)
+
 	// ParseStackReference takes a string representation and parses it to a reference which may be used for other
 	// methods in this backend.
 	ParseStackReference(s string) (StackReference, error)

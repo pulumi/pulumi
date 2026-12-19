@@ -34,6 +34,15 @@ func (m *Manager) OfferAgentSkills(dir string) {
 	})
 }
 
+// OfferAgentSkillsForAgents offers the agent skills hint for AI coding agents working in dir, unless Pulumi's agent
+// skills appear to be installed.
+func (m *Manager) OfferAgentSkillsForAgents(dir string) {
+	m.OfferIf(AgentSkillsForAgents, func() bool {
+		home, err := os.UserHomeDir()
+		return err != nil || !agentSkillsInstalled(os.Getenv, home, dir)
+	})
+}
+
 // pulumiSkills are skills from each of pulumi/agent-skills' end-user groups. Finding any of them is enough.
 var pulumiSkills = []string{
 	"pulumi-best-practices", "pulumi-overview", "pulumi-esc", "pulumi-terraform-to-pulumi", "pulumi-neo-handoff",

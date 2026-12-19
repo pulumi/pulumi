@@ -27,9 +27,7 @@ import (
 
 func mustNotHaveError(t *testing.T, context string, err error) {
 	t.Helper()
-	if err != nil {
-		t.Fatalf("Error in testcase %q, aborting: %v", context, err)
-	}
+	require.NoError(t, err, "Error in testcase %q, aborting", context)
 }
 
 // The wrappedBucket type exists so that when we use the blob.Bucket type we can present a consistent
@@ -48,18 +46,12 @@ func TestWrappedBucket(t *testing.T) {
 	cloudURL := FilePathPrefix + "~"
 	ctx := t.Context()
 	b, err := New(ctx, nil, cloudURL, nil)
-	if err != nil {
-		t.Fatalf("Initializing new diy backend: %v", err)
-	}
+	require.NoError(t, err, "Initializing new diy backend")
 	diyBackend, ok := b.(*diyBackend)
-	if !ok {
-		t.Fatalf("backend wasn't of type diyBackend?")
-	}
+	require.True(t, ok, "backend wasn't of type diyBackend?")
 
 	wrappedBucket, ok := diyBackend.bucket.(*wrappedBucket)
-	if !ok {
-		t.Fatalf("diyBackend.bucket wasn't of type wrappedBucket?")
-	}
+	require.True(t, ok, "diyBackend.bucket wasn't of type wrappedBucket?")
 
 	// Perform basic file operations using wrappedBucket and verify that it will
 	// successfully handle both "/" and "\" as file separators. (And probably fail in

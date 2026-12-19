@@ -278,7 +278,8 @@ func TestProviderLoadDuringProviderBoot(t *testing.T) {
 	case err := <-done:
 		require.NoError(t, err)
 	case <-time.After(15 * time.Second):
-		t.Fatal("loading the outer provider deadlocked: its boot blocked the nested load of the inner provider")
+		require.FailNow(t,
+			"loading the outer provider deadlocked: its boot blocked the nested load of the inner provider")
 	}
 	require.NoError(t, innerErr)
 	require.Len(t, host.resourcePlugins, 2)

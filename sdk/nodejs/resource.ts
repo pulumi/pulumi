@@ -488,7 +488,9 @@ export abstract class Resource {
             }
         }
 
-        // This is somewhat brittle in that it expects a call stack of the form:
+        const stackTrace = getStackTrace(0);
+
+        // Selecting the source position assumes the following call stack.
         //
         // - {@link Resource} class constructor
         // - abstract {@link Resource} subclass constructor
@@ -506,8 +508,7 @@ export abstract class Resource {
         //     new CustomResource (/path/to/resource.ts:678:90)
         //     new Bucket (/path/to/bucket.ts:987:65)
         //     <user code> (/path/to/index.ts:4:3)
-        const stackTrace = getStackTrace(3);
-        const sourcePosition = stackTrace.length < 1 ? undefined : stackTrace[0];
+        const sourcePosition = stackTrace[3];
 
         if (opts.urn) {
             // This is a resource that already exists. Read its state from the engine.

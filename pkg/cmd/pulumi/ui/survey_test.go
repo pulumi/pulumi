@@ -100,6 +100,6 @@ type failingReader struct{ t *testing.T }
 
 func (r failingReader) Read([]byte) (int, error) {
 	r.t.Helper()
-	r.t.Fatal("stdin should not be read")
+	require.FailNow(r.t, "stdin should not be read")
 	return 0, nil
 }

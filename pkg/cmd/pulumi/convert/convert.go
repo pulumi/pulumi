@@ -26,7 +26,6 @@ import (
 	"strings"
 
 	"github.com/blang/semver"
-	"github.com/hashicorp/go-multierror"
 	"github.com/hashicorp/hcl/v2"
 	hclsyntax "github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/syntax"
 	"github.com/pulumi/pulumi/pkg/v3/pluginstorage"
@@ -184,12 +183,7 @@ func pclGenerateProject(
 	_, diagnostics, bindErr := safePclBindDirectory(sourceDirectory, loader, strict)
 	// We always try to copy the source directory to the target directory even if binding failed
 	copyErr := aferoUtil.CopyDir(afero.NewOsFs(), sourceDirectory, targetDirectory, nil)
-	// And then we return the combined diagnostics and errors
-	var err error
-	if bindErr != nil || copyErr != nil {
-		err = multierror.Append(bindErr, copyErr)
-	}
-	return diagnostics, err
+	return diagnostics, errors.Join(bindErr, copyErr)
 }
 
 type projectGeneratorFunction func(

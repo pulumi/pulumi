@@ -87,6 +87,8 @@ type generator struct {
 	// inPlainObjectField indicates that the generator is producing a value for a plain (non-input)
 	// struct field, so the object literal should be emitted as a value rather than a pointer.
 	inPlainObjectField bool
+	// isPlainObjectPtr indicates that the plain field is an optional object, which the Go SDK types as a pointer.
+	isPlainObjectPtr bool
 	// inPlainInvokeArgs indicates that the generator is producing the arguments for a plain
 	// (non-output-versioned) invoke, which uses the plain argument structs rather than the
 	// paired ...Args input shapes.
@@ -1681,12 +1683,16 @@ func (g *generator) genResource(w io.Writer, r *pcl.Resource) {
 					for _, prop := range r.Schema.InputProperties {
 						if prop.Name == attr.Name && prop.Plain {
 							g.inPlainObjectField = true
+							if opt, ok := prop.Type.(*schema.OptionalType); ok {
+								_, g.isPlainObjectPtr = opt.ElementType.(*schema.ObjectType)
+							}
 							break
 						}
 					}
 				}
 				g.Fgenf(w, "%s: %.v,\n", structFieldName(attr.Name), attr.Value)
 				g.inPlainObjectField = false
+				g.isPlainObjectPtr = false
 			}
 			g.Fprint(w, "}")
 		} else {
@@ -2330,12 +2336,22 @@ func (g *generator) genTempsMultiReturn(w io.Writer, temps []any, zeroValueType 
 			g.isErrAssigned = true
 		case *splatTemp:
 			argTyp := g.argumentTypeName(t.Value.Each.Type(), false)
-			if strings.Contains(argTyp, ".") {
-				g.Fgenf(w, "var %s %sArray\n", t.Name, argTyp)
+			// A splat that gives no elements is an empty list, not null, so do not start from a nil slice.
+			if optionalPrimitive(t.Value.Each.Type()) {
+				g.Fgenf(w, "%s := %s{}\n", t.Name, g.argumentTypeName(model.NewListType(t.Value.Each.Type()), false))
+			} else if strings.Contains(argTyp, ".") {
+				g.Fgenf(w, "%s := %sArray{}\n", t.Name, argTyp)
 			} else {
-				g.Fgenf(w, "var %s []%s\n", t.Name, argTyp)
+				g.Fgenf(w, "%s := []%s{}\n", t.Name, argTyp)
 			}
-			g.Fgenf(w, "for _, val0 := range %.v {\n", t.Value.Source)
+			switch {
+			case !t.Value.SourceIsValue():
+				g.Fgenf(w, "for _, val0 := range %.v {\n", t.Value.Source)
+			case model.IsOptionalType(t.Value.Source.Type()):
+				g.Fgenf(w, "if val0 := %.v; val0 != nil {\n", t.Value.Source)
+			default:
+				g.Fgenf(w, "{\nval0 := %.v\n", t.Value.Source)
+			}
 			g.Fgenf(w, "%s = append(%s, %.v)\n", t.Name, t.Name, t.Value.Each)
 			g.Fgenf(w, "}\n")
 		case *forTemp:
