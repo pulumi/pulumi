@@ -848,6 +848,7 @@ def deserialize_properties(
     props_struct: struct_pb2.Struct,
     keep_unknowns: Optional[bool] = None,
     keep_internal: Optional[bool] = True,
+    keep_unregistered_resource_references: bool = False,
 ) -> Any:
     """
     Deserializes a protobuf `struct_pb2.Struct` into a Python dictionary containing normal
@@ -891,11 +892,22 @@ def deserialize_properties(
                 "Invalid archive encountered when unmarshalling resource property"
             )
         if props_struct[_special_sig_key] == _special_secret_sig:
-            return wrap_rpc_secret(deserialize_property(props_struct["value"]))
+            return wrap_rpc_secret(
+                deserialize_property(
+                    props_struct["value"],
+                    keep_unknowns,
+                    keep_internal,
+                    keep_unregistered_resource_references,
+                )
+            )
         if props_struct[_special_sig_key] == _special_resource_sig:
-            return deserialize_resource(props_struct, keep_unknowns)
+            return deserialize_resource(
+                props_struct, keep_unknowns, keep_unregistered_resource_references
+            )
         if props_struct[_special_sig_key] == _special_output_value_sig:
-            return deserialize_output_value(props_struct)
+            return deserialize_output_value(
+                props_struct, keep_unregistered_resource_references
+            )
         raise AssertionError(
             "Unrecognized signature when unmarshalling resource property"
         )
@@ -911,7 +923,9 @@ def deserialize_properties(
         if keep_internal is False and k.startswith("__") and k != "__provider":
             continue
 
-        value = deserialize_property(v, keep_unknowns, keep_internal)
+        value = deserialize_property(
+            v, keep_unknowns, keep_internal, keep_unregistered_resource_references
+        )
         # We treat values that deserialize to "None" as if they don't exist.
         if value is not None:
             output[k] = value
@@ -1020,7 +1034,9 @@ def deserialize_properties_unwrap_secrets(
 
 
 def deserialize_resource(
-    ref_struct: struct_pb2.Struct, keep_unknowns: Optional[bool] = None
+    ref_struct: struct_pb2.Struct,
+    keep_unknowns: Optional[bool] = None,
+    keep_unregistered_resource_references: bool = False,
 ) -> Union["Resource", str]:
     urn = str(ref_struct["urn"])
     version = (
@@ -1054,20 +1070,53 @@ def deserialize_resource(
         if resource_module is not None:
             return resource_module.construct(urn_name, typ, urn)
 
-    # If we've made it here, deserialize the reference as either a URN or an ID (if present).
+    # If we've made it here, there is no registered resource class for this reference. Resource
+    # transforms need a dependency-resource-like object so serializing it preserves the reference.
+    # Other callers retain the historic URN or ID fallback.
     if "id" in ref_struct:
         ref_id = ref_struct["id"]
-        return deserialize_property(UNKNOWN if ref_id == "" else ref_id, keep_unknowns)
+        if not keep_unregistered_resource_references:
+            return deserialize_property(
+                UNKNOWN if ref_id == "" else ref_id, keep_unknowns
+            )
 
-    return urn
+        from ..resource import _DependencyCustomResource
+
+        if ref_id == "" or ref_id == UNKNOWN:
+            return _DependencyCustomResource(urn, None)
+
+        deserialized_id = deserialize_property(
+            ref_id,
+            keep_unknowns,
+            keep_internal=True,
+            keep_unregistered_resource_references=True,
+        )
+        resource_id = (
+            None
+            if deserialized_id is None or known_types.is_unknown(deserialized_id)
+            else str(deserialized_id)
+        )
+        return _DependencyCustomResource(urn, resource_id)
+
+    if not keep_unregistered_resource_references:
+        return urn
+
+    from ..resource import _DependencyComponentResource
+
+    return _DependencyComponentResource(urn)
 
 
-def deserialize_output_value(ref_struct: struct_pb2.Struct) -> "Output[Any]":
+def deserialize_output_value(
+    ref_struct: struct_pb2.Struct, keep_unregistered_resource_references: bool = False
+) -> "Output[Any]":
     is_known = "value" in ref_struct
 
     value = None
     if is_known:
-        value = deserialize_property(ref_struct["value"])
+        value = deserialize_property(
+            ref_struct["value"],
+            keep_unregistered_resource_references=keep_unregistered_resource_references,
+        )
 
     is_secret = False
     if "secret" in ref_struct:
@@ -1153,6 +1202,7 @@ def deserialize_property(
     value: Any,
     keep_unknowns: Optional[bool] = None,
     keep_internal: Optional[bool] = True,
+    keep_unregistered_resource_references: bool = False,
 ) -> Any:
     """
     Deserializes a single protobuf value (either `Struct` or `ListValue`) into idiomatic
@@ -1166,7 +1216,12 @@ def deserialize_property(
     # ListValues are projected to lists
     if isinstance(value, struct_pb2.ListValue):
         # values has no __iter__ defined but this works.
-        values = [deserialize_property(v, keep_unknowns, keep_internal) for v in value]  # type: ignore
+        values = [
+            deserialize_property(
+                v, keep_unknowns, keep_internal, keep_unregistered_resource_references
+            )
+            for v in value
+        ]  # type: ignore
         # If there are any secret values in the list, push the secretness "up" a level by returning
         # an array that is marked as a secret with raw values inside.
         if any(is_rpc_secret(v) for v in values):
@@ -1176,7 +1231,9 @@ def deserialize_property(
 
     # Structs are projected to dictionaries
     if isinstance(value, struct_pb2.Struct):
-        props = deserialize_properties(value, keep_unknowns, keep_internal)
+        props = deserialize_properties(
+            value, keep_unknowns, keep_internal, keep_unregistered_resource_references
+        )
         # If there are any secret values in the dictionary, push the secretness "up" a level by returning
         # a dictionary that is marked as a secret with raw values inside. Note: the isinstance check here is
         # important, since deserialize_properties will return either a dictionary or a concret type (in the case of
