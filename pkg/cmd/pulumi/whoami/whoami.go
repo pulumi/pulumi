@@ -84,8 +84,10 @@ func NewWhoAmICmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) *cobra.Co
 				return err
 			}
 
-			b, err := cmdBackend.NonInteractiveCurrentBackend(
-				httpstate.ContextWithoutAgentSignup(ctx), ws, lm, project)
+			// Check stored credentials with Pulumi Cloud rather than reporting a cached user who may since have
+			// been locked or revoked.
+			ctx = httpstate.ContextWithAccountRevalidation(httpstate.ContextWithoutAgentSignup(ctx))
+			b, err := cmdBackend.NonInteractiveCurrentBackend(ctx, ws, lm, project)
 			if err != nil {
 				return err
 			}

@@ -25,6 +25,7 @@ import (
 	"maps"
 	"net/http"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -48,6 +49,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/httputil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/version"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
 const (
@@ -628,6 +630,29 @@ func newAccountLockedError(cloudURL, message string) backenderr.AccountLockedErr
 	return err
 }
 
+// forgetLockedAccount removes the stored credentials for cloudURL, as `pulumi logout` does, if they hold one of
+// accessTokens: the token Pulumi Cloud just rejected because its user's account is locked, or the token it was
+// refreshed from.
+func forgetLockedAccount(cloudURL string, accessTokens ...string) {
+	holds := func(account workspace.Account, err error) bool {
+		return err == nil && account.AccessToken != "" && slices.Contains(accessTokens, account.AccessToken)
+	}
+	var err error
+	switch {
+	case holds(workspace.GetAccount(cloudURL)):
+		err = workspace.DeleteAccount(cloudURL)
+	case workspace.AgentCredentialsFallbackEnabled() && holds(workspace.GetAgentAccount(cloudURL)):
+		err = workspace.DeleteAgentAccount(cloudURL)
+	default:
+		return
+	}
+	if err != nil {
+		logging.V(3).Infof("removing credentials for locked account at %s: %v", cloudURL, err)
+		return
+	}
+	logging.V(7).Infof("removed credentials for locked account at %s", cloudURL)
+}
+
 func decodeError(respBody []byte, statusCode int, opts httpCallOptions, reqID string) error {
 	if opts.ErrorResponse != nil {
 		if err := json.Unmarshal(respBody, opts.ErrorResponse); err == nil {
@@ -723,18 +748,23 @@ func (c *defaultRESTClient) Call(ctx context.Context, diag diag.Sink, cloudAPI, 
 	// the send so we can tell Refresh which one we used; concurrent 401s thereby dedupe to one
 	// refresh instead of N.
 	sentAccessToken, _ := tok.Get(ctx)
+	initialAccessToken := sentAccessToken
 	url, resp, err := pulumiAPICall(
 		ctx, requestSpan, diag, c.client, cloudAPI, method, path+querystring, reqBody, tok, opts)
 	if err != nil && errors.Is(err, backenderr.LoginRequiredError{}) {
 		if r, ok := tok.(refreshable); ok {
 			refreshErr := r.Refresh(ctx, sentAccessToken)
 			if refreshErr == nil {
+				sentAccessToken, _ = tok.Get(ctx)
 				url, resp, err = pulumiAPICall(
 					ctx, requestSpan, diag, c.client, cloudAPI, method, path+querystring, reqBody, tok, opts)
 			} else if _, locked := errors.AsType[backenderr.AccountLockedError](refreshErr); locked {
 				err = refreshErr
 			}
 		}
+	}
+	if _, ok := errors.AsType[backenderr.AccountLockedError](err); ok && tok.Kind() == accessTokenKindAPIToken {
+		forgetLockedAccount(cloudAPI, initialAccessToken, sentAccessToken)
 	}
 	if err != nil {
 		otelSpan.RecordError(err)

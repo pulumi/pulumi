@@ -22,7 +22,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -257,6 +259,104 @@ func TestCurrentWithLockedAccount(t *testing.T) {
 	require.ErrorAs(t, err, &lockedErr)
 	assert.Equal(t, "Your account is locked. Please contact support.", err.Error())
 	assert.NotErrorIs(t, err, ErrUnauthorized)
+
+	account, err := workspace.GetAccount(server.URL)
+	require.NoError(t, err)
+	assert.False(t, account.HasCredential(), "the locked account's credentials are removed")
+}
+
+//nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
+func TestCurrentWithAccountRevalidation(t *testing.T) {
+	type response int
+	const (
+		healthy response = iota
+		unauthorized
+		locked
+	)
+	var calls atomic.Int32
+	var respond atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		switch response(respond.Load()) {
+		case healthy:
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"githubLogin":   "renamed-user",
+				"organizations": []map[string]any{{"githubLogin": "org1"}},
+			})
+		case unauthorized:
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(apitype.ErrorResponse{Code: 401, Message: "Unauthorized"})
+		case locked:
+			w.WriteHeader(http.StatusUnauthorized)
+			_ = json.NewEncoder(w).Encode(apitype.ErrorResponse{
+				Code:    401,
+				Message: "Your account is locked. Please contact support.",
+				Errors:  []apitype.RequestError{{Resource: "user", ErrorType: "account_locked"}},
+			})
+		}
+	}))
+	defer server.Close()
+
+	storeRecentlyValidated := func(t *testing.T, r response) {
+		ptesting.IsolateCredentials(t)
+		calls.Store(0)
+		respond.Store(int32(r))
+		require.NoError(t, workspace.StoreAccount(server.URL, workspace.Account{
+			AccessToken: "stored-token", Username: "stored-user", LastValidatedAt: time.Now(),
+		}, true))
+	}
+
+	t.Run("without it, a recent validation is trusted", func(t *testing.T) {
+		storeRecentlyValidated(t, locked)
+
+		account, err := NewLoginManager().Current(t.Context(), server.URL, false, true)
+		require.NoError(t, err)
+		require.NotNil(t, account)
+		assert.Equal(t, "stored-user", account.Username)
+		assert.Equal(t, int32(0), calls.Load())
+	})
+
+	t.Run("with it, a healthy account is rechecked and kept", func(t *testing.T) {
+		storeRecentlyValidated(t, healthy)
+
+		account, err := NewLoginManager().Current(ContextWithAccountRevalidation(t.Context()), server.URL, false, true)
+		require.NoError(t, err)
+		require.NotNil(t, account)
+		assert.Equal(t, "renamed-user", account.Username)
+		assert.Equal(t, []string{"org1"}, account.Organizations)
+		assert.Equal(t, int32(1), calls.Load())
+
+		stored, err := workspace.GetAccount(server.URL)
+		require.NoError(t, err)
+		assert.Equal(t, "stored-token", stored.AccessToken)
+	})
+
+	t.Run("with it, a rejected token reports no login and keeps the stored credentials", func(t *testing.T) {
+		storeRecentlyValidated(t, unauthorized)
+
+		account, err := NewLoginManager().Current(ContextWithAccountRevalidation(t.Context()), server.URL, false, true)
+		require.NoError(t, err)
+		assert.Nil(t, account)
+		assert.Equal(t, int32(1), calls.Load())
+
+		stored, err := workspace.GetAccount(server.URL)
+		require.NoError(t, err)
+		assert.Equal(t, "stored-token", stored.AccessToken)
+	})
+
+	t.Run("with it, a locked account is reported and its credentials removed", func(t *testing.T) {
+		storeRecentlyValidated(t, locked)
+
+		_, err := NewLoginManager().Current(ContextWithAccountRevalidation(t.Context()), server.URL, false, true)
+
+		var lockedErr backenderr.AccountLockedError
+		require.ErrorAs(t, err, &lockedErr)
+		assert.Equal(t, int32(1), calls.Load())
+
+		stored, err := workspace.GetAccount(server.URL)
+		require.NoError(t, err)
+		assert.False(t, stored.HasCredential(), "the locked account's credentials are removed")
+	})
 }
 
 // Regression test: an undecryptable credentials file must surface its
