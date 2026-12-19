@@ -1409,6 +1409,19 @@ func markPluginUsed(dir string) {
 	}
 }
 
+// MarkPluginUsed records, best-effort, that the cached plugin for spec is about to be run.
+//
+// GetPluginPath records this for each plugin that it resolves from the plugin cache. A caller that runs a cached
+// plugin from a path that it got another way must call MarkPluginUsed.
+func MarkPluginUsed(spec PluginDescriptor) {
+	dir, err := spec.DirPath()
+	if err != nil {
+		logging.V(6).Infof("failed to record last-use time for %s: %v", spec, err)
+		return
+	}
+	markPluginUsed(dir)
+}
+
 // PluginFS captures the filesystem operations used by PluginInfo (see Delete and
 // setFileMetadata). It exists so that plugin removal and metadata lookups can be exercised
 // without touching the real filesystem. A PluginInfo with a nil FS uses the real filesystem.
@@ -2096,7 +2109,6 @@ func IsPluginBundled(kind apitype.PluginKind, name string) bool {
 		(kind == apitype.LanguagePlugin && name == "go") ||
 		(kind == apitype.LanguagePlugin && name == "python") ||
 		(kind == apitype.LanguagePlugin && name == "dotnet") ||
-		(kind == apitype.LanguagePlugin && name == "yaml") ||
 		(kind == apitype.LanguagePlugin && name == "pcl") ||
 		(kind == apitype.ResourcePlugin && name == "pulumi-nodejs") ||
 		(kind == apitype.ResourcePlugin && name == "pulumi-python")

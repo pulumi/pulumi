@@ -1324,6 +1324,7 @@ type PolicyInfo struct {
 	Tags             []string                   `protobuf:"bytes,10,rep,name=tags,proto3" json:"tags,omitempty"`                                                         // Tags associated with the policy.
 	RemediationSteps string                     `protobuf:"bytes,11,opt,name=remediation_steps,json=remediationSteps,proto3" json:"remediation_steps,omitempty"`         // A description of the steps to take to remediate a policy violation.
 	Url              string                     `protobuf:"bytes,12,opt,name=url,proto3" json:"url,omitempty"`                                                           // A URL to more information about the policy.
+	Id               string                     `protobuf:"bytes,13,opt,name=id,proto3" json:"id,omitempty"`                                                             // Identifies the same check across a publisher's policy packs.
 	unknownFields    protoimpl.UnknownFields
 	sizeCache        protoimpl.SizeCache
 }
@@ -1438,6 +1439,13 @@ func (x *PolicyInfo) GetRemediationSteps() string {
 func (x *PolicyInfo) GetUrl() string {
 	if x != nil {
 		return x.Url
+	}
+	return ""
+}
+
+func (x *PolicyInfo) GetId() string {
+	if x != nil {
+		return x.Id
 	}
 	return ""
 }
@@ -1907,7 +1915,7 @@ const file_pulumi_analyzer_proto_rawDesc = "" +
 	"repository\x1aY\n" +
 	"\x12InitialConfigEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12-\n" +
-	"\x05value\x18\x02 \x01(\v2\x17.pulumirpc.PolicyConfigR\x05value:\x028\x01\"\x90\x04\n" +
+	"\x05value\x18\x02 \x01(\v2\x17.pulumirpc.PolicyConfigR\x05value:\x028\x01\"\xa0\x04\n" +
 	"\n" +
 	"PolicyInfo\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
@@ -1923,7 +1931,8 @@ const file_pulumi_analyzer_proto_rawDesc = "" +
 	"\x04tags\x18\n" +
 	" \x03(\tR\x04tags\x12+\n" +
 	"\x11remediation_steps\x18\v \x01(\tR\x10remediationSteps\x12\x10\n" +
-	"\x03url\x18\f \x01(\tR\x03url\"i\n" +
+	"\x03url\x18\f \x01(\tR\x03url\x12\x0e\n" +
+	"\x02id\x18\r \x01(\tR\x02id\"i\n" +
 	"\x12PolicyConfigSchema\x127\n" +
 	"\n" +
 	"properties\x18\x01 \x01(\v2\x17.google.protobuf.StructR\n" +

@@ -157,7 +157,7 @@ func TestBusy_CancellingSubstate(t *testing.T) {
 		require.True(t, ok, "ESC must post an AgentUserEventCancel")
 		assert.Equal(t, userEventUserCancel, c.Type)
 	default:
-		t.Fatal("ESC did not post any user event")
+		require.FailNow(t, "ESC did not post any user event")
 	}
 
 	// Busy block's label reflects the cancelling state.
@@ -232,7 +232,7 @@ func TestBusy_EscIgnoredWhenIdle(t *testing.T) {
 
 	select {
 	case <-outCh:
-		t.Fatal("ESC when idle must not post a user event")
+		require.FailNow(t, "ESC when idle must not post a user event")
 	default:
 	}
 }
@@ -271,7 +271,8 @@ func TestBusy_EscClearsDraftBeforeCancel(t *testing.T) {
 
 			select {
 			case ev := <-outCh:
-				t.Fatalf("ESC must not post any user event when clearing a draft, got %T", ev.event)
+				require.FailNowf(t, "unexpected outbound event",
+					"ESC must not post any user event when clearing a draft, got %T", ev.event)
 			default:
 			}
 		})
@@ -296,7 +297,7 @@ func TestBusy_EscIgnoredWhileApprovalPending(t *testing.T) {
 	assert.False(t, model.(Model).cancelling)
 	select {
 	case <-outCh:
-		t.Fatal("ESC during pending approval must not post a user event")
+		require.FailNow(t, "ESC during pending approval must not post a user event")
 	default:
 	}
 }
@@ -320,7 +321,7 @@ func TestBusy_EscRetryableAfterCancelPostFailure(t *testing.T) {
 		_, ok := ev.event.(apitype.AgentUserEventCancel)
 		require.True(t, ok, "first ESC must post an AgentUserEventCancel")
 	default:
-		t.Fatal("first ESC did not post any user event")
+		require.FailNow(t, "first ESC did not post any user event")
 	}
 
 	// The dispatcher exhausted its cancel retries and reported the failure.
@@ -339,7 +340,8 @@ func TestBusy_EscRetryableAfterCancelPostFailure(t *testing.T) {
 		_, ok := ev.event.(apitype.AgentUserEventCancel)
 		require.True(t, ok, "retry ESC must post an AgentUserEventCancel, got %T", ev.event)
 	default:
-		t.Fatalf("ESC after a failed cancel POST must retry the cancel (cancelling=%v)", m.cancelling)
+		require.FailNowf(t, "no cancel retry posted",
+			"ESC after a failed cancel POST must retry the cancel (cancelling=%v)", m.cancelling)
 	}
 }
 
@@ -372,8 +374,9 @@ func TestBusy_EscWithFullOutChannelNotSilentlyDropped(t *testing.T) {
 		}
 		break
 	}
-	if m.cancelling && !foundCancel {
-		t.Fatal("ESC entered the cancelling state without a cancel event ever being enqueued")
+	if m.cancelling {
+		require.True(t, foundCancel,
+			"ESC entered the cancelling state without a cancel event ever being enqueued")
 	}
 }
 

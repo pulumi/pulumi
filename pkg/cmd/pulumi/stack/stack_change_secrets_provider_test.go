@@ -53,7 +53,7 @@ func TestChangeSecretsProvider_Invalid(t *testing.T) {
 		stack:  "test",
 	}
 	err := cmd.Run(t.Context(), []string{"not_a_secret"})
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.ErrorContains(t, err, "unknown secrets provider type 'not_a_secret' "+
 		"(supported values: default,passphrase,awskms,azurekeyvault,gcpkms,hashivault,ocikms)")
 }
@@ -78,7 +78,7 @@ func mockStdin(t *testing.T, input string) {
 func TestChangeSecretsProvider_NoSecrets(t *testing.T) {
 	var stdoutBuff bytes.Buffer
 	secretsProvider := b64.Base64SecretsProvider.Add("passphrase", func(state json.RawMessage) (secrets.Manager, error) {
-		return passphrase.NewPromptingPassphraseSecretsManagerFromState(state)
+		return passphrase.NewPromptingPassphraseSecretsManagerFromState(t.Context(), state)
 	})
 
 	cmd := stackChangeSecretsProviderCmd{
@@ -186,7 +186,7 @@ func TestChangeSecretsProvider_WithSecrets(t *testing.T) {
 	ctx := t.Context()
 
 	secretsProvider := b64.Base64SecretsProvider.Add("passphrase", func(state json.RawMessage) (secrets.Manager, error) {
-		return passphrase.NewPromptingPassphraseSecretsManagerFromState(state)
+		return passphrase.NewPromptingPassphraseSecretsManagerFromState(t.Context(), state)
 	})
 
 	var stdoutBuff bytes.Buffer

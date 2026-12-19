@@ -26,6 +26,42 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSnapshotVerifyIntegrityDuplicateProviderReferences(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name       string
+		typ        string
+		secondName string
+		secondID   resource.ID
+		bothDelete bool
+		wantError  bool
+	}{
+		{"duplicate provider", "pulumi:providers:p", "a", "id", false, true},
+		{"duplicate deleted providers", "pulumi:providers:p", "a", "id", true, true},
+		{"distinct provider IDs", "pulumi:providers:p", "a", "other", false, false},
+		{"distinct provider URNs", "pulumi:providers:p", "b", "id", false, false},
+		{"duplicate ordinary resource", "p:index:Resource", "a", "id", false, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			firstURN := resource.URN("urn:pulumi:stack::project::" + tt.typ + "::a")
+			snap := Snapshot{Resources: []*pkgresource.State{
+				{URN: firstURN, Type: firstURN.Type(), Custom: true, ID: "id", Delete: tt.bothDelete},
+				{
+					URN:  resource.URN("urn:pulumi:stack::project::" + tt.typ + "::" + tt.secondName),
+					Type: firstURN.Type(), Custom: true, ID: tt.secondID, Delete: true,
+				},
+			}}
+			if tt.wantError {
+				require.ErrorContains(t, snap.VerifyIntegrity(), "duplicate provider reference "+string(firstURN)+"::id")
+			} else {
+				require.NoError(t, snap.VerifyIntegrity())
+			}
+		})
+	}
+}
+
 func createSnapshot() Snapshot {
 	resourceUrns := []resource.URN{
 		resource.NewURN("stack", "test", "typ", "aws:resource", "bar"),
@@ -708,7 +744,7 @@ func TestSnapshotPrune_FixesDanglingReferences(t *testing.T) {
 			t.Parallel()
 
 			snap := &Snapshot{Resources: c.given}
-			assert.Error(t, snap.VerifyIntegrity())
+			assert.Error(t, snap.VerifyIntegrity()) //nolint:forbidigo // pre-existing
 
 			// Act.
 			actual := snap.Prune()
@@ -1135,7 +1171,7 @@ func TestSnapshotToposort_FixesOrderInvalidSnapshots(t *testing.T) {
 			t.Parallel()
 
 			snap := &Snapshot{Resources: c.given}
-			assert.Error(t, snap.VerifyIntegrity())
+			assert.Error(t, snap.VerifyIntegrity()) //nolint:forbidigo // pre-existing
 
 			// Act.
 			err := snap.Toposort()

@@ -43,3 +43,31 @@ func TestExcludeMenuWithoutPropagateKeepsSubcommands(t *testing.T) {
 
 	assert.Nil(t, build(true))
 }
+
+func TestPresetSkipsNonPersistentParentFlags(t *testing.T) {
+	t.Parallel()
+
+	noop := func(*cobra.Command, []string) {}
+	root := &cobra.Command{Use: "pulumi"}
+	stack := &cobra.Command{Use: "stack", Run: noop}
+	stack.Flags().String("output", "", "")
+	stack.PersistentFlags().String("format", "", "")
+	stack.AddCommand(&cobra.Command{Use: "graph", Run: noop})
+	root.AddCommand(stack)
+
+	omit := true
+	rule := FlagRule{Omit: &omit, Preset: "json"}
+	overrides := &Overrides{Scopes: []OverridesScope{{
+		Path: []string{"stack"}, Propagate: true, Flags: map[string]FlagRule{"output": rule, "format": rule},
+	}}}
+
+	menu, ok := buildStructure(stack, overrides, []string{"stack"}, nil).(Menu)
+	require.True(t, ok)
+	assert.Equal(t, "json", menu.Flags["output"].Preset)
+
+	graph, ok := menu.Commands["graph"].(Command)
+	require.True(t, ok)
+	assert.True(t, graph.Flags["output"].Omit)
+	assert.Nil(t, graph.Flags["output"].Preset)
+	assert.Equal(t, "json", graph.Flags["format"].Preset)
+}

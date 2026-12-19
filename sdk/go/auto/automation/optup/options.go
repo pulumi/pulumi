@@ -86,7 +86,7 @@ type Options struct {
 	OverrideEnv []string
 	// Allow P resource operations to run in parallel at once (1 for no parallelism).
 	Parallel int
-	// [EXPERIMENTAL] Path to a plan file to use for the update. The update will not perform operations that exceed its plan (e.g. replacements instead of updates, or updates insteadof sames).
+	// [PREVIEW] Path to a plan file to use for the update. The update will not perform operations that exceed its plan (e.g. replacements instead of updates, or updates insteadof sames).
 	Plan string
 	// Run one or more policy packs as part of this update
 	PolicyPack []string

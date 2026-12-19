@@ -57,6 +57,16 @@ func init() {
 					assert.Equal(l, simple.Inputs, simple.Outputs, "expected inputs and outputs to match")
 
 					assert.Equal(l, component.URN, simple.Parent, "expected component to be parent of simple resource")
+
+					require.NotEmpty(l, component.StackTrace, "expected a caller stack for the component")
+					callerPosition := component.StackTrace[0].SourcePosition
+					require.NotEmpty(l, callerPosition, "expected a caller source position for the component")
+					childPositions := make([]string, 0, len(simple.StackTrace))
+					for _, frame := range simple.StackTrace {
+						childPositions = append(childPositions, frame.SourcePosition)
+					}
+					assert.Contains(l, childPositions, callerPosition,
+						"expected the child resource's stack to include the component's caller")
 				},
 			},
 		},

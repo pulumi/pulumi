@@ -37,9 +37,8 @@ func convertESCDiags(diags []client.EnvironmentDiagnostic) apitype.EnvironmentDi
 	apiDiags := make(apitype.EnvironmentDiagnostics, len(diags))
 	for i, d := range diags {
 		apiDiags[i] = apitype.EnvironmentDiagnostic{
-			Range:   d.Range,
+			Range:   client.DiagnosticRange(d),
 			Summary: d.Summary,
-			Detail:  d.Detail,
 		}
 	}
 	return apiDiags
@@ -96,10 +95,11 @@ func (b *cloudBackend) EvaluateManagedEnvironment(
 		return nil, convertESCDiags(diags), err
 	}
 	return &backend.ManagedEnvironmentEvaluation{
-		Environment:     evaluation.Environment,
-		BaseRevision:    evaluation.BaseRevision,
-		ChangeRequestID: evaluation.ChangeRequestID,
-		DraftRevision:   evaluation.DraftRevision,
+		Environment:         evaluation.Environment,
+		BaseRevision:        evaluation.BaseRevision,
+		PublishedDefinition: evaluation.PublishedDefinition,
+		ChangeRequestID:     evaluation.ChangeRequestID,
+		DraftRevision:       evaluation.DraftRevision,
 	}, convertESCDiags(diags), err
 }
 

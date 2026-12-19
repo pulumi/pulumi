@@ -181,7 +181,8 @@ func TestSignupAgent(t *testing.T) {
 			})
 			require.NoError(t, err)
 		default:
-			t.Fatalf("unexpected signup request %d", len(gotMethods))
+			assert.Failf(t, "unexpected signup request", "request %d", len(gotMethods))
+			rw.WriteHeader(http.StatusInternalServerError)
 		}
 	}))
 	defer server.Close()
@@ -228,7 +229,7 @@ func TestSignupAgentReturnsInitialSignupError(t *testing.T) {
 	defer server.Close()
 
 	_, err := NewClient(server.URL, "", true, nil).SignupAgent(t.Context(), agentdetect.Metadata{Name: "codex"})
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 }
 
 func TestSignupAgentReturnsChallengeError(t *testing.T) {
@@ -271,7 +272,7 @@ func TestSignupAgentReturnsFinalSignupError(t *testing.T) {
 	defer server.Close()
 
 	_, err := NewClient(server.URL, "", true, nil).SignupAgent(t.Context(), agentdetect.Metadata{Name: "codex"})
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Equal(t, 2, requestCount)
 }
 
@@ -421,7 +422,7 @@ func TestValidateAgentClaim(t *testing.T) {
 				ValidateAgentClaim(t.Context(), "claim-token")
 
 			if tt.wantErr {
-				require.Error(t, err)
+				require.Error(t, err) //nolint:forbidigo // pre-existing
 			} else {
 				require.NoError(t, err)
 			}
@@ -449,27 +450,27 @@ func TestParseAgentSignupChallengeDifficulty(t *testing.T) {
 		{
 			name:      "invalid version",
 			data:      "v2:abcdef:8",
-			assertErr: require.Error,
+			assertErr: require.Error, //nolint:forbidigo // pre-existing
 		},
 		{
 			name:      "missing part",
 			data:      "v1:abcdef",
-			assertErr: require.Error,
+			assertErr: require.Error, //nolint:forbidigo // pre-existing
 		},
 		{
 			name:      "invalid difficulty",
 			data:      "v1:abcdef:nope",
-			assertErr: require.Error,
+			assertErr: require.Error, //nolint:forbidigo // pre-existing
 		},
 		{
 			name:      "zero difficulty",
 			data:      "v1:abcdef:0",
-			assertErr: require.Error,
+			assertErr: require.Error, //nolint:forbidigo // pre-existing
 		},
 		{
 			name:      "excessive difficulty",
 			data:      "v1:abcdef:257",
-			assertErr: require.Error,
+			assertErr: require.Error, //nolint:forbidigo // pre-existing
 		},
 	}
 	for _, tt := range tests {
@@ -540,7 +541,7 @@ func TestAPIErrorResponses(t *testing.T) {
 		defaultErrorClient := newMockClient(defaultErrorServer)
 		_, _, _, defaultErrorErr := defaultErrorClient.GetCLIVersionInfo(t.Context(), nil)
 
-		assert.Error(t, defaultErrorErr)
+		assert.Error(t, defaultErrorErr) //nolint:forbidigo // pre-existing
 	})
 }
 
@@ -736,10 +737,10 @@ func TestGetCapabilities(t *testing.T) {
 		actualResp := apitype.CapabilitiesResponse{
 			Capabilities: []apitype.APICapabilityConfig{{
 				Version:       3,
-				Capability:    apitype.DeltaCheckpointUploads,
+				Capability:    cloudapitype.AppAPICapabilityDeltaCheckpointUploads,
 				Configuration: json.RawMessage(cfgJSON),
 			}, {
-				Capability: apitype.BatchEncrypt,
+				Capability: cloudapitype.AppAPICapabilityBatchEncrypt,
 			}},
 		}
 		respJSON, err := json.Marshal(actualResp)
@@ -752,10 +753,10 @@ func TestGetCapabilities(t *testing.T) {
 		require.NoError(t, err)
 		require.NotNil(t, resp)
 		require.Len(t, resp.Capabilities, 2)
-		assert.Equal(t, apitype.DeltaCheckpointUploads, resp.Capabilities[0].Capability)
+		assert.Equal(t, cloudapitype.AppAPICapabilityDeltaCheckpointUploads, resp.Capabilities[0].Capability)
 		assert.Equal(t, `{"checkpointCutoffSizeBytes":4194304}`,
 			string(resp.Capabilities[0].Configuration))
-		assert.Equal(t, resp.Capabilities[1].Capability, apitype.BatchEncrypt)
+		assert.Equal(t, resp.Capabilities[1].Capability, cloudapitype.AppAPICapabilityBatchEncrypt)
 
 		parsed, err := resp.Parse()
 		require.NoError(t, err)
@@ -1315,7 +1316,7 @@ func TestCreateNeoTask(t *testing.T) {
 		resp, err := client.CreateNeoTask(
 			t.Context(), "my-org", "Help me debug this error", "my-stack", "my-project", CreateNeoTaskOptions{})
 
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		require.Nil(t, resp)
 		assert.Contains(t, err.Error(), "creating Neo task")
 	})
@@ -1330,7 +1331,7 @@ func TestCreateNeoTask(t *testing.T) {
 		resp, err := client.CreateNeoTask(
 			t.Context(), "my-org", "Help me debug this error", "my-stack", "my-project", CreateNeoTaskOptions{})
 
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		require.Nil(t, resp)
 	})
 
@@ -1656,7 +1657,7 @@ func TestUpdateNeoTask(t *testing.T) {
 		err := c.UpdateNeoTask(t.Context(), "my-org", "task_x", UpdateNeoTaskOptions{
 			ApprovalMode: &mode,
 		})
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Contains(t, err.Error(), "updating Neo task")
 	})
 }
@@ -1823,7 +1824,7 @@ func TestStreamNeoTaskEvents(t *testing.T) {
 
 		client := newMockClient(server)
 		stream, err := client.StreamNeoTaskEvents(t.Context(), "my-org", "task_1", "")
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Nil(t, stream)
 		assert.Contains(t, err.Error(), "401")
 	})
@@ -1974,7 +1975,7 @@ func TestRefreshAccessToken(t *testing.T) {
 		defer server.Close()
 
 		_, err := NewClient(server.URL, "", true, nil).RefreshAccessToken(t.Context(), "")
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Contains(t, err.Error(), "refresh token is required")
 	})
 
@@ -1991,7 +1992,7 @@ func TestRefreshAccessToken(t *testing.T) {
 		defer server.Close()
 
 		_, err := NewClient(server.URL, "", true, nil).RefreshAccessToken(t.Context(), "rt-revoked")
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		// Caller must see both the status and the original error_description so they can branch
 		// on invalid_grant (give up, prompt for login) vs unsupported_grant_type (LD kill switch,
 		// retry later).
@@ -2010,7 +2011,7 @@ func TestRefreshAccessToken(t *testing.T) {
 		defer server.Close()
 
 		_, err := NewClient(server.URL, "", true, nil).RefreshAccessToken(t.Context(), "rt-value")
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Contains(t, err.Error(), "empty access_token")
 	})
 }
@@ -2085,7 +2086,7 @@ func TestRefreshableAPIAccessToken(t *testing.T) {
 		}
 
 		err := tok.Refresh(t.Context(), "original-access")
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Contains(t, err.Error(), "invalid_grant")
 		assert.False(t, writebackCalled, "writeback must not fire when the refresh attempt fails")
 
@@ -2107,7 +2108,7 @@ func TestRefreshableAPIAccessToken(t *testing.T) {
 		}
 
 		err := tok.Refresh(t.Context(), "original-access")
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		assert.Contains(t, err.Error(), "disk full")
 	})
 }
@@ -2149,6 +2150,58 @@ func TestGetPulumiAccountDetailsConcurrent(t *testing.T) {
 	assert.Equal(t, int32(1), requests.Load())
 }
 
+func TestGetPulumiAccountDetailsTokenInfo(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		tokenInfo string
+		expected  *workspace.TokenInformation
+	}{
+		{
+			name:      "service principal token",
+			tokenInfo: `,"tokenInfo":{"name":"token","organization":"My Org","team":null,"servicePrincipal":"CI Bot"}`,
+			expected:  &workspace.TokenInformation{Name: "token", Organization: "My Org", ServicePrincipal: "CI Bot"},
+		},
+		{
+			name:      "team token",
+			tokenInfo: `,"tokenInfo":{"name":"token","organization":"My Org","team":"My Team","servicePrincipal":null}`,
+			expected:  &workspace.TokenInformation{Name: "token", Organization: "My Org", Team: "My Team"},
+		},
+		{
+			name:      "organization token from an older service",
+			tokenInfo: `,"tokenInfo":{"name":"token","organization":"My Org"}`,
+			expected:  &workspace.TokenInformation{Name: "token", Organization: "My Org"},
+		},
+		{
+			name:      "null token info",
+			tokenInfo: `,"tokenInfo":null`,
+		},
+		{
+			name: "absent token info",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "/api/user", r.URL.Path)
+				_, _ = w.Write([]byte(`{"githubLogin":"login","organizations":[{"githubLogin":"org"}]` +
+					c.tokenInfo + `}`))
+			}))
+			t.Cleanup(server.Close)
+			client := NewClient(server.URL, "token", false, nil)
+
+			user, orgs, info, err := client.GetPulumiAccountDetails(t.Context())
+			require.NoError(t, err)
+			assert.Equal(t, "login", user)
+			assert.Equal(t, []string{"org"}, orgs)
+			assert.Equal(t, c.expected, info)
+		})
+	}
+}
+
 func TestClient_WithRefresh(t *testing.T) {
 	t.Parallel()
 
@@ -2183,7 +2236,7 @@ func TestClient_WithRefresh(t *testing.T) {
 					_ = json.NewEncoder(rw).Encode(apitype.ErrorResponse{Code: 401, Message: "Unauthorized"})
 					return
 				}
-				_ = json.NewEncoder(rw).Encode(serviceUser{GitHubLogin: "alice"})
+				_ = json.NewEncoder(rw).Encode(cloudapitype.User{GitHubLogin: "alice"})
 			default:
 				rw.WriteHeader(http.StatusNotFound)
 			}
@@ -2428,9 +2481,9 @@ func TestCompleteUpdateSendsOutputs(t *testing.T) {
 	}
 
 	err := newMockClient(server).CompleteUpdate(
-		t.Context(), update, apitype.UpdateStatusSucceeded, updateTokenStaticSource("update-token"), outputs)
+		t.Context(), update, cloudapitype.AppUpdateStatusSucceeded, updateTokenStaticSource("update-token"), outputs)
 	require.NoError(t, err)
-	assert.Equal(t, apitype.UpdateStatusSucceeded, gotBody.Status)
+	assert.Equal(t, cloudapitype.AppUpdateStatusSucceeded, gotBody.Status)
 	assert.Equal(t, map[string]any{"foo": "bar"}, gotBody.Outputs)
 	assert.Equal(t, &apitype.SecretsProvidersV1{Type: "b64"}, gotBody.SecretsProviders)
 }
@@ -3028,4 +3081,54 @@ func TestUpdatePolicyIssue_UnassignSendsEmptyString(t *testing.T) {
 		`{"policyIssue":{"id":"i1"}}`)
 
 	assert.JSONEq(t, `{"assignedTo":""}`, body)
+}
+
+func TestPolicyExceptionRequests(t *testing.T) {
+	t.Parallel()
+
+	var gotRequests []string
+	server := newMockServerRequestProcessor(http.StatusOK, func(req *http.Request) string {
+		body, err := io.ReadAll(req.Body)
+		require.NoError(t, err)
+		gotRequests = append(gotRequests, strings.TrimSpace(req.Method+" "+req.URL.String()+" "+string(body)))
+		return `{"changeRequestId": "cr-1"}`
+	})
+	defer server.Close()
+
+	client := NewClient(server.URL, "token", true, nil)
+	ctx := t.Context()
+
+	_, err := client.ListPolicyExceptions(ctx, "org", ListPolicyExceptionsOptions{})
+	require.NoError(t, err)
+	_, err = client.ListPolicyExceptions(ctx, "org", ListPolicyExceptionsOptions{
+		PolicyPack:        "aws",
+		Policy:            "tags",
+		Stack:             "web/prod",
+		Status:            []string{"active", "removed"},
+		ContinuationToken: "next",
+	})
+	require.NoError(t, err)
+	createReq := cloudapitype.CreatePolicyExceptionRequest{PolicyPack: "aws"}
+	_, err = client.CreatePolicyException(ctx, "org", createReq)
+	require.NoError(t, err)
+	_, err = client.GetPolicyException(ctx, "org", "EXC-1")
+	require.NoError(t, err)
+	require.NoError(t, client.RemovePolicyException(ctx, "org", "EXC-1"))
+	draft, err := client.CreatePolicyExceptionDraft(ctx, "org", createReq)
+	require.NoError(t, err)
+	assert.Equal(t, "cr-1", draft.ChangeRequestID)
+	draft, err = client.GetPolicyExceptionDraft(ctx, "org", "cr-1")
+	require.NoError(t, err)
+	assert.Equal(t, "cr-1", draft.ChangeRequestID)
+
+	assert.Equal(t, []string{
+		"GET /api/orgs/org/policy/exceptions",
+		"GET /api/orgs/org/policy/exceptions?continuationToken=next&policy=tags&policyPack=aws" +
+			"&stack=web%2Fprod&status=active&status=removed",
+		`POST /api/orgs/org/policy/exceptions {"policyPack":"aws","match":null,"reason":""}`,
+		"GET /api/orgs/org/policy/exceptions/EXC-1",
+		"DELETE /api/orgs/org/policy/exceptions/EXC-1",
+		`POST /api/orgs/org/policy/exceptions/drafts {"policyPack":"aws","match":null,"reason":""}`,
+		"GET /api/orgs/org/policy/exceptions/drafts/cr-1",
+	}, gotRequests)
 }

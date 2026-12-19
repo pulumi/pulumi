@@ -19,6 +19,12 @@
             "flags": {}
         },
         {
+            "path": ["notifications"],
+            "propagate": true,
+            "exclude": true,
+            "flags": {}
+        },
+        {
             "path": ["about"],
             "propagate": false,
             "flags": {
@@ -38,14 +44,15 @@
             "path": ["refresh"],
             "propagate": false,
             "flags": {
+                "preview-only": { "omit": true },
                 "skip-preview": { "omit": true, "preset": true }
             }
         },
         {
             "path": ["destroy"],
             "propagate": false,
-            "exclude": true,
             "flags": {
+                "preview-only": { "omit": true },
                 "skip-preview": { "omit": true, "preset": true }
             }
         },
@@ -53,15 +60,8 @@
             "path": ["import"],
             "propagate": false,
             "flags": {
+                "preview-only": { "omit": true },
                 "skip-preview": { "omit": true, "preset": true }
-            }
-        },
-        {
-            "path": ["stack", "ls"],
-            "propagate": false,
-            "exclude": true,
-            "flags": {
-                "json": { "omit": true, "preset": true }
             }
         },
         {
@@ -81,14 +81,6 @@
             }
         },
         {
-            "path": ["stack", "tag", "ls"],
-            "propagate": false,
-            "exclude": true,
-            "flags": {
-                "json": { "omit": true, "preset": true }
-            }
-        },
-        {
             "path": ["config"],
             "propagate": false,
             "flags": {
@@ -96,7 +88,28 @@
             }
         },
         {
+            "path": ["config", "copy"],
+            "propagate": false,
+            "flags": {
+                "json": { "omit": true, "preset": true }
+            }
+        },
+        {
             "path": ["config", "get"],
+            "propagate": false,
+            "flags": {
+                "json": { "omit": true, "preset": true }
+            }
+        },
+        {
+            "path": ["config", "env", "add"],
+            "propagate": false,
+            "flags": {
+                "json": { "omit": true, "preset": true }
+            }
+        },
+        {
+            "path": ["config", "env", "init"],
             "propagate": false,
             "flags": {
                 "json": { "omit": true, "preset": true }
@@ -111,10 +124,32 @@
             }
         },
         {
+            "path": ["config", "env", "remove"],
+            "propagate": false,
+            "flags": {
+                "json": { "omit": true, "preset": true }
+            }
+        },
+        {
+            "path": ["config", "remove"],
+            "propagate": false,
+            "flags": {
+                "json": { "omit": true, "preset": true }
+            }
+        },
+        {
+            "path": ["config", "remove-all"],
+            "propagate": false,
+            "flags": {
+                "json": { "omit": true, "preset": true }
+            }
+        },
+        {
             "path": ["config", "set"],
             "propagate": false,
             "flags": {
-                "override-import": { "omit": true }
+                "override-import": { "omit": true },
+                "json": { "omit": true, "preset": true }
             }
         },
         {
@@ -128,22 +163,45 @@
             "path": ["config", "refresh"],
             "propagate": false,
             "flags": {
-                "force": { "omit": true, "preset": true }
+                "force": { "omit": true, "preset": true },
+                "json": { "omit": true, "preset": true }
+            }
+        },
+        {
+            "path": ["template", "list"],
+            "propagate": false,
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
             }
         },
         {
             "path": ["whoami"],
             "propagate": false,
             "flags": {
-                "json": { "omit": true, "preset": true }
+                "json": { "omit": true, "preset": true },
+                "output": { "omit": true }
             }
         },
         {
-            "path": ["plugin", "ls"],
+            "path": ["plugin", "list"],
             "propagate": false,
-            "exclude": true,
             "flags": {
-                "json": { "omit": true, "preset": true }
+                "output": { "omit": true, "preset": "json" },
+                "json": { "omit": true }
+            }
+        },
+        {
+            "path": ["api", "describe"],
+            "propagate": false,
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
+        },
+        {
+            "path": ["api", "list"],
+            "propagate": false,
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
             }
         },
         {
@@ -159,16 +217,33 @@
             "flags": {}
         },
         {
+            "path": ["delivery", "register"],
+            "propagate": false,
+            "flags": {
+                "output": { "omit": true, "preset": "json" },
+                "json": { "omit": true }
+            }
+        },
+        {
             "path": ["deployment"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
         },
         {
             "path": ["do"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
+        },
+        {
+            "path": ["env"],
+            "propagate": true,
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
         },
         {
             "path": ["events"],
@@ -203,26 +278,29 @@
         {
             "path": ["insights"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
         },
         {
             "path": ["login"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
-        },
-        {
-            "path": ["logout"],
-            "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "interactive": { "omit": true }
+            }
         },
         {
             "path": ["logs"],
             "propagate": false,
             "exclude": true,
             "flags": {}
+        },
+        {
+            "path": ["logs", "list"],
+            "propagate": false,
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
         },
         {
             "path": ["new"],
@@ -234,43 +312,60 @@
         {
             "path": ["org"],
             "propagate": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
         },
         {
             "path": ["org", "webhook"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
-        },
-        {
-            "path": ["package"],
-            "propagate": true,
-            "exclude": true,
-            "flags": {}
-        },
-        {
-            "path": ["plugin"],
-            "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
         },
         {
             "path": ["policy"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
+        },
+        {
+            "path": ["policy", "list"],
+            "propagate": false,
+            "flags": {
+                "json": { "omit": true }
+            }
+        },
+        {
+            "path": ["policy", "group", "list"],
+            "propagate": false,
+            "flags": {
+                "json": { "omit": true }
+            }
         },
         {
             "path": ["preview"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" },
+                "json": { "omit": true }
+            }
         },
         {
-            "path": ["project"],
-            "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "path": ["project", "list"],
+            "propagate": false,
+            "flags": {
+                "output": { "omit": true, "preset": "json" },
+                "json": { "omit": true }
+            }
+        },
+        {
+            "path": ["project", "new"],
+            "propagate": false,
+            "flags": {
+                "esc-config": { "omit": true }
+            }
         },
         {
             "path": ["replay-events"],
@@ -281,14 +376,24 @@
         {
             "path": ["stack"],
             "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "flags": {
+                "output": { "omit": true, "preset": "json" },
+                "json": { "omit": true }
+            }
         },
         {
-            "path": ["template"],
-            "propagate": true,
-            "exclude": true,
-            "flags": {}
+            "path": ["skill", "list"],
+            "propagate": false,
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
+        },
+        {
+            "path": ["state", "get"],
+            "propagate": false,
+            "flags": {
+                "output": { "omit": true, "preset": "json" }
+            }
         },
         {
             "path": ["view-trace"],

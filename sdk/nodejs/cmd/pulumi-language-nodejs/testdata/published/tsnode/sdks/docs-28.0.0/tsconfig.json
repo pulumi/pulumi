@@ -21,6 +21,7 @@
     "files": [
         "fun.ts",
         "index.ts",
+        "multiWord.ts",
         "provider.ts",
         "resource.ts",
         "types/index.ts",

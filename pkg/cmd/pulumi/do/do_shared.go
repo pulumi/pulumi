@@ -23,6 +23,7 @@ import (
 	"maps"
 	"math"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -51,6 +52,7 @@ import (
 	pclruntime "github.com/pulumi/pulumi/pkg/v3/pcl/runtime"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
@@ -83,7 +85,7 @@ type inputFlagValue struct {
 }
 
 func jsonifyPropertyValue(v property.Value, showSecrets bool) (any, error) {
-	if !showSecrets && v.Secret() {
+	if !showSecrets && v.IsSecret() {
 		return "[secret]", nil
 	}
 
@@ -102,7 +104,7 @@ func jsonifyPropertyValue(v property.Value, showSecrets bool) (any, error) {
 	if v.IsArray() {
 		arr := v.AsArray()
 		res := make([]any, arr.Len())
-		for i, el := range arr.All {
+		for i, el := range arr.All() {
 			ev, err := jsonifyPropertyValue(el, showSecrets)
 			if err != nil {
 				return nil, err
@@ -115,7 +117,7 @@ func jsonifyPropertyValue(v property.Value, showSecrets bool) (any, error) {
 	if v.IsMap() {
 		obj := v.AsMap()
 		res := make(map[string]any, obj.Len())
-		for k, v := range obj.All {
+		for k, v := range obj.All() {
 			ev, err := jsonifyPropertyValue(v, showSecrets)
 			if err != nil {
 				return nil, err
@@ -175,12 +177,12 @@ func filterOutput(
 
 	if optTyp, ok := typ.(*schema.OptionalType); ok {
 		if prop.IsNull() {
-			return property.New(property.Null).WithSecret(prop.Secret())
+			return property.New(property.Null).WithSecret(prop.IsSecret())
 		}
 		typ = optTyp.ElementType
 	}
 
-	isSecret := prop.Secret()
+	isSecret := prop.IsSecret()
 	// Strip secrecy for recursive dispatch; reapply at the end.
 	bare := prop.WithSecret(false)
 
@@ -196,7 +198,7 @@ func filterOutput(
 		if bare.IsArray() {
 			arr := bare.AsArray()
 			filtered := make([]property.Value, arr.Len())
-			for i, el := range arr.All {
+			for i, el := range arr.All() {
 				filtered[i] = filterOutput(el, t.ElementType)
 			}
 			out = property.New(property.NewArray(filtered))
@@ -207,7 +209,7 @@ func filterOutput(
 		if bare.IsMap() {
 			obj := bare.AsMap()
 			filtered := map[string]property.Value{}
-			for k, v := range obj.All {
+			for k, v := range obj.All() {
 				filtered[k] = filterOutput(v, t.ElementType)
 			}
 			out = property.New(property.NewMap(filtered))
@@ -688,7 +690,7 @@ func injectProviderOptionInPCL(source []byte, filename, name string) ([]byte, er
 // kinds are supported — computed/output/asset/archive/resource-reference values would need engine
 // support to encode, so they return an error naming the offending attribute.
 func propertyValueToPCLLiteral(name string, v property.Value) (string, error) {
-	if v.Secret() {
+	if v.IsSecret() {
 		lit, err := propertyValueToPCLLiteral(name, v.WithSecret(false))
 		if err != nil {
 			return "", err
@@ -710,7 +712,7 @@ func propertyValueToPCLLiteral(name string, v property.Value) (string, error) {
 			return "[]", nil
 		}
 		elems := make([]string, arr.Len())
-		for i, el := range arr.All {
+		for i, el := range arr.All() {
 			ev, err := propertyValueToPCLLiteral(name, el)
 			if err != nil {
 				return "", err
@@ -723,11 +725,7 @@ func propertyValueToPCLLiteral(name string, v property.Value) (string, error) {
 		if obj.Len() == 0 {
 			return "{}", nil
 		}
-		keys := make([]string, 0, obj.Len())
-		for k := range obj.All {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
+		keys := slices.Sorted(obj.Keys())
 		lines := make([]string, 0, len(keys)+2)
 		lines = append(lines, "{")
 		for _, key := range keys {
@@ -927,7 +925,7 @@ func (pc *packageCommand) configureProvider(cmd *cobra.Command, ctx context.Cont
 		hasBase = true
 	}
 
-	config, err := evaluateResourceFile(
+	inputs, err := evaluateResourceFile(
 		ctx, pc.providerFile, "provider", pc.format,
 		pc.providerDef, ec, pc.converter, pc.loaderTarget, pc.packageDescriptor,
 		collectInputFlags(cmd, pc.spec.Name(), pc.providerDef.InputProperties),
@@ -940,8 +938,8 @@ func (pc *packageCommand) configureProvider(cmd *cobra.Command, ctx context.Cont
 	// or --input:* flags. A property absent from the overlay falls through to the base.
 	if hasBase {
 		merged := baseConfig.AsMap()
-		maps.Insert(merged, config.All)
-		config = property.NewMap(merged)
+		maps.Insert(merged, inputs.All())
+		inputs = property.NewMap(merged)
 	}
 
 	urn := resource.NewURN("dev", "default", "", tokens.Type("pulumi:providers:"+pc.spec.Name()), "")
@@ -958,8 +956,24 @@ func (pc *packageCommand) configureProvider(cmd *cobra.Command, ctx context.Cont
 		Name:   &name,
 		Type:   &typ,
 		ID:     &id,
-		Inputs: config,
+		Inputs: inputs,
 	})
+	if keys := plugin.MissingConfigKeys(err); len(keys) > 0 {
+		var problems []error
+		for _, key := range keys {
+			name := key.Name
+			if parsed, err := config.ParseKey(name); err == nil {
+				name = parsed.Name()
+			}
+			flag := pc.spec.Name() + ":" + inputFlagName(name)
+			hint := fmt.Sprintf("Set %q in the file supplied with `--provider-file`.", name)
+			if cmd.Flag(flag) != nil {
+				hint = fmt.Sprintf("Supply a value with `--%s <value>`.", flag)
+			}
+			problems = append(problems, fmt.Errorf("%s\n%s", key, hint))
+		}
+		err = errors.Join(problems...)
+	}
 	if err != nil {
 		return fmt.Errorf("configure provider: %w", err)
 	}
@@ -983,7 +997,7 @@ func (pc *packageCommand) loadProviderInputsFromStack(
 	if err != nil {
 		return property.Map{}, fmt.Errorf("load stack: %w", err)
 	}
-	snap, err := s.Snapshot(ctx, cmdBackend.SecretsProvider(cmdBackend.DefaultLoginManager))
+	snap, err := s.Snapshot(ctx, cmdBackend.SecretsProvider(pc.lm))
 	if err != nil {
 		return property.Map{}, fmt.Errorf("load stack snapshot: %w", err)
 	}

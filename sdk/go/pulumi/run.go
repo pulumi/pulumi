@@ -22,8 +22,6 @@ import (
 	"os"
 	"strconv"
 
-	multierror "github.com/hashicorp/go-multierror"
-
 	"github.com/pulumi/pulumi/sdk/v3/go/common/constant"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
@@ -37,6 +35,30 @@ import (
 
 var ErrPlugins = errors.New("pulumi: plugins requested")
 
+type errorAlreadyReported struct{ error }
+
+func (e *errorAlreadyReported) Unwrap() error { return e.error }
+
+func isErrorAlreadyReported(err error) bool {
+	if err == nil {
+		return false
+	}
+	if _, ok := err.(*errorAlreadyReported); ok {
+		return true
+	}
+	joined, ok := err.(interface{ Unwrap() []error })
+	if !ok {
+		return isErrorAlreadyReported(errors.Unwrap(err))
+	}
+	children := joined.Unwrap()
+	for _, child := range children {
+		if !isErrorAlreadyReported(child) {
+			return false
+		}
+	}
+	return len(children) > 0
+}
+
 // A RunOption is used to control the behavior of Run and RunErr.
 type RunOption func(*RunInfo)
 
@@ -45,6 +67,9 @@ type RunOption func(*RunInfo)
 // If the program fails, the process will be terminated and the function will not return.
 func Run(body RunFunc, opts ...RunOption) {
 	logError := func(ctx *Context, programErr error) {
+		if isErrorAlreadyReported(programErr) {
+			return
+		}
 		logErr := ctx.Log.Error(fmt.Sprintf("an unhandled error occurred: program failed: \n%v",
 			programErr), nil)
 		contract.IgnoreError(logErr)
@@ -140,22 +165,16 @@ func RunWithContext(ctx *Context, body RunFunc) error {
 	ctx.state.stack = &stack
 
 	// Execute the body.
-	var result error
-	if err = body(ctx); err != nil {
-		result = multierror.Append(result, err)
-	}
+	bodyErr := body(ctx)
 
 	// Register all the outputs to the stack object.
-	if err = ctx.RegisterResourceOutputs(ctx.state.stack, Map(ctx.state.exports)); err != nil {
-		result = multierror.Append(result, err)
-	}
+	outputsErr := ctx.RegisterResourceOutputs(ctx.state.stack, Map(ctx.state.exports))
 
-	if err = ctx.wait(); err != nil {
+	if err := ctx.wait(); err != nil {
 		return err
 	}
 
-	// Propagate the error from the body, if any.
-	return result
+	return errors.Join(bodyErr, outputsErr)
 }
 
 // RunFunc executes the body of a Pulumi program.  It may register resources using the deployment context

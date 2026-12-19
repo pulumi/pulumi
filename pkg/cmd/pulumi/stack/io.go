@@ -21,11 +21,9 @@ import (
 	"fmt"
 	"os"
 	"sort"
-	"time"
 
 	survey "github.com/AlecAivazis/survey/v2"
 	surveycore "github.com/AlecAivazis/survey/v2/core"
-	"github.com/hashicorp/go-multierror"
 
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
@@ -34,6 +32,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 	"github.com/pulumi/pulumi/pkg/v3/backend/state"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/stack"
@@ -284,7 +283,7 @@ func ChooseStack(ctx context.Context, sink diag.Sink, ws pkgWorkspace.Context,
 	message = opts.Color.Colorize(colors.SpecPrompt + message + colors.Reset)
 
 	var option string
-	if err = survey.AskOne(&survey.Select{
+	if err = ui.AskOne(&survey.Select{
 		Message: message,
 		Options: options,
 		Default: defaultOption,
@@ -426,8 +425,9 @@ func CreateStack(ctx context.Context, sink diag.Sink, ws pkgWorkspace.Context,
 	// for the stack.
 	var initialState *apitype.UntypedDeployment
 	if sm != nil {
+		// Leave Time unset. This checkpoint only persists the secrets provider, so it is
+		// not an update. A manifest time is what `pulumi stack` reports as "last updated".
 		m := deploy.Manifest{
-			Time:    time.Now(),
 			Version: version.Version,
 			Plugins: nil,
 		}
@@ -594,7 +594,7 @@ func CopyEntireConfigMap(
 
 func SaveSnapshot(ctx context.Context, s backend.Stack, snapshot *deploy.Snapshot, force bool) error {
 	stackName := s.Ref().Name()
-	var result error
+	var errs []error
 	for _, res := range snapshot.Resources {
 		if res.URN.Stack() != stackName.Q() {
 			msg := fmt.Sprintf("resource '%s' is from a different stack (%s != %s)",
@@ -607,7 +607,7 @@ func SaveSnapshot(ctx context.Context, s backend.Stack, snapshot *deploy.Snapsho
 				cmdutil.Diag().Warningf(diag.Message("" /*urn*/, msg))
 			} else {
 				// Otherwise, gather up an error so that we can quit before doing damage.
-				result = multierror.Append(result, errors.New(msg))
+				errs = append(errs, errors.New(msg))
 			}
 		}
 	}
@@ -618,13 +618,13 @@ func SaveSnapshot(ctx context.Context, s backend.Stack, snapshot *deploy.Snapsho
 			if force {
 				cmdutil.Diag().Warningf(diag.Message("", msg))
 			} else {
-				result = multierror.Append(result, errors.New(msg))
+				errs = append(errs, errors.New(msg))
 			}
 		}
 	}
-	if result != nil {
-		return multierror.Append(result,
-			errors.New("importing this file could be dangerous; rerun with --force to proceed anyway"))
+	if len(errs) != 0 {
+		errs = append(errs, errors.New("importing this file could be dangerous; rerun with --force to proceed anyway"))
+		return errors.Join(errs...)
 	}
 
 	// Explicitly clear-out any pending operations.
@@ -639,6 +639,7 @@ func SaveSnapshot(ctx context.Context, s backend.Stack, snapshot *deploy.Snapsho
 		snapshot.PendingOperations = nil
 	}
 
+	snapshot.Metadata.ManualEditMetadata = cmd.ManualEditMetadata(ctx)
 	dep, err := stack.SerializeUntypedDeployment(ctx, snapshot, nil /*opts*/)
 	if err != nil {
 		return fmt.Errorf("constructing deployment for upload: %w", err)

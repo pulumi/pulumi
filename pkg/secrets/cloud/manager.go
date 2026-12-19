@@ -25,11 +25,12 @@ import (
 	"os"
 	"strings"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/security/keyvault/azkeys"
 	gosecrets "gocloud.dev/secrets"
-	_ "gocloud.dev/secrets/awskms"        // support for awskms://
-	_ "gocloud.dev/secrets/azurekeyvault" // support for azurekeyvault://
-	"gocloud.dev/secrets/gcpkms"          // support for gcpkms://
-	_ "gocloud.dev/secrets/hashivault"    // support for hashivault://
+	_ "gocloud.dev/secrets/awskms"      // support for awskms://
+	"gocloud.dev/secrets/azurekeyvault" // support for azurekeyvault://
+	"gocloud.dev/secrets/gcpkms"        // support for gcpkms://
+	_ "gocloud.dev/secrets/hashivault"  // support for hashivault://
 	"google.golang.org/api/cloudkms/v1"
 
 	"github.com/pulumi/pulumi/pkg/v3/authhelpers"
@@ -75,19 +76,54 @@ func openKeeper(ctx context.Context, url string) (*gosecrets.Keeper, error) {
 	}
 }
 
+func withDefaultAzureKeyWrapAlgorithm(url string) (string, bool) {
+	u, err := netUrl.Parse(url)
+	if err != nil || u.Scheme != azurekeyvault.Scheme || u.Query().Has("algorithm") {
+		return url, false
+	}
+	q := u.Query()
+	q.Set("algorithm", string(azkeys.EncryptionAlgorithmA256KW))
+	u.RawQuery = q.Encode()
+	return u.String(), true
+}
+
 // generateNewDataKey generates a new DataKey seeded by a fresh random 32-byte key and encrypted
-// using the target cloud key management service.
-func generateNewDataKey(url string) ([]byte, error) {
+// using the target cloud key management service. It returns the URL that must be used to decrypt
+// the data key, which for azurekeyvault:// URLs without an algorithm includes AES-256 key wrapping
+// if the key supports it.
+func generateNewDataKey(ctx context.Context, url string) (string, []byte, error) {
 	plaintextDataKey := make([]byte, 32)
 	_, err := rand.Read(plaintextDataKey)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	keeper, err := openKeeper(context.Background(), url)
+
+	keyWrapURL, tryKeyWrap := withDefaultAzureKeyWrapAlgorithm(url)
+	var keyWrapErr error
+	if tryKeyWrap {
+		var k *gosecrets.Keeper
+		k, keyWrapErr = openKeeper(ctx, keyWrapURL)
+		if keyWrapErr == nil {
+			var dataKey []byte
+			dataKey, keyWrapErr = k.Encrypt(ctx, plaintextDataKey)
+			if keyWrapErr == nil {
+				return keyWrapURL, dataKey, nil
+			}
+		}
+	}
+
+	k, err := openKeeper(ctx, url)
 	if err != nil {
-		return nil, err
+		return "", nil, err
 	}
-	return keeper.Encrypt(context.Background(), plaintextDataKey)
+	dataKey, err := k.Encrypt(ctx, plaintextDataKey)
+	if err != nil {
+		if keyWrapErr != nil {
+			return "", nil, fmt.Errorf("%w (AES-256 key wrap was also tried and failed: %w)", err, keyWrapErr)
+		}
+		return "", nil, err
+	}
+	return url, dataKey, nil
 }
 
 // newCloudSecretsManager returns a secrets manager that uses the target cloud key management
@@ -201,6 +237,11 @@ func NewCloudSecretsManager(info *workspace.ProjectStack,
 	// config, such a during CI.
 	if override := os.Getenv("PULUMI_CLOUD_SECRET_OVERRIDE"); override != "" {
 		secretsProvider = override
+		keyWrapOverride, _ := withDefaultAzureKeyWrapAlgorithm(override)
+		if info.SecretsProvider == keyWrapOverride || isPinnedVersionOf(info.SecretsProvider, override) ||
+			isPinnedVersionOf(info.SecretsProvider, keyWrapOverride) {
+			secretsProvider = info.SecretsProvider
+		}
 	}
 
 	// If we're rotating then just clear the key so we create a fresh one below
@@ -211,10 +252,12 @@ func NewCloudSecretsManager(info *workspace.ProjectStack,
 	// if there is no key OR the secrets provider is changing
 	// then we need to generate the new key based on the new secrets provider
 	if info.EncryptedKey == "" || info.SecretsProvider != secretsProvider {
-		dataKey, err := generateNewDataKey(secretsProvider)
+		secretsProvider = pinAzureKeyVersion(context.TODO(), secretsProvider, newAzureGetKeyClient)
+		keyURL, dataKey, err := generateNewDataKey(context.TODO(), secretsProvider)
 		if err != nil {
 			return nil, err
 		}
+		secretsProvider = keyURL
 		// gocloud.dev versions before v0.28.0 wrapped the
 		// data key in a base64.RawURLEncoding before wrapping
 		// it again in base64.StdEncoding.  We keep emulating

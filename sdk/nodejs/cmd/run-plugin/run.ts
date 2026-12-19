@@ -24,7 +24,7 @@ import * as log from "../../log";
 import { readPackageManifest } from "../../runtime/manifest";
 import * as settings from "../../runtime/settings";
 import { componentProviderHost, getPulumiComponents } from "../../provider/experimental/provider";
-import { defaultErrorMessage } from "../run/error";
+import { defaultErrorMessage, isErrorAlreadyReported } from "../run/error";
 
 // Keep track if we already logged the information about an unhandled error to the user..  If
 // so, we end with a different exit code.  The language host recognizes this and will not print
@@ -160,13 +160,19 @@ export function run(opts: RunOpts): Promise<Record<string, any> | undefined> | P
         process.chdir(pwd);
     }
 
+    let program: string = opts.argv._[0];
+    if (!path.isAbsolute(program)) {
+        // If this isn't an absolute path, make it relative to the working directory.
+        program = path.join(process.cwd(), program);
+    }
+
     // We provide reasonable defaults for many ts options, meaning you don't need to have a
     // tsconfig.json present if you want to use TypeScript with Pulumi. However, ts-node's default
-    // behavior is to walk up from the cwd to find a tsconfig.json. For us, it's reasonable to say
-    // that the "root" of the project is the cwd, if there's a tsconfig.json file here. Otherwise,
-    // just tell ts-node to not load project options at all. This helps with cases like
-    // pulumi/pulumi#1772.
-    const tsConfigPath = "tsconfig.json";
+    // behavior is to walk up from the cwd to find a tsconfig.json. The working directory of a plugin
+    // is usually the directory of the project using it, so we look for the plugin's own tsconfig.json
+    // in the plugin directory. If there isn't one, just tell ts-node to not load project options at
+    // all. This helps with cases like pulumi/pulumi#1772.
+    const tsConfigPath = path.join(program, "tsconfig.json");
 
     if (opts.typeScript) {
         const { tsnodeRequire, typescriptRequire } = tsutils.typeScriptRequireStrings();
@@ -179,6 +185,7 @@ export function run(opts: RunOpts): Promise<Record<string, any> | undefined> | P
         const useNodeNext = tsVersion && tsVersion.compare(new semver.SemVer("4.7.0")) >= 0;
         tsn.register({
             typeCheck: true,
+            project: tsConfigPath,
             skipProject: skipProject,
             compiler: typescriptRequire,
             compilerOptions: {
@@ -191,12 +198,6 @@ export function run(opts: RunOpts): Promise<Record<string, any> | undefined> | P
         });
     }
 
-    let program: string = opts.argv._[0];
-    if (!path.isAbsolute(program)) {
-        // If this isn't an absolute path, make it relative to the working directory.
-        program = path.join(process.cwd(), program);
-    }
-
     // Now fake out the process-wide argv, to make the program think it was run normally.
     const programArgs: string[] = opts.argv._.slice(1);
     process.argv = [process.argv[0], process.argv[1], ...programArgs];
@@ -205,6 +206,10 @@ export function run(opts: RunOpts): Promise<Record<string, any> | undefined> | P
     const errorSet = new Set<Error>();
 
     const uncaughtHandler = (err: Error) => {
+        if (isErrorAlreadyReported(err)) {
+            opts.reportLoggedError(err);
+            return;
+        }
         // In node, if you throw an error in a chained promise, but the exception is not finally
         // handled, then you can end up getting an unhandledRejection for each exception/promise
         // pair.  Because the exception is the same through all of these, we keep track of it and

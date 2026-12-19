@@ -33,6 +33,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/esc/cli"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/esc/cli/client"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	cmdStack "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/stack"
@@ -1648,11 +1649,7 @@ func oneLineESCDiagnostics(diags []apitype.EnvironmentDiagnostic) string {
 func printESCDiagnostics(out io.Writer, diags []apitype.EnvironmentDiagnostic) {
 	for _, d := range diags {
 		if d.Range != nil {
-			fmt.Fprintf(out, "%v:", d.Range.Environment)
-			if d.Range.Begin.Line != 0 {
-				fmt.Fprintf(out, "%v:%v:", d.Range.Begin.Line, d.Range.Begin.Column)
-			}
-			fmt.Fprintf(out, " ")
+			fmt.Fprint(out, client.DiagnosticLocation(d.Range.Environment, d.Range.Begin.Line, d.Range.Begin.Column))
 		}
 		fmt.Fprintf(out, "%v\n", d.Summary)
 	}

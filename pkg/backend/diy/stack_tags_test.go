@@ -48,8 +48,12 @@ func setupTestBackend(t *testing.T) (*diyBackend, context.Context) {
 
 // createTestStackRef creates a test stack reference
 func createTestStackRef(project, stack string) *diyBackendReference {
+	var projectName tokens.ProjectName
+	if project != "" {
+		projectName = tokens.MustParseProjectName(project)
+	}
 	return &diyBackendReference{
-		project: tokens.Name(project),
+		project: projectName,
 		name:    tokens.MustParseStackName(stack),
 		store:   nil, // Will be set when needed
 	}
@@ -178,7 +182,7 @@ func TestStackTagsPath(t *testing.T) {
 
 	// Test legacy reference (no project)
 	legacyRef := &diyBackendReference{
-		project: "",
+		project: tokens.ProjectName{},
 		name:    tokens.MustParseStackName("mystack"),
 		store:   newLegacyReferenceStore(b.bucket),
 	}
@@ -431,7 +435,7 @@ func TestInvalidStackReference(t *testing.T) {
 
 	tags := map[apitype.StackTagName]string{"test": "value"}
 	err := b.UpdateStackTags(ctx, mockStackWithRef, tags)
-	assert.Error(t, err)
+	assert.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "invalid stack reference type")
 }
 
@@ -484,7 +488,7 @@ func TestStackTagsDoNotInterfereWithStackDiscovery(t *testing.T) {
 
 	// Create a stack reference
 	ref := &diyBackendReference{
-		project: tokens.Name("test-project"),
+		project: tokens.MustParseProjectName("test-project"),
 		name:    tokens.MustParseStackName("dev"),
 		store:   backend.store,
 	}
@@ -519,7 +523,7 @@ func TestStackTagsDoNotInterfereWithStackDiscovery(t *testing.T) {
 	require.Len(t, references, 1, "Should find exactly one stack reference")
 
 	foundRef := references[0]
-	assert.Equal(t, "test-project", string(foundRef.project))
+	assert.Equal(t, "test-project", foundRef.project.String())
 	assert.Equal(t, "dev", foundRef.name.String())
 
 	// Verify that getStacks also works correctly
@@ -528,7 +532,7 @@ func TestStackTagsDoNotInterfereWithStackDiscovery(t *testing.T) {
 	require.Len(t, stacks, 1, "Should find exactly one stack")
 
 	foundStack := stacks[0]
-	assert.Equal(t, "test-project", string(foundStack.project))
+	assert.Equal(t, "test-project", foundStack.project.String())
 	assert.Equal(t, "dev", foundStack.name.String())
 
 	// Verify that stackPath returns the correct path for the actual stack file
@@ -570,7 +574,7 @@ func TestLegacyStackTagsDoNotInterfereWithStackDiscovery(t *testing.T) {
 
 	// Create a legacy stack reference (no project)
 	ref := &diyBackendReference{
-		project: "",
+		project: tokens.ProjectName{},
 		name:    tokens.MustParseStackName("legacy-stack"),
 		store:   backend.store,
 	}
@@ -604,7 +608,7 @@ func TestLegacyStackTagsDoNotInterfereWithStackDiscovery(t *testing.T) {
 	require.Len(t, references, 1, "Should find exactly one stack reference")
 
 	foundRef := references[0]
-	assert.Equal(t, "", string(foundRef.project)) // Legacy has no project
+	assert.True(t, foundRef.project.IsEmpty()) // Legacy has no project
 	assert.Equal(t, "legacy-stack", foundRef.name.String())
 
 	// Verify that tags still work correctly

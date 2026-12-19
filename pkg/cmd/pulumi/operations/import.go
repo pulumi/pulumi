@@ -21,13 +21,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 
 	"github.com/blang/semver"
-	"github.com/hashicorp/go-multierror"
 	"github.com/hashicorp/hcl/v2"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
@@ -43,6 +44,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	cmdConvert "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/convert"
 	cmdDiag "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/diag"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/hints"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/metadata"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/packageworkspace"
 	cmdStack "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/stack"
@@ -336,10 +338,9 @@ func parseImportFile(
 		takenNames[spec.Name] = false
 	}
 
-	// TODO: When Go 1.21 is released, switch to errors.Join.
-	var errs error
+	var errs []error
 	pusherrf := func(format string, args ...any) {
-		errs = multierror.Append(errs, fmt.Errorf(format, args...))
+		errs = append(errs, fmt.Errorf(format, args...))
 	}
 
 	// Attempts to generate a human-readable description of the given import spec
@@ -420,8 +421,8 @@ func parseImportFile(
 	}
 
 	// If we've got errors already just exit
-	if errs != nil {
-		return nil, nil, errs
+	if len(errs) != 0 {
+		return nil, nil, errors.Join(errs...)
 	}
 
 	// A mapping from name to URN, prefilled with emptys and what was in the name table so we can do existence checks
@@ -442,7 +443,7 @@ func parseImportFile(
 	// We need to keep going till all the resources are resolved.
 	dones := make([]bool, len(f.Resources))
 	done := func() bool {
-		if errs != nil {
+		if len(errs) != 0 {
 			return true
 		}
 		for _, done := range dones {
@@ -538,8 +539,8 @@ func parseImportFile(
 	}
 
 	// If we've got errors already just exit
-	if errs != nil {
-		return nil, nil, errs
+	if len(errs) != 0 {
+		return nil, nil, errors.Join(errs...)
 	}
 
 	imports := make([]deploy.Import, len(f.Resources))
@@ -675,7 +676,7 @@ func parseImportFile(
 		imports[i] = imp
 	}
 
-	return imports, names, errs
+	return imports, names, errors.Join(errs...)
 }
 
 type programGeneratorFunc func(
@@ -738,15 +739,7 @@ func generateImportedDefinitions(ctx *plugin.Context,
 				return err
 			}
 
-			var contents []byte
-			for _, v := range files {
-				contents = v
-			}
-
-			if _, err := w.Write(contents); err != nil {
-				return err
-			}
-			return nil
+			return writeGeneratedProgram(w, files)
 		},
 		resources,
 		snap.Resources,
@@ -756,7 +749,25 @@ func generateImportedDefinitions(ctx *plugin.Context,
 	return true, err
 }
 
-func NewImportCmd() *cobra.Command {
+func writeGeneratedProgram(w io.Writer, files map[string][]byte) error {
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if strings.HasPrefix(name, "sdks/") {
+			continue
+		}
+		contents := files[name]
+		if _, err := w.Write(contents); err != nil {
+			return err
+		}
+		if len(contents) > 0 && contents[len(contents)-1] != '\n' {
+			if _, err := io.WriteString(w, "\n"); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func NewImportCmd(hm *hints.Manager) *cobra.Command {
 	var parentSpec string
 	var providerSpec string
 	var importFilePath string
@@ -792,7 +803,7 @@ func NewImportCmd() *cobra.Command {
 	var generateResources string
 
 	cmd := &cobra.Command{
-		Use:   "import [type] [name] [id]",
+		Use:   "import",
 		Short: "Import resources into an existing stack",
 		Long: "Import resources into an existing stack.\n" +
 			"\n" +
@@ -842,7 +853,7 @@ func NewImportCmd() *cobra.Command {
 			"    }\n" +
 			"\n" +
 			"The full import file schema references can be found in the " +
-			"[import documentation](https://www.pulumi.com/docs/iac/adopting-pulumi/import/#bulk-import-operations).\n" +
+			"[import documentation](https://www.pulumi.com/docs/iac/guides/migration/import/#import-file-schema).\n" +
 			"\n" +
 			"The import JSON file can be generated from a Pulumi program by running\n" +
 			"\n" +
@@ -1200,6 +1211,7 @@ func NewImportCmd() *cobra.Command {
 
 			opts.Engine = engine.UpdateOptions{
 				CloudCredentialEnv:   cloudCredentialEnv,
+				HintRecorder:         hm.RecordProviderHint,
 				Parallel:             parallel,
 				Debug:                debug,
 				UseLegacyDiff:        env.EnableLegacyDiff.Value(),

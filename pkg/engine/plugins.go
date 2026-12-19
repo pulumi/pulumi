@@ -28,7 +28,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/hashicorp/go-multierror"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 	"github.com/pulumi/pulumi/pkg/v3/pluginstorage"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
@@ -40,6 +39,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	sdkproviders "github.com/pulumi/pulumi/sdk/v3/go/common/providers"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
@@ -129,7 +129,7 @@ func (m defaultPluginManager) InstallPlugin(
 	reinstall bool,
 ) error {
 	return pkgWorkspace.InstallPluginContent(
-		ctx, plugin, content, reinstall, schema.NewLoaderServerFromContext, m.cloudCredentialEnv)
+		ctx, plugin, content, reinstall, nil, schema.NewLoaderServerFromContext, m.cloudCredentialEnv)
 }
 
 // PluginSet represents a set of plugins.
@@ -390,23 +390,24 @@ func gatherPackagesFromSnapshot(plugctx *plugin.Context, target *deploy.Target) 
 		}
 		pkg := sdkproviders.GetProviderPackage(urn.Type())
 
-		name, err := providers.GetProviderName(pkg, res.Inputs)
+		inputs := resource.FromResourcePropertyMap(res.Inputs)
+		name, err := providers.GetProviderName(pkg, inputs)
 		if err != nil {
 			return set, err
 		}
-		version, err := providers.GetProviderVersion(res.Inputs)
+		version, err := providers.GetProviderVersion(inputs)
 		if err != nil {
 			return set, err
 		}
-		downloadURL, err := providers.GetProviderDownloadURL(res.Inputs)
+		downloadURL, err := providers.GetProviderDownloadURL(inputs)
 		if err != nil {
 			return set, err
 		}
-		checksums, err := providers.GetProviderChecksums(res.Inputs)
+		checksums, err := providers.GetProviderChecksums(inputs)
 		if err != nil {
 			return set, err
 		}
-		parameterization, err := providers.GetProviderParameterization(pkg, res.Inputs)
+		parameterization, err := providers.GetProviderParameterization(pkg, inputs)
 		if err != nil {
 			return set, err
 		}
@@ -551,21 +552,20 @@ func ensurePluginsAreInstalled(ctx context.Context, opts *deploymentOptions, d d
 func ensurePluginsAreLoaded(plugctx *plugin.Context, plugins PluginSet, kinds plugin.Flags) error {
 	host := plugctx.Host
 
-	// Use a multieerror to track failures so we can return one big list of all failures at the end.
-	var result error
+	var errs []error
 	for _, p := range plugins {
 		switch p.Kind {
 		case apitype.LanguagePlugin:
 			if kinds&plugin.LanguagePlugins != 0 {
 				if _, err := host.LanguageRuntime(plugctx, p.Name); err != nil {
-					result = multierror.Append(result,
+					errs = append(errs,
 						fmt.Errorf("failed to load language plugin %s: %w", p.Name, err))
 				}
 			}
 		case apitype.ResourcePlugin:
 			if kinds&plugin.ResourcePlugins != 0 {
 				if _, err := host.Provider(plugctx, p, env.Global()); err != nil {
-					result = multierror.Append(result,
+					errs = append(errs,
 						fmt.Errorf("failed to load resource plugin %s: %w", p.Name, err))
 				}
 			}
@@ -574,7 +574,7 @@ func ensurePluginsAreLoaded(plugctx *plugin.Context, plugins PluginSet, kinds pl
 		}
 	}
 
-	return result
+	return errors.Join(errs...)
 }
 
 // installPlugin installs a plugin from the given backend client.

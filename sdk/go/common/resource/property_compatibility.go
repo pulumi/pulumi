@@ -25,9 +25,8 @@ import (
 //
 //	FromResourcePropertyMap(ToResourcePropertyMap(m)).Equals(m)
 func ToResourcePropertyMap(v property.Map) PropertyMap {
-	vMap := v.AsMap()
-	rMap := make(PropertyMap, len(vMap))
-	for k, vElem := range vMap {
+	rMap := make(PropertyMap, v.Len())
+	for k, vElem := range v.All() {
 		rMap[PropertyKey(k)] = ToResourcePropertyValue(vElem)
 	}
 	return rMap
@@ -48,9 +47,9 @@ func ToResourcePropertyValue(v property.Value) PropertyValue {
 	case v.IsString():
 		r = NewProperty(v.AsString())
 	case v.IsArray():
-		vArr := v.AsArray().AsSlice()
-		arr := make([]PropertyValue, len(vArr))
-		for i, vElem := range vArr {
+		vArr := v.AsArray()
+		arr := make([]PropertyValue, vArr.Len())
+		for i, vElem := range vArr.All() {
 			arr[i] = ToResourcePropertyValue(vElem)
 		}
 		r = NewProperty(arr)
@@ -80,10 +79,10 @@ func ToResourcePropertyValue(v property.Value) PropertyValue {
 		r = NewProperty(Output{
 			Element:      r,
 			Known:        !v.IsComputed(),
-			Secret:       v.Secret(),
+			Secret:       v.IsSecret(),
 			Dependencies: v.Dependencies(),
 		})
-	case v.Secret():
+	case v.IsSecret():
 		r = MakeSecret(r)
 	}
 
@@ -265,6 +264,83 @@ func ToResourceObjectDiff(v *property.ObjectDiff) *ObjectDiff {
 	}
 
 	return &ObjectDiff{
+		Adds:    adds,
+		Deletes: deletes,
+		Sames:   sames,
+		Updates: updates,
+	}
+}
+
+func fromResourceArrayDiff(v *ArrayDiff) *property.ArrayDiff {
+	if v == nil {
+		return nil
+	}
+
+	adds := make(map[int]property.Value, len(v.Adds))
+	for k, v := range v.Adds {
+		adds[k] = FromResourcePropertyValue(v)
+	}
+
+	deletes := make(map[int]property.Value, len(v.Deletes))
+	for k, v := range v.Deletes {
+		deletes[k] = FromResourcePropertyValue(v)
+	}
+
+	sames := make(map[int]property.Value, len(v.Sames))
+	for k, v := range v.Sames {
+		sames[k] = FromResourcePropertyValue(v)
+	}
+
+	updates := make(map[int]property.ValueDiff, len(v.Updates))
+	for k, v := range v.Updates {
+		updates[k] = property.ValueDiff{
+			Old:    FromResourcePropertyValue(v.Old),
+			New:    FromResourcePropertyValue(v.New),
+			Array:  fromResourceArrayDiff(v.Array),
+			Object: FromResourceObjectDiff(v.Object),
+		}
+	}
+
+	return &property.ArrayDiff{
+		Adds:    adds,
+		Deletes: deletes,
+		Sames:   sames,
+		Updates: updates,
+	}
+}
+
+// Translate an [ObjectDiff] into a [property.ObjectDiff].
+func FromResourceObjectDiff(v *ObjectDiff) *property.ObjectDiff {
+	if v == nil {
+		return nil
+	}
+
+	adds := make(map[string]property.Value, len(v.Adds))
+	for k, v := range v.Adds {
+		adds[string(k)] = FromResourcePropertyValue(v)
+	}
+
+	deletes := make(map[string]property.Value, len(v.Deletes))
+	for k, v := range v.Deletes {
+		deletes[string(k)] = FromResourcePropertyValue(v)
+	}
+
+	sames := make(map[string]property.Value, len(v.Sames))
+	for k, v := range v.Sames {
+		sames[string(k)] = FromResourcePropertyValue(v)
+	}
+
+	updates := make(map[string]property.ValueDiff, len(v.Updates))
+	for k, v := range v.Updates {
+		updates[string(k)] = property.ValueDiff{
+			Old:    FromResourcePropertyValue(v.Old),
+			New:    FromResourcePropertyValue(v.New),
+			Array:  fromResourceArrayDiff(v.Array),
+			Object: FromResourceObjectDiff(v.Object),
+		}
+	}
+
+	return &property.ObjectDiff{
 		Adds:    adds,
 		Deletes: deletes,
 		Sames:   sames,

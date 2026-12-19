@@ -27,6 +27,7 @@ import (
 
 	"github.com/dustin/go-humanize/english"
 
+	"github.com/pulumi/pulumi/pkg/v3/display"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
@@ -172,7 +173,11 @@ func renderDiffDiagEvent(payload engine.DiagEventPayload, opts Options) string {
 		payload.Severity == diag.Debug && !opts.Debug {
 		return ""
 	}
-	return opts.Color.Colorize(payload.Prefix + payload.Message)
+	message := payload.Prefix + payload.Message
+	if payload.Severity == diag.Error {
+		message = appendDiagnosticSourceContext(message, payload.SourceContext)
+	}
+	return opts.Color.Colorize(message)
 }
 
 // resourceText returns the full URN string when ShowURNs is set, or the short
@@ -220,12 +225,12 @@ func renderDiffPolicyRemediationEvent(payload engine.PolicyRemediationEventPaylo
 	// a short diff summary similar to what is show for an update row is emitted.
 	if detailed {
 		var b bytes.Buffer
-		PrintObjectDiff(&b, *resource.ToResourceObjectDiff(diff), nil,
+		PrintObjectDiff(&b, *diff, nil,
 			false /*planning*/, 2, true /*summary*/, true /*truncateOutput*/, false /*debug*/, opts.ShowSecrets, nil)
 		remediationLine = fmt.Sprintf("%s\n%s", remediationLine, b.String())
 	} else {
 		var b bytes.Buffer
-		writeShortDiff(&b, resource.ToResourceObjectDiff(diff), nil)
+		writeShortDiff(&b, diff, nil)
 		remediationLine = fmt.Sprintf("%s [%s]", remediationLine, b.String())
 	}
 
@@ -365,15 +370,13 @@ func renderSummaryEvent(event engine.SummaryEventPayload, resourcesErrored, reso
 
 	// add error summary
 	if resourcesErrored > 0 {
-		errSummary := "    " + colors.Red + fmt.Sprintf("%d errored", resourcesErrored) + colors.Reset
-		out.WriteString(errSummary)
-		out.WriteString("\n")
+		fprintIgnoreError(out, opts.Color.Colorize(
+			fmt.Sprintf("    %s%d errored%s\n", colors.SpecError, resourcesErrored, colors.Reset)))
 	}
 	// add awaiting summary
 	if resourcesAwaited > 0 {
-		awaitSummary := "    " + colors.Yellow + fmt.Sprintf("%d awaiting", resourcesAwaited) + colors.Reset
-		out.WriteString(awaitSummary)
-		out.WriteString("\n")
+		fprintIgnoreError(out, opts.Color.Colorize(
+			fmt.Sprintf("    %s%d awaiting%s\n", colors.SpecWarning, resourcesAwaited, colors.Reset)))
 	}
 
 	if diffStyleSummary {
@@ -502,7 +505,7 @@ func renderDiffResourcePreEvent(
 	opts Options,
 ) string {
 	seen[payload.Metadata.URN] = payload.Metadata
-	if payload.Metadata.Op == deploy.OpRefresh || payload.Metadata.Op == deploy.OpImport {
+	if diffWaitsForOutputs(payload.Metadata.Op) {
 		return ""
 	}
 
@@ -511,6 +514,17 @@ func renderDiffResourcePreEvent(
 		renderDiff(out, payload.Metadata, payload.Planning, payload.Debug, false /* refresh */, seen, opts)
 	}
 	return out.String()
+}
+
+// diffWaitsForOutputs reports whether a step's diff cannot be shown until its outputs event.
+func diffWaitsForOutputs(preOp display.StepOp) bool {
+	return preOp == deploy.OpRefresh || preOp == deploy.OpImport
+}
+
+// diffReadyAtOutputs reports whether a step's diff is shown at its outputs event. refresh says whether the step's
+// pre-event was a refresh, in which case op is the refresh's result.
+func diffReadyAtOutputs(op display.StepOp, refresh bool) bool {
+	return op == deploy.OpImport || (refresh && op == deploy.OpUpdate)
 }
 
 func renderDiffResourceOutputsEvent(
@@ -540,7 +554,7 @@ func renderDiffResourceOutputsEvent(
 		// (otherwise the operation would have been OpUpdate), and in the OpDelete
 		// case, we will already be indicating a deletion and it doesn't make sense
 		// to display a diff that shows that we are deleting everything.
-		if payload.Metadata.Op == deploy.OpImport || (refresh && payload.Metadata.Op == deploy.OpUpdate) {
+		if diffReadyAtOutputs(payload.Metadata.Op, refresh) {
 			renderDiff(out, payload.Metadata, payload.Planning, payload.Debug, refresh, seen, opts)
 			return out.String()
 		}

@@ -224,7 +224,7 @@ func TestPolicyProxy_Abort_UnblocksAwaitClient(t *testing.T) {
 		require.ErrorContains(t, infoErr, "policy pack failed to start")
 		require.ErrorContains(t, infoErr, "no such file or directory")
 	case <-time.After(5 * time.Second):
-		t.Fatal("GetAnalyzerInfo did not return after Abort")
+		require.FailNow(t, "GetAnalyzerInfo did not return after Abort")
 	}
 
 	// A second Abort is a no-op and later calls still see the original error.
@@ -267,7 +267,7 @@ func TestPolicyProxy_Attach_ConfigureStackError(t *testing.T) {
 	case attachErr := <-attachDone:
 		require.ErrorContains(t, attachErr, "policy pack configuration failed")
 	case <-time.After(5 * time.Second):
-		t.Fatal("Attach did not return within timeout after ConfigureStack error")
+		require.FailNow(t, "Attach did not return within timeout after ConfigureStack error")
 	}
 
 	// The client promise should be rejected, not unresolved.

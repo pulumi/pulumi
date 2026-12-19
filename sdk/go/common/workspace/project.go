@@ -15,7 +15,9 @@
 package workspace
 
 import (
+	"crypto/sha256"
 	_ "embed"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,7 +37,6 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/esc/eval"
 	"github.com/texttheater/golang-levenshtein/levenshtein"
 
-	"github.com/hashicorp/go-multierror"
 	"github.com/pgavlin/fx"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/encoding"
@@ -125,8 +126,8 @@ type PackageSpec struct {
 	// Any parameters needed to configure the package.
 	Parameters []string
 
-	// if set will be used to validate the plugin downloaded matches. This is keyed by
-	// "$os-$arch", e.g. "linux-x64".
+	// Checksums contains SHA-256 digests of the provider archives by OS and architecture,
+	// for example "linux-amd64". Project files encode each digest as a base64 string.
 	Checksums map[string][]byte
 
 	// The server to download the plugin from, if needed.
@@ -196,7 +197,7 @@ type packageSpecMarshalled struct {
 	Source            string            `json:"source" yaml:"source"`
 	Version           string            `json:"version,omitzero" yaml:"version,omitempty"`
 	Parameters        []string          `json:"parameters,omitzero" yaml:"parameters,omitempty"`
-	Checksums         map[string][]byte `json:"checksums,omitzero" yaml:"checksums,omitempty"`
+	Checksums         map[string]string `json:"checksums,omitzero" yaml:"checksums,omitempty"`
 	PluginDownloadURL string            `json:"pluginDownloadURL,omitzero" yaml:"pluginDownloadURL,omitempty"`
 	Extensions        []string          `json:"extensions,omitzero" yaml:"extensions,omitempty"`
 }
@@ -210,11 +211,18 @@ func marshalPackageSpec[T any](ps PackageSpec, from func(any) (T, error)) (T, er
 		}
 		return from(name)
 	}
+	var checksums map[string]string
+	if ps.Checksums != nil {
+		checksums = make(map[string]string, len(ps.Checksums))
+		for platform, digest := range ps.Checksums {
+			checksums[platform] = base64.StdEncoding.EncodeToString(digest)
+		}
+	}
 	return from(packageSpecMarshalled{
 		Source:            ps.Source,
 		Version:           ps.Version,
 		Parameters:        ps.Parameters,
-		Checksums:         ps.Checksums,
+		Checksums:         checksums,
 		PluginDownloadURL: ps.PluginDownloadURL,
 		Extensions:        ps.Extensions,
 	})
@@ -240,11 +248,26 @@ func (ps *PackageSpec) unmarshal(from func(any) error) error {
 	if err != nil {
 		return errors.New("package must be either a string or a package specification object")
 	}
+	var checksums map[string][]byte
+	if full.Checksums != nil {
+		checksums = make(map[string][]byte, len(full.Checksums))
+		for platform, encoded := range full.Checksums {
+			digest, err := base64.StdEncoding.DecodeString(encoded)
+			if err != nil {
+				return fmt.Errorf("invalid checksum for %q: expected base64: %w", platform, err)
+			}
+			if len(digest) != sha256.Size {
+				return fmt.Errorf("invalid checksum for %q: expected %d SHA-256 bytes, got %d",
+					platform, sha256.Size, len(digest))
+			}
+			checksums[platform] = digest
+		}
+	}
 	*ps = PackageSpec{
 		Source:               full.Source,
 		Version:              full.Version,
 		Parameters:           full.Parameters,
-		Checksums:            full.Checksums,
+		Checksums:            checksums,
 		PluginDownloadURL:    full.PluginDownloadURL,
 		Extensions:           full.Extensions,
 		unmarshalledFromFull: true,
@@ -612,7 +635,7 @@ func ValidateProject(raw any) error {
 
 	notAllowedRe := regexp.MustCompile(`'(\w[a-zA-Z0-9_]*)' not allowed$`)
 
-	var errs *multierror.Error
+	var errs []error
 	var appendError func(err *jsonschema.ValidationError)
 	appendError = func(err *jsonschema.ValidationError) {
 		if err.InstanceLocation != "" && err.Message != "" {
@@ -644,7 +667,7 @@ func ValidateProject(raw any) error {
 					}
 				}
 			}
-			errs = multierror.Append(errs, errorf("#"+err.InstanceLocation, "%v", msg))
+			errs = append(errs, errorf("#"+err.InstanceLocation, "%v", msg))
 		}
 		for _, err := range err.Causes {
 			appendError(err)
@@ -652,7 +675,7 @@ func ValidateProject(raw any) error {
 	}
 	appendError(validationError)
 
-	return errs
+	return errors.Join(errs...)
 }
 
 // maxValidationAttributeDistance is the maximum Levenshtein distance we'll

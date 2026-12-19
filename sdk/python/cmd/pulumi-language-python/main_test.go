@@ -57,6 +57,13 @@ func TestParseOptions(t *testing.T) {
 		assert.Equal(t, toolchain.TypeCheckerMypy, opts.Typechecker)
 	})
 
+	t.Run("pyrefly", func(t *testing.T) {
+		t.Parallel()
+		opts, err := parseOptions("root", "programDir", map[string]any{"typechecker": "pyrefly"}, false)
+		require.NoError(t, err)
+		assert.Equal(t, toolchain.TypeCheckerPyrefly, opts.Typechecker)
+	})
+
 	t.Run("toolchain unknown", func(t *testing.T) {
 		t.Parallel()
 		_, err := parseOptions("root", "programDir", map[string]any{"toolchain": "npm"}, false)
@@ -224,7 +231,7 @@ func getOptions(t *testing.T, name, cwd string) toolchain.PythonOptions {
 			ProgramDir: cwd,
 		}
 	}
-	t.Fatalf("unknown toolchain: %s", name)
+	require.FailNowf(t, "unknown toolchain", "name: %s", name)
 	return toolchain.PythonOptions{}
 }
 

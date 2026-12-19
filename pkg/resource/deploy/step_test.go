@@ -25,6 +25,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/deploytest"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/promise"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/urn"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
@@ -235,7 +236,10 @@ func TestCreateStep(t *testing.T) {
 				}
 				status, _, err := s.Apply()
 				assert.ErrorContains(t, err, "provider did not return an ID from Create")
-				assert.Equal(t, resource.StatusOK, status)
+				assert.ErrorContains(t, err, "recorded as a pending create")
+				// Reported as a partial failure so the snapshot managers leave a pending create, rather than
+				// committing a resource without an ID or dropping it.
+				assert.Equal(t, resource.StatusPartialFailure, status)
 			})
 		})
 	})
@@ -944,6 +948,56 @@ func TestRefreshStep(t *testing.T) {
 			assert.Equal(t, resource.ID("new-id"), s.new.ID)
 		})
 	})
+	t.Run("Fail rejects pending refresh", func(t *testing.T) {
+		t.Parallel()
+		state := &pkgresource.State{URN: "urn:pulumi:stack::project::some-type::some-urn"}
+		cts := &promise.CompletionSource[*pkgresource.State]{}
+		s := NewRefreshStep(&Deployment{}, cts, state, nil, nil)
+
+		s.Fail()
+
+		_, err, ok := cts.Promise().TryResult()
+		require.True(t, ok)
+		require.ErrorContains(t, err, "refresh of urn:pulumi:stack::project::some-type::some-urn failed")
+	})
+	t.Run("Fail keeps Apply error", func(t *testing.T) {
+		t.Parallel()
+		expectedErr := errors.New("expected error")
+		state := &pkgresource.State{
+			URN:      "urn:pulumi:stack::project::some-type::some-urn",
+			ID:       "some-id",
+			Custom:   true,
+			Provider: "urn:pulumi:stack::project::pulumi:providers:aws::default_5_42_0::denydefaultprovider",
+		}
+		cts := &promise.CompletionSource[*pkgresource.State]{}
+		s := NewRefreshStep(&Deployment{opts: &Options{DryRun: true}}, cts, state, nil, nil).(*RefreshStep)
+		s.provider = &deploytest.Provider{
+			ReadF: func(context.Context, plugin.ReadRequest) (plugin.ReadResponse, error) {
+				return plugin.ReadResponse{}, expectedErr
+			},
+		}
+
+		_, _, err := s.Apply()
+		require.ErrorIs(t, err, expectedErr)
+		s.Fail()
+
+		_, err, ok := cts.Promise().TryResult()
+		require.True(t, ok)
+		require.ErrorIs(t, err, expectedErr)
+	})
+	t.Run("Skip fulfills with old state", func(t *testing.T) {
+		t.Parallel()
+		state := &pkgresource.State{URN: "urn:pulumi:stack::project::some-type::some-urn"}
+		cts := &promise.CompletionSource[*pkgresource.State]{}
+		s := NewRefreshStep(&Deployment{}, cts, state, nil, nil)
+
+		s.Skip()
+
+		result, err, ok := cts.Promise().TryResult()
+		require.True(t, ok)
+		require.NoError(t, err)
+		require.Same(t, state, result)
+	})
 }
 
 func TestImportStep(t *testing.T) {
@@ -1043,7 +1097,7 @@ func TestImportStep(t *testing.T) {
 					},
 				}
 				status, _, err := s.Apply()
-				assert.Error(t, err)
+				assert.Error(t, err) //nolint:forbidigo // pre-existing
 				assert.Equal(t, resource.StatusOK, status)
 				require.Len(t, s.new.InitErrors, 1)
 			})

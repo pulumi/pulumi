@@ -20,6 +20,7 @@ import (
 	"compress/gzip"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -308,7 +309,7 @@ func TestExtractTGZRejectsPathTraversal(t *testing.T) {
 			require.NoError(t, os.Mkdir(dest, 0o700))
 
 			err := ExtractTGZ(bytes.NewReader(tarball), dest)
-			require.Error(t, err)
+			require.Error(t, err) //nolint:forbidigo // pre-existing
 			assert.Contains(t, err.Error(), "escapes destination directory")
 
 			// Make sure nothing was written outside dest.
@@ -336,7 +337,7 @@ func TestExtractTGZRelativePathWithEscape(t *testing.T) {
 
 	// Extract using relative path "dest".
 	err := ExtractTGZ(bytes.NewReader(tarball), "dest")
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "escapes destination directory")
 
 	// Verify no file was written outside dest.
@@ -440,10 +441,332 @@ func TestExtractTGZSymlinkEscape(t *testing.T) {
 		t.Parallel()
 
 		dir := t.TempDir()
-		err := ExtractTGZ(tgzWithSymlink(t, "link.txt", "sub/../target.txt"), dir)
+		err := ExtractTGZ(tgzWithSymlink(t, "sub/link.txt", "../target.txt"), dir)
 		require.NoError(t, err)
-		target, err := os.Readlink(filepath.Join(dir, "link.txt"))
+		target, err := os.Readlink(filepath.Join(dir, "sub", "link.txt"))
 		require.NoError(t, err)
-		assert.Equal(t, "sub/../target.txt", target)
+		assert.Equal(t, "../target.txt", target)
+	})
+}
+
+// tarEntry is a single entry for buildTGZEntries.
+type tarEntry struct {
+	// name is the entry's path inside the archive.
+	name string
+	// linkname makes the entry a symlink to this target.
+	linkname string
+	// dir makes the entry a directory.
+	dir bool
+	// contents is the body of a regular file entry.
+	contents string
+}
+
+func buildTGZEntries(t testing.TB, entries []tarEntry) *bytes.Buffer {
+	t.Helper()
+
+	buffer := &bytes.Buffer{}
+	gw := gzip.NewWriter(buffer)
+	tw := tar.NewWriter(gw)
+	for _, e := range entries {
+		hdr := &tar.Header{Name: e.name, Typeflag: tar.TypeReg, Mode: 0o600, Size: int64(len(e.contents))}
+		switch {
+		case e.dir:
+			hdr.Typeflag, hdr.Mode, hdr.Size = tar.TypeDir, 0o700, 0
+		case e.linkname != "":
+			hdr.Typeflag, hdr.Linkname, hdr.Size = tar.TypeSymlink, e.linkname, 0
+		}
+		require.NoError(t, tw.WriteHeader(hdr))
+		if hdr.Size > 0 {
+			_, err := tw.Write([]byte(e.contents))
+			require.NoError(t, err)
+		}
+	}
+	require.NoError(t, tw.Close())
+	require.NoError(t, gw.Close())
+	return buffer
+}
+
+func snapshotOutside(t testing.TB, base, dest string) map[string]string {
+	t.Helper()
+
+	files := map[string]string{}
+	err := filepath.WalkDir(base, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == dest {
+			return filepath.SkipDir
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		entry := info.Mode().String()
+		if d.Type().IsRegular() {
+			b, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			entry += " " + string(b)
+		}
+		files[path] = entry
+		return nil
+	})
+	require.NoError(t, err)
+	return files
+}
+
+func requireNoEscapingSymlinks(t testing.TB, dest string) {
+	t.Helper()
+
+	realDest, err := filepath.EvalSymlinks(dest)
+	require.NoError(t, err)
+	err = filepath.WalkDir(dest, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.Type()&fs.ModeSymlink == 0 {
+			return err
+		}
+		resolved, err := filepath.EvalSymlinks(path)
+		if err != nil {
+			return nil
+		}
+		require.True(t, resolved == realDest || strings.HasPrefix(resolved, realDest+string(os.PathSeparator)),
+			"symlink %s resolves to %s outside of %s", path, resolved, realDest)
+		return nil
+	})
+	require.NoError(t, err)
+}
+
+func TestExtractTGZChainedSymlinkEscape(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("Skipped on Windows: symlink creation requires elevated privileges")
+	}
+
+	cases := []struct {
+		name    string
+		entries []tarEntry
+		wantErr string
+	}{
+		{
+			name: "link under link",
+			entries: []tarEntry{
+				{name: "a", linkname: "."},
+				{name: "a/b", linkname: ".."},
+				{name: "b/victim/bin", contents: "PWNED"},
+			},
+			wantErr: "is inside symlinked directory a",
+		},
+		{
+			name: "link through sibling link",
+			entries: []tarEntry{
+				{name: "a", linkname: "."},
+				{name: "b", linkname: "a/.."},
+				{name: "b/victim/bin", contents: "PWNED"},
+			},
+			wantErr: "goes up after going down",
+		},
+		{
+			name: "link through nested link",
+			entries: []tarEntry{
+				{name: "d/a", linkname: ".."},
+				{name: "b", linkname: "d/a/.."},
+				{name: "b/victim/bin", contents: "PWNED"},
+			},
+			wantErr: "goes up after going down",
+		},
+		{
+			name: "file through leaf link",
+			entries: []tarEntry{
+				{name: "a", linkname: "."},
+				{name: "b", linkname: "a/../victim/bin"},
+				{name: "b", contents: "PWNED"},
+			},
+			wantErr: "goes up after going down",
+		},
+		{
+			name: "file through chain of leaf links",
+			entries: []tarEntry{
+				{name: "a", linkname: "."},
+				{name: "b", linkname: "a/.."},
+				{name: "c", linkname: "b/victim/bin"},
+				{name: "c", contents: "PWNED"},
+			},
+			wantErr: "goes up after going down",
+		},
+		{
+			name: "earlier link redirected by later link",
+			entries: []tarEntry{
+				{name: "b", linkname: "a/.."},
+				{name: "a", linkname: "."},
+			},
+			wantErr: "goes up after going down",
+		},
+		{
+			name: "dir through link",
+			entries: []tarEntry{
+				{name: "a", linkname: "."},
+				{name: "b", linkname: "a/.."},
+				{name: "b/victim/new", dir: true},
+			},
+			wantErr: "goes up after going down",
+		},
+		{
+			name: "dangling link through missing dir",
+			entries: []tarEntry{
+				{name: "a", linkname: "."},
+				{name: "x", linkname: "a/missing/../.."},
+			},
+			wantErr: "goes up after going down",
+		},
+		{
+			name: "up after down within destination",
+			entries: []tarEntry{
+				{name: "link.txt", linkname: "sub/../target.txt"},
+			},
+			wantErr: "goes up after going down",
+		},
+		{
+			name: "file under link to subdirectory",
+			entries: []tarEntry{
+				{name: "sub", dir: true},
+				{name: "a", linkname: "sub"},
+				{name: "a/file.txt", contents: "hello"},
+			},
+			wantErr: "is inside symlinked directory a",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			base := t.TempDir()
+			dest := filepath.Join(base, "dest")
+			require.NoError(t, os.Mkdir(dest, 0o700))
+			require.NoError(t, os.Mkdir(filepath.Join(base, "victim"), 0o700))
+			require.NoError(t, os.WriteFile(filepath.Join(base, "victim", "bin"), []byte("ORIGINAL CONTENTS"), 0o600))
+			before := snapshotOutside(t, base, dest)
+
+			err := ExtractTGZ(buildTGZEntries(t, tc.entries), dest)
+			require.ErrorContains(t, err, tc.wantErr)
+
+			assert.Equal(t, before, snapshotOutside(t, base, dest))
+			requireNoEscapingSymlinks(t, dest)
+		})
+	}
+}
+
+func TestExtractTGZPreexistingEscapingSymlink(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("Skipped on Windows: symlink creation requires elevated privileges")
+	}
+
+	base := t.TempDir()
+	dest := filepath.Join(base, "dest")
+	require.NoError(t, os.Mkdir(dest, 0o700))
+	require.NoError(t, os.Symlink("..", filepath.Join(dest, "up")))
+	before := snapshotOutside(t, base, dest)
+
+	err := ExtractTGZ(buildTGZEntries(t, []tarEntry{{name: "up/escape.txt", contents: "PWNED"}}), dest)
+	require.ErrorContains(t, err, "is inside symlinked directory up")
+
+	assert.Equal(t, before, snapshotOutside(t, base, dest))
+}
+
+func TestExtractTGZKeepsUnrelatedSymlinks(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("Skipped on Windows: symlink creation requires elevated privileges")
+	}
+
+	dest := t.TempDir()
+	require.NoError(t, os.Symlink("..", filepath.Join(dest, "up")))
+
+	require.NoError(t, ExtractTGZ(buildTGZEntries(t, []tarEntry{{name: "file.txt", contents: "hello"}}), dest))
+
+	target, err := os.Readlink(filepath.Join(dest, "up"))
+	require.NoError(t, err)
+	assert.Equal(t, "..", target)
+}
+
+func TestExtractTGZTruncatesExistingFile(t *testing.T) {
+	t.Parallel()
+
+	dest := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dest, "file.txt"), []byte("a much longer original"), 0o600))
+
+	require.NoError(t, ExtractTGZ(buildTGZEntries(t, []tarEntry{{name: "file.txt", contents: "short"}}), dest))
+
+	got, err := os.ReadFile(filepath.Join(dest, "file.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "short", string(got))
+}
+
+func TestExtractTGZChainedSymlinkWithin(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("Skipped on Windows: symlink creation requires elevated privileges")
+	}
+
+	dest := t.TempDir()
+	require.NoError(t, ExtractTGZ(buildTGZEntries(t, []tarEntry{
+		{name: "pkg/lib/file.txt", contents: "hello"},
+		{name: "pkg/current", linkname: "lib"},
+		{name: "pkg/bin/link.txt", linkname: "../current/file.txt"},
+		{name: "top", linkname: "pkg/current"},
+	}), dest))
+
+	got, err := os.ReadFile(filepath.Join(dest, "pkg", "bin", "link.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "hello", string(got))
+	got, err = os.ReadFile(filepath.Join(dest, "top", "file.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "hello", string(got))
+}
+
+func FuzzExtractTGZ(f *testing.F) {
+	if runtime.GOOS == "windows" {
+		f.Skip("Skipped on Windows: symlink creation requires elevated privileges")
+	}
+
+	names := []string{"a", "b", "c", "a/b", "b/c", "c/a", "a/victim/bin", "b/victim/bin", "victim/bin", "d/e"}
+	targets := []string{".", "..", "a", "b", "c", "a/..", "b/..", "c/..", "a/b/..", "../victim/bin", "d/../.."}
+
+	f.Add([]byte{2, 0, 0, 2, 3, 1, 1, 7, 0})
+	f.Add([]byte{2, 0, 0, 2, 1, 5, 1, 7, 0})
+	f.Add([]byte{2, 1, 5, 2, 0, 0})
+	f.Add([]byte{0, 9, 0, 1, 2, 0, 2, 4, 10})
+
+	f.Fuzz(func(t *testing.T, ops []byte) {
+		var entries []tarEntry
+		for i := 0; i+2 < len(ops) && len(entries) < 16; i += 3 {
+			e := tarEntry{name: names[int(ops[i+1])%len(names)]}
+			switch ops[i] % 3 {
+			case 0:
+				e.dir = true
+			case 1:
+				e.contents = "PWNED"
+			case 2:
+				e.linkname = targets[int(ops[i+2])%len(targets)]
+			}
+			entries = append(entries, e)
+		}
+
+		base := t.TempDir()
+		dest := filepath.Join(base, "dest")
+		require.NoError(t, os.Mkdir(dest, 0o700))
+		require.NoError(t, os.Mkdir(filepath.Join(base, "victim"), 0o700))
+		require.NoError(t, os.WriteFile(filepath.Join(base, "victim", "bin"), []byte("ORIGINAL"), 0o600))
+		before := snapshotOutside(t, base, dest)
+
+		_ = ExtractTGZ(buildTGZEntries(t, entries), dest)
+
+		assert.Equal(t, before, snapshotOutside(t, base, dest))
+		requireNoEscapingSymlinks(t, dest)
 	})
 }

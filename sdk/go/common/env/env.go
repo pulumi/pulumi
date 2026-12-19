@@ -45,6 +45,13 @@ var Experimental = env.Bool("EXPERIMENTAL", "Enable experimental options and com
 
 var SkipUpdateCheck = env.Bool("SKIP_UPDATE_CHECK", "Disable checking for a new version of pulumi.")
 
+var HideNotifications = env.Bool("HIDE_NOTIFICATIONS", "Disable fetching and showing notifications from Pulumi.")
+
+var DisableHints = env.Bool("DISABLE_HINTS", "Disable product hints shown at the end of CLI commands.")
+
+var SkipHints = env.String("SKIP_HINTS", "A comma-separated list of the IDs of product hints not to show, "+
+	"for example \"agent-skills\".")
+
 var Dev = env.Bool("DEV", "Enable features for hacking on pulumi itself.")
 
 var SkipCheckpoints = env.Bool("SKIP_CHECKPOINTS", "Skip saving state checkpoints and only save "+
@@ -123,12 +130,6 @@ var NeoEnabled = env.Bool("NEO",
 
 // TODO: This is a soft-release feature and will be removed after the feature flag is launched
 // https://github.com/pulumi/pulumi/issues/19065
-var NeoSummaryModel = env.String("NEO_SUMMARY_MODEL",
-	"The LLM model to use for the Neo summary in diagnostics. Allowed values: 'gpt-4o-mini', 'gpt-4o'.",
-	env.Alternative("COPILOT_SUMMARY_MODEL"))
-
-// TODO: This is a soft-release feature and will be removed after the feature flag is launched
-// https://github.com/pulumi/pulumi/issues/19065
 var NeoSummaryMaxLen = env.Int("NEO_SUMMARY_MAXLEN",
 	"Max allowed length of Neo summary in diagnostics. Allowed values are from 20 to 1920.",
 	env.Alternative("COPILOT_SUMMARY_MAXLEN"))
@@ -193,13 +194,6 @@ var (
 		"Disables the warning about legacy stack files mixed with project-scoped stack files.",
 		env.Alternative("SELF_MANAGED_STATE_NO_LEGACY_WARNING"))
 
-	DIYBackendIgnoreDeprecationError = env.Bool("DIY_BACKEND_IGNORE_DEPRECATION_ERROR",
-		"Disables the error about legacy stack mode being deprecated.")
-
-	DIYBackendLegacyLayout = env.Bool("DIY_BACKEND_LEGACY_LAYOUT",
-		"Uses the legacy layout for new buckets, which currently default to project-scoped stacks.",
-		env.Alternative("SELF_MANAGED_STATE_LEGACY_LAYOUT"))
-
 	DIYBackendGzip = env.Bool("DIY_BACKEND_GZIP",
 		"Enables gzip compression when writing state files.",
 		env.Alternative("SELF_MANAGED_STATE_GZIP"))
@@ -226,6 +220,7 @@ var DisableValidation = env.Bool(
 
 Currently this disables validation of the following formats:
 	- Stack names
+	- Project names
 
 This should only be used in cases where current data does not conform to the format and either cannot be migrated
 without using the system itself, or show that the validation is too strict. Over time entries in the list above will be

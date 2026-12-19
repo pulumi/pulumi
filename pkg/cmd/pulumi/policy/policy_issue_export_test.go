@@ -165,7 +165,7 @@ func TestPolicyIssueExport_InvalidFilterFailsBeforeRequest(t *testing.T) {
 
 	c := &mockPolicyIssueExportClient{csv: exportCSV}
 	_, err := runPolicyIssueExportCmd(t, c, "--severity", "urgent")
-	require.Error(t, err)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Contains(t, err.Error(), "critical")
 	assert.Empty(t, c.org)
 }
@@ -178,7 +178,7 @@ func TestPolicyIssueExport_InvalidFilterFailsBeforeLogin(t *testing.T) {
 			context.Context, pkgWorkspace.Context, diag.Sink,
 			string, *workspace.Project, bool, bool, colors.Colorization, ...cmdBackend.LoginOption,
 		) (backend.Backend, error) {
-			t.Fatal("login must not happen when a filter is invalid")
+			require.FailNow(t, "login must not happen when a filter is invalid")
 			return nil, nil
 		},
 	}

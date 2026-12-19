@@ -15,6 +15,8 @@
 package main
 
 import (
+	"bytes"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -23,7 +25,7 @@ import (
 func TestDeclaredEnvironmentVariable(t *testing.T) {
 	t.Setenv("PULUMI_OPTION_REFRESH", "true")
 
-	cmd, cleanup := NewPulumiCmd()
+	cmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
 
 	up, _, err := cmd.Find([]string{"up"})
@@ -37,7 +39,7 @@ func TestDeclaredEnvironmentVariable(t *testing.T) {
 func TestEnvironmentVariableWorksWithMultipleCommands(t *testing.T) {
 	t.Setenv("PULUMI_OPTION_REFRESH", "true")
 
-	cmd, cleanup := NewPulumiCmd()
+	cmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
 
 	preview, _, err := cmd.Find([]string{"preview"})
@@ -51,7 +53,7 @@ func TestEnvironmentVariableWorksWithMultipleCommands(t *testing.T) {
 func TestThatDefaultsAreNotOverriddenByEnvironmentVariables(t *testing.T) {
 	t.Setenv("PULUMI_OPTION_REFRESH", "true")
 
-	cmd, cleanup := NewPulumiCmd()
+	cmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
 
 	color, err := cmd.PersistentFlags().GetString("color")
@@ -63,7 +65,7 @@ func TestThatDefaultsAreNotOverriddenByEnvironmentVariables(t *testing.T) {
 func TestBooleanEnvironmentVariables(t *testing.T) {
 	t.Setenv("PULUMI_OPTION_EMOJI", "true")
 
-	cmd, cleanup := NewPulumiCmd()
+	cmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
 
 	emoji, err := cmd.PersistentFlags().GetBool("emoji")
@@ -74,7 +76,7 @@ func TestBooleanEnvironmentVariables(t *testing.T) {
 func TestNumericEnvironmentVariables(t *testing.T) {
 	t.Setenv("PULUMI_OPTION_VERBOSE", "2")
 
-	cmd, cleanup := NewPulumiCmd()
+	cmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
 
 	verbose, err := cmd.PersistentFlags().GetInt("verbose")
@@ -82,10 +84,40 @@ func TestNumericEnvironmentVariables(t *testing.T) {
 	require.Equal(t, 2, verbose)
 }
 
+func TestTypedFlagEnvironmentVariables(t *testing.T) {
+	tests := []struct {
+		name  string
+		env   string
+		value string
+		path  []string
+		flag  string
+	}{
+		{"int32", "PULUMI_OPTION_PARALLEL", "3", []string{"up"}, "parallel"},
+		{"int64", "PULUMI_OPTION_LOOKBACK_DAYS", "7", []string{"org", "usage", "get"}, "lookback-days"},
+		{"duration", "PULUMI_OPTION_DELAY", "2s", []string{"replay-events"}, "delay"},
+		{"Delimiter", "PULUMI_OPTION_DELIMITER", ";", []string{"org", "search"}, "delimiter"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv(tt.env, tt.value)
+
+			cmd, cleanup := NewPulumiCmd(nil)
+			defer cleanup()
+
+			sub, _, err := cmd.Find(tt.path)
+			require.NoError(t, err)
+
+			flag := sub.Flag(tt.flag)
+			require.NotNil(t, flag)
+			require.Equal(t, tt.value, flag.Value.String())
+		})
+	}
+}
+
 func TestStringArrayEnvironmentVariables(t *testing.T) {
 	t.Setenv("PULUMI_OPTION_TARGET", "foo,bar,baz")
 
-	cmd, cleanup := NewPulumiCmd()
+	cmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
 
 	up, _, err := cmd.Find([]string{"up"})
@@ -99,7 +131,7 @@ func TestStringArrayEnvironmentVariables(t *testing.T) {
 func TestStringArrayOneElement(t *testing.T) {
 	t.Setenv("PULUMI_OPTION_TARGET", "foo")
 
-	cmd, cleanup := NewPulumiCmd()
+	cmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
 
 	up, _, err := cmd.Find([]string{"up"})
@@ -113,7 +145,7 @@ func TestStringArrayOneElement(t *testing.T) {
 func TestStringSliceEnvironmentVariables(t *testing.T) {
 	t.Setenv("PULUMI_OPTION_MAPPINGS", "foo,bar,baz")
 
-	cmd, cleanup := NewPulumiCmd()
+	cmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
 
 	convert, _, err := cmd.Find([]string{"convert"})
@@ -127,7 +159,7 @@ func TestStringSliceEnvironmentVariables(t *testing.T) {
 func TestStringArrayNoSplitOnComma(t *testing.T) {
 	t.Setenv("PULUMI_OPTION_PLAINTEXT", "\"a=foo,bar,baz\"")
 
-	cmd, cleanup := NewPulumiCmd()
+	cmd, cleanup := NewPulumiCmd(nil)
 	defer cleanup()
 
 	config, _, err := cmd.Find([]string{"config", "set-all"})
@@ -136,4 +168,37 @@ func TestStringArrayNoSplitOnComma(t *testing.T) {
 	plaintext, err := config.PersistentFlags().GetStringArray("plaintext")
 	require.NoError(t, err)
 	require.Equal(t, []string{"a=foo,bar,baz"}, plaintext)
+}
+
+// Each flag is registered as an environment variable on every command that
+// defines it. pulumi about env should still list each name once.
+//
+//nolint:paralleltest // NewPulumiCmd registers env vars in a process-wide registry
+func TestAboutEnvListsOptionVariablesOnce(t *testing.T) {
+	cmd, cleanup := NewPulumiCmd(nil)
+	defer cleanup()
+
+	aboutEnv, _, err := cmd.Find([]string{"about", "env"})
+	require.NoError(t, err)
+
+	var buf bytes.Buffer
+	aboutEnv.SetOut(&buf)
+	require.NoError(t, aboutEnv.RunE(aboutEnv, nil))
+
+	counts := map[string]int{}
+	for line := range strings.SplitSeq(buf.String(), "\n") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "PULUMI_OPTION_") {
+			continue
+		}
+		name, _, _ := strings.Cut(line, " ")
+		counts[name]++
+	}
+
+	require.Contains(t, buf.String(), "PULUMI_SKIP_UPDATE_CHECK")
+	require.Equal(t, 1, counts["PULUMI_OPTION_YES"])
+	require.Equal(t, 1, counts["PULUMI_OPTION_DIFF"])
+	for name, n := range counts {
+		require.Equal(t, 1, n, name)
+	}
 }

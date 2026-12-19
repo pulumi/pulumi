@@ -428,20 +428,12 @@ func newTestGenerator(t *testing.T, testFile string) *generator {
 
 	parser := syntax.NewParser()
 	err = parser.ParseFile(bytes.NewReader(contents), filepath.Base(path))
-	if err != nil {
-		t.Fatalf("could not read %v: %v", path, err)
-	}
-	if parser.Diagnostics.HasErrors() {
-		t.Fatalf("failed to parse files: %v", parser.Diagnostics)
-	}
+	require.NoError(t, err, "could not read %v", path)
+	require.False(t, parser.Diagnostics.HasErrors(), "failed to parse files: %v", parser.Diagnostics)
 
 	program, diags, err := pcl.BindProgram(parser.Files, schema.NewPluginLoader(utils.NewContext(testdataPath)))
-	if err != nil {
-		t.Fatalf("could not bind program: %v", err)
-	}
-	if diags.HasErrors() {
-		t.Fatalf("failed to bind program: %v", diags)
-	}
+	require.NoError(t, err)
+	require.False(t, diags.HasErrors(), "failed to bind program: %v", diags)
 
 	g := &generator{
 		program:             program,
@@ -467,12 +459,8 @@ func parseAndBindProgram(t *testing.T,
 ) (*pcl.Program, hcl.Diagnostics, error) {
 	parser := syntax.NewParser()
 	err := parser.ParseFile(strings.NewReader(text), name)
-	if err != nil {
-		t.Fatalf("could not read %v: %v", name, err)
-	}
-	if parser.Diagnostics.HasErrors() {
-		t.Fatalf("failed to parse files: %v", parser.Diagnostics)
-	}
+	require.NoError(t, err, "could not read %v", name)
+	require.False(t, parser.Diagnostics.HasErrors(), "failed to parse files: %v", parser.Diagnostics)
 
 	return pcl.BindProgram(parser.Files, schema.NewPluginLoader(utils.NewContext(testdataPath)), options...)
 }

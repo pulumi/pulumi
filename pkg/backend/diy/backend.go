@@ -52,10 +52,10 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/registry"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/edit"
-	"github.com/pulumi/pulumi/pkg/v3/resource/stack"
 	"github.com/pulumi/pulumi/pkg/v3/secrets"
 	"github.com/pulumi/pulumi/pkg/v3/secrets/passphrase"
 	"github.com/pulumi/pulumi/pkg/v3/util/nosleep"
+	"github.com/pulumi/pulumi/pkg/v3/util/terminalstatus"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
@@ -65,6 +65,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/httputil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
@@ -89,7 +90,7 @@ type UpgradeOptions struct {
 	//
 	// If this function is not specified,
 	// stacks without projects will be skipped during the upgrade.
-	ProjectsForDetachedStacks func(stacks []tokens.StackName) (projects []tokens.Name, err error)
+	ProjectsForDetachedStacks func(stacks []tokens.StackName) (projects []tokens.ProjectName, err error)
 }
 
 // Backend extends the base backend interface with specific information about diy backends.
@@ -134,7 +135,7 @@ type diyBackend struct {
 
 type diyBackendReference struct {
 	name    tokens.StackName
-	project tokens.Name
+	project tokens.ProjectName
 
 	// A thread-safe way to get the current project.
 	// The function reference or the pointer returned by the function may be nil.
@@ -150,7 +151,7 @@ type diyBackendReference struct {
 
 func (r *diyBackendReference) String() string {
 	// If project is blank this is a legacy non-project scoped stack reference, just return the name.
-	if r.project == "" {
+	if r.project.IsEmpty() {
 		return r.name.String()
 	}
 
@@ -165,7 +166,7 @@ func (r *diyBackendReference) String() string {
 		// For project scoped references when stringifying backend references,
 		// we take the current project (if present) into account.
 		// If the project names match, we can elide them.
-		if proj != nil && string(r.project) == string(proj.Name) {
+		if proj != nil && r.project.String() == string(proj.Name) {
 			return r.name.String()
 		}
 	}
@@ -179,16 +180,19 @@ func (r *diyBackendReference) Name() tokens.StackName {
 }
 
 func (r *diyBackendReference) Project() (tokens.Name, bool) {
-	return r.project, r.project != ""
+	if r.project.IsEmpty() {
+		return "", false
+	}
+	return tokens.Name(r.project.String()), true
 }
 
 func (r *diyBackendReference) Organization() (string, bool) {
 	// DIY backend always uses "organization" as the fixed organization name
-	return "organization", r.project != ""
+	return "organization", !r.project.IsEmpty()
 }
 
 func (r *diyBackendReference) FullyQualifiedName() tokens.QName {
-	if r.project == "" {
+	if r.project.IsEmpty() {
 		return r.name.Q()
 	}
 	return tokens.QName(fmt.Sprintf("organization/%s/%s", r.project, r.name))
@@ -359,23 +363,21 @@ func newDIYBackend(
 				"by this version of the Pulumi CLI", meta.Version)
 	}
 
-	// If we're not in project mode and the user hasn't disabled the warning, warn that legacy mode is deprecated and
-	// due to be removed.
-	if !projectMode && !opts.Env.GetBool(env.DIYBackendIgnoreDeprecationError) {
+	// If we're not in project mode and the user hasn't disabled the warning, error that legacy mode is is no longer
+	// supported.
+	if !projectMode {
 		return nil, errors.New(`
 ================================================================================
-Legacy DIY state is deprecated, please upgrade your state to project mode using:
+Legacy DIY state is no longer supported, please use Pulumi v3.274.1 or earlier
+to upgrade your state to project mode using:
 'pulumi state upgrade'
 
-It is due to be removed in a future release before the end of this year (2026).
-If you have any feedback or concerns, please let us know by commenting on the
-issue at https://github.com/pulumi/pulumi/issues/19566.
-Set PULUMI_DIY_BACKEND_IGNORE_DEPRECATION_ERROR=1 to disable this error.
+See https://github.com/pulumi/pulumi/issues/19566.
 ================================================================================`)
 	}
 
-	// If we're not in project mode, or we've disabled the warning, we're done.
-	if !projectMode || opts.Env.GetBool(env.DIYBackendNoLegacyWarning) {
+	// If we've disabled the warning, we're done.
+	if opts.Env.GetBool(env.DIYBackendNoLegacyWarning) {
 		return backend, nil
 	}
 	// Otherwise, warn about any old stack files.
@@ -432,7 +434,7 @@ func (b *diyBackend) Upgrade(ctx context.Context, opts *UpgradeOptions) error {
 
 	// Projects for each stack in `olds` in the same order.
 	// projects[i] is the project name for olds[i].
-	projects := make([]tokens.Name, len(olds))
+	projects := make([]tokens.ProjectName, len(olds))
 	for idx, old := range olds {
 		pool.Enqueue(func() error {
 			project, err := b.guessProject(ctx, old)
@@ -470,7 +472,7 @@ func (b *diyBackend) Upgrade(ctx context.Context, opts *UpgradeOptions) error {
 			reverseIdx []int
 		)
 		for i, ref := range olds {
-			if projects[i] == "" {
+			if projects[i].IsEmpty() {
 				detached = append(detached, ref.Name())
 				reverseIdx = append(reverseIdx, i)
 			}
@@ -511,7 +513,7 @@ func (b *diyBackend) Upgrade(ctx context.Context, opts *UpgradeOptions) error {
 	for idx, old := range olds {
 		pool.Enqueue(func() error {
 			project := projects[idx]
-			if project == "" {
+			if project.IsEmpty() {
 				b.d.Warningf(diag.Message("", "Skipping stack %q: no project name found"), old)
 				return nil
 			}
@@ -536,33 +538,37 @@ func (b *diyBackend) Upgrade(ctx context.Context, opts *UpgradeOptions) error {
 
 // guessProject inspects the checkpoint for the given stack and attempts to
 // guess the project name for it.
-// Returns an empty string if the project name cannot be determined.
-func (b *diyBackend) guessProject(ctx context.Context, old *diyBackendReference) (tokens.Name, error) {
-	contract.Requiref(old.project == "", "old.project", "must be empty")
+// Returns an empty project name if it cannot be determined.
+func (b *diyBackend) guessProject(ctx context.Context, old *diyBackendReference) (tokens.ProjectName, error) {
+	contract.Requiref(old.project.IsEmpty(), "old.project", "must be empty")
 
 	chk, _, _, err := b.getCheckpoint(ctx, old)
 	if err != nil {
-		return "", fmt.Errorf("read checkpoint: %w", err)
+		return tokens.ProjectName{}, fmt.Errorf("read checkpoint: %w", err)
 	}
 
 	// Try and find the project name from _any_ resource URN
 	if chk.Latest != nil {
 		for _, res := range chk.Latest.Resources {
-			return tokens.Name(res.URN.Project()), nil
+			projName, err := tokens.ParseProjectName(string(res.URN.Project()))
+			if err != nil {
+				return tokens.ProjectName{}, fmt.Errorf("parse project name: %w", err)
+			}
+			return projName, nil //nolint:staticcheck // We intentionally return after the first resource
 		}
 	}
-	return "", nil
+	return tokens.ProjectName{}, nil
 }
 
 // upgradeStack upgrades a single stack to use the provided projectReferenceStore.
 func (b *diyBackend) upgradeStack(
 	ctx context.Context,
 	newStore *projectReferenceStore,
-	project tokens.Name,
+	project tokens.ProjectName,
 	old *diyBackendReference,
 ) error {
-	contract.Requiref(old.project == "", "old.project", "must be empty")
-	contract.Requiref(project != "", "project", "must not be empty")
+	contract.Requiref(old.project.IsEmpty(), "old.project", "must be empty")
+	contract.Requiref(!project.IsEmpty(), "project", "must not be empty")
 
 	new := newStore.newReference(project, old.Name())
 	if err := b.renameStack(ctx, old, new); err != nil {
@@ -667,15 +673,8 @@ func massageBlobPath(path string) (string, error) {
 		}
 	}
 
-	// On Windows a URI like file:///C:/my/path leaves "/C:/my/path" once the scheme is
-	// stripped. Drop the leading slash so filepath.Abs below doesn't treat the path as
-	// relative to the current drive and duplicate the drive letter (C:\C:\my\path).
-	if os.PathSeparator != '/' && strings.HasPrefix(path, "/") && filepath.VolumeName(path[1:]) != "" {
-		path = path[1:]
-	}
-
 	// For file:// backend, ensure a relative path is resolved. fileblob only supports absolute paths.
-	path, err = filepath.Abs(path)
+	path, err = filepath.Abs(fsutil.NormalizeFileURLPath(path))
 	if err != nil {
 		return "", fmt.Errorf("an IO error occurred while building the absolute path: %w", err)
 	}
@@ -832,6 +831,11 @@ func (b *diyBackend) GetDefaultOrg(ctx context.Context) (string, error) {
 	return "", nil
 }
 
+func (b *diyBackend) GetCurrentUserOrg(ctx context.Context) (string, error) {
+	user, _, _, err := b.CurrentUser()
+	return user, err
+}
+
 func (b *diyBackend) ParseStackReference(stackRef string) (backend.StackReference, error) {
 	return b.parseStackReference(stackRef)
 }
@@ -904,11 +908,7 @@ func (b *diyBackend) CreateStack(
 	}
 
 	if initialState != nil {
-		chk, err := stack.MarshalUntypedDeploymentToVersionedCheckpointWithMarshaler(
-			diyJSONMarshaler,
-			stackName,
-			initialState,
-		)
+		chk, err := marshalUntypedDeployment(stackName, initialState)
 		if err != nil {
 			return nil, err
 		}
@@ -1328,6 +1328,10 @@ func (b *diyBackend) apply(
 	}
 
 	actionLabel := backend.ActionLabel(kind, opts.DryRun)
+	if op.Opts.Display.IsInteractive && !op.Opts.Display.JSONDisplay && !op.Opts.Display.SummaryJSON {
+		clearStatus := terminalstatus.Working(op.Opts.Display.Stderr, actionLabel)
+		defer clearStatus()
+	}
 
 	if !op.Opts.Display.JSONDisplay && !op.Opts.Display.SummaryJSON {
 		// We're about to print the first line of output, record the time it took to get here. This is more of a metric
@@ -1585,11 +1589,7 @@ func (b *diyBackend) ImportDeployment(ctx context.Context, stk backend.Stack,
 	defer b.Unlock(ctx, diyStackRef)
 
 	stackName := diyStackRef.FullyQualifiedName()
-	chk, err := stack.MarshalUntypedDeploymentToVersionedCheckpointWithMarshaler(
-		diyJSONMarshaler,
-		stackName,
-		deployment,
-	)
+	chk, err := marshalUntypedDeployment(stackName, deployment)
 	if err != nil {
 		return err
 	}
@@ -1688,10 +1688,10 @@ func (b *diyBackend) CancelCurrentUpdate(ctx context.Context, stackRef backend.S
 	return nil
 }
 
-func (b *diyBackend) DefaultSecretManager(_ context.Context, ps *workspace.ProjectStack) (secrets.Manager, error) {
+func (b *diyBackend) DefaultSecretManager(ctx context.Context, ps *workspace.ProjectStack) (secrets.Manager, error) {
 	// The default secrets manager for stacks against a DIY backend is a
 	// passphrase-based manager.
-	return passphrase.NewPromptingPassphraseSecretsManager(ps, false /* rotateSecretsProvider */)
+	return passphrase.NewPromptingPassphraseSecretsManager(ctx, ps, false /* rotateSecretsProvider */)
 }
 
 func resolveCompression(e env.Env) (encoding.Compression, error) {

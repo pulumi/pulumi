@@ -162,7 +162,7 @@ func TestProtocolValidation(t *testing.T) {
 			if test.valid {
 				require.NoError(t, err)
 			} else {
-				require.Error(t, err)
+				require.Error(t, err) //nolint:forbidigo // pre-existing
 				assert.NotContains(t, err.Error(), "secret")
 			}
 		})
@@ -558,7 +558,7 @@ func TestRefreshWaiterCancellation(t *testing.T) {
 	case err := <-startRequest(waitCtx):
 		require.ErrorIs(t, err, context.DeadlineExceeded)
 	case <-time.After(30 * time.Second):
-		t.Fatal("canceled waiter remained blocked on the helper")
+		require.FailNow(t, "canceled waiter remained blocked on the helper")
 	}
 	// Canceling the request that started the refresh must also stop its wait promptly.
 	cancelFirst()
@@ -566,7 +566,7 @@ func TestRefreshWaiterCancellation(t *testing.T) {
 	case err := <-first:
 		require.ErrorIs(t, err, context.Canceled)
 	case <-time.After(30 * time.Second):
-		t.Fatal("initiating request remained blocked on the helper")
+		require.FailNow(t, "initiating request remained blocked on the helper")
 	}
 
 	// The shared refresh survives both cancellations; release it and use its credentials in a new request.
@@ -643,7 +643,7 @@ func TestRefreshResponseRules(t *testing.T) {
 		r, err := s.Resolve(ctx, "https://api.example.com")
 		require.NoError(t, err)
 		err = r.refresh(ctx, r.snapshot(), "expired")
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 	}
 }
 
@@ -741,7 +741,7 @@ func TestDiscoveryWithUnreadableCredentials(t *testing.T) {
 				require.NoError(t, err)
 				assert.Nil(t, r.Helper)
 			} else {
-				require.Error(t, err)
+				require.Error(t, err) //nolint:forbidigo // pre-existing
 			}
 		})
 	}

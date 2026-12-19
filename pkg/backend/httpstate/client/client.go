@@ -133,6 +133,8 @@ type NeoTaskRequest struct {
 	// nil inherits all org-enabled integrations, a non-nil empty slice sends `[]` to opt out
 	// of every integration, and a populated slice allow-lists specific ones.
 	EnabledIntegrations *[]string `json:"enabledIntegrations,omitempty"`
+	// AgentDefinitionID is the agent the task runs as. Empty means the task runs as Neo.
+	AgentDefinitionID string `json:"agentDefinitionId,omitempty"`
 }
 
 // NeoTaskMessage represents the message content for a Neo task.
@@ -528,6 +530,18 @@ func updatePolicyGroupPath(orgName, policyGroup string) string {
 		"/api/orgs/%s/policygroups/%s", orgName, policyGroup)
 }
 
+// listPolicyGroupStacksPath returns the path for an API call to the Pulumi service to list
+// the stacks that are members of a PolicyGroup.
+func listPolicyGroupStacksPath(orgName, policyGroup string) string {
+	return updatePolicyGroupPath(orgName, policyGroup) + "/stacks"
+}
+
+// listPolicyGroupAccountsPath returns the path for an API call to the Pulumi service to list
+// the Insights accounts that are members of a PolicyGroup.
+func listPolicyGroupAccountsPath(orgName, policyGroup string) string {
+	return updatePolicyGroupPath(orgName, policyGroup) + "/accounts"
+}
+
 // deletePolicyPackPath returns the path for an API call to the Pulumi service to delete
 // all versions of a Policy Pack from a Pulumi organization.
 func deletePolicyPackPath(orgName, policyPackName string) string {
@@ -581,32 +595,23 @@ func completeTemplatePublishPath(source, publisher, name string, version semver.
 	return fmt.Sprintf("/api/registry/templates/%s/%s/%s/versions/%s/complete", source, publisher, name, version)
 }
 
-// Copied from https://github.com/pulumi/pulumi-service/blob/master/pkg/apitype/users.go#L7-L16
-type serviceUserInfo struct {
-	Name        string `json:"name"`
-	GitHubLogin string `json:"githubLogin"`
-	AvatarURL   string `json:"avatarUrl"`
-	Email       string `json:"email,omitempty"`
-}
-
-// Copied from https://github.com/pulumi/pulumi-service/blob/master/pkg/apitype/users.go#L20-L37
-type serviceUser struct {
-	ID            string            `json:"id"`
-	GitHubLogin   string            `json:"githubLogin"`
-	Name          string            `json:"name"`
-	Email         string            `json:"email"`
-	AvatarURL     string            `json:"avatarUrl"`
-	Organizations []serviceUserInfo `json:"organizations"`
-	Identities    []string          `json:"identities"`
-	SiteAdmin     *bool             `json:"siteAdmin,omitempty"`
-	TokenInfo     *serviceTokenInfo `json:"tokenInfo,omitempty"`
-}
-
-// Copied from https://github.com/pulumi/pulumi-service/blob/master/pkg/apitype/users.go#L39-L43
-type serviceTokenInfo struct {
-	Name         string `json:"name"`
-	Organization string `json:"organization,omitempty"`
-	Team         string `json:"team,omitempty"`
+// tokenInformationFromAPI converts the token information from `GET /api/user`, turning null values into empty strings.
+func tokenInformationFromAPI(info *cloudapitype.TokenInfo) *workspace.TokenInformation {
+	if info == nil {
+		return nil
+	}
+	deref := func(s *string) string {
+		if s == nil {
+			return ""
+		}
+		return *s
+	}
+	return &workspace.TokenInformation{
+		Name:             info.Name,
+		Organization:     deref(info.Organization),
+		Team:             deref(info.Team),
+		ServicePrincipal: deref(info.ServicePrincipal),
+	}
 }
 
 //nolint:gosec
@@ -724,7 +729,7 @@ func (pc *Client) GetPulumiAccountDetails(ctx context.Context) (string, []string
 	defer pc.userInfoMu.Unlock()
 
 	if pc.apiUser == "" {
-		resp := serviceUser{}
+		resp := cloudapitype.User{}
 		if err := pc.restCall(ctx, "GET", "/api/user", nil, nil, &resp); err != nil {
 			return "", nil, nil, err
 		}
@@ -742,13 +747,7 @@ func (pc *Client) GetPulumiAccountDetails(ctx context.Context) (string, []string
 
 			pc.apiOrgs[i] = org.GitHubLogin
 		}
-		if resp.TokenInfo != nil {
-			pc.tokenInfo = &workspace.TokenInformation{
-				Name:         resp.TokenInfo.Name,
-				Organization: resp.TokenInfo.Organization,
-				Team:         resp.TokenInfo.Team,
-			}
-		}
+		pc.tokenInfo = tokenInformationFromAPI(resp.TokenInfo)
 	}
 
 	return pc.apiUser, pc.apiOrgs, pc.tokenInfo, nil
@@ -1763,6 +1762,58 @@ func (pc *Client) GetPolicyGroup(
 	return resp, nil
 }
 
+// ListPolicyGroupMembersOptions are the optional query parameters accepted by
+// ListPolicyGroupStacks and ListPolicyGroupAccounts. Empty fields are omitted
+// from the request and let the service apply its own defaults.
+type ListPolicyGroupMembersOptions struct {
+	// Source limits the page to members added explicitly or matched by the
+	// group's match rule. Empty means both.
+	Source cloudapitype.PolicyGroupMemberSource
+	// Count is the page size, 1-500. Zero means the service default.
+	Count int
+	// ContinuationToken resumes from a previous page.
+	ContinuationToken *string
+}
+
+func (o ListPolicyGroupMembersOptions) query() any {
+	return struct {
+		Source            string  `url:"source,omitempty"`
+		Count             int     `url:"count,omitempty"`
+		ContinuationToken *string `url:"continuationToken,omitempty"`
+	}{
+		Source:            string(o.Source),
+		Count:             o.Count,
+		ContinuationToken: o.ContinuationToken,
+	}
+}
+
+// ListPolicyGroupStacks returns one page of the stacks that are members of a
+// Policy Group, whether added explicitly or matched by its stack match rule.
+func (pc *Client) ListPolicyGroupStacks(
+	ctx context.Context, orgName, policyGroup string, opts ListPolicyGroupMembersOptions,
+) (cloudapitype.ListPolicyGroupStacksResponse, error) {
+	var resp cloudapitype.ListPolicyGroupStacksResponse
+	path := listPolicyGroupStacksPath(orgName, policyGroup)
+	if err := pc.restCall(ctx, http.MethodGet, path, opts.query(), nil, &resp); err != nil {
+		return resp, fmt.Errorf("listing policy group stacks: %w", err)
+	}
+	return resp, nil
+}
+
+// ListPolicyGroupAccounts returns one page of the Insights accounts that are
+// members of a Policy Group, whether added explicitly or matched by its
+// account match rule.
+func (pc *Client) ListPolicyGroupAccounts(
+	ctx context.Context, orgName, policyGroup string, opts ListPolicyGroupMembersOptions,
+) (cloudapitype.ListPolicyGroupAccountsResponse, error) {
+	var resp cloudapitype.ListPolicyGroupAccountsResponse
+	path := listPolicyGroupAccountsPath(orgName, policyGroup)
+	if err := pc.restCall(ctx, http.MethodGet, path, opts.query(), nil, &resp); err != nil {
+		return resp, fmt.Errorf("listing policy group accounts: %w", err)
+	}
+	return resp, nil
+}
+
 // BatchUpdatePolicyGroup applies the given updates to a Policy Group in one
 // request. Each update carries one mutation: a rename, the addition or
 // removal of one stack, Policy Pack, or Insights account, or setting or
@@ -2063,6 +2114,125 @@ func (pc *Client) UpdatePolicyIssue(
 	return resp, nil
 }
 
+// ListPolicyExceptionsOptions filters ListPolicyExceptions. Empty fields don't filter.
+type ListPolicyExceptionsOptions struct {
+	// PolicyPack is the name of a policy pack.
+	PolicyPack string
+	// Policy is the name of a policy within a policy pack.
+	Policy string
+	// Stack is a stack, as `<project>/<stack>`.
+	Stack string
+	// Status lists the statuses to return. The service returns only active exceptions when it's empty.
+	Status []string
+	// ContinuationToken pages through results; pass the ContinuationToken returned by a previous response to fetch
+	// the next page.
+	ContinuationToken string
+}
+
+// ListPolicyExceptions returns a single page of policy exceptions for the given organization, wrapping the
+// `ListPolicyExceptions` Pulumi Cloud REST endpoint (GET /api/orgs/{orgName}/policy/exceptions).
+func (pc *Client) ListPolicyExceptions(
+	ctx context.Context, orgName string, opts ListPolicyExceptionsOptions,
+) (cloudapitype.ListPolicyExceptionsResponse, error) {
+	queryObj := struct {
+		PolicyPack        string   `url:"policyPack,omitempty"`
+		Policy            string   `url:"policy,omitempty"`
+		Stack             string   `url:"stack,omitempty"`
+		Status            []string `url:"status,omitempty"`
+		ContinuationToken string   `url:"continuationToken,omitempty"`
+	}{
+		PolicyPack:        opts.PolicyPack,
+		Policy:            opts.Policy,
+		Stack:             opts.Stack,
+		Status:            opts.Status,
+		ContinuationToken: opts.ContinuationToken,
+	}
+
+	var resp cloudapitype.ListPolicyExceptionsResponse
+	path := fmt.Sprintf("/api/orgs/%s/policy/exceptions", url.PathEscape(orgName))
+	if err := pc.restCall(ctx, http.MethodGet, path, queryObj, nil, &resp); err != nil {
+		return resp, fmt.Errorf("listing policy exceptions: %w", err)
+	}
+	return resp, nil
+}
+
+// CreatePolicyException creates a policy exception (POST /api/orgs/{orgName}/policy/exceptions).
+func (pc *Client) CreatePolicyException(
+	ctx context.Context, orgName string, req cloudapitype.CreatePolicyExceptionRequest,
+) (cloudapitype.PolicyException, error) {
+	path := fmt.Sprintf("/api/orgs/%s/policy/exceptions", url.PathEscape(orgName))
+
+	var resp cloudapitype.PolicyException
+	if err := pc.restCall(ctx, http.MethodPost, path, nil, req, &resp); err != nil {
+		return cloudapitype.PolicyException{}, fmt.Errorf("creating policy exception: %w", err)
+	}
+	return resp, nil
+}
+
+// PolicyExceptionDraft is a policy exception requested in a change request, which creates it once approved. It isn't
+// in the Cloud SDK, because the draft routes aren't public.
+type PolicyExceptionDraft struct {
+	cloudapitype.CreatePolicyExceptionRequest
+
+	// The ID of the change request.
+	ChangeRequestID string `json:"changeRequestId"`
+	// The change request's latest revision, which approvals refer to.
+	LatestRevisionNumber int `json:"latestRevisionNumber"`
+}
+
+// CreatePolicyExceptionDraft requests a policy exception in a draft change request
+// (POST /api/orgs/{orgName}/policy/exceptions/drafts).
+func (pc *Client) CreatePolicyExceptionDraft(
+	ctx context.Context, orgName string, req cloudapitype.CreatePolicyExceptionRequest,
+) (PolicyExceptionDraft, error) {
+	path := fmt.Sprintf("/api/orgs/%s/policy/exceptions/drafts", url.PathEscape(orgName))
+
+	var resp PolicyExceptionDraft
+	if err := pc.restCall(ctx, http.MethodPost, path, nil, req, &resp); err != nil {
+		return PolicyExceptionDraft{}, fmt.Errorf("creating policy exception draft: %w", err)
+	}
+	return resp, nil
+}
+
+// GetPolicyExceptionDraft returns the policy exception a change request creates, at its latest revision
+// (GET /api/orgs/{orgName}/policy/exceptions/drafts/{changeRequestID}).
+func (pc *Client) GetPolicyExceptionDraft(
+	ctx context.Context, orgName, changeRequestID string,
+) (PolicyExceptionDraft, error) {
+	path := fmt.Sprintf("/api/orgs/%s/policy/exceptions/drafts/%s",
+		url.PathEscape(orgName), url.PathEscape(changeRequestID))
+
+	var resp PolicyExceptionDraft
+	if err := pc.restCall(ctx, http.MethodGet, path, nil, nil, &resp); err != nil {
+		return PolicyExceptionDraft{}, err
+	}
+	return resp, nil
+}
+
+// GetPolicyException returns a policy exception, wrapping the `GetPolicyException` Pulumi Cloud REST endpoint
+// (GET /api/orgs/{orgName}/policy/exceptions/{exceptionId}).
+func (pc *Client) GetPolicyException(
+	ctx context.Context, orgName, exceptionID string,
+) (cloudapitype.PolicyException, error) {
+	path := fmt.Sprintf("/api/orgs/%s/policy/exceptions/%s", url.PathEscape(orgName), url.PathEscape(exceptionID))
+
+	var resp cloudapitype.PolicyException
+	if err := pc.restCall(ctx, http.MethodGet, path, nil, nil, &resp); err != nil {
+		return cloudapitype.PolicyException{}, fmt.Errorf("getting policy exception: %w", err)
+	}
+	return resp, nil
+}
+
+// RemovePolicyException removes an active policy exception
+// (DELETE /api/orgs/{orgName}/policy/exceptions/{exceptionId}).
+func (pc *Client) RemovePolicyException(ctx context.Context, orgName, exceptionID string) error {
+	path := fmt.Sprintf("/api/orgs/%s/policy/exceptions/%s", url.PathEscape(orgName), url.PathEscape(exceptionID))
+	if err := pc.restCall(ctx, http.MethodDelete, path, nil, nil, nil); err != nil {
+		return fmt.Errorf("removing policy exception: %w", err)
+	}
+	return nil
+}
+
 // ListPolicyPacks lists all `PolicyPack` the organization has in the Pulumi service.
 func (pc *Client) ListPolicyPacks(ctx context.Context, orgName string, inContToken *string) (
 	apitype.ListPolicyPacksResponse, *string, error,
@@ -2200,6 +2370,7 @@ func (pc *Client) PublishPolicyPack(ctx context.Context, orgName string,
 			Tags:             policy.Tags,
 			RemediationSteps: policy.RemediationSteps,
 			URL:              policy.URL,
+			ID:               policy.ID,
 		}
 	}
 
@@ -2924,6 +3095,7 @@ type CreateNeoTaskOptions struct {
 	PermissionMode      NeoPermissionMode
 	PlanMode            bool
 	EnabledIntegrations *[]string
+	AgentDefinitionID   string
 }
 
 // CreateNeoTask creates a new Neo agent task via the Neo Tasks API. See
@@ -2950,6 +3122,7 @@ func (pc *Client) CreateNeoTask(
 		PermissionMode:      opts.PermissionMode,
 		PlanMode:            opts.PlanMode,
 		EnabledIntegrations: opts.EnabledIntegrations,
+		AgentDefinitionID:   opts.AgentDefinitionID,
 		Source:              NeoTaskSourceCLI,
 	}
 	// Only attach a stack entity when we actually have one — the backend rejects
@@ -3040,7 +3213,8 @@ func (pc *Client) GetNeoTaskEvents(
 	var lastEventID string
 	var continuationToken string
 	for {
-		path := fmt.Sprintf("/api/preview/agents/%s/tasks/%s/events?pageSize=1000", orgName, taskID)
+		path := fmt.Sprintf("/api/preview/agents/%s/tasks/%s/events?pageSize=1000",
+			url.PathEscape(orgName), url.PathEscape(taskID))
 		if continuationToken != "" {
 			path += "&continuationToken=" + url.QueryEscape(continuationToken)
 		}
@@ -3184,10 +3358,172 @@ func (pc *Client) PostNeoTaskUserEvent(
 	ctx, cancel := context.WithTimeout(ctx, NeoRequestTimeout)
 	defer cancel()
 
-	path := fmt.Sprintf("/api/preview/agents/%s/tasks/%s", orgName, taskID)
+	path := fmt.Sprintf("/api/preview/agents/%s/tasks/%s", url.PathEscape(orgName), url.PathEscape(taskID))
 	return pc.restCall(ctx, http.MethodPost, path, nil, struct {
 		Event any `json:"event"`
 	}{Event: body}, nil)
+}
+
+// ListAgentDefinitions lists an organization's agents (GET /api/preview/agents/{orgName}/definitions).
+func (pc *Client) ListAgentDefinitions(
+	ctx context.Context, orgName string,
+) (cloudapitype.ListAgentDefinitionsResponse, error) {
+	path := fmt.Sprintf("/api/preview/agents/%s/definitions", url.PathEscape(orgName))
+
+	var resp cloudapitype.ListAgentDefinitionsResponse
+	if err := pc.restCall(ctx, http.MethodGet, path, nil, nil, &resp); err != nil {
+		return resp, fmt.Errorf("listing agents: %w", err)
+	}
+	return resp, nil
+}
+
+// CreateAgentDefinition creates an agent (POST /api/preview/agents/{orgName}/definitions).
+func (pc *Client) CreateAgentDefinition(
+	ctx context.Context, orgName string, req cloudapitype.CreateAgentDefinitionRequest,
+) (cloudapitype.AgentDefinition, error) {
+	path := fmt.Sprintf("/api/preview/agents/%s/definitions", url.PathEscape(orgName))
+
+	var resp cloudapitype.AgentDefinition
+	if err := pc.restCall(ctx, http.MethodPost, path, nil, req, &resp); err != nil {
+		return cloudapitype.AgentDefinition{}, fmt.Errorf("creating agent: %w", err)
+	}
+	return resp, nil
+}
+
+// UpdateAgentDefinition replaces an agent's configuration
+// (PUT /api/preview/agents/{orgName}/definitions/{definitionID}).
+func (pc *Client) UpdateAgentDefinition(
+	ctx context.Context, orgName, definitionID string, req cloudapitype.CreateAgentDefinitionRequest,
+) (cloudapitype.AgentDefinition, error) {
+	path := fmt.Sprintf("/api/preview/agents/%s/definitions/%s",
+		url.PathEscape(orgName), url.PathEscape(definitionID))
+
+	var resp cloudapitype.AgentDefinition
+	if err := pc.restCall(ctx, http.MethodPut, path, nil, req, &resp); err != nil {
+		return cloudapitype.AgentDefinition{}, fmt.Errorf("updating agent: %w", err)
+	}
+	return resp, nil
+}
+
+// DeleteAgentDefinition deletes an agent (DELETE /api/preview/agents/{orgName}/definitions/{definitionID}).
+func (pc *Client) DeleteAgentDefinition(ctx context.Context, orgName, definitionID string) error {
+	path := fmt.Sprintf("/api/preview/agents/%s/definitions/%s",
+		url.PathEscape(orgName), url.PathEscape(definitionID))
+	if err := pc.restCall(ctx, http.MethodDelete, path, nil, nil, nil); err != nil {
+		return fmt.Errorf("removing agent: %w", err)
+	}
+	return nil
+}
+
+// ListAgentTasksOptions are the optional parameters of ListAgentTasks.
+type ListAgentTasksOptions struct {
+	// AgentDefinitionID lists only the tasks that ran as this agent.
+	AgentDefinitionID string
+	// ContinuationToken pages through results; pass the ContinuationToken returned by a previous response to fetch
+	// the next page.
+	ContinuationToken string
+	// PageSize is the number of tasks in a page. The service chooses it when it's 0.
+	PageSize int
+}
+
+// ListAgentTasks returns a single page of an organization's agent tasks
+// (GET /api/preview/agents/{orgName}/tasks).
+func (pc *Client) ListAgentTasks(
+	ctx context.Context, orgName string, opts ListAgentTasksOptions,
+) (cloudapitype.ListAgentTasksResponse, error) {
+	queryObj := struct {
+		AgentDefinitionID string `url:"agentDefinitionId,omitempty"`
+		ContinuationToken string `url:"continuationToken,omitempty"`
+		PageSize          int    `url:"pageSize,omitempty"`
+	}{
+		AgentDefinitionID: opts.AgentDefinitionID,
+		ContinuationToken: opts.ContinuationToken,
+		PageSize:          opts.PageSize,
+	}
+
+	var resp cloudapitype.ListAgentTasksResponse
+	path := fmt.Sprintf("/api/preview/agents/%s/tasks", url.PathEscape(orgName))
+	if err := pc.restCall(ctx, http.MethodGet, path, queryObj, nil, &resp); err != nil {
+		return resp, fmt.Errorf("listing agent tasks: %w", err)
+	}
+	return resp, nil
+}
+
+// GetAgentTask returns an agent task (GET /api/preview/agents/{orgName}/tasks/{taskID}).
+func (pc *Client) GetAgentTask(ctx context.Context, orgName, taskID string) (cloudapitype.AgentTask, error) {
+	path := fmt.Sprintf("/api/preview/agents/%s/tasks/%s", url.PathEscape(orgName), url.PathEscape(taskID))
+
+	var resp cloudapitype.AgentTask
+	if err := pc.restCall(ctx, http.MethodGet, path, nil, nil, &resp); err != nil {
+		return cloudapitype.AgentTask{}, fmt.Errorf("getting agent task: %w", err)
+	}
+	return resp, nil
+}
+
+// ListAgentAutomations returns a single page of an organization's agent automations
+// (GET /api/v2/agents/{orgName}/automations).
+func (pc *Client) ListAgentAutomations(
+	ctx context.Context, orgName, continuationToken string,
+) (cloudapitype.ListAgentAutomationsV2Response, error) {
+	queryObj := struct {
+		ContinuationToken string `url:"continuationToken,omitempty"`
+	}{ContinuationToken: continuationToken}
+
+	var resp cloudapitype.ListAgentAutomationsV2Response
+	path := fmt.Sprintf("/api/v2/agents/%s/automations", url.PathEscape(orgName))
+	if err := pc.restCall(ctx, http.MethodGet, path, queryObj, nil, &resp); err != nil {
+		return resp, fmt.Errorf("listing agent automations: %w", err)
+	}
+	return resp, nil
+}
+
+// GetAgentAutomation returns an agent automation (GET /api/v2/agents/{orgName}/automations/{automationID}).
+func (pc *Client) GetAgentAutomation(
+	ctx context.Context, orgName, automationID string,
+) (cloudapitype.AgentAutomationV2, error) {
+	path := fmt.Sprintf("/api/v2/agents/%s/automations/%s", url.PathEscape(orgName), url.PathEscape(automationID))
+
+	var resp cloudapitype.AgentAutomationV2
+	if err := pc.restCall(ctx, http.MethodGet, path, nil, nil, &resp); err != nil {
+		return cloudapitype.AgentAutomationV2{}, fmt.Errorf("getting agent automation: %w", err)
+	}
+	return resp, nil
+}
+
+// CreateAgentAutomation creates a scheduled or triggered agent automation
+// (POST /api/v2/agents/{orgName}/automations).
+func (pc *Client) CreateAgentAutomation(
+	ctx context.Context, orgName string, req cloudapitype.CreateAgentAutomationV2Request,
+) (cloudapitype.AgentAutomationV2, error) {
+	path := fmt.Sprintf("/api/v2/agents/%s/automations", url.PathEscape(orgName))
+
+	var resp cloudapitype.AgentAutomationV2
+	if err := pc.restCall(ctx, http.MethodPost, path, nil, req, &resp); err != nil {
+		return cloudapitype.AgentAutomationV2{}, fmt.Errorf("creating agent automation: %w", err)
+	}
+	return resp, nil
+}
+
+// UpdateAgentAutomation updates an agent automation (PATCH /api/v2/agents/{orgName}/automations/{automationID}).
+func (pc *Client) UpdateAgentAutomation(
+	ctx context.Context, orgName, automationID string, req cloudapitype.CreateAgentAutomationV2Request,
+) (cloudapitype.AgentAutomationV2, error) {
+	path := fmt.Sprintf("/api/v2/agents/%s/automations/%s", url.PathEscape(orgName), url.PathEscape(automationID))
+
+	var resp cloudapitype.AgentAutomationV2
+	if err := pc.restCall(ctx, http.MethodPatch, path, nil, req, &resp); err != nil {
+		return cloudapitype.AgentAutomationV2{}, fmt.Errorf("updating agent automation: %w", err)
+	}
+	return resp, nil
+}
+
+// DeleteAgentAutomation deletes an agent automation (DELETE /api/v2/agents/{orgName}/automations/{automationID}).
+func (pc *Client) DeleteAgentAutomation(ctx context.Context, orgName, automationID string) error {
+	path := fmt.Sprintf("/api/v2/agents/%s/automations/%s", url.PathEscape(orgName), url.PathEscape(automationID))
+	if err := pc.restCall(ctx, http.MethodDelete, path, nil, nil, nil); err != nil {
+		return fmt.Errorf("deleting agent automation: %w", err)
+	}
+	return nil
 }
 
 func (pc *Client) callCopilot(ctx context.Context, requestBody any) (string, error) {
@@ -3862,6 +4198,17 @@ func (pc *Client) GetOrgUsageSummary(
 	var resp apitype.OrgUsageSummaryResponse
 	if err := pc.restCall(ctx, "GET", path, &params, nil, &resp); err != nil {
 		return apitype.OrgUsageSummaryResponse{}, err
+	}
+	return resp, nil
+}
+
+// StartOrgTrial starts a trial subscription for an organization, wrapping the
+// StartOrganizationTrial endpoint.
+func (pc *Client) StartOrgTrial(ctx context.Context, org string) (cloudapitype.StartOrganizationTrialResponse, error) {
+	path := fmt.Sprintf("/api/orgs/%s/billing/subscription/trial", url.PathEscape(org))
+	var resp cloudapitype.StartOrganizationTrialResponse
+	if err := pc.restCall(ctx, "POST", path, nil, nil, &resp); err != nil {
+		return cloudapitype.StartOrganizationTrialResponse{}, err
 	}
 	return resp, nil
 }

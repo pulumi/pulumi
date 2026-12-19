@@ -1,0 +1,4 @@
+component: cli/new
+kind: fix
+body: Prompt before running local plugin executables declared in a template's Pulumi.yaml
+time: 2026-12-15T14:42:33.7244Z

@@ -123,6 +123,10 @@ type modContext struct {
 	extraSourceFiles []string
 	isConfig         bool
 
+	// typesFile is true while generating _inputs.py or outputs.py. These files import resources
+	// of their own module as modules, at the end of the file, to avoid a circular import.
+	typesFile bool
+
 	// Name overrides set in PackageInfo
 	modNameOverrides map[string]string // Optional overrides for Pulumi module names
 	compatibility    string            // Toggle compatibility mode for a specified target.
@@ -322,7 +326,12 @@ func (mod *modContext) enumType(enum *schema.EnumType) string {
 
 func (mod *modContext) resourceType(r *schema.ResourceType) string {
 	if r.Resource == nil || codegen.PkgEquals(r.Resource.PackageReference, mod.pkg) {
-		return mod.tokenToResource(r.Token)
+		name := mod.tokenToResource(r.Token)
+		if mod.typesFile && mod.isLocalResource(r) {
+			// importResourceType imports the module of this resource as `_<file>`.
+			return "_" + mod.resourceFileName(r) + "." + name
+		}
+		return name
 	}
 
 	// Is it a provider resource?
@@ -334,6 +343,13 @@ func (mod *modContext) resourceType(r *schema.ResourceType) string {
 	pkg := r.Resource.PackageReference
 	modName, name := mod.modNameAndName(pkg, r, false)
 	return fmt.Sprintf("%s.%s%s", PyPack(pkg.Namespace(), pkg.Name()), modName, name)
+}
+
+// isLocalResource returns true for a resource that this module imports from a relative path, as in
+// `from .widget import Widget`, and refers to by its bare class name.
+func (mod *modContext) isLocalResource(r *schema.ResourceType) bool {
+	return (r.Resource == nil || codegen.PkgEquals(r.Resource.PackageReference, mod.pkg)) &&
+		!strings.Contains(mod.tokenToResource(r.Token), ".")
 }
 
 func (mod *modContext) tokenToResource(tok string) string {
@@ -1041,18 +1057,10 @@ func (mod *modContext) importResourceType(r *schema.ResourceType) string {
 	if mod.mod == modName || modName == "" {
 		// We want a relative import if we're in the same module: from .some_member import SomeMember
 		importPath := mod.getRelImportFromRoot(modName)
+		name := mod.resourceFileName(r)
 
-		name := PyName(tokenToName(r.Token))
-		if mod.compatibility == kubernetes20 {
-			// To maintain backward compatibility for kubernetes, the file names
-			// need to be CamelCase instead of the standard snake_case.
-			name = tokenToName(r.Token)
-		}
-		if r.Resource != nil && r.Resource.IsProvider {
-			name = "provider"
-		}
-		if mod.conflictsWithChildModule(name) {
-			name = name + "_"
+		if mod.typesFile {
+			return fmt.Sprintf("from %s import %[2]s as _%[2]s", importPath, name)
 		}
 
 		if strings.HasSuffix(importPath, ".") {
@@ -1068,6 +1076,23 @@ func (mod *modContext) importResourceType(r *schema.ResourceType) string {
 
 	components := strings.Split(modName, "/")
 	return fmt.Sprintf("from %s import %[2]s as _%[2]s", mod.getRelImportFromRoot(""), components[0])
+}
+
+// resourceFileName returns the name of the file that defines a resource of this package.
+func (mod *modContext) resourceFileName(r *schema.ResourceType) string {
+	name := PyName(tokenToName(r.Token))
+	if mod.compatibility == kubernetes20 {
+		// To maintain backward compatibility for kubernetes, the file names
+		// need to be CamelCase instead of the standard snake_case.
+		name = tokenToName(r.Token)
+	}
+	if r.Resource != nil && r.Resource.IsProvider {
+		name = "provider"
+	}
+	if mod.conflictsWithChildModule(name) {
+		name = name + "_"
+	}
+	return name
 }
 
 // genConfig emits all config variables in the given module, returning the resulting file.
@@ -1197,6 +1222,9 @@ func allTypesAreOverlays(types []*schema.ObjectType) bool {
 }
 
 func (mod *modContext) genTypes(dir string, fs codegen.Fs) error {
+	mod.typesFile = true
+	defer func() { mod.typesFile = false }()
+
 	genTypes := func(file string, input bool) error {
 		w := &bytes.Buffer{}
 
@@ -1206,6 +1234,8 @@ func (mod *modContext) genTypes(dir string, fs codegen.Fs) error {
 		}
 
 		imports := newImports()
+		// Resource modules of this module import this file, so these imports go at the end of the file.
+		resourceImports := newImports()
 		var emitted [][]*schema.Property
 		for _, t := range mod.types {
 			if t.IsOverlay {
@@ -1214,6 +1244,11 @@ func (mod *modContext) genTypes(dir string, fs codegen.Fs) error {
 			}
 			if (input && mod.details(t).inputType) || (!input && mod.details(t).outputType) {
 				emitted = append(emitted, t.Properties)
+				codegen.VisitTypeClosure(t.Properties, func(t schema.Type) {
+					if r, ok := t.(*schema.ResourceType); ok && mod.isLocalResource(r) {
+						resourceImports.addResource(mod, r)
+					}
+				})
 			}
 
 			if input && mod.details(t).inputType {
@@ -1238,6 +1273,7 @@ func (mod *modContext) genTypes(dir string, fs codegen.Fs) error {
 		for _, e := range mod.enums {
 			imports.addEnum(mod, e)
 		}
+		imports.Set = imports.Difference(resourceImports.Set)
 
 		mod.genHeader(w, true /*needsSDK*/, imports, literalTyping(emitted...))
 
@@ -1277,6 +1313,9 @@ func (mod *modContext) genTypes(dir string, fs codegen.Fs) error {
 				}
 				hasTypes = true
 			}
+		}
+		for _, imp := range resourceImports.strings() {
+			fmt.Fprintf(w, "%s\n", imp)
 		}
 		if hasTypes {
 			fs.Add(path.Join(dir, file), w.Bytes())
@@ -2437,6 +2476,13 @@ func (mod *modContext) collectImportsForResource(properties []*schema.Property, 
 	})
 }
 
+// pyStringLiteral returns s as a single-quoted Python string literal.
+func pyStringLiteral(s string) string {
+	q := strconv.Quote(s)
+	q = strings.ReplaceAll(q[1:len(q)-1], `\"`, `"`)
+	return "'" + strings.ReplaceAll(q, "'", `\'`) + "'"
+}
+
 func sanitizePackageDescription(description string) string {
 	lines := strings.SplitN(description, "\n", 2)
 	if len(lines) > 0 {
@@ -2518,17 +2564,17 @@ func genPackageMetadata(
 	fmt.Fprintf(w, "        with open('README.md', encoding='utf-8') as f:\n")
 	fmt.Fprintf(w, "            return f.read()\n")
 	fmt.Fprintf(w, "    except FileNotFoundError:\n")
-	fmt.Fprintf(w, "        return \"%s Pulumi Package - Development Version\"\n", pkg.Name)
+	fmt.Fprintf(w, "        return %q\n", pkg.Name+" Pulumi Package - Development Version")
 	fmt.Fprintf(w, "\n\n")
 
 	// Finally, the actual setup part.
-	fmt.Fprintf(w, "setup(name='%s',\n", pyPkgName)
+	fmt.Fprintf(w, "setup(name=%s,\n", pyStringLiteral(pyPkgName))
 	// Supply a default Python version if the schema does not provide one.
 	pythonVersion := defaultMinPythonVersion
 	if minPythonVersion, err := minimumPythonVersion(info); err == nil {
 		pythonVersion = minPythonVersion
 	}
-	fmt.Fprintf(w, "      python_requires='%s',\n", pythonVersion)
+	fmt.Fprintf(w, "      python_requires=%s,\n", pyStringLiteral(pythonVersion))
 	fmt.Fprintf(w, "      version=VERSION,\n")
 	if pkg.Description != "" {
 		fmt.Fprintf(w, "      description=%q,\n", sanitizePackageDescription(pkg.Description))
@@ -2536,33 +2582,26 @@ func genPackageMetadata(
 	fmt.Fprintf(w, "      long_description=readme(),\n")
 	fmt.Fprintf(w, "      long_description_content_type='text/markdown',\n")
 	if pkg.Keywords != nil {
-		fmt.Fprintf(w, "      keywords='")
-		for i, kw := range pkg.Keywords {
-			if i > 0 {
-				fmt.Fprint(w, " ")
-			}
-			fmt.Fprint(w, kw)
-		}
-		fmt.Fprintf(w, "',\n")
+		fmt.Fprintf(w, "      keywords=%s,\n", pyStringLiteral(strings.Join(pkg.Keywords, " ")))
 	}
 	urls := mapURLs(pkg)
 
 	if homepage, ok := urls["Homepage"]; ok {
-		fmt.Fprintf(w, "      url='%s',\n", homepage)
+		fmt.Fprintf(w, "      url=%s,\n", pyStringLiteral(homepage))
 	}
 	if repo, ok := urls["Repository"]; ok {
 		fmt.Fprintf(w, "      project_urls={\n")
-		fmt.Fprintf(w, "          'Repository': '%s'\n", repo)
+		fmt.Fprintf(w, "          'Repository': %s\n", pyStringLiteral(repo))
 		fmt.Fprintf(w, "      },\n")
 	}
 	if pkg.License != "" {
-		fmt.Fprintf(w, "      license='%s',\n", pkg.License)
+		fmt.Fprintf(w, "      license=%s,\n", pyStringLiteral(pkg.License))
 	}
 	fmt.Fprintf(w, "      packages=find_packages(),\n")
 
 	// Publish type metadata: PEP 561
 	fmt.Fprintf(w, "      package_data={\n")
-	fmt.Fprintf(w, "          '%s': [\n", pyPkgName)
+	fmt.Fprintf(w, "          %s: [\n", pyStringLiteral(pyPkgName))
 	fmt.Fprintf(w, "              'py.typed',\n")
 	fmt.Fprintf(w, "              'pulumi-plugin.json',\n")
 
@@ -2581,8 +2620,7 @@ func genPackageMetadata(
 	// and break each element apart with a comman and a newline.
 	depStrings := slice.Prealloc[string](len(deps))
 	for _, dep := range deps {
-		concat := fmt.Sprintf("'%s%s'", dep[0], dep[1])
-		depStrings = append(depStrings, concat)
+		depStrings = append(depStrings, pyStringLiteral(dep[0]+dep[1]))
 	}
 	allDeps := strings.Join(depStrings, ",\n          ")
 	// Lastly, write the deps to the buffer.
@@ -2666,6 +2704,9 @@ func (mod *modContext) genInitDocstring(w io.Writer, res *schema.Resource, resou
 // selfRef is set, refs within the same scope are returned unqualified.
 func (mod *modContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef) (string, bool) {
 	return func(ref schema.DocRef) (string, bool) {
+		if ref.Type == nil && ref.Function == nil {
+			return "", false
+		}
 		var base string
 		switch ref.Kind {
 		case schema.DocRefKindResource, schema.DocRefKindResourceProperty:
@@ -2675,13 +2716,22 @@ func (mod *modContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef)
 		case schema.DocRefKindFunction:
 			base = PyName(tokenToName(ref.Function.Token))
 		case schema.DocRefKindFunctionInputProperty:
-			base = cgstrings.UppercaseFirst(PyName(tokenToName(ref.Function.Token))) + "Args"
+			// Function inputs are keyword arguments, there is no args class.
+			base = PyName(tokenToName(ref.Function.Token))
 		case schema.DocRefKindFunctionOutputProperty:
-			base = cgstrings.UppercaseFirst(PyName(tokenToName(ref.Function.Token))) + "Result"
+			// The result class is named from the outputs type token, like genFunction does.
+			if returnType, ok := ref.Function.ReturnType.(*schema.ObjectType); ok {
+				base, _ = awaitableTypeNames(returnType.Token)
+			}
 		case schema.DocRefKindType, schema.DocRefKindTypeProperty:
 			switch t := ref.Type.(type) {
 			case *schema.ObjectType:
-				base = tokenToName(t.Token) + "Args"
+				// Prefer the input class. An output-only type has no input class.
+				if !mod.details(t.InputShape).inputType && mod.details(t).outputType {
+					base = mod.unqualifiedObjectTypeName(t, false)
+				} else {
+					base = mod.unqualifiedObjectTypeName(t.InputShape, true)
+				}
 			case *schema.EnumType:
 				base = tokenToName(t.Token)
 			}
@@ -2713,6 +2763,10 @@ func (mod *modContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef)
 			return property, true
 		}
 
+		if ref.Kind == schema.DocRefKindFunctionInputProperty {
+			return fmt.Sprintf("%s(%s=...)", base, property), true
+		}
+
 		return fmt.Sprintf("%s.%s", base, property), true
 	}
 }
@@ -2724,9 +2778,9 @@ func (mod *modContext) genComment(comment string, selfRef schema.DocRef, filterE
 	if filterExamples {
 		comment = codegen.FilterExamples(comment, "python")
 	}
-	comment, err := mod.pkg.InterpretPulumiRefs(comment, mod.docRefResolver(selfRef))
-	if err != nil {
-		return "", fmt.Errorf("error interpreting Pulumi references in comment %q: %w", comment, err)
+	comment, diags := mod.pkg.InterpretPulumiRefsWithDiagnostics(comment, mod.docRefResolver(selfRef))
+	if diags.HasErrors() {
+		return "", fmt.Errorf("error interpreting Pulumi references in comment %q: %w", comment, diags)
 	}
 
 	return comment, nil
@@ -3716,9 +3770,7 @@ func genPyprojectTOML(tool string,
 		schema.Project.Description = &description
 	}
 	if pkg.License != "" {
-		schema.Project.License = &License{
-			Text: pkg.License,
-		}
+		schema.Project.License = pkg.License
 	}
 
 	// • Next, we set the version field.
@@ -3743,7 +3795,7 @@ func genPyprojectTOML(tool string,
 	// Populate build extensions as follows:
 	//
 	// [build-system]
-	// requires = ["setuptools>=61.0"]
+	// requires = ["setuptools>=77.0"]
 	// build-backend = "setuptools.build_meta"
 	// [tool.setuptools.package-data]
 	// pulumi_kubernetes = ["py.typed", "pulumi-plugin.json"]
@@ -3752,7 +3804,7 @@ func genPyprojectTOML(tool string,
 	// including the required files `py.typed` and `pulumi-plugin.json` in the distro.
 
 	schema.BuildSystem = &BuildSystem{
-		Requires:     []string{"setuptools>=61.0"},
+		Requires:     []string{"setuptools>=77.0"},
 		BuildBackend: "setuptools.build_meta",
 	}
 

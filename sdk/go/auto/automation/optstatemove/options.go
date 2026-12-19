@@ -36,6 +36,10 @@ type Options struct {
 	Dest string
 	// Disable integrity checking of checkpoint files
 	DisableIntegrityChecking bool
+	// Specify a resource URN to leave in the source stack. Multiple resources can be specified using --exclude urn1 --exclude urn2. Wildcards (*, **) are also supported
+	Exclude []string
+	// Use the existing provider in the destination stack for moved resources, even if its inputs differ from the provider in the source stack
+	Force bool
 	// Show fully-qualified stack names
 	FullyQualifyStackNames bool
 	// Include all the parents of the moved resources as well
@@ -48,10 +52,14 @@ type Options struct {
 	Memprofilerate int
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
+	// URN of a resource in the destination stack to parent moved resources under. Mutually exclusive with --include-parents
+	Parent string
 	// Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
 	Profiling string
 	// The name of the stack to move resources from
 	Source string
+	// Append the move to the given `file` instead of performing it. Use 'pulumi state apply' to perform all staged operations
+	Stage string
 	// Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
 	Tracing string
 	// Include the tracing header with the given contents.
@@ -98,6 +106,20 @@ func DisableIntegrityChecking(v bool) Option {
 	}
 }
 
+// Exclude returns an Option that sets Exclude.
+func Exclude(v []string) Option {
+	return func(o *Options) {
+		o.Exclude = v
+	}
+}
+
+// Force returns an Option that sets Force.
+func Force(v bool) Option {
+	return func(o *Options) {
+		o.Force = v
+	}
+}
+
 // FullyQualifyStackNames returns an Option that sets FullyQualifyStackNames.
 func FullyQualifyStackNames(v bool) Option {
 	return func(o *Options) {
@@ -140,6 +162,13 @@ func OtelTraces(v string) Option {
 	}
 }
 
+// Parent returns an Option that sets Parent.
+func Parent(v string) Option {
+	return func(o *Options) {
+		o.Parent = v
+	}
+}
+
 // Profiling returns an Option that sets Profiling.
 func Profiling(v string) Option {
 	return func(o *Options) {
@@ -151,6 +180,13 @@ func Profiling(v string) Option {
 func Source(v string) Option {
 	return func(o *Options) {
 		o.Source = v
+	}
+}
+
+// Stage returns an Option that sets Stage.
+func Stage(v string) Option {
+	return func(o *Options) {
+		o.Stage = v
 	}
 }
 

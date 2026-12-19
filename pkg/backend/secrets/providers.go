@@ -49,7 +49,7 @@ func (s secretsProvider) OfType(ctx context.Context, ty string, state json.RawMe
 	var err error
 	switch ty {
 	case passphrase.Type:
-		sm, err = passphrase.NewPromptingPassphraseSecretsManagerFromState(state)
+		sm, err = passphrase.NewPromptingPassphraseSecretsManagerFromState(ctx, state)
 	case service.Type:
 		sm, err = service.NewServiceSecretsManagerFromState(ctx, state, s.clientForURL)
 	case cloud.Type:
@@ -129,7 +129,7 @@ func (s NamedStackProvider) OfType(ctx context.Context, ty string, state json.Ra
 	var err error
 	switch ty {
 	case passphrase.Type:
-		sm, err = passphrase.NewStackPromptingPassphraseSecretsManagerFromState(state, s.StackName)
+		sm, err = passphrase.NewStackPromptingPassphraseSecretsManagerFromState(ctx, state, s.StackName)
 	case service.Type:
 		sm, err = service.NewServiceSecretsManagerFromState(ctx, state, s.clientForURL)
 	case cloud.Type:

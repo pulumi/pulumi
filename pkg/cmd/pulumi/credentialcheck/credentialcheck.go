@@ -73,17 +73,22 @@ func Check(
 	if err != nil {
 		return info, fmt.Errorf("reading %s configuration: %w", info.Pkg, err)
 	}
-	return info, probe(ctx, info, prov, news)
+	var stackName string
+	if target != nil {
+		stackName = target.QualifiedStackName.String()
+	}
+	return info, probe(ctx, info, prov, news, stackName)
 }
 
 // probe calls the cloud provider's CheckConfig and then Configure, which is where providers
 // validate credentials and initialise their clients.
-func probe(ctx context.Context, info Info, prov plugin.Provider, news property.Map) error {
+func probe(ctx context.Context, info Info, prov plugin.Provider, news property.Map, stackName string) error {
 	urn := resource.NewURN("dev", "default", "", tokens.Type("pulumi:providers:"+info.Pkg), "default")
 
 	resp, err := prov.CheckConfig(ctx, plugin.CheckConfigRequest{URN: urn, News: news})
 	if err == nil && len(resp.Failures) == 0 {
 		err = configureProvider(ctx, prov, urn, resp.Properties)
+		err = plugin.ConfigureError(err, stackName)
 	}
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -108,6 +113,11 @@ func probe(ctx context.Context, info Info, prov plugin.Provider, news property.M
 			reason = string(f.Property) + ": " + reason
 		}
 		p.details = append(p.details, reason)
+		for i, r := range f.Remediations {
+			if p.remediation == nil && len(r.Command) > 0 && r.Command[0] != "" {
+				p.remediation = &f.Remediations[i]
+			}
+		}
 	}
 	return p
 }
@@ -115,9 +125,16 @@ func probe(ctx context.Context, info Info, prov plugin.Provider, news property.M
 // Problem is the error [Check] reports when a provider rejects the configuration or cannot validate
 // the user's credentials.
 type Problem struct {
-	info     Info
-	headline string
-	details  []string
+	info        Info
+	headline    string
+	details     []string
+	remediation *plugin.CommandRemediation
+}
+
+// Remediation returns the first command the provider suggests to resolve the problem, or nil. A
+// remediation it returns always names a program to run.
+func (p *Problem) Remediation() *plugin.CommandRemediation {
+	return p.remediation
 }
 
 func (p *Problem) Error() string {

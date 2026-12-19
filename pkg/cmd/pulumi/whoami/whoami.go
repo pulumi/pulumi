@@ -62,8 +62,12 @@ func NewWhoAmICmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) *cobra.Co
 			"\n" +
 			"Displays the username of the currently logged in user.\n" +
 			"\n" +
-			"When the current token is a Pulumi Cloud team token or an organization token, " +
-			"the command will return the name of the organization with which the token is associated.",
+			"When the current token is a Pulumi Cloud organization token, " +
+			"the command returns the name of the organization with which the token is associated. " +
+			"When it is a team token, the command returns the login of the team's service principal, " +
+			"in the form team-account:<team-id>. " +
+			"When it is a service principal token, the command returns the login of the service principal, " +
+			"in the form service-principal:<id>. Use --verbose to show the token type and its organization.",
 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -152,17 +156,10 @@ func renderWhoAmIText(
 	fmt.Fprintf(w, "User: %s\n", name)
 	fmt.Fprintf(w, "Organizations: %s\n", strings.Join(orgs, ", "))
 	fmt.Fprintf(w, "Backend URL: %s\n", b.URL())
+	fmt.Fprintf(w, "Token type: %s\n", tokenInfo.TypeDescription())
 	if tokenInfo == nil {
-		fmt.Fprintf(w, "Token type: personal\n")
 		return nil
 	}
-	tokenType := "unknown"
-	if tokenInfo.Team != "" {
-		tokenType = "team: " + tokenInfo.Team
-	} else if tokenInfo.Organization != "" {
-		tokenType = "organization: " + tokenInfo.Organization
-	}
-	fmt.Fprintf(w, "Token type: %s\n", tokenType)
 	fmt.Fprintf(w, "Token name: %s\n", tokenInfo.Name)
 	return nil
 }

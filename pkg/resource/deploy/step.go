@@ -499,8 +499,14 @@ func (s *CreateStep) Apply() (resource.Status, StepCompleteFunc, error) {
 			outs = resource.ToResourcePropertyMap(resp.Properties)
 			refreshBeforeUpdate = resp.RefreshBeforeUpdate
 
-			if err == nil && !s.deployment.opts.DryRun && id == "" {
-				return resourceStatus, nil, errors.New("provider did not return an ID from Create")
+			if !s.deployment.opts.DryRun && id == "" {
+				// A custom resource without an ID can't be committed; the engine leaves its pending create
+				// open instead.
+				missingID := errors.New("provider did not return an ID from Create, so it is unknown whether " +
+					"the resource was created. It has been recorded as a pending create: run `pulumi refresh` " +
+					"to import it if it exists in the cloud provider, or to clear it if it does not")
+				// err is nil on success, and errors.Join drops a nil error.
+				return resource.StatusPartialFailure, nil, errors.Join(err, missingID)
 			}
 		}
 	}
@@ -1468,26 +1474,16 @@ func (s *ReadStep) Apply() (resource.Status, StepCompleteFunc, error) {
 			return resource.StatusOK, nil, err
 		}
 
-		var state property.Map
-		typ := string(urn.Type())
-		if strings.HasPrefix(typ, "pulumi-nodejs:dynamic") || strings.HasPrefix(typ, "pulumi-python:dynamic") {
-			state = resource.FromResourcePropertyMap(s.new.Inputs)
-		}
-
+		// Technically the only data we have at this point is "inputs", but we've been passing that as "state" to
+		// providers since forever and it would probably break things to stop sending that now. Thus this strange double
+		// send of inputs as both "inputs" and "state". Something to break to tidy up in V4.
 		result, err := prov.Read(context.TODO(), plugin.ReadRequest{
-			URN:    urn,
-			Name:   urn.Name(),
-			Type:   urn.Type(),
-			ID:     id,
-			Inputs: resource.FromResourcePropertyMap(s.new.Inputs),
-			// N.B. We used to send "inputs" as "state" only, but since 2019 have been filling in both Inputs and State.
-			// This was a back-compat to deal with providers that were only looking at "state" (because originally there
-			// was no "inputs" field). Enough time has passed that we can assume providers have updated to looking at
-			// "inputs" now. This allows providers to tell the difference between a read/import and a refresh because
-			// only refresh will send non-nil state. Caveat that dynamic providers may still expect state to be non-nil,
-			// they were only updated in https://github.com/pulumi/pulumi/pull/24977 October 2026. So for those we
-			// special case and keep sending inputs in state, eventually we can clean that up as well.
-			State:                 state,
+			URN:                   urn,
+			Name:                  urn.Name(),
+			Type:                  urn.Type(),
+			ID:                    id,
+			Inputs:                resource.FromResourcePropertyMap(s.new.Inputs),
+			State:                 resource.FromResourcePropertyMap(s.new.Inputs),
 			Timeout:               s.new.CustomTimeouts.Read,
 			ResourceStatusAddress: resourceStatusAddress,
 			ResourceStatusToken:   resourceStatusToken,
@@ -1896,11 +1892,15 @@ func (s *RefreshStep) Apply() (resource.Status, StepCompleteFunc, error) {
 }
 
 func (s *RefreshStep) Fail() {
-	// Nothing to do here.
+	if s.cts != nil {
+		s.cts.Reject(fmt.Errorf("refresh of %s failed", s.URN()))
+	}
 }
 
 func (s *RefreshStep) Skip() {
-	// Nothing to do here.
+	if s.cts != nil {
+		s.cts.MustFulfill(s.old)
+	}
 }
 
 // ExtensionParameterizeStep is an internal step that applies an extension

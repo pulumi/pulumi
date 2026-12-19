@@ -48,14 +48,12 @@ type Options struct {
 	Org string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
-	// Output format. Supported values are: default, json, yaml and csv
-	Output string
 	// Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
 	Profiling string
 	// A Pulumi Query to send to Pulumi Cloud for resource search.May be formatted as a single query, or multiple:
 	// -q "type:aws:s3/bucketv2:BucketV2 modified:>=2023-09-01"
 	// -q "type:aws:s3/bucketv2:BucketV2" -q "modified:>=2023-09-01"
-	// See https://www.pulumi.com/docs/pulumi-cloud/insights/search/#query-syntax for syntax reference.
+	// See https://www.pulumi.com/docs/discovery-governance/guides/search-resources/#query-syntax for syntax reference.
 	Query []string
 	// Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
 	Tracing string
@@ -144,13 +142,6 @@ func Org(v string) Option {
 func OtelTraces(v string) Option {
 	return func(o *Options) {
 		o.OtelTraces = v
-	}
-}
-
-// Output returns an Option that sets Output.
-func Output(v string) Option {
-	return func(o *Options) {
-		o.Output = v
 	}
 }
 

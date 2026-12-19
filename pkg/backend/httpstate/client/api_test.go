@@ -197,6 +197,9 @@ func TestUserAgentExtras(t *testing.T) {
 
 	SetUserAgentCommand("weird (cmd; with) bits")
 	assert.Contains(t, UserAgent(), "; cmd=weird-cmd-with-bits;")
+
+	SetUserAgentAIAgent("a\r\nX-Evil: 1\x00caf\u00e9")
+	assert.Contains(t, UserAgent(), "; agent=aX-Evil:-1caf)")
 }
 
 func TestPulumiAPICall_401_LoginRequired(t *testing.T) {
@@ -399,7 +402,7 @@ func TestCall_RefreshOn401(t *testing.T) {
 
 		err := rest.Call(t.Context(), sink,
 			"https://api.example.com", "GET", "/api/test", nil, nil, nil, tok, httpCallOptions{})
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		var loginErr backenderr.LoginRequiredError
 		assert.ErrorAs(t, err, &loginErr)
 		assert.Equal(t, int32(1), calls.Load(), "no retry when the refresh attempt fails")
@@ -420,7 +423,7 @@ func TestCall_RefreshOn401(t *testing.T) {
 		err := rest.Call(t.Context(), sink,
 			"https://api.example.com", "GET", "/api/test", nil, nil, nil,
 			apiAccessToken("plain"), httpCallOptions{})
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		var loginErr backenderr.LoginRequiredError
 		assert.ErrorAs(t, err, &loginErr)
 		assert.Equal(t, int32(1), calls.Load())
@@ -451,7 +454,7 @@ func TestCall_RefreshOn401(t *testing.T) {
 
 		err := rest.Call(t.Context(), sink,
 			"https://api.example.com", "GET", "/api/test", nil, nil, nil, tok, httpCallOptions{})
-		require.Error(t, err)
+		require.Error(t, err) //nolint:forbidigo // pre-existing
 		var loginErr backenderr.LoginRequiredError
 		assert.ErrorAs(t, err, &loginErr)
 		assert.Equal(t, int32(2), calls.Load(), "retry once, then surface")

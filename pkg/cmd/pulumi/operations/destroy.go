@@ -34,6 +34,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/config"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/deployment"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/hints"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/metadata"
 	cmdStack "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/stack"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
@@ -42,6 +43,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
@@ -49,7 +51,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
-func NewDestroyCmd() *cobra.Command {
+func NewDestroyCmd(hm *hints.Manager) *cobra.Command {
 	var runProgram bool
 	var skipConfigValidation bool
 	var debug bool
@@ -350,6 +352,7 @@ func NewDestroyCmd() *cobra.Command {
 			}
 			opts.Engine = engine.UpdateOptions{
 				CloudCredentialEnv:        cloudCredentialEnv,
+				HintRecorder:              hm.RecordProviderHint,
 				ParallelDiff:              env.ParallelDiff.Value(),
 				Parallel:                  parallel,
 				Debug:                     debug,
@@ -368,6 +371,12 @@ func NewDestroyCmd() *cobra.Command {
 				IgnoreProtect:             ignoreProtect,
 				DestroyProgram:            runProgram,
 				SkipPluginPreInstall:      skipPluginPreInstall,
+			}
+
+			if remove && len(targetUrns) == 0 && protectedCount == 0 {
+				if warning := cmdStack.ManagedEnvironmentRemovalWarning(s, len(excludeUrns) > 0); warning != "" {
+					cmdutil.Diag().Warningf(diag.RawMessage("", warning))
+				}
 			}
 
 			_, destroyErr := backend.DestroyStack(ctx, s, backend.UpdateOperation{
@@ -402,7 +411,7 @@ func NewDestroyCmd() *cobra.Command {
 							return detectErr
 						} else if !jsonDisplay && output != "json" {
 							fmt.Fprintf(out, "The resources in the stack have been deleted, and the history and "+
-								"configuration removed.\n")
+								"configuration removed.%s\n", cmdStack.ManagedEnvironmentDeletionNotice(s))
 						}
 					}
 				}

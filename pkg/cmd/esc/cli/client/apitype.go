@@ -20,31 +20,33 @@ import (
 	"strings"
 	"time"
 
+	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
 )
 
-type EnvironmentDiagnosticSeverity string
-
 const (
-	DiagError   EnvironmentDiagnosticSeverity = "error"
-	DiagWarning EnvironmentDiagnosticSeverity = "warning"
+	DiagError   = "error"
+	DiagWarning = "warning"
 )
 
-type EnvironmentDiagnostic struct {
-	Range    *esc.Range                    `json:"range,omitempty"`
-	Summary  string                        `json:"summary,omitempty"`
-	Detail   string                        `json:"detail,omitempty"`
-	Severity EnvironmentDiagnosticSeverity `json:"severity,omitempty"`
-}
+type EnvironmentDiagnostic = cloudapitype.EnvironmentDiagnostic
 
-func (d EnvironmentDiagnostic) IsError() bool {
-	// Empty severity means error for backward compatibility.
-	return d.Severity == DiagError || d.Severity == ""
+// DiagnosticRange returns the source range of the given diagnostic, or nil if it has none.
+func DiagnosticRange(d EnvironmentDiagnostic) *esc.Range {
+	if d.Range == nil {
+		return nil
+	}
+	return &esc.Range{
+		Environment: d.Range.Environment,
+		Begin:       esc.Pos(d.Range.Begin),
+		End:         esc.Pos(d.Range.End),
+	}
 }
 
 func DiagnosticsHaveErrors(diags []EnvironmentDiagnostic) bool {
 	for _, d := range diags {
-		if d.IsError() {
+		// Empty severity means error for backward compatibility.
+		if d.Severity == DiagError || d.Severity == "" {
 			return true
 		}
 	}
@@ -117,10 +119,25 @@ func (err EnvironmentDiagnosticError) Error() string {
 	return diagsErrorString(err.Diagnostics)
 }
 
+// DiagnosticLocation returns the "environment:line:column: " prefix of a diagnostic at the given position. A zero
+// line means that only the environment is known.
+func DiagnosticLocation(environment string, line, column int) string {
+	if line == 0 {
+		return environment + ": "
+	}
+	return fmt.Sprintf("%v:%v:%v: ", environment, line, column)
+}
+
 func diagsErrorString(envDiags []EnvironmentDiagnostic) string {
 	var diags strings.Builder
 	for _, d := range envDiags {
+		if d.Range != nil {
+			diags.WriteString(DiagnosticLocation(d.Range.Environment, d.Range.Begin.Line, d.Range.Begin.Column))
+		}
 		fmt.Fprintf(&diags, "%v\n", d.Summary)
+		if d.Path != "" {
+			fmt.Fprintf(&diags, "    at %v\n", d.Path)
+		}
 	}
 	return diags.String()
 }
@@ -359,6 +376,11 @@ type EnvironmentOpenRequestChangeRequest struct {
 	ETag                 string `json:"etag"`
 }
 
+type EnvironmentOpenRequest struct {
+	GrantExpirationSeconds int `json:"grantExpirationSeconds"`
+	AccessDurationSeconds  int `json:"accessDurationSeconds"`
+}
+
 type RetractEnvironmentRevisionRequest struct {
 	Replacement *int   `json:"replacement,omitempty"`
 	Reason      string `json:"reason,omitempty"`
@@ -370,6 +392,17 @@ type GetDefaultOrganizationResponse struct {
 	// Returns the organization name.
 	// Can be an empty string, if the user is a member of no organizations
 	Organization string `json:"gitHubLogin"`
+}
+
+type EnvironmentMetadata struct {
+	ID           string   `json:"id"`
+	GatedActions []string `json:"gatedActions,omitempty"`
+	// ActiveChangeRequest is the caller's open draft, which blocks them from creating another.
+	ActiveChangeRequest *ChangeRequestRef `json:"activeChangeRequest,omitempty"`
+}
+
+type ChangeRequestRef struct {
+	ChangeRequestID string `json:"changeRequestId"`
 }
 
 type EnvironmentSettings struct {

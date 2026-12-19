@@ -167,6 +167,11 @@ type Backend interface {
 	// user. Returns an empty string if there is no default org configured.
 	GetDefaultOrg(ctx context.Context) (string, error)
 
+	// GetCurrentUserOrg returns the organization the current credentials act in, for use where an organization is
+	// needed and none was given or configured: the default organization for team and service principal tokens,
+	// whose logins are not organization names, and otherwise the current user's name.
+	GetCurrentUserOrg(ctx context.Context) (string, error)
+
 	// ParseStackReference takes a string representation and parses it to a reference which may be used for other
 	// methods in this backend.
 	ParseStackReference(s string) (StackReference, error)
@@ -318,6 +323,9 @@ type ManagedEnvironmentEvaluation struct {
 	Environment *esc.Environment
 	// BaseRevision is the published revision the local definition was compared with.
 	BaseRevision int
+	// PublishedDefinition is the definition of BaseRevision as the service returned it, which the CLI diffs the local
+	// definition against. Always set.
+	PublishedDefinition []byte
 	// ChangeRequestID is set when the definition differs from BaseRevision.
 	ChangeRequestID string
 	// DraftRevision is the change request revision that was evaluated. The update applies exactly this revision and
@@ -395,6 +403,10 @@ type StackConfiguration struct {
 	// ManagedEnvironment is the revision or draft of the stack's managed ESC environment that Environment came from;
 	// nil for unmanaged stacks.
 	ManagedEnvironment *apitype.UpdateProgramEnvironment
+	// ManagedEnvironmentNotice is text with colorization tags that every engine operation on the stack, previews
+	// included, sends as a stdout event before the engine runs. It is empty unless ManagedEnvironment.ChangeRequestID
+	// is set.
+	ManagedEnvironmentNotice string
 }
 
 // LatestConfiguration holds the configuration retrieved from the most recent deployment.
