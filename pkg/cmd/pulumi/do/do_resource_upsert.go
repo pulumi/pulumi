@@ -319,11 +319,16 @@ func (pc *packageCommand) runStatefulSnippetUpdate(cmd *cobra.Command, args stat
 	}
 	if result != nil && !pc.dryrun && len(result.SnippetUUIDs) > 0 {
 		verb := "Created"
+		action := "created"
 		if existed {
 			verb = "Updated"
+			action = "updated"
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "%s %s (snippet %s)\n",
-			verb, args.name, result.SnippetUUIDs[len(result.SnippetUUIDs)-1])
+		snippetUUID := result.SnippetUUIDs[len(result.SnippetUUIDs)-1]
+		if pc.jsonOut {
+			return writeStatefulJSONResult(cmd, args.name, action, snippetUUID)
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "%s %s (snippet %s)\n", verb, args.name, snippetUUID)
 	}
 	return nil
 }
@@ -418,7 +423,11 @@ func (pc *packageCommand) runStatefulSnippetPatch(
 		return err
 	}
 	if result != nil && !pc.dryrun && len(result.SnippetUUIDs) > 0 {
-		fmt.Fprintf(cmd.OutOrStdout(), "Patched %s (snippet %s)\n", name, result.SnippetUUIDs[len(result.SnippetUUIDs)-1])
+		snippetUUID := result.SnippetUUIDs[len(result.SnippetUUIDs)-1]
+		if pc.jsonOut {
+			return writeStatefulJSONResult(cmd, name, "patched", snippetUUID)
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "Patched %s (snippet %s)\n", name, snippetUUID)
 	}
 	return nil
 }
@@ -490,9 +499,31 @@ func (pc *packageCommand) runStatefulSnippetDelete(
 		return err
 	}
 	if result != nil && !pc.dryrun && len(result.SnippetUUIDs) > 0 {
-		fmt.Fprintf(cmd.OutOrStdout(), "Deleted %s (snippet %s)\n", name, result.SnippetUUIDs[0])
+		snippetUUID := result.SnippetUUIDs[0]
+		if pc.jsonOut {
+			return writeStatefulJSONResult(cmd, name, "deleted", snippetUUID)
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "Deleted %s (snippet %s)\n", name, snippetUUID)
 	}
 	return nil
+}
+
+func writeStatefulJSONResult(cmd *cobra.Command, name, action, snippetUUID string) error {
+	payload := struct {
+		Action  string `json:"action"`
+		Name    string `json:"name"`
+		Snippet string `json:"snippet"`
+	}{
+		Action:  action,
+		Name:    name,
+		Snippet: snippetUUID,
+	}
+	encoded, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = fmt.Fprintf(cmd.OutOrStdout(), "%s\n", encoded)
+	return err
 }
 
 // addStatefulSnippetUpdateFlags installs the flag set shared by stateful `create` and `upsert`.
