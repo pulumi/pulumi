@@ -1,0 +1,4 @@
+component: cli/package
+kind: fix
+body: Apply --version before binding in package gen-sdk and warn when generated SDKs will ignore it
+time: 2026-12-17T12:15:00.0000Z

@@ -16,9 +16,11 @@ package packagecmd
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/blang/semver"
 	"github.com/spf13/cobra"
@@ -95,25 +97,25 @@ If a folder either the plugin binary must match the folder name (e.g. 'aws' and 
 			if err != nil {
 				return err
 			}
+			if err := applyGenSDKVersionOverride(spec, version, sink); err != nil {
+				return err
+			}
 			pkg, err := packages.BindSpec(*spec, schema.NewPluginLoader(pctx))
 			if err != nil {
 				return err
 			}
 
-			if version != "" {
-				pkgVersion, err := semver.Parse(version)
-				if err != nil {
-					return fmt.Errorf("invalid version %q: %w", version, err)
-				}
-				if pkg.Version != nil {
-					sink.Infof(diag.Message("", "overriding package version %s with %s"), pkg.Version, pkgVersion)
-				}
-				pkg.Version = &pkgVersion
-			}
 			language = cmdCmd.NormalizeRuntimeName(language)
+			targetLanguages := []string{language}
+			if language == "all" {
+				targetLanguages = allGenSDKLanguages
+			}
+			if version != "" {
+				warnIfVersionIgnored(pkg, targetLanguages, sink)
+			}
 
 			if language == "all" {
-				for _, lang := range []string{"dotnet", "go", "java", "nodejs", "python"} {
+				for _, lang := range allGenSDKLanguages {
 					diags, err := packages.GenSDK(cmd.Context(), registry, lang, out, pkg, overlays, local)
 					cmdDiag.PrintDiagnostics(pctx.Diag, diags)
 					if err != nil {
@@ -161,4 +163,96 @@ If a folder either the plugin binary must match the folder name (e.g. 'aws' and 
 	packages.AddExtensionFlag(cmd, &parameterArgs, &asExtension)
 	contract.AssertNoErrorf(cmd.Flags().MarkHidden("overlays"), `Could not mark "overlay" as hidden`)
 	return cmd
+}
+
+var allGenSDKLanguages = []string{"dotnet", "go", "java", "nodejs", "python"}
+
+// applyGenSDKVersionOverride validates and applies --version to spec before binding
+// so schemas with meta.supportPack: true and no embedded version bind cleanly.
+func applyGenSDKVersionOverride(spec *schema.PackageSpec, version string, sink diag.Sink) error {
+	if version == "" {
+		return nil
+	}
+	pkgVersion, err := semver.Parse(version)
+	if err != nil {
+		return fmt.Errorf("invalid version %q: %w", version, err)
+	}
+	if spec.Version != "" {
+		prevVersion := spec.Version
+		if parsed, parseErr := semver.ParseTolerant(spec.Version); parseErr == nil {
+			prevVersion = parsed.String()
+		}
+		sink.Infof(diag.Message("", "overriding package version %s with %s"), prevVersion, pkgVersion)
+	}
+	spec.Version = pkgVersion.String()
+	return nil
+}
+
+// warnIfVersionIgnored warns when --version is passed for language(s) whose codegen
+// will ignore pkg.Version because neither meta.supportPack nor that language's
+// respectSchemaVersion is enabled.
+func warnIfVersionIgnored(pkg *schema.Package, languages []string, sink diag.Sink) {
+	if pkg.SupportPack {
+		return
+	}
+	var ignored []string
+	for _, lang := range languages {
+		if !languageRespectsSchemaVersion(pkg, lang) {
+			ignored = append(ignored, lang)
+		}
+	}
+	if len(ignored) == 0 {
+		return
+	}
+	if len(ignored) == 1 {
+		sink.Warningf(diag.Message("",
+			"--version will be ignored when generating the %s SDK because the schema does not set "+
+				`"meta.supportPack": true; add "meta": {"supportPack": true} to the schema `+
+				"so the generated SDK uses the version"),
+			ignored[0])
+		return
+	}
+	sink.Warningf(diag.Message("",
+		"--version will be ignored when generating the %s SDKs because the schema does not set "+
+			`"meta.supportPack": true; add "meta": {"supportPack": true} to the schema `+
+			"so the generated SDKs use the version"),
+		strings.Join(ignored, ", "))
+}
+
+func languageRespectsSchemaVersion(pkg *schema.Package, lang string) bool {
+	schemaKey, needsFlag := schemaLanguageKeyForRespectVersion(lang)
+	if !needsFlag {
+		return true
+	}
+	raw, ok := pkg.Language[schemaKey]
+	if !ok {
+		return false
+	}
+	var data []byte
+	switch v := raw.(type) {
+	case json.RawMessage:
+		data = v
+	case schema.RawMessage:
+		data = v
+	default:
+		return false
+	}
+	var opts struct {
+		RespectSchemaVersion bool `json:"respectSchemaVersion"`
+	}
+	if err := json.Unmarshal(data, &opts); err != nil {
+		return false
+	}
+	return opts.RespectSchemaVersion
+}
+
+func schemaLanguageKeyForRespectVersion(lang string) (string, bool) {
+	switch lang {
+	case "dotnet":
+		return "csharp", true
+	case "go", "nodejs", "python":
+		return lang, true
+	default:
+		return "", false
+	}
 }
