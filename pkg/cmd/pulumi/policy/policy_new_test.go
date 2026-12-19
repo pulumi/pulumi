@@ -70,6 +70,45 @@ version: 0.0.1
 	assert.Equal(t, ".venv", proj.Runtime.Options()["virtualenv"])
 }
 
+// Regression test for https://github.com/pulumi/pulumi/issues/18784.
+//
+//nolint:paralleltest // changes directory for process
+func TestPolicyNewRelativeLocalTemplateWithDir(t *testing.T) {
+	// If the path is mistaken for a template name, fail on an empty templates cache.
+	t.Setenv("PULUMI_HOME", t.TempDir())
+
+	base := t.TempDir()
+	templateDir := filepath.Join(base, "aws-policy-template")
+	require.NoError(t, os.Mkdir(templateDir, 0o700))
+	err := os.WriteFile(filepath.Join(templateDir, "PulumiPolicy.yaml"), []byte(`runtime: nodejs
+version: 0.0.1
+`), 0o600)
+	require.NoError(t, err)
+
+	for name, template := range map[string]string{
+		"dot-slash": "./aws-policy-template",
+		"bare":      "aws-policy-template",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Chdir(base)
+			cmd := newPolicyNewCmd()
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(io.Discard)
+			cmd.SetArgs([]string{
+				template,
+				"--dir", name,
+				"--generate-only",
+				"--offline",
+			})
+			require.NoError(t, cmd.ExecuteContext(t.Context()))
+
+			proj, _, _, err := ReadPolicyProject(filepath.Join(base, name))
+			require.NoError(t, err)
+			assert.Equal(t, "nodejs", proj.Runtime.Name())
+		})
+	}
+}
+
 //nolint:paralleltest // changes directory for process
 func TestInvalidPolicyPackTemplateName(t *testing.T) {
 	if testing.Short() {

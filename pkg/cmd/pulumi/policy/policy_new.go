@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -125,6 +126,15 @@ func runNewPolicyPack(ctx context.Context, args newPolicyArgs) error {
 	// If dir was specified, ensure it exists and use it as the
 	// current working directory.
 	if args.dir != "" {
+		// A relative path to a local template is relative to the directory the command was run from,
+		// so resolve it before changing the working directory.
+		if _, statErr := os.Stat(args.templateNameOrURL); statErr == nil {
+			args.templateNameOrURL, err = filepath.Abs(args.templateNameOrURL)
+			if err != nil {
+				return fmt.Errorf("resolving the template path: %w", err)
+			}
+		}
+
 		cwd, err = newcmd.UseSpecifiedDir(args.dir)
 		if err != nil {
 			return err
