@@ -723,6 +723,41 @@ func TestDisabledHelper(t *testing.T) {
 	assert.Nil(t, config)
 }
 
+func TestDiscoveryWhenCLIPathCannotBeResolved(t *testing.T) {
+	// Not parallel: replaces evalSymlinks and sets environment variables.
+	ptesting.IsolateCredentials(t)
+	t.Setenv("PULUMI_CREDENTIAL_HELPER", "")
+	original := evalSymlinks
+	t.Cleanup(func() { evalSymlinks = original })
+	// Resolving a path through an NTFS junction can fail like this on Windows.
+	evalSymlinks = func(string) (string, error) {
+		return "", &os.PathError{Op: "readlink", Path: "junction", Err: os.ErrNotExist}
+	}
+
+	t.Run("no helper", func(t *testing.T) {
+		t.Setenv("PATH", t.TempDir())
+		config, _, err := NewSession(io.Discard).Configuration()
+		require.NoError(t, err)
+		assert.Nil(t, config)
+	})
+
+	t.Run("helper on PATH", func(t *testing.T) {
+		dir := t.TempDir()
+		name := "pulumi-credential-helper"
+		if runtime.GOOS == "windows" {
+			name += ".exe"
+		}
+		helper := filepath.Join(dir, name)
+		require.NoError(t, os.WriteFile(helper, nil, 0o700))
+		t.Setenv("PATH", dir)
+		config, source, err := NewSession(io.Discard).Configuration()
+		require.NoError(t, err)
+		require.NotNil(t, config)
+		assert.Equal(t, helper, config.Path)
+		assert.Equal(t, "$PATH", source)
+	})
+}
+
 func TestDiscoveryWithUnreadableCredentials(t *testing.T) {
 	for _, agent := range []bool{false, true} {
 		t.Run(fmt.Sprintf("agent=%v", agent), func(t *testing.T) {
