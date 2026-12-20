@@ -1,4 +1,0 @@
-component: cli
-kind: fix
-body: Fix loading provider checksums from Pulumi.yaml project files
-time: 2026-12-17T13:13:40.743527+01:00
