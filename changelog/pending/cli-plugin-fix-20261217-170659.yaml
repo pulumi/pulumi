@@ -1,4 +1,0 @@
-component: cli/plugin
-kind: fix
-body: Record the last use of cached plugins that run through package installation, for example in `pulumi install`, `pulumi package` and `pulumi do`
-time: 2026-12-17T17:06:59.946528+01:00

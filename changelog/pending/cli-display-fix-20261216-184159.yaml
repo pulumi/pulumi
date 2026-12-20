@@ -1,4 +1,0 @@
-component: cli/display
-kind: fix
-body: Fix diffs revealing the names of properties nested inside secrets
-time: 2026-12-16T18:41:59.410093+01:00

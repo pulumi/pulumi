@@ -1,4 +1,0 @@
-component: cli
-kind: fix
-body: Fix Pulumi Cloud requests failing when `AI_AGENT` contains control characters
-time: 2026-12-17T10:07:24.078402-06:00

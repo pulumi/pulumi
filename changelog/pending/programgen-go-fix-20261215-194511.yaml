@@ -1,4 +1,0 @@
-component: programgen/go
-kind: fix
-body: Fix invalid Go object literals for plain object properties
-time: 2026-12-15T19:45:11.942846+01:00

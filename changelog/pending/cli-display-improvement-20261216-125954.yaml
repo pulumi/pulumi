@@ -1,4 +1,0 @@
-component: cli/display
-kind: improvement
-body: Include error messages in the `--output json` summary of failed `up`, `preview`, `refresh`, `destroy` and `import` operations
-time: 2026-12-16T12:59:54.721795+01:00

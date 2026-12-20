@@ -1,4 +1,0 @@
-component: cli/state
-kind: fix
-body: Fix `pulumi state rename` duplicating the `replaceWith` entries of other resources
-time: 2026-12-04T08:56:39.000000000+00:00

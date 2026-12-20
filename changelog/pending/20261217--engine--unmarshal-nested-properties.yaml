@@ -1,3 +1,0 @@
-component: engine
-kind: improvement
-body: Improve the performance of unmarshaling deeply nested property values
