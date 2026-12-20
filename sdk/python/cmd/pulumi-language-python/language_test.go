@@ -15,25 +15,23 @@
 package main
 
 import (
-	"bufio"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 
-	"github.com/pulumi/pulumi/sdk/v3"
-
-	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
-
 	codegen "github.com/pulumi/pulumi/pkg/v3/codegen/python"
+	"github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language/testmain"
+	"github.com/pulumi/pulumi/sdk/v3"
 	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
+	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 	testingrpc "github.com/pulumi/pulumi/sdk/v3/proto/go/testing"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -41,43 +39,49 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 )
 
-func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
-	// We can't just go run the pulumi-test-language package because of
-	// https://github.com/golang/go/issues/39172, so we build it to a temp file then run that.
-	binary := t.TempDir() + "/pulumi-test-language"
+func TestMain(m *testing.M) {
+	testmain.Register(m, &languageTests{})
+}
+
+// runTestingHost keeps the engine outside the host test binary's race and coverage
+// instrumentation. A non-nil cleanup must be called even when startup fails.
+func runTestingHost(rootDir string) (string, testingrpc.LanguageTestClient, func() error, error) {
+	if err := os.MkdirAll(rootDir, 0o700); err != nil {
+		return "", nil, nil, err
+	}
+	binary := filepath.Join(rootDir, "pulumi-test-language")
 	cmd := exec.Command("go", "build", "-C", "../../../../pkg", "-o", binary, "./testing/pulumi-test-language")
-	output, err := cmd.CombinedOutput()
-	t.Logf("build output: %s", output)
-	require.NoError(t, err)
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return "", nil, nil, fmt.Errorf("build language test server: %w\n%s", err, output)
+	}
 
 	cmd = exec.Command(binary)
+	cmd.Stderr = os.Stderr
 	stdout, err := cmd.StdoutPipe()
-	require.NoError(t, err)
-	stderr, err := cmd.StderrPipe()
-	require.NoError(t, err)
-	stderrReader := bufio.NewReader(stderr)
-
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		for {
-			text, err := stderrReader.ReadString('\n')
-			if err != nil {
-				wg.Done()
-				return
+	if err != nil {
+		return "", nil, nil, err
+	}
+	if err := cmd.Start(); err != nil {
+		return "", nil, nil, err
+	}
+	closeProcess := func() error {
+		killErr := cmd.Process.Kill()
+		waitErr := cmd.Wait()
+		if killErr == nil {
+			if _, ok := errors.AsType[*exec.ExitError](waitErr); ok {
+				waitErr = nil
 			}
-			t.Log(text)
 		}
-	}()
-
-	err = cmd.Start()
-	require.NoError(t, err)
-
-	stdoutBytes, err := io.ReadAll(stdout)
-	require.NoError(t, err)
-
-	address := string(stdoutBytes)
-
+		return errors.Join(killErr, waitErr)
+	}
+	output, err := io.ReadAll(stdout)
+	if err != nil {
+		return "", nil, closeProcess, err
+	}
+	address := string(output)
+	if address == "" {
+		return "", nil, closeProcess, errors.New("language test server exited without an address")
+	}
 	conn, err := grpc.NewClient(
 		address,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
@@ -85,18 +89,12 @@ func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
 		grpc.WithStreamInterceptor(rpcutil.OpenTracingStreamClientInterceptor()),
 		rpcutil.GrpcChannelOptions(),
 	)
-	require.NoError(t, err)
-
-	client := testingrpc.NewLanguageTestClient(conn)
-
-	t.Cleanup(func() {
-		require.NoError(t, cmd.Process.Kill())
-		wg.Wait()
-		// We expect this to error because we just killed it.
-		contract.IgnoreError(cmd.Wait())
-	})
-
-	return address, client
+	if err != nil {
+		return "", nil, closeProcess, err
+	}
+	return address, testingrpc.NewLanguageTestClient(conn), func() error {
+		return errors.Join(conn.Close(), closeProcess())
+	}, nil
 }
 
 // Add test names here that are expected to fail and the reason why they are failing
@@ -115,85 +113,131 @@ var expectedFailures = map[string]string{
 }
 
 type languageTestConfig struct {
-	name        string
-	snapshotDir string
-	useTOML     bool
-	inputTypes  string
-	typechecker string
-	toolchain   string
+	name          string
+	snapshotDir   string
+	useTOML       bool
+	inputTypes    string
+	typechecker   string
+	toolchain     string
+	engine        testingrpc.LanguageTestClient
+	engineAddress string
+	closeEngine   func() error
+	modes         []languageTestMode
 }
 
-func testLanguageWithConfig(t *testing.T, config languageTestConfig) {
+type languageTestMode struct {
+	local  bool
+	cancel chan bool
+	handle rpcutil.ServeHandle
+	token  string
+}
+
+type languageTests struct {
+	rootDir    string
+	configs    []languageTestConfig
+	restoreEnv []func() error
+}
+
+//nolint:forbidigo // Suite-wide environment changes outlive any testing.T and are restored by Close.
+func (s *languageTests) setenv(name, value string) error {
+	old, present := os.LookupEnv(name)
+	if err := os.Setenv(name, value); err != nil {
+		return err
+	}
+	s.restoreEnv = append(s.restoreEnv, func() error {
+		if !present {
+			return os.Unsetenv(name)
+		}
+		return os.Setenv(name, old)
+	})
+	return nil
+}
+
+func (s *languageTests) Setup() error {
 	if testing.Short() {
-		t.Skip("skipping language conformance tests in short mode")
+		return nil
 	}
-
-	// Set PATH to include the local dist directory so policy can run.
+	var err error
+	s.rootDir, err = os.MkdirTemp("", "pulumi-python-conformance-*")
+	if err != nil {
+		return err
+	}
+	// Policy programs need the local language executor on PATH.
 	dist, err := filepath.Abs(filepath.Join("..", "..", "dist"))
-	require.NoError(t, err)
-	t.Setenv("PATH", fmt.Sprintf("%s%c%s", dist, os.PathListSeparator, os.Getenv("PATH")))
-
-	if config.typechecker == "mypy" {
-		t.Setenv("MYPY_CACHE_DIR", t.TempDir())
-		cmd := exec.Command("uv", "run", "--no-project", "--with", "mypy", "--", "python", "-m", "mypy", "-c", "pass")
-		cmd.Dir = t.TempDir()
-		output, err := cmd.CombinedOutput()
-		require.NoError(t, err, "warming mypy cache: %s", output)
+	if err != nil {
+		return err
 	}
-
-	engineAddress, engine := runTestingHost(t)
-
-	tests, err := engine.GetLanguageTests(t.Context(), &testingrpc.GetLanguageTestsRequest{})
-	require.NoError(t, err)
-
-	for _, local := range []bool{false, true} {
-		t.Run(fmt.Sprintf("local=%v", local), func(t *testing.T) {
-			t.Parallel()
-
-			cancel := make(chan bool)
-
-			// Run the language plugin
-			handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
+	if err := s.setenv("PATH", fmt.Sprintf("%s%c%s", dist, os.PathListSeparator, os.Getenv("PATH"))); err != nil {
+		return err
+	}
+	if err := s.setenv("MYPY_CACHE_DIR", filepath.Join(s.rootDir, "mypy-cache")); err != nil {
+		return err
+	}
+	cmd := exec.Command("uv", "run", "--no-project", "--with", "mypy", "--", "python", "-m", "mypy", "-c", "pass")
+	cmd.Dir = s.rootDir
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("warming mypy cache: %w\n%s", err, output)
+	}
+	pythonExec, err := filepath.Abs("../pulumi-language-python-exec")
+	if err != nil {
+		return err
+	}
+	// Cover project formats, input types, and typecheckers without taking the
+	// full cross-product: each typechecker still runs in one variant.
+	s.configs = []languageTestConfig{
+		{name: "default", snapshotDir: "setuppy", typechecker: "mypy", toolchain: "uv"},
+		{
+			name: "toml", snapshotDir: "toml", useTOML: true, inputTypes: "classes-and-dicts",
+			typechecker: "pyright", toolchain: "uv",
+		},
+		{
+			name: "classes", snapshotDir: "classes", inputTypes: "classes",
+			typechecker: "pyrefly", toolchain: "uv",
+		},
+	}
+	ctx := context.Background()
+	for i := range s.configs {
+		config := &s.configs[i]
+		config.engineAddress, config.engine, config.closeEngine, err = runTestingHost(filepath.Join(s.rootDir, config.name))
+		if err != nil {
+			return err
+		}
+		var languageInfo string
+		if config.useTOML || config.inputTypes != "" {
+			var info codegen.PackageInfo
+			info.PyProject.Enabled = config.useTOML
+			info.InputTypes = config.inputTypes
+			b, err := json.Marshal(info)
+			if err != nil {
+				return err
+			}
+			languageInfo = string(b)
+		}
+		config.modes = []languageTestMode{{local: false}, {local: true}}
+		for j := range config.modes {
+			mode := &config.modes[j]
+			mode.cancel = make(chan bool)
+			mode.handle, err = rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 				Init: func(srv *grpc.Server) error {
-					pythonExec, err := filepath.Abs("../pulumi-language-python-exec")
-					if err != nil {
-						return err
-					}
-					host := newLanguageHost(pythonExec, engineAddress, "", "", config.typechecker, config.toolchain)
+					host := newLanguageHost(pythonExec, config.engineAddress, "", "", config.typechecker, config.toolchain)
 					pulumirpc.RegisterLanguageRuntimeServer(srv, host)
 					return nil
 				},
-				Cancel: cancel,
+				Cancel: mode.cancel,
 			})
-			require.NoError(t, err)
-
-			// Create a temp project dir for the test to run in
-			rootDir := t.TempDir()
-
-			snapshotDir := "./testdata/" + config.snapshotDir
-			if local {
-				snapshotDir += "/local"
-			} else {
-				snapshotDir += "/published"
+			if err != nil {
+				return err
 			}
-
-			var languageInfo string
-			if config.useTOML || config.inputTypes != "" {
-				var info codegen.PackageInfo
-				info.PyProject.Enabled = config.useTOML
-				info.InputTypes = config.inputTypes
-
-				json, err := json.Marshal(info)
-				require.NoError(t, err)
-				languageInfo = string(json)
+			modeName := "published"
+			if mode.local {
+				modeName = "local"
 			}
-
-			// Prepare to run the tests
-			prepare, err := engine.PrepareLanguageTests(t.Context(), &testingrpc.PrepareLanguageTestsRequest{
+			rootDir := filepath.Join(s.rootDir, config.name, modeName)
+			prepare, err := config.engine.PrepareLanguageTests(ctx, &testingrpc.PrepareLanguageTestsRequest{
 				LanguagePluginName:   "python",
-				LanguagePluginTarget: fmt.Sprintf("127.0.0.1:%d", handle.Port),
+				LanguagePluginTarget: fmt.Sprintf("127.0.0.1:%d", mode.handle.Port),
 				TemporaryDirectory:   rootDir,
-				SnapshotDirectory:    snapshotDir,
+				SnapshotDirectory:    filepath.Join("testdata", config.snapshotDir, modeName),
 				CoreSdkDirectory:     "../..",
 				CoreSdkVersion:       sdk.Version.String(),
 				PolicyPackDirectory:  "testdata/policies",
@@ -212,41 +256,69 @@ func testLanguageWithConfig(t *testing.T, config languageTestConfig) {
 				LanguageInfo:       languageInfo,
 				ProvidersDirectory: "testdata/providers",
 			})
-			require.NoError(t, err)
-
-			if config.typechecker == "pyrefly" {
-				// Generated projects inherit this config so Pyrefly runs more than its basic checks.
-				// The fallback search path lets each project import its own generated modules.
-				configPath := filepath.Join(rootDir, "pyrefly.toml")
-				pyreflyConfig := `preset = "default"
-enable-fallback-search-path = true
-`
-				require.NoError(t, os.WriteFile(configPath, []byte(pyreflyConfig), 0o600))
+			if err != nil {
+				return fmt.Errorf("prepare %s/%s: %w", config.name, modeName, err)
 			}
+			mode.token = prepare.Token
+			if config.typechecker == "pyrefly" {
+				// Generated projects inherit these checks and can import their own generated modules.
+				configPath := filepath.Join(rootDir, "pyrefly.toml")
+				pyreflyConfig := "preset = \"default\"\nenable-fallback-search-path = true\n"
+				if err := os.WriteFile(configPath, []byte(pyreflyConfig), 0o600); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
 
-			for _, tt := range tests.Tests {
-				t.Run(tt, func(t *testing.T) {
-					t.Parallel()
+func (s *languageTests) Close() error {
+	var err error
+	for _, config := range s.configs {
+		for _, mode := range config.modes {
+			if mode.handle.Done != nil {
+				close(mode.cancel)
+				err = errors.Join(err, <-mode.handle.Done)
+			}
+		}
+		if config.closeEngine != nil {
+			err = errors.Join(err, config.closeEngine())
+		}
+	}
+	if s.rootDir != "" {
+		err = errors.Join(err, os.RemoveAll(s.rootDir))
+	}
+	for i := len(s.restoreEnv) - 1; i >= 0; i-- {
+		err = errors.Join(err, s.restoreEnv[i]())
+	}
+	return err
+}
 
-					// We can skip the l1- local tests without any SDK there's nothing new being tested here.
-					if local && strings.HasPrefix(tt, "l1-") {
+func (s *languageTests) Run(t *testing.T, name string) {
+	if testing.Short() {
+		t.Skip("skipping language conformance tests in short mode")
+	}
+	t.Parallel()
+	// Synchronous variants contribute their elapsed time to the top-level case used by CI partitioning.
+	for _, config := range s.configs {
+		t.Run(config.name, func(t *testing.T) {
+			for _, mode := range config.modes {
+				t.Run(fmt.Sprintf("local=%v", mode.local), func(t *testing.T) {
+					// Without a generated SDK, local l1- tests cover nothing new.
+					if mode.local && strings.HasPrefix(name, "l1-") {
 						t.Skip("Skipping l1- tests in local mode")
 					}
-
-					// Only bother testing the provider plugin tests once.
-					if strings.HasPrefix(tt, "provider-") && config.name != "default" {
+					if strings.HasPrefix(name, "provider-") && config.name != "default" {
 						t.Skip("Skipping non-default provider tests")
 					}
-
-					if expected, ok := expectedFailures[tt]; ok {
+					if expected, ok := expectedFailures[name]; ok {
 						t.Skipf("Skipping known failure: %s", expected)
 					}
-
-					result, err := engine.RunLanguageTest(t.Context(), &testingrpc.RunLanguageTestRequest{
-						Token: prepare.Token,
-						Test:  tt,
+					result, err := config.engine.RunLanguageTest(t.Context(), &testingrpc.RunLanguageTestRequest{
+						Token: mode.token,
+						Test:  name,
 					})
-
 					require.NoError(t, err)
 					for _, msg := range result.Messages {
 						t.Log(msg)
@@ -256,55 +328,6 @@ enable-fallback-search-path = true
 					assert.True(t, result.Success)
 				})
 			}
-
-			t.Cleanup(func() {
-				close(cancel)
-				require.NoError(t, <-handle.Done)
-			})
 		})
 	}
-}
-
-// We need to run the python tests multiple times. Once with TOML projects and once with setup.py. We also want to
-// test that explicitly setting the input types works as expected, as well as the default. This shouldn't interact
-// with the project type so we vary both at once. We also want to test that the typechecker works, that doesn't vary
-// by project type but it will vary over classes-vs-dicts. We could run all combinations but we take some time/risk
-// tradeoff here by running each typechecker in a single variant.
-//
-// Python tests are split at the top level so that get-job-matrix.py can split them across multiple runners
-
-//nolint:paralleltest // testLanguageClasses uses t.Setenv
-func TestLanguageDefault(t *testing.T) {
-	testLanguageWithConfig(t, languageTestConfig{
-		name:        "default",
-		snapshotDir: "setuppy",
-		useTOML:     false,
-		inputTypes:  "",
-		typechecker: "mypy",
-		toolchain:   "uv",
-	})
-}
-
-//nolint:paralleltest // testLanguageClasses uses t.Setenv
-func TestLanguageTOML(t *testing.T) {
-	testLanguageWithConfig(t, languageTestConfig{
-		name:        "toml",
-		snapshotDir: "toml",
-		useTOML:     true,
-		inputTypes:  "classes-and-dicts",
-		typechecker: "pyright",
-		toolchain:   "uv",
-	})
-}
-
-//nolint:paralleltest // testLanguageClasses uses t.Setenv
-func TestLanguageClasses(t *testing.T) {
-	testLanguageWithConfig(t, languageTestConfig{
-		name:        "classes",
-		snapshotDir: "classes",
-		useTOML:     false,
-		inputTypes:  "classes",
-		typechecker: "pyrefly",
-		toolchain:   "uv",
-	})
 }
