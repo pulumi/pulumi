@@ -247,3 +247,44 @@ func TestParseProviderRequest(t *testing.T) {
 		assert.ErrorContains(t, err, "No Major.Minor.Patch elements found")
 	})
 }
+
+func TestDefaultProviderChecksumInheritance(t *testing.T) {
+	t.Parallel()
+
+	version := semver.MustParse("1.0.0")
+	otherVersion := semver.MustParse("1.0.1")
+	const downloadURL = "https://example.com/plugins"
+	discovered := map[string][]byte{"linux-amd64": {1}}
+	explicit := map[string][]byte{"linux-amd64": {2}}
+	d := &defaultProviders{
+		defaultProviderInfo: map[tokens.Package]workspace.PackageDescriptor{
+			"pkg": {
+				PluginDescriptor: workspace.PluginDescriptor{
+					Name:              "pkg",
+					Version:           &version,
+					PluginDownloadURL: downloadURL + "/",
+					Checksums:         discovered,
+				},
+			},
+		},
+	}
+
+	for _, tt := range []struct {
+		name        string
+		version     *semver.Version
+		downloadURL string
+		checksums   map[string][]byte
+		want        map[string][]byte
+	}{
+		{name: "matching release", version: &version, downloadURL: downloadURL, want: discovered},
+		{name: "different version", version: &otherVersion, downloadURL: downloadURL, want: nil},
+		{name: "different URL", version: &version, downloadURL: "https://example.com/other", want: nil},
+		{name: "explicit checksums", version: &version, downloadURL: downloadURL, checksums: explicit, want: explicit},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			req := providers.NewProviderRequest("pkg", tt.version, tt.downloadURL, tt.checksums, nil)
+			assert.Equal(t, tt.want, d.normalizeProviderRequest(req).PluginChecksums())
+		})
+	}
+}
