@@ -6,9 +6,6 @@ name: Create dev release
 permissions:
   contents: read
 
-  # To sign artifacts.
-  id-token: write
-
 on:
   workflow_call:
     inputs:
@@ -94,6 +91,9 @@ jobs:
   build-release:
     name: build-release
     needs: [gather-info, matrix]
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       fail-fast: true
       matrix:
@@ -126,6 +126,9 @@ jobs:
   sign:
     name: sign
     needs: [build-release, build-sdks]
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/sign.yml
     with:
       ref: ${{ inputs.ref }}
@@ -163,6 +166,9 @@ jobs:
     needs: [gather-info, build-sdks, sdk-check-release, matrix]
     runs-on: ubuntu-latest
     if: ${{ needs.sdk-check-release.outputs.nodejs-release == 'true' }}
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
@@ -202,6 +208,9 @@ jobs:
     name: s3 blobs
     runs-on: ubuntu-latest
     needs: [sign, gather-info]
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Authenticate with Pulumi Cloud
         id: pulumi-auth
