@@ -23,6 +23,21 @@ function runToken(): string | undefined {
     return process.env.PULUMI_RPC_TOKEN || undefined;
 }
 
+/**
+ * Returns the run token shared by everything in this process. Reuses PULUMI_RPC_TOKEN if it is set, and otherwise
+ * mints a token and sets PULUMI_RPC_TOKEN so that child processes and in-process clients pick it up.
+ *
+ * @internal
+ */
+export function processRunToken(): string {
+    let token = runToken();
+    if (!token) {
+        token = crypto.randomBytes(32).toString("base64url");
+        process.env.PULUMI_RPC_TOKEN = token;
+    }
+    return token;
+}
+
 function authMode(): string {
     const mode = process.env.PULUMI_GRPC_AUTH || "disable";
     if (!authModes.includes(mode)) {

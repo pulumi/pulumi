@@ -17,7 +17,7 @@ import * as grpc from "@grpc/grpc-js";
 import * as enginerpc from "../../proto/engine_grpc_pb";
 import * as engineproto from "../../proto/engine_pb";
 import { CallbackServer } from "../../runtime/callbacks";
-import { createRunTokenInterceptor, runTokenServerInterceptors } from "../../runtime/grpcAuth";
+import { createRunTokenInterceptor, processRunToken, runTokenServerInterceptors } from "../../runtime/grpcAuth";
 
 describe("grpcAuth", () => {
     const savedToken = process.env.PULUMI_RPC_TOKEN;
@@ -113,6 +113,17 @@ describe("grpcAuth", () => {
         } finally {
             server.shutdown();
         }
+    });
+
+    it("mints a process run token once and exports it", () => {
+        setEnv("PULUMI_RPC_TOKEN", undefined);
+        const token = processRunToken();
+        assert.match(token, /^[A-Za-z0-9_-]{43}$/);
+        assert.strictEqual(process.env.PULUMI_RPC_TOKEN, token);
+        assert.strictEqual(processRunToken(), token);
+
+        setEnv("PULUMI_RPC_TOKEN", "inherited-token");
+        assert.strictEqual(processRunToken(), "inherited-token");
     });
 
     it("does not authenticate without a run token", () => {

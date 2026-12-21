@@ -36,6 +36,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 
 	"google.golang.org/grpc"
@@ -207,7 +208,8 @@ func startEventLogger(
 ) (<-chan engine.StampedEvent, chan<- bool) {
 	if after, ok := strings.CutPrefix(opts.EventLogPath, "tcp://"); ok {
 		addr := after
-		conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		conn, err := grpc.NewClient(addr, append(rpcutil.AuthDialOptions(rpcutil.ProcessRunToken()),
+			grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 		if err != nil {
 			logging.V(7).Infof("could not connect to event log server: %v", err)
 			return events, done
