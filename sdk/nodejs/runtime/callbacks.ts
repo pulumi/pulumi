@@ -53,6 +53,7 @@ import {
     unwrapRpcSecret,
 } from "./rpc";
 import { debuggablePromise } from "./debuggable";
+import { createRunTokenInterceptor, runTokenServerInterceptors } from "./grpcAuth";
 import { grpcChannelOptions, rpcKeepAlive } from "./settings";
 import { runStateMigration } from "./stateMigration";
 import { Http2Server, Http2Session } from "http2";
@@ -85,6 +86,7 @@ export class CallbackServer implements ICallbackServer {
 
         this._server = new grpc.Server({
             ...grpcChannelOptions,
+            interceptors: runTokenServerInterceptors(),
         });
 
         const implementation: callrpc.ICallbacksServer = {
@@ -141,7 +143,9 @@ export class CallbackServer implements ICallbackServer {
                 // to ourselves before we resolve the address to tell the engine about it.
                 const target = `127.0.0.1:${port}`;
 
-                const client = new callrpc.CallbacksClient(target, grpc.credentials.createInsecure());
+                const client = new callrpc.CallbacksClient(target, grpc.credentials.createInsecure(), {
+                    interceptors: [createRunTokenInterceptor()],
+                });
 
                 const connect = () => {
                     client.invoke(new CallbackInvokeRequest(), (error, _) => {

@@ -25,7 +25,13 @@ from pulumi.runtime._grpc_auth import (
     auth_channel,
     server_interceptors,
 )
-from pulumi.runtime.proto import resource_pb2, resource_pb2_grpc
+from pulumi.runtime._callbacks import _CallbackServicer
+from pulumi.runtime.proto import (
+    callback_pb2,
+    callback_pb2_grpc,
+    resource_pb2,
+    resource_pb2_grpc,
+)
 
 
 class _Monitor(resource_pb2_grpc.ResourceMonitorServicer):
@@ -127,3 +133,42 @@ def test_invalid_auth_mode(monkeypatch):
         server_interceptors()
     with pytest.raises(ValueError, match='invalid gRPC auth mode "required"'):
         aio_server_interceptors()
+
+
+def _invoke_callback(
+    monkeypatch: pytest.MonkeyPatch, target: str, token: Optional[str]
+) -> Optional[grpc.StatusCode]:
+    if token is None:
+        monkeypatch.delenv("PULUMI_RPC_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("PULUMI_RPC_TOKEN", token)
+    with grpc.insecure_channel(target) as channel:
+        stub = callback_pb2_grpc.CallbacksStub(auth_channel(channel))
+        try:
+            stub.Invoke(callback_pb2.CallbackInvokeRequest(token="unknown"))
+        except grpc.RpcError as e:
+            return e.code()
+    return None
+
+
+@pytest.mark.asyncio
+async def test_callback_servicer_requires_run_token(monkeypatch):
+    monkeypatch.setenv("PULUMI_RPC_TOKEN", "run-token")
+    monkeypatch.setenv("PULUMI_GRPC_AUTH", "require")
+    servicer = _CallbackServicer(None)  # type: ignore
+    await servicer.serve()
+    try:
+        assert (
+            await asyncio.to_thread(
+                _invoke_callback, monkeypatch, servicer._target, None
+            )
+            == grpc.StatusCode.UNAUTHENTICATED
+        )
+        assert (
+            await asyncio.to_thread(
+                _invoke_callback, monkeypatch, servicer._target, "run-token"
+            )
+            == grpc.StatusCode.INVALID_ARGUMENT
+        )
+    finally:
+        await _CallbackServicer.shutdown()

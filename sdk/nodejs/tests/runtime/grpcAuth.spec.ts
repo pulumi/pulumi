@@ -16,6 +16,7 @@ import * as assert from "assert";
 import * as grpc from "@grpc/grpc-js";
 import * as enginerpc from "../../proto/engine_grpc_pb";
 import * as engineproto from "../../proto/engine_pb";
+import { CallbackServer } from "../../runtime/callbacks";
 import { createRunTokenInterceptor, runTokenServerInterceptors } from "../../runtime/grpcAuth";
 
 describe("grpcAuth", () => {
@@ -100,6 +101,18 @@ describe("grpcAuth", () => {
         assert.deepStrictEqual(warnings, [
             "accepting gRPC request with missing run token for /pulumirpc.Engine/GetRootResource",
         ]);
+    });
+
+    it("starts the callback server in require mode", async () => {
+        setEnv("PULUMI_RPC_TOKEN", "run-token");
+        setEnv("PULUMI_GRPC_AUTH", "require");
+        const server = new CallbackServer(<any>{});
+        try {
+            const callback = await server.registerTransform(() => undefined);
+            assert.match(callback.getTarget(), /^127\.0\.0\.1:\d+$/);
+        } finally {
+            server.shutdown();
+        }
     });
 
     it("does not authenticate without a run token", () => {

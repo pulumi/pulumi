@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -4430,4 +4431,26 @@ func TestResourceMonitorRequiresRunToken(t *testing.T) {
 
 	require.Equal(t, codes.Unauthenticated, status.Code(call()))
 	require.NoError(t, call(rpcutil.AuthDialOptions(plugctx.RunToken())...))
+}
+
+func TestCallbacksClientSendsRunToken(t *testing.T) {
+	t.Parallel()
+
+	cancel := make(chan bool)
+	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
+		Cancel: cancel,
+		Init: func(srv *grpc.Server) error {
+			pulumirpc.RegisterCallbacksServer(srv, pulumirpc.UnimplementedCallbacksServer{})
+			return nil
+		},
+		Options: rpcutil.AuthServerInterceptors(plugin.RunToken(), rpcutil.AuthModeRequire),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { close(cancel); <-handle.Done })
+
+	rm := &resmon{callbacks: map[string]*CallbacksClient{}}
+	client, err := rm.GetCallbacksClient("127.0.0.1:" + strconv.Itoa(handle.Port))
+	require.NoError(t, err)
+	_, err = client.Invoke(t.Context(), &pulumirpc.CallbackInvokeRequest{})
+	require.Equal(t, codes.Unimplemented, status.Code(err))
 }
