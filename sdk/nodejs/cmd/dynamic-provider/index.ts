@@ -19,6 +19,7 @@ import * as grpc from "@grpc/grpc-js";
 
 import { getProject } from "../../metadata";
 import * as dynamic from "../../dynamic";
+import { runTokenServerInterceptors } from "../../runtime/grpcAuth";
 import * as rpc from "../../runtime/rpc";
 import { version } from "../../version";
 import * as dynConfig from "./config";
@@ -510,6 +511,7 @@ export async function main(args: string[]) {
     // Finally connect up the gRPC client/server and listen for incoming requests.
     const server = new grpc.Server({
         ...grpcChannelOptions,
+        interceptors: runTokenServerInterceptors(),
     });
     const resourceProvider = new ResourceProviderService();
     server.addService(provrpc.ResourceProviderService, resourceProvider);
