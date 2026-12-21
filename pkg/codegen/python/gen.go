@@ -1107,7 +1107,7 @@ func (mod *modContext) genConfig(variables []*schema.Property) (string, error) {
 	fmt.Fprintf(w, "\n")
 
 	// Create a config bag for the variables to pull from.
-	fmt.Fprintf(w, "__config__ = pulumi.Config('%s')\n", mod.pkg.Name())
+	fmt.Fprintf(w, "__config__ = pulumi.Config(%s)\n", pyStringLiteral(mod.pkg.Name()))
 	fmt.Fprintf(w, "\n\n")
 
 	// To avoid a breaking change to the existing config getters, we define a class that extends
@@ -1154,7 +1154,7 @@ func genConfigFetch(configVar *schema.Property) (string, error) {
 		getFunc = "get_float"
 	}
 
-	configFetch := fmt.Sprintf("__config__.%s('%s')", getFunc, configVar.Name)
+	configFetch := fmt.Sprintf("__config__.%s(%s)", getFunc, pyStringLiteral(configVar.Name))
 	if configVar.DefaultValue != nil {
 		v, err := getDefaultValue(configVar.DefaultValue, unwrappedType)
 		if err != nil {
@@ -1517,7 +1517,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 	}
 
 	// Produce a class definition with optional """ comment.
-	fmt.Fprintf(w, "@pulumi.type_token(\"%s\")\n", res.Token)
+	fmt.Fprintf(w, "@pulumi.type_token(%q)\n", res.Token)
 	fmt.Fprintf(w, "class %s(%s):\n", name, baseType)
 	if res.DeprecationMessage != "" && mod.compatibility != kubernetes20 {
 		escaped := strings.ReplaceAll(res.DeprecationMessage, `"`, `\"`)
@@ -1668,7 +1668,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 		}
 
 		if prop.Secret {
-			secretProps = append(secretProps, prop.Name)
+			secretProps = append(secretProps, strconv.Quote(prop.Name))
 		}
 	}
 
@@ -1676,7 +1676,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 		fmt.Fprintf(w, `        alias_opts = pulumi.ResourceOptions(aliases=[`)
 
 		for i, alias := range res.Aliases {
-			fmt.Fprintf(w, "pulumi.Alias(type_=\"%v\")", alias.Type)
+			fmt.Fprintf(w, "pulumi.Alias(type_=%q)", alias.Type)
 			if i != len(res.Aliases)-1 {
 				fmt.Fprintf(w, ", ")
 			}
@@ -1687,7 +1687,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 	}
 
 	if len(secretProps) > 0 {
-		fmt.Fprintf(w, `        secret_opts = pulumi.ResourceOptions(additional_secret_outputs=["%s"])`, strings.Join(secretProps, `", "`))
+		fmt.Fprintf(w, `        secret_opts = pulumi.ResourceOptions(additional_secret_outputs=[%s])`, strings.Join(secretProps, ", "))
 		fmt.Fprintf(w, "\n        opts = pulumi.ResourceOptions.merge(opts, secret_opts)\n")
 	}
 
@@ -1698,7 +1698,10 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 	if len(replaceOnChangesProps) > 0 {
 		replaceOnChangesStrings := schema.PropertyListJoinToString(replaceOnChangesProps,
 			func(x string) string { return x })
-		fmt.Fprintf(w, `        replace_on_changes = pulumi.ResourceOptions(replace_on_changes=["%s"])`, strings.Join(replaceOnChangesStrings, `", "`))
+		for i, prop := range replaceOnChangesStrings {
+			replaceOnChangesStrings[i] = strconv.Quote(prop)
+		}
+		fmt.Fprintf(w, `        replace_on_changes = pulumi.ResourceOptions(replace_on_changes=[%s])`, strings.Join(replaceOnChangesStrings, ", "))
 		fmt.Fprintf(w, "\n        opts = pulumi.ResourceOptions.merge(opts, replace_on_changes)\n")
 	}
 
@@ -1708,7 +1711,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 		tok = mod.pkg.Name()
 	}
 	fmt.Fprintf(w, "        super(%s, __self__).__init__(\n", name)
-	fmt.Fprintf(w, "            '%s',\n", tok)
+	fmt.Fprintf(w, "            %s,\n", pyStringLiteral(tok))
 	fmt.Fprintf(w, "            resource_name,\n")
 	fmt.Fprintf(w, "            __props__,\n")
 	if res.IsComponent {
@@ -1791,7 +1794,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 				fmt.Fprintf(w, "        __props__[%q] = %s\n", prop.Name, InitParamName(prop.Name))
 			}
 		}
-		fmt.Fprintf(w, "        return pulumi.runtime.exists_resource(None, '%s', id, __props__, opts or pulumi.ResourceOptions()", tok)
+		fmt.Fprintf(w, "        return pulumi.runtime.exists_resource(None, %s, id, __props__, opts or pulumi.ResourceOptions()", pyStringLiteral(tok))
 		pkg, err = res.PackageReference.Definition()
 		if err != nil {
 			return "", err
@@ -1877,6 +1880,9 @@ func (mod *modContext) genMethodReturnType(w io.Writer, method *schema.Method) (
 	}
 
 	name := pyClassName(cgstrings.UppercaseFirst(method.Name)) + "Result"
+	if !isLegalIdentifier(name) {
+		return "", fmt.Errorf("method %q of %s does not give a legal Python class name", method.Name, method.Function.Token)
+	}
 
 	// Produce a class definition with optional """ comment.
 	fmt.Fprintf(w, "    @pulumi.output_type\n")
@@ -2029,7 +2035,7 @@ func (mod *modContext) genMethods(w io.Writer, res *schema.Resource) error {
 		fmt.Fprintf(w, "        __args__['__self__'] = __self__\n")
 		for _, arg := range args {
 			pname := PyName(arg.Name)
-			fmt.Fprintf(w, "        __args__['%s'] = %s\n", arg.Name, pname)
+			fmt.Fprintf(w, "        __args__[%s] = %s\n", pyStringLiteral(arg.Name), pname)
 		}
 
 		// Now simply call the function with the arguments.
@@ -2053,17 +2059,17 @@ func (mod *modContext) genMethods(w io.Writer, res *schema.Resource) error {
 			if returnType == nil {
 				property = "." + PyName("res")
 			}
-			fmt.Fprintf(w, "        return _utilities.call_plain('%s', __args__, res=__self__%s)%s\n",
-				fun.Token, trailingArgs, property)
+			fmt.Fprintf(w, "        return _utilities.call_plain(%s, __args__, res=__self__%s)%s\n",
+				pyStringLiteral(fun.Token), trailingArgs, property)
 		} else if returnType == nil {
-			fmt.Fprintf(w, "        pulumi.runtime.call('%s', __args__, res=__self__%s)\n", fun.Token, trailingArgs)
+			fmt.Fprintf(w, "        pulumi.runtime.call(%s, __args__, res=__self__%s)\n", pyStringLiteral(fun.Token), trailingArgs)
 		} else if shouldLiftReturn {
 			// Store the return in a variable and return the property output
-			fmt.Fprintf(w, "        __result__ = pulumi.runtime.call('%s', __args__, res=__self__%s)\n", fun.Token, trailingArgs)
+			fmt.Fprintf(w, "        __result__ = pulumi.runtime.call(%s, __args__, res=__self__%s)\n", pyStringLiteral(fun.Token), trailingArgs)
 			fmt.Fprintf(w, "        return __result__.%s\n", PyName(returnType.Properties[0].Name))
 		} else {
 			// Otherwise return the call directly
-			fmt.Fprintf(w, "        return pulumi.runtime.call('%s', __args__, res=__self__%s)\n", fun.Token, trailingArgs)
+			fmt.Fprintf(w, "        return pulumi.runtime.call(%s, __args__, res=__self__%s)\n", pyStringLiteral(fun.Token), trailingArgs)
 		}
 
 		fmt.Fprintf(w, "\n")
@@ -2179,8 +2185,7 @@ func (mod *modContext) genFunction(fun *schema.Function) (string, error) {
 		// Copy the function arguments into a dictionary.
 		fmt.Fprintf(w, "    __args__ = dict()\n")
 		for _, arg := range args {
-			// TODO: args validation.
-			fmt.Fprintf(w, "    __args__['%s'] = %s\n", arg.Name, PyName(arg.Name))
+			fmt.Fprintf(w, "    __args__[%s] = %s\n", pyStringLiteral(arg.Name), PyName(arg.Name))
 		}
 		// If the caller explicitly specified a version, use it, otherwise inject this package's version.
 		fmt.Fprintf(w, "    opts = pulumi.%s.merge(_utilities.get_invoke_opts_defaults(), opts)\n", optionsClass)
@@ -2211,9 +2216,9 @@ func (mod *modContext) genFunction(fun *schema.Function) (string, error) {
 			runtimeFunction += "_single"
 		}
 
-		fmt.Fprintf(w, "    __ret__ = pulumi.runtime.%s('%s', __args__, opts=opts%s)",
+		fmt.Fprintf(w, "    __ret__ = pulumi.runtime.%s(%s, __args__, opts=opts%s)",
 			runtimeFunction,
-			fun.Token,
+			pyStringLiteral(fun.Token),
 			trailingArgs)
 
 		if plain {
@@ -2398,7 +2403,7 @@ func (mod *modContext) genEnum(w io.Writer, enum *schema.EnumType) error {
 
 	switch enum.ElementType {
 	case schema.StringType, schema.IntType, schema.NumberType:
-		fmt.Fprintf(w, "@pulumi.type_token(\"%s\")\n", enum.Token)
+		fmt.Fprintf(w, "@pulumi.type_token(%q)\n", enum.Token)
 		fmt.Fprintf(w, "class %s(%s, Enum):\n", enumName, underlyingType)
 		docRef := schema.DocRef{}
 		comment, err := mod.genComment(enum.Comment, docRef, true /*filterExamples*/)
