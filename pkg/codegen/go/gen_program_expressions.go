@@ -1335,7 +1335,7 @@ func (g *generator) genScopeTraversalExpression(
 		if g.isComponent {
 			// config variables of components are always of type Input<T>
 			// these shouldn't be wrapped in a pulumi.String(...), pulumi.Int(...) etc. functions
-			g.Fgenf(w, "args.%s", Title(rootName))
+			g.Fgenf(w, "args.%s", Title(root.LogicalName()))
 			isRootResource := false
 			g.genRelativeTraversal(w, expr.Traversal.SimpleSplit().Rel, expr.Parts, isRootResource, false)
 			return
