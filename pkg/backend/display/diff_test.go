@@ -369,7 +369,7 @@ func TestRenderDiffPolicyRemediationEventFromPropertyMaps(t *testing.T) {
 	assert.Equal(t, expected, actual.String())
 }
 
-func TestRenderDiffSecretArchive(t *testing.T) {
+func TestRenderDiffArchive(t *testing.T) {
 	t.Parallel()
 
 	props := func(path, hash string, secret bool) property.Map {
@@ -383,6 +383,7 @@ func TestRenderDiffSecretArchive(t *testing.T) {
 		{"both secret", true, true},
 		{"old secret", true, false},
 		{"new secret", false, true},
+		{"neither secret", false, false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -397,7 +398,13 @@ func TestRenderDiffSecretArchive(t *testing.T) {
 			require.NoError(t, err)
 
 			hidden := RenderDiffEvent(event, 0, 0, nil, Options{Color: colors.Never})
-			assert.Contains(t, hidden, "[secret]")
+			shown := RenderDiffEvent(event, 0, 0, nil, Options{Color: colors.Never, ShowSecrets: true})
+			assert.Contains(t, shown, "old.zip->new.zip")
+			if tt.oldSecret || tt.newSecret {
+				assert.Contains(t, hidden, "[secret]")
+			} else {
+				assert.Equal(t, shown, hidden)
+			}
 			if tt.oldSecret {
 				assert.NotContains(t, hidden, "old.zip")
 				assert.NotContains(t, hidden, "abcdef0")
@@ -406,9 +413,6 @@ func TestRenderDiffSecretArchive(t *testing.T) {
 				assert.NotContains(t, hidden, "new.zip")
 				assert.NotContains(t, hidden, "1234567")
 			}
-
-			shown := RenderDiffEvent(event, 0, 0, nil, Options{Color: colors.Never, ShowSecrets: true})
-			assert.Contains(t, shown, "old.zip->new.zip")
 		})
 	}
 }
