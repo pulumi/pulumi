@@ -49,6 +49,7 @@ import (
 	pkgPlugin "github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
+	sdkenv "github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tail"
@@ -190,6 +191,11 @@ func main() {
 		}
 	}
 
+	authOpts, err := rpcutil.AuthServerInterceptorsFromEnv()
+	if err != nil {
+		cmdutil.Exit(err)
+	}
+
 	// Fire up a gRPC server, letting the kernel choose a free port.
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: cancelChannel,
@@ -198,7 +204,7 @@ func main() {
 			pulumirpc.RegisterLanguageRuntimeServer(srv, host)
 			return nil
 		},
-		Options: rpcutil.TracingServerInterceptorOptions(nil),
+		Options: append(rpcutil.TracingServerInterceptorOptions(nil), authOpts...),
 	})
 	if err != nil {
 		cmdutil.Exit(fmt.Errorf("could not start language host RPC server: %w", err))
@@ -317,8 +323,10 @@ func (host *pythonLanguageHost) connectToEngine() (pulumirpc.EngineClient, io.Cl
 
 	conn, err := grpc.NewClient(
 		host.engineAddress,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		rpcutil.GrpcChannelOptions(),
+		append(rpcutil.AuthDialOptions(sdkenv.RPCToken.Value()),
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			rpcutil.GrpcChannelOptions(),
+		)...,
 	)
 	if err != nil {
 		return nil, nil, fmt.Errorf("language host could not make connection to engine: %w", err)
@@ -497,8 +505,10 @@ func (host *pythonLanguageHost) createEngineWriters(ctx context.Context) (io.Wri
 	// Make a connection to the real engine that we will log messages to.
 	conn, err := grpc.NewClient(
 		host.engineAddress,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		rpcutil.GrpcChannelOptions(),
+		append(rpcutil.AuthDialOptions(sdkenv.RPCToken.Value()),
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			rpcutil.GrpcChannelOptions(),
+		)...,
 	)
 	if err != nil {
 		return nil, nil, fmt.Errorf("language host could not make connection to engine: %w", err)

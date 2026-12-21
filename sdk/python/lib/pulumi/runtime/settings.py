@@ -34,6 +34,7 @@ from .._utils import contextproperty
 from ..errors import RunError
 from ..runtime.proto import engine_pb2_grpc, resource_pb2, resource_pb2_grpc, engine_pb2
 from ._callbacks import _CallbackServicer
+from ._grpc_auth import auth_channel
 from ._grpc_settings import _GRPC_CHANNEL_OPTIONS
 from ._state_migration_context import _ensure_not_in_state_migration
 from .rpc_manager import RPCManager
@@ -91,7 +92,9 @@ class Settings:
         if monitor is not None:
             if isinstance(monitor, str):
                 self.monitor = resource_pb2_grpc.ResourceMonitorStub(
-                    grpc.insecure_channel(monitor, options=_GRPC_CHANNEL_OPTIONS),
+                    auth_channel(
+                        grpc.insecure_channel(monitor, options=_GRPC_CHANNEL_OPTIONS)
+                    ),
                 )
             else:
                 self.monitor = monitor
@@ -100,7 +103,9 @@ class Settings:
         if engine:
             if isinstance(engine, str):
                 self.engine = engine_pb2_grpc.EngineStub(
-                    grpc.insecure_channel(engine, options=_GRPC_CHANNEL_OPTIONS),
+                    auth_channel(
+                        grpc.insecure_channel(engine, options=_GRPC_CHANNEL_OPTIONS)
+                    ),
                 )
             else:
                 self.engine = engine
