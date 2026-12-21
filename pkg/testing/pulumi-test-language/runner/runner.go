@@ -202,6 +202,11 @@ func Start(
 		runSlots:       make(chan struct{}, runtime.NumCPU()),
 	}
 
+	mode, err := rpcutil.AuthModeFromEnv()
+	if err != nil {
+		return nil, err
+	}
+
 	// Fire up a gRPC server and start listening for incomings.
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: server.cancel,
@@ -210,6 +215,7 @@ func Start(
 			pulumirpc.RegisterEngineServer(srv, server)
 			return nil
 		},
+		Options: rpcutil.AuthServerInterceptors(rpcutil.ProcessRunToken(), mode),
 	})
 	if err != nil {
 		return nil, err
@@ -578,7 +584,8 @@ func (eng *languageTestServer) PrepareLanguageTests(
 	defer contract.IgnoreClose(pctx)
 
 	// Connect to the language host
-	conn, err := grpc.NewClient(req.LanguagePluginTarget, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(req.LanguagePluginTarget, append(rpcutil.AuthDialOptions(rpcutil.ProcessRunToken()),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 	if err != nil {
 		return nil, fmt.Errorf("dial language plugin: %w", err)
 	}
@@ -794,7 +801,8 @@ func (eng *languageTestServer) RunLanguageTest(
 	}
 
 	// Connect to the language host
-	conn, err := grpc.NewClient(token.LanguagePluginTarget, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(token.LanguagePluginTarget, append(rpcutil.AuthDialOptions(rpcutil.ProcessRunToken()),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 	if err != nil {
 		return nil, fmt.Errorf("dial language plugin: %w", err)
 	}
@@ -1137,7 +1145,8 @@ func (eng *languageTestServer) RunLanguageTest(
 	// Now that normal language tests have run successfully, we want to run the converter test
 
 	converterConn, err := grpc.NewClient(token.ConverterPluginTarget,
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
+		append(rpcutil.AuthDialOptions(rpcutil.ProcessRunToken()),
+			grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 	if err != nil {
 		return nil, fmt.Errorf("dial converter plugin: %w", err)
 	}
