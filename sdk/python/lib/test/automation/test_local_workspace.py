@@ -169,43 +169,46 @@ class TestLocalWorkspace(unittest.TestCase):
 
         # Create a stack
         ws.create_stack(stack_1_name)
-        stacks = ws.list_stacks()
-        stack_1 = get_stack(stacks, stack_1_name)
+        try:
+            stacks = ws.list_stacks()
+            stack_1 = get_stack(stacks, stack_1_name)
 
-        # Check the stack exists
-        self.assertIsNotNone(stack_1)
-        # Check that it's current
-        self.assertTrue(stack_1.current)
+            # Check the stack exists
+            self.assertIsNotNone(stack_1)
+            # Check that it's current
+            self.assertTrue(stack_1.current)
 
-        # Create another stack
-        ws.create_stack(stack_2_name)
-        stacks = ws.list_stacks()
-        stack_1 = get_stack(stacks, stack_1_name)
-        stack_2 = get_stack(stacks, stack_2_name)
+            # Create another stack
+            ws.create_stack(stack_2_name)
+            try:
+                stacks = ws.list_stacks()
+                stack_1 = get_stack(stacks, stack_1_name)
+                stack_2 = get_stack(stacks, stack_2_name)
 
-        # Check the second stack exists
-        self.assertIsNotNone(stack_2)
-        # Check that second stack is current but the first is not
-        self.assertFalse(stack_1.current)
-        self.assertTrue(stack_2.current)
+                # Check the second stack exists
+                self.assertIsNotNone(stack_2)
+                # Check that second stack is current but the first is not
+                self.assertFalse(stack_1.current)
+                self.assertTrue(stack_2.current)
 
-        # Select the first stack again
-        ws.select_stack(stack_1_name)
-        stacks = ws.list_stacks()
-        stack_1 = get_stack(stacks, stack_1_name)
+                # Select the first stack again
+                ws.select_stack(stack_1_name)
+                stacks = ws.list_stacks()
+                stack_1 = get_stack(stacks, stack_1_name)
 
-        # Check the first stack is now current
-        self.assertTrue(stack_1.current)
+                # Check the first stack is now current
+                self.assertTrue(stack_1.current)
 
-        # Get the current stack info
-        current_stack = ws.stack()
+                # Get the current stack info
+                current_stack = ws.stack()
 
-        # Check that the name matches stack 1
-        self.assertEqual(current_stack.name, stack_1_name)
+                # Check that the name matches stack 1
+                self.assertEqual(current_stack.name, stack_1_name)
+            finally:
+                ws.remove_stack(stack_2_name, force=True)
+        finally:
+            ws.remove_stack(stack_1_name, force=True)
 
-        # Remove both stacks
-        ws.remove_stack(stack_1_name)
-        ws.remove_stack(stack_2_name)
         stacks = ws.list_stacks()
         stack_1 = get_stack(stacks, stack_1_name)
         stack_2 = get_stack(stacks, stack_2_name)
