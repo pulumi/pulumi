@@ -76,6 +76,22 @@ describe("LocalWorkspace", () => {
         }
     });
 
+    it("rejects path segments in stack settings names", async () => {
+        const ws = await LocalWorkspace.create(withTestBackend());
+        const settings = { secretsProvider: "abc" };
+        await ws.saveStackSettings("org/project/dev..blue", settings);
+        assert.strictEqual((await ws.stackSettings("dev..blue")).secretsProvider, "abc");
+
+        for (const name of ["a\\..\\..\\x", "org/project/a\\b", ".."]) {
+            await assert.rejects(ws.stackSettings(name), /invalid stack settings name/);
+            await assert.rejects(ws.saveStackSettings(name, settings), /invalid stack settings name/);
+            await assert.rejects(
+                LocalWorkspace.create(withTestBackend({ stackSettings: { [name]: settings } })),
+                /invalid stack settings name/,
+            );
+        }
+    });
+
     it(`fails gracefully for missing local workspace workDir`, async () => {
         try {
             const ws = await LocalWorkspace.create(withTestBackend({ workDir: "invalid-missing-workdir" }));
