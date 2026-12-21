@@ -32,6 +32,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/archive"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
@@ -366,6 +367,50 @@ func TestRenderDiffPolicyRemediationEventFromPropertyMaps(t *testing.T) {
 		"      + z  : \"bar\"\n" +
 		"\n"
 	assert.Equal(t, expected, actual.String())
+}
+
+func TestRenderDiffSecretArchive(t *testing.T) {
+	t.Parallel()
+
+	props := func(path, hash string, secret bool) property.Map {
+		a := &archive.Archive{Sig: archive.ArchiveSig, Path: path, Hash: hash}
+		return property.NewMap(map[string]property.Value{"bundle": property.New(a).WithSecret(secret)})
+	}
+	for _, tt := range []struct {
+		name                 string
+		oldSecret, newSecret bool
+	}{
+		{"both secret", true, true},
+		{"old secret", true, false},
+		{"new secret", false, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			raw, err := ConvertEngineEvent(engine.NewEvent(engine.PolicyRemediationEventPayload{
+				ResourceURN: "urn:pulumi:test::test::pkgA:m:typA::resA",
+				Before:      props("old.zip", "abcdef01", tt.oldSecret),
+				After:       props("new.zip", "12345678", tt.newSecret),
+			}), true /* showSecrets */)
+			require.NoError(t, err)
+			event, err := ConvertJSONEvent(raw)
+			require.NoError(t, err)
+
+			hidden := RenderDiffEvent(event, 0, 0, nil, Options{Color: colors.Never})
+			assert.Contains(t, hidden, "[secret]")
+			if tt.oldSecret {
+				assert.NotContains(t, hidden, "old.zip")
+				assert.NotContains(t, hidden, "abcdef0")
+			}
+			if tt.newSecret {
+				assert.NotContains(t, hidden, "new.zip")
+				assert.NotContains(t, hidden, "1234567")
+			}
+
+			shown := RenderDiffEvent(event, 0, 0, nil, Options{Color: colors.Never, ShowSecrets: true})
+			assert.Contains(t, shown, "old.zip->new.zip")
+		})
+	}
 }
 
 func TestCreateDiffDoesNotIndentBeneathHiddenParent(t *testing.T) {
