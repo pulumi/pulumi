@@ -187,12 +187,12 @@ func renderPolicyExceptionListTable(w, stderr io.Writer, exceptions []cloudapity
 		slices.Sort(policies)
 		slices.Sort(targets)
 		row := table.Row{
-			e.ID,
-			e.PolicyPack,
-			policyExceptionStatus(e),
-			strings.Join(slices.Compact(policies), ", "),
+			ui.SanitizeLine(e.ID),
+			ui.SanitizeLine(e.PolicyPack),
+			ui.SanitizeLine(policyExceptionStatus(e)),
+			ui.SanitizeLine(strings.Join(slices.Compact(policies), ", ")),
 			len(slices.Compact(targets)),
-			truncateMessage(e.Reason, policyIssueMessageMax),
+			truncateMessage(ui.SanitizeLine(e.Reason), policyIssueMessageMax),
 		}
 		if expires {
 			expiry := ""

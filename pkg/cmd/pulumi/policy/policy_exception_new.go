@@ -351,7 +351,7 @@ func runPolicyExceptionNew(
 		if len(result.Violations) == 0 && len(unmatched) > 0 {
 			return cmdCmd.ConfigurationError{
 				Message: "no violations match the Policy Pack, --policy or --target; the run has violations of " +
-					strings.Join(unmatched, ", "),
+					ui.SanitizeLine(strings.Join(unmatched, ", ")),
 			}
 		}
 		if len(result.Violations) == 0 {
@@ -418,7 +418,7 @@ func runPolicyExceptionNew(
 
 	if interactive {
 		fmt.Fprintln(stderr, "\nPolicy Pack exceptions configuration:")
-		if err := ui.FprintJSON(stderr, policyExceptionConfig(result.Exception)); err != nil {
+		if err := fprintPolicyExceptionConfig(stderr, policyExceptionConfig(result.Exception)); err != nil {
 			return err
 		}
 		fprintPolicyExceptionExpiry(stderr, result)
@@ -737,15 +737,15 @@ func groupPolicyExceptionMatch(violations []policyExceptionViolation) []apitype.
 // policyExceptionViolationTags tags a violation the way the engine's display does: `[mandatory] [severity: high]`,
 // and `[exempted: EXC-1]` when an exception exempted it in the run.
 func policyExceptionViolationTags(v policyExceptionViolation, color colors.Colorization) string {
-	c, tag := colors.SpecWarning, "["+v.Level+"]"
+	c, tag := colors.SpecWarning, "["+ui.SanitizeLine(v.Level)+"]"
 	if v.Level == string(apitype.Mandatory) {
 		c = colors.SpecError
 	}
 	if len(v.Exceptions) > 0 {
-		c, tag = colors.BrightBlack, "[exempted: "+strings.Join(v.Exceptions, ", ")+"] "+tag
+		c, tag = colors.BrightBlack, "[exempted: "+ui.SanitizeLine(strings.Join(v.Exceptions, ", "))+"] "+tag
 	}
 	if v.Severity != "" {
-		tag += " [severity: " + v.Severity + "]"
+		tag += " [severity: " + ui.SanitizeLine(v.Severity) + "]"
 	}
 	return color.Colorize(c + tag + colors.Reset)
 }
@@ -783,10 +783,13 @@ func policyExceptionPickerLabels(
 	labels := make([]string, len(violations))
 	seen := map[string]bool{}
 	for i, v := range violations {
-		urn := resource.URN(v.URN)
-		text := fmt.Sprintf("%s  (%s: %s)", v.Policy, urn.Type().DisplayName(), urn.Name())
+		resourceText := v.URN
+		if urn := resource.URN(v.URN); urn.IsValid() {
+			resourceText = urn.Type().DisplayName() + ": " + urn.Name()
+		}
+		text := ui.SanitizeLine(fmt.Sprintf("%s  (%s)", v.Policy, resourceText))
 		if withStack {
-			text = v.Stack + ": " + text
+			text = ui.SanitizeLine(v.Stack) + ": " + text
 		}
 		// Rows that wrap break survey's redraw. Leave room for the tags, survey's "> [x]  " and a gap.
 		room := width - cmdutil.MeasureText(policyExceptionViolationTags(v, colors.Never)) - 10
@@ -830,13 +833,17 @@ func choosePolicyExceptionPack(
 	case !interactive:
 		return "", cmdCmd.ConfigurationError{Message: fmt.Sprintf(
 			"the violations are from several Policy Packs (%s); name one as the first argument",
-			strings.Join(packs, ", "))}
+			ui.SanitizeLine(strings.Join(packs, ", ")))}
 	}
-	pack, err := ui.PromptUserErr("An exception belongs to one Policy Pack. Which one?", packs, packs[0], opts.Color)
+	labels := make([]string, len(packs))
+	for i, p := range packs {
+		labels[i] = ui.SanitizeLine(p)
+	}
+	label, err := ui.PromptUserErr("An exception belongs to one Policy Pack. Which one?", labels, labels[0], opts.Color)
 	if err != nil {
 		return "", backenderr.CancelledError{Operation: "creating the policy exception"}
 	}
-	return pack, nil
+	return packs[slices.Index(labels, label)], nil
 }
 
 func renderPolicyExceptionNewText(stdout, stderr io.Writer, r policyExceptionNewResult) error {
@@ -851,15 +858,16 @@ func renderPolicyExceptionNewText(stdout, stderr io.Writer, r policyExceptionNew
 	if !r.DryRun {
 		link := ""
 		if r.URL != "" {
-			link = ": " + r.URL
+			link = ": " + ui.SanitizeLine(r.URL)
 		}
 		switch {
 		case r.ID != "" && r.Updated:
-			fmt.Fprintf(stderr, "Policy exception %s already covers these violations%s\n", r.ID, link)
+			fmt.Fprintf(stderr, "Policy exception %s already covers these violations%s\n", ui.SanitizeLine(r.ID), link)
 		case r.ID != "":
-			fmt.Fprintf(stderr, "Created policy exception %s%s\n", r.ID, link)
+			fmt.Fprintf(stderr, "Created policy exception %s%s\n", ui.SanitizeLine(r.ID), link)
 		case r.Updated:
-			fmt.Fprintf(stderr, "Policy exception request %s already covers these violations%s\n", r.ChangeRequestID, link)
+			fmt.Fprintf(stderr, "Policy exception request %s already covers these violations%s\n",
+				ui.SanitizeLine(r.ChangeRequestID), link)
 		default:
 			fmt.Fprintf(stderr, "Requested policy exception%s\n", link)
 		}
@@ -880,7 +888,7 @@ func renderPolicyExceptionNewText(stdout, stderr io.Writer, r policyExceptionNew
 	}
 
 	for _, run := range r.Runs {
-		fmt.Fprintf(stdout, "%s: %s %s\n", run.Stack, run.Kind, run.ID)
+		fmt.Fprintf(stdout, "%s: %s %s\n", ui.SanitizeLine(run.Stack), ui.SanitizeLine(run.Kind), ui.SanitizeLine(run.ID))
 	}
 	if len(r.Violations) > 0 {
 		fmt.Fprintln(stdout, "\nViolations to exempt:")
@@ -894,9 +902,12 @@ func renderPolicyExceptionNewText(stdout, stderr io.Writer, r policyExceptionNew
 		}
 		t.AppendHeader(header)
 		for _, v := range r.Violations {
-			row := table.Row{policyExceptionViolationTags(v, color), v.PolicyPack, v.Policy, v.URN}
+			row := table.Row{
+				policyExceptionViolationTags(v, color), ui.SanitizeLine(v.PolicyPack), ui.SanitizeLine(v.Policy),
+				ui.SanitizeLine(v.URN),
+			}
 			if len(r.Runs) > 1 {
-				row = append(table.Row{v.Stack}, row...)
+				row = append(table.Row{ui.SanitizeLine(v.Stack)}, row...)
 			}
 			t.AppendRow(row)
 		}
@@ -911,7 +922,7 @@ func renderPolicyExceptionNewText(stdout, stderr io.Writer, r policyExceptionNew
 		return nil
 	}
 	fmt.Fprintln(stdout, "\nPolicy Pack exceptions configuration:")
-	if err := ui.FprintJSON(stdout, policyExceptionConfig(r.Exception)); err != nil {
+	if err := fprintPolicyExceptionConfig(stdout, policyExceptionConfig(r.Exception)); err != nil {
 		return err
 	}
 	fprintPolicyExceptionExpiry(stdout, r)

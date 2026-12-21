@@ -123,8 +123,9 @@ func fprintChangeRequestEvent(w io.Writer, e esc_client.ChangeRequestEvent) {
 	default:
 		what = e.EventType
 	}
-	fmt.Fprintf(w, "%s  %s %s\n", e.CreatedAt.UTC().Format(time.RFC3339), e.CreatedBy.GithubLogin, what)
+	fmt.Fprintf(w, "%s  %s %s\n", e.CreatedAt.UTC().Format(time.RFC3339),
+		ui.SanitizeLine(e.CreatedBy.GithubLogin), ui.SanitizeLine(what))
 	if e.Comment != "" {
-		fmt.Fprintf(w, "    %s\n", strings.ReplaceAll(e.Comment, "\n", "\n    "))
+		fmt.Fprintf(w, "    %s\n", strings.ReplaceAll(ui.SanitizeText(e.Comment), "\n", "\n    "))
 	}
 }

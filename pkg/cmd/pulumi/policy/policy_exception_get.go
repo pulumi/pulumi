@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -112,15 +113,15 @@ func runPolicyExceptionGet(
 }
 
 func renderPolicyExceptionGetText(w io.Writer, e cloudapitype.PolicyException, changeRequestURL string) error {
-	fmt.Fprintf(w, "%-14s %s\n", "ID:", e.ID)
-	fmt.Fprintf(w, "%-14s %s\n", "Policy pack:", e.PolicyPack)
-	fmt.Fprintf(w, "%-14s %s\n", "Status:", policyExceptionStatus(e))
+	fmt.Fprintf(w, "%-14s %s\n", "ID:", ui.SanitizeLine(e.ID))
+	fmt.Fprintf(w, "%-14s %s\n", "Policy pack:", ui.SanitizeLine(e.PolicyPack))
+	fmt.Fprintf(w, "%-14s %s\n", "Status:", ui.SanitizeLine(policyExceptionStatus(e)))
 	if e.ChangeRequestID != nil {
 		requested := "change request " + *e.ChangeRequestID
 		if changeRequestURL != "" {
 			requested += ": " + changeRequestURL
 		}
-		fmt.Fprintf(w, "%-14s %s\n", "Requested in:", requested)
+		fmt.Fprintf(w, "%-14s %s\n", "Requested in:", ui.SanitizeLine(requested))
 	}
 	for _, event := range []struct {
 		label string
@@ -132,7 +133,7 @@ func renderPolicyExceptionGetText(w io.Writer, e cloudapitype.PolicyException, c
 		}
 		fmt.Fprintf(w, "%-14s %s", event.label, event.at.UTC().Format(time.RFC3339))
 		if event.by != nil && event.by.GitHubLogin != "" {
-			fmt.Fprintf(w, " by %s", event.by.GitHubLogin)
+			fmt.Fprintf(w, " by %s", ui.SanitizeLine(event.by.GitHubLogin))
 		}
 		fmt.Fprintln(w)
 	}
@@ -141,5 +142,16 @@ func renderPolicyExceptionGetText(w io.Writer, e cloudapitype.PolicyException, c
 	}
 
 	fmt.Fprintln(w, "\nPolicy Pack exceptions configuration:")
-	return ui.FprintJSON(w, apitype.PolicyException{Reason: e.Reason, Match: e.Match})
+	return fprintPolicyExceptionConfig(w, apitype.PolicyException{Reason: e.Reason, Match: e.Match})
+}
+
+// fprintPolicyExceptionConfig writes an exception's configuration entry as part of text output. JSON encoding leaves
+// some control characters unescaped, so it's sanitized as text.
+func fprintPolicyExceptionConfig(w io.Writer, e apitype.PolicyException) error {
+	var buf strings.Builder
+	if err := ui.FprintJSON(&buf, e); err != nil {
+		return err
+	}
+	_, err := io.WriteString(w, ui.SanitizeText(buf.String()))
+	return err
 }

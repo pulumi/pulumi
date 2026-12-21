@@ -70,24 +70,25 @@ func newPolicyExceptionApprovalGetCmd(factory policyExceptionClientFactory) *cob
 }
 
 func renderPolicyExceptionRequest(w io.Writer, r *policyExceptionRequest) error {
-	fmt.Fprintf(w, "%-14s %s\n", "ID:", r.ID)
-	fmt.Fprintf(w, "%-14s %s\n", "Policy pack:", r.Exception.PolicyPack)
-	fmt.Fprintf(w, "%-14s %s\n", "Status:", r.Status)
+	fmt.Fprintf(w, "%-14s %s\n", "ID:", ui.SanitizeLine(r.ID))
+	fmt.Fprintf(w, "%-14s %s\n", "Policy pack:", ui.SanitizeLine(r.Exception.PolicyPack))
+	fmt.Fprintf(w, "%-14s %s\n", "Status:", ui.SanitizeLine(r.Status))
 	if r.ExceptionID != "" {
-		fmt.Fprintf(w, "%-14s %s\n", "Exception:", r.ExceptionID)
+		fmt.Fprintf(w, "%-14s %s\n", "Exception:", ui.SanitizeLine(r.ExceptionID))
 	}
-	fmt.Fprintf(w, "%-14s %s by %s\n", "Requested:", r.CreatedAt.UTC().Format(time.RFC3339), r.CreatedBy.GithubLogin)
+	fmt.Fprintf(w, "%-14s %s by %s\n", "Requested:",
+		r.CreatedAt.UTC().Format(time.RFC3339), ui.SanitizeLine(r.CreatedBy.GithubLogin))
 	if r.Exception.ExpiresInSeconds != nil {
 		fmt.Fprintf(w, "%-14s %s after it's created\n", "Expires:", policyExceptionExpiresIn(*r.Exception.ExpiresInSeconds))
 	}
 	fmt.Fprintf(w, "%-14s %t\n", "Approved:", r.GateEvaluation.Satisfied)
 	for _, line := range gateLines(r.GateEvaluation) {
-		fmt.Fprintf(w, "  %s\n", line)
+		fmt.Fprintf(w, "  %s\n", ui.SanitizeLine(line))
 	}
 	if r.URL != "" {
-		fmt.Fprintf(w, "%-14s %s\n", "URL:", r.URL)
+		fmt.Fprintf(w, "%-14s %s\n", "URL:", ui.SanitizeLine(r.URL))
 	}
 
 	fmt.Fprintln(w, "\nPolicy Pack exceptions configuration:")
-	return ui.FprintJSON(w, policyExceptionConfig(r.Exception))
+	return fprintPolicyExceptionConfig(w, policyExceptionConfig(r.Exception))
 }
