@@ -6883,7 +6883,8 @@ schema: jspb.Message.getFieldWithDefault(msg, 2, ""),
 extraFilesMap: (f = msg.getExtraFilesMap()) ? f.toObject(includeInstance, undefined) : [],
 loaderTarget: jspb.Message.getFieldWithDefault(msg, 4, ""),
 localDependenciesMap: (f = msg.getLocalDependenciesMap()) ? f.toObject(includeInstance, undefined) : [],
-local: jspb.Message.getBooleanFieldWithDefault(msg, 6, false)
+local: jspb.Message.getBooleanFieldWithDefault(msg, 6, false),
+pluginChecksumsMap: (f = msg.getPluginChecksumsMap()) ? f.toObject(includeInstance, undefined) : []
   };
 
   if (includeInstance) {
@@ -6947,6 +6948,12 @@ proto.pulumirpc.GeneratePackageRequest.deserializeBinaryFromReader = function(ms
     case 6:
       var value = /** @type {boolean} */ (reader.readBool());
       msg.setLocal(value);
+      break;
+    case 7:
+      var value = msg.getPluginChecksumsMap();
+      reader.readMessage(value, function(message, reader) {
+        jspb.Map.deserializeBinary(message, reader, jspb.BinaryReader.prototype.readString, jspb.BinaryReader.prototype.readBytes, null, "", "");
+         });
       break;
     default:
       reader.skipField();
@@ -7012,6 +7019,10 @@ proto.pulumirpc.GeneratePackageRequest.serializeBinaryToWriter = function(messag
       6,
       f
     );
+  }
+  f = message.getPluginChecksumsMap(true);
+  if (f && f.getLength() > 0) {
+    f.serializeBinary(7, writer, jspb.BinaryWriter.prototype.writeString, jspb.BinaryWriter.prototype.writeBytes);
   }
 };
 
@@ -7131,6 +7142,29 @@ proto.pulumirpc.GeneratePackageRequest.prototype.getLocal = function() {
  */
 proto.pulumirpc.GeneratePackageRequest.prototype.setLocal = function(value) {
   return jspb.Message.setProto3BooleanField(this, 6, value);
+};
+
+
+/**
+ * map<string, bytes> plugin_checksums = 7;
+ * @param {boolean=} opt_noLazyCreate Do not create the map if
+ * empty, instead returning `undefined`
+ * @return {!jspb.Map<string,!(string|Uint8Array)>}
+ */
+proto.pulumirpc.GeneratePackageRequest.prototype.getPluginChecksumsMap = function(opt_noLazyCreate) {
+  return /** @type {!jspb.Map<string,!(string|Uint8Array)>} */ (
+      jspb.Message.getMapField(this, 7, opt_noLazyCreate,
+      null));
+};
+
+
+/**
+ * Clears values from the map. The map will be non-null.
+ * @return {!proto.pulumirpc.GeneratePackageRequest} returns this
+ */
+proto.pulumirpc.GeneratePackageRequest.prototype.clearPluginChecksumsMap = function() {
+  this.getPluginChecksumsMap().clear();
+  return this;
 };
 
 

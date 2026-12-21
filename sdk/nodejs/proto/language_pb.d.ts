@@ -840,6 +840,9 @@ export class GeneratePackageRequest extends jspb.Message {
     getLocal(): boolean;
     setLocal(value: boolean): GeneratePackageRequest;
 
+    getPluginChecksumsMap(): jspb.Map<string, Uint8Array | string>;
+    clearPluginChecksumsMap(): void;
+
     serializeBinary(): Uint8Array;
     toObject(includeInstance?: boolean): GeneratePackageRequest.AsObject;
     static toObject(includeInstance: boolean, msg: GeneratePackageRequest): GeneratePackageRequest.AsObject;
@@ -860,6 +863,8 @@ export namespace GeneratePackageRequest {
 
         localDependenciesMap: Array<[string, string]>,
         local: boolean,
+
+        pluginChecksumsMap: Array<[string, Uint8Array | string]>,
     }
 }
 

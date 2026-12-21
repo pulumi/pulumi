@@ -1,0 +1,4 @@
+component: cli
+kind: feat
+body: Embed provider checksums in SDKs with the experimental pulumi package gen-sdk --plugin-checksums flag
+time: 2026-12-15T16:53:31.176641+01:00

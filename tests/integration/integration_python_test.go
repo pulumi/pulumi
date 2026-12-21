@@ -656,7 +656,7 @@ func TestPythonResourceArgs(t *testing.T) {
 		AllowDanglingReferences: true,
 	})
 	require.NoError(t, err)
-	files, err := pygen.GeneratePackage("test", pkg, map[string][]byte{}, nil)
+	files, err := pygen.GeneratePackage("test", pkg, map[string][]byte{}, nil, nil)
 	require.NoError(t, err)
 	outdir := filepath.Join(testdir, "lib")
 	require.NoError(t, os.RemoveAll(outdir))

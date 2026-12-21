@@ -87,12 +87,13 @@ func TestGeneratePackage(t *testing.T) {
 
 	generatePackage := func(
 		tool string, pkg *schema.Package, files map[string][]byte, _ schema.ReferenceLoader,
+		pluginChecksums map[string][]byte,
 	) (map[string][]byte, error) {
 		for f := range files {
 			t.Logf("Ignoring extraFile %s", f)
 		}
 
-		return GeneratePackage(tool, pkg, nil)
+		return GeneratePackage(tool, pkg, nil, pluginChecksums)
 	}
 
 	test.TestSDKCodegen(t, &test.SDKCodegenOptions{
@@ -331,7 +332,7 @@ func TestPackageNaming(t *testing.T) {
 					RootPackageName: tt.rootPackageName,
 				},
 			}
-			files, err := GeneratePackage("test", schema, nil)
+			files, err := GeneratePackage("test", schema, nil, nil)
 			require.NoError(t, err)
 			ordering := slice.Prealloc[string](len(files))
 			for k := range files {
@@ -619,7 +620,7 @@ func TestRegressTypeDuplicatesInChunking(t *testing.T) {
 	t.Logf("%v", diags)
 	require.False(t, diags.HasErrors())
 
-	fs, err := GeneratePackage("tests", pkg, nil)
+	fs, err := GeneratePackage("tests", pkg, nil, nil)
 	require.NoError(t, err)
 
 	for f := range fs {
