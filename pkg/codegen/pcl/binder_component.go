@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	mapset "github.com/deckarep/golang-set/v2"
 
@@ -122,6 +124,16 @@ func contains(slice []string, item string) bool {
 	return ok
 }
 
+// resolveDir returns the absolute path of dir with symlinks resolved, so that one directory reached by different paths
+// compares equal.
+func resolveDir(dir string) (string, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(abs)
+}
+
 // ComponentProgramBinderFromFileSystem returns the default component program binder which uses the file system
 // to parse and bind PCL files into a program.
 func ComponentProgramBinderFromFileSystem() ComponentProgramBinder {
@@ -134,6 +146,27 @@ func ComponentProgramBinderFromFileSystem() ComponentProgramBinder {
 		// bind the component here as if it was a new program
 		// this becomes the DirPath for the new binder
 		componentSourceDir := filepath.Join(binderDirPath, componentSource)
+
+		resolvedBinderDir, err := resolveDir(binderDirPath)
+		if err != nil {
+			diagnostics = diagnostics.Append(errorf(nodeRange,
+				"failed to resolve binder directory %s: %s", binderDirPath, err.Error()))
+			return nil, diagnostics, nil
+		}
+		resolvedSourceDir, err := resolveDir(componentSourceDir)
+		if err != nil {
+			diagnostics = diagnostics.Append(errorf(nodeRange,
+				"failed to resolve component directory %s: %s", componentSourceDir, err.Error()))
+			return nil, diagnostics, nil
+		}
+
+		activeDirs := append(slices.Clone(args.activeDirs), resolvedBinderDir)
+		if start := slices.Index(activeDirs, resolvedSourceDir); start != -1 {
+			cycle := append(slices.Clone(activeDirs[start:]), resolvedSourceDir)
+			diagnostics = diagnostics.Append(errorf(nodeRange,
+				"component source forms a cycle: %s", strings.Join(cycle, " -> ")))
+			return nil, diagnostics, nil
+		}
 
 		parser := syntax.NewParser()
 		// Load all .pp files in the components' directory
@@ -180,6 +213,7 @@ func ComponentProgramBinderFromFileSystem() ComponentProgramBinder {
 			DirPath(componentSourceDir),
 			ComponentBinder(ComponentProgramBinderFromFileSystem()),
 			Cache(args.PackageCache),
+			func(options *bindOptions) { options.activeDirs = activeDirs },
 		}
 
 		if args.AllowMissingVariables {
@@ -405,6 +439,7 @@ func (b *binder) bindComponent(node *Component) hcl.Diagnostics {
 		PackageCache:                 b.options.packageCache,
 		ComponentSource:              node.source,
 		ComponentNodeRange:           node.SyntaxNode().Range(),
+		activeDirs:                   b.options.activeDirs,
 	})
 	if err != nil {
 		diagnostics = diagnostics.Append(errorf(node.SyntaxNode().Range(), "%s", err.Error()))
