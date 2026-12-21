@@ -33,6 +33,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/codegen/pcl"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 	pclruntime "github.com/pulumi/pulumi/pkg/v3/pcl/runtime"
+	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/promise"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
@@ -191,6 +192,7 @@ func (s *snippet) run(resourceMonitorTarget string) *promise.Promise[struct{}] {
 			grpc.WithTransportCredentials(insecure.NewCredentials()),
 			rpcutil.GrpcChannelOptions(),
 		)
+		dialOpts = append(dialOpts, rpcutil.AuthDialOptions(plugin.RunToken())...)
 		conn, err := grpc.NewClient(resourceMonitorTarget, dialOpts...)
 		if err != nil {
 			fail(fmt.Errorf("connect to resource monitor: %w", err))
