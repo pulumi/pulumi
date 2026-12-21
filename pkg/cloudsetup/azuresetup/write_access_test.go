@@ -58,7 +58,7 @@ func (f *fakeGraphClient) CreateServicePrincipal(context.Context, string) (strin
 
 type fakeRoleAssignmentsClient struct {
 	subscriptionID string
-	// existingRoleIDs are the role definition IDs the principal already holds.
+	// existingRoleIDs are the role definition IDs the principal already holds, listed one per page.
 	existingRoleIDs []string
 	listErr         error
 	filter          string
@@ -78,21 +78,24 @@ func (f *fakeRoleAssignmentsClient) NewListForSubscriptionPager(
 ) *runtime.Pager[armauthorization.RoleAssignmentsClientListForSubscriptionResponse] {
 	type response = armauthorization.RoleAssignmentsClientListForSubscriptionResponse
 	f.filter = *options.Filter
+	next := 0
 	return runtime.NewPager(runtime.PagingHandler[response]{
-		More: func(response) bool { return false },
+		More: func(response) bool { return next < len(f.existingRoleIDs) },
 		Fetcher: func(context.Context, *response) (response, error) {
 			if f.listErr != nil {
 				return response{}, f.listErr
 			}
 			var page response
-			for _, roleID := range f.existingRoleIDs {
-				page.Value = append(page.Value, &armauthorization.RoleAssignment{
+			if next < len(f.existingRoleIDs) {
+				roleID := f.existingRoleIDs[next]
+				next++
+				page.Value = []*armauthorization.RoleAssignment{{
 					ID: new(f.subscriptionID + "-" + roleID),
 					Properties: &armauthorization.RoleAssignmentProperties{
 						RoleDefinitionID: new("/subscriptions/" + f.subscriptionID +
 							"/providers/Microsoft.Authorization/roleDefinitions/" + roleID),
 					},
-				})
+				}}
 			}
 			return page, nil
 		},

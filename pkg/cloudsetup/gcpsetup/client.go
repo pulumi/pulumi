@@ -46,7 +46,9 @@ const (
 
 const viewerRole = "roles/viewer"
 
-// writeRoles are the project roles that Pulumi's setup flows offer and that allow writes.
+// writeRoles are the basic roles that Pulumi's setup flows offer and that allow writes. The CLI offers
+// roles/editor and roles/owner; the Pulumi Cloud console also offers roles/admin.
+// https://docs.cloud.google.com/iam/docs/roles-overview
 var writeRoles = []string{"roles/editor", "roles/owner", "roles/admin"}
 
 type Config struct {
