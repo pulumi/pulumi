@@ -43,10 +43,11 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/go/pulumi-language-go/v3/buildutil"
 	"github.com/pulumi/pulumi/sdk/go/pulumi-language-go/v3/goversion"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/constant"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
+	sdkenv "github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tail"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
@@ -253,6 +254,11 @@ func (cmd *mainCmd) Run(p *runParams, otelEndpoint string) error {
 		}
 	}
 
+	authOpts, err := rpcutil.AuthServerInterceptorsFromEnv()
+	if err != nil {
+		return err
+	}
+
 	// Fire up a gRPC server, letting the kernel choose a free port.
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: cancelChannel,
@@ -261,7 +267,7 @@ func (cmd *mainCmd) Run(p *runParams, otelEndpoint string) error {
 			pulumirpc.RegisterLanguageRuntimeServer(srv, host)
 			return nil
 		},
-		Options: rpcutil.TracingServerInterceptorOptions(nil),
+		Options: append(rpcutil.TracingServerInterceptorOptions(nil), authOpts...),
 	})
 	if err != nil {
 		return fmt.Errorf("could not start language host RPC server: %w", err)
@@ -337,8 +343,10 @@ func newLanguageHost(engineAddress, cwd, tracing, otelEndpoint string) pulumirpc
 func (host *goLanguageHost) connectToEngine() (pulumirpc.EngineClient, io.Closer, error) {
 	conn, err := grpc.NewClient(
 		host.engineAddress,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		rpcutil.GrpcChannelOptions(),
+		append(rpcutil.AuthDialOptions(sdkenv.RPCToken.Value()),
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			rpcutil.GrpcChannelOptions(),
+		)...,
 	)
 	if err != nil {
 		return nil, nil, fmt.Errorf("language host could not make connection to engine: %w", err)
@@ -715,6 +723,7 @@ func (m *modInfo) getPackage(moduleRoot string) (*pulumirpc.PackageDependency, e
 		Version:          version,
 		Kind:             "resource",
 		Server:           server,
+		Checksums:        pulumiPlugin.Checksums,
 		Parameterization: toProtoParameterization(pulumiPlugin.Parameterization),
 		Extension:        toProtoParameterization(pulumiPlugin.ExtensionParameterization),
 	}
@@ -1534,7 +1543,8 @@ func (host *goLanguageHost) GeneratePackage(
 			Diagnostics: rpcDiagnostics,
 		}, nil
 	}
-	files, err := codegen.GeneratePackage("pulumi-language-go", pkg, req.LocalDependencies)
+	files, err := codegen.GeneratePackage(
+		"pulumi-language-go", pkg, req.LocalDependencies, req.GetPluginChecksums())
 	if err != nil {
 		return nil, err
 	}

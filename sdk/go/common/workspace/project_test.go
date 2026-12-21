@@ -16,9 +16,11 @@ package workspace
 
 import (
 	"bytes"
+	"encoding/hex"
 	"encoding/json"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
@@ -188,10 +190,8 @@ func TestProjectValidationSucceedsForCorrectDefaultValueType(t *testing.T) {
 }
 
 func writeAndLoad(t *testing.T, str string) (*Project, error) {
-	tmp, err := os.CreateTemp(t.TempDir(), "*.json")
-	require.NoError(t, err)
-	path := tmp.Name()
-	err = os.WriteFile(path, []byte(str), 0o600)
+	path := filepath.Join(t.TempDir(), "file.json")
+	err := os.WriteFile(path, []byte(str), 0o600)
 	require.NoError(t, err)
 	return LoadProject(path)
 }
@@ -402,30 +402,17 @@ func TestProjectLoadJSONInformativeErrors(t *testing.T) {
 	})
 }
 
-func deleteFile(t *testing.T, file *os.File) {
-	if file != nil {
-		err := os.Remove(file.Name())
-		require.NoError(t, err, "Error while deleting file")
-	}
-}
-
 func loadProjectFromText(t *testing.T, content string) (*Project, error) {
-	tmp, err := os.CreateTemp(t.TempDir(), "*.yaml")
+	path := filepath.Join(t.TempDir(), "file.yaml")
+	err := os.WriteFile(path, []byte(content), 0o600)
 	require.NoError(t, err)
-	path := tmp.Name()
-	err = os.WriteFile(path, []byte(content), 0o600)
-	require.NoError(t, err)
-	defer deleteFile(t, tmp)
 	return LoadProject(path)
 }
 
 func loadProjectStackFromText(t *testing.T, sink diag.Sink, project *Project, content string) (*ProjectStack, error) {
-	tmp, err := os.CreateTemp(t.TempDir(), "*.yaml")
+	path := filepath.Join(t.TempDir(), "file.yaml")
+	err := os.WriteFile(path, []byte(content), 0o600)
 	require.NoError(t, err)
-	path := tmp.Name()
-	err = os.WriteFile(path, []byte(content), 0o600)
-	require.NoError(t, err)
-	defer deleteFile(t, tmp)
 	return LoadProjectStack(sink, project, path)
 }
 
@@ -435,12 +422,9 @@ func loadProjectStackFromJSONText(
 	project *Project,
 	content string,
 ) (*ProjectStack, error) {
-	tmp, err := os.CreateTemp(t.TempDir(), "*.json")
+	path := filepath.Join(t.TempDir(), "file.json")
+	err := os.WriteFile(path, []byte(content), 0o600)
 	require.NoError(t, err)
-	path := tmp.Name()
-	err = os.WriteFile(path, []byte(content), 0o600)
-	require.NoError(t, err)
-	defer deleteFile(t, tmp)
 	return LoadProjectStack(sink, project, path)
 }
 
@@ -755,13 +739,9 @@ func TestProjectSaveLoadRoundtrip(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			tmp, err := os.CreateTemp(t.TempDir(), "*.yaml")
-			require.NoError(t, err)
-			defer deleteFile(t, tmp)
+			path := filepath.Join(t.TempDir(), "file.yaml")
 
-			path := tmp.Name()
-
-			err = tt.project.Save(path)
+			err := tt.project.Save(path)
 			require.NoError(t, err)
 
 			loadedProject, err := LoadProject(path)
@@ -809,12 +789,8 @@ func TestProjectEditRoundtrip(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			tmp, err := os.CreateTemp(t.TempDir(), "*.yaml")
-			require.NoError(t, err)
-			defer deleteFile(t, tmp)
-
-			path := tmp.Name()
-			err = os.WriteFile(path, []byte(tt.yaml), 0o600)
+			path := filepath.Join(t.TempDir(), "file.yaml")
+			err := os.WriteFile(path, []byte(tt.yaml), 0o600)
 			require.NoError(t, err)
 
 			loadedProject, err := LoadProject(path)
@@ -1497,6 +1473,61 @@ packages:
 	})
 }
 
+func TestProjectPackageChecksums(t *testing.T) {
+	t.Parallel()
+
+	const platform = "linux-amd64"
+	const digest = "g8d+7BxoNINI1jYj8DxxHDUV6G5n6H9ualkhwz9/UzM="
+	const digestHex = "83c77eec1c68348348d63623f03c711c3515e86e67e87f6e6a5921c33f7f5333"
+	for _, format := range []struct {
+		path      string
+		marshaler encoding.Marshaler
+	}{
+		{path: "Pulumi.yaml", marshaler: encoding.YAML},
+		{path: "Pulumi.json", marshaler: encoding.JSON},
+	} {
+		t.Run(format.path, func(t *testing.T) {
+			t.Parallel()
+
+			load := func(checksum string) (*Project, error) {
+				t.Helper()
+				data, err := format.marshaler.Marshal(map[string]any{
+					"name":    "example",
+					"runtime": "nodejs",
+					"packages": map[string]any{
+						"aws": map[string]any{
+							"source":    "aws",
+							"version":   "6.0.0",
+							"checksums": map[string]string{platform: checksum},
+						},
+					},
+				})
+				require.NoError(t, err)
+				return LoadProjectBytes(data, format.path, format.marshaler)
+			}
+
+			proj, err := load(digest)
+			require.NoError(t, err)
+			assert.Equal(t, digestHex, hex.EncodeToString(proj.Packages["aws"].Checksums[platform]))
+
+			// Write a new project to exercise encoding from the decoded specification.
+			written, err := format.marshaler.Marshal(&Project{
+				Name: proj.Name, Runtime: proj.Runtime, Packages: proj.Packages,
+			})
+			require.NoError(t, err)
+			assert.Contains(t, string(written), digest)
+			reloaded, err := LoadProjectBytes(written, format.path, format.marshaler)
+			require.NoError(t, err)
+			assert.Equal(t, proj.Packages, reloaded.Packages)
+
+			_, err = load("invalid base64")
+			require.ErrorContains(t, err, `invalid checksum for "linux-amd64": expected base64`)
+			_, err = load("AA==")
+			require.ErrorContains(t, err, `invalid checksum for "linux-amd64": expected 32 SHA-256 bytes, got 1`)
+		})
+	}
+}
+
 func TestPackageValueSerializationExtension(t *testing.T) {
 	t.Parallel()
 
@@ -1613,16 +1644,11 @@ func requireTextualRepresentationIsSpec(t *testing.T, ps PackageSpec) PackageSpe
 	t.Helper()
 	b, err := json.Marshal(ps)
 	require.NoError(t, err)
-	var v packageSpecMarshalled
-	err = json.Unmarshal(b, &v)
-	require.NoError(t, err)
-	return PackageSpec{
-		Source:            v.Source,
-		Version:           v.Version,
-		Parameters:        v.Parameters,
-		Checksums:         v.Checksums,
-		PluginDownloadURL: v.PluginDownloadURL,
-	}
+	var object map[string]json.RawMessage
+	require.NoError(t, json.Unmarshal(b, &object))
+	var spec PackageSpec
+	require.NoError(t, json.Unmarshal(b, &spec))
+	return spec
 }
 
 func TestAddPackage(t *testing.T) {

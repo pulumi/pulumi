@@ -9,7 +9,7 @@
         "@pulumi/pulumi": "latest",
         "my-dynamic-provider": "1.0.0",
         "my-random": "1.0.0",
-        "semver": "7.7.3",
+        "semver": "7.8.6",
         "typescript": "3.9.10"
     },
     "devDependencies": {

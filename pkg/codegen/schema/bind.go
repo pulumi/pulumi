@@ -1648,11 +1648,12 @@ func validateNoRequiredObjectCycles(typeList []Type) hcl.Diagnostics {
 
 	var diags hcl.Diagnostics
 	reported := map[string]bool{}
+	acyclic := map[*ObjectType]bool{}
 	for _, obj := range objects {
 		if reported[obj.Token] {
 			continue
 		}
-		if cycle := findRequiredObjectCycle(obj, nil, map[*ObjectType]bool{}); cycle != nil {
+		if cycle := findRequiredObjectCycle(obj, nil, map[*ObjectType]bool{}, acyclic); cycle != nil {
 			tokens := make([]string, len(cycle))
 			for i, c := range cycle {
 				tokens[i] = c.Token
@@ -1669,7 +1670,17 @@ func validateNoRequiredObjectCycles(typeList []Type) hcl.Diagnostics {
 // findRequiredObjectCycle DFSes the required-property graph rooted at obj.
 // If a cycle is found, it returns the slice of object types on that cycle,
 // starting at the first repeated node and ending with the same node again.
-func findRequiredObjectCycle(obj *ObjectType, path []*ObjectType, onPath map[*ObjectType]bool) []*ObjectType {
+//
+// acyclic holds the object types already known not to reach a cycle. It is shared
+// between roots, and prevents the search from walking every path through the graph,
+// of which there may be exponentially many.
+func findRequiredObjectCycle(
+	obj *ObjectType, path []*ObjectType, onPath, acyclic map[*ObjectType]bool,
+) []*ObjectType {
+	if acyclic[obj] {
+		return nil
+	}
+
 	// walkRequiredType strips non-cycling wrappers (InputType) and recurses into
 	// ObjectType refs. Array, Map, Union, and Optional are not followed because
 	// they admit a non-recursive value. TokenType is also a leaf: it stands for
@@ -1681,7 +1692,7 @@ func findRequiredObjectCycle(obj *ObjectType, path []*ObjectType, onPath map[*Ob
 		case *InputType:
 			return walkRequiredType(t.ElementType, path)
 		case *ObjectType:
-			return findRequiredObjectCycle(t, path, onPath)
+			return findRequiredObjectCycle(t, path, onPath, acyclic)
 		}
 		return nil
 	}
@@ -1706,6 +1717,7 @@ func findRequiredObjectCycle(obj *ObjectType, path []*ObjectType, onPath map[*Ob
 			return cycle
 		}
 	}
+	acyclic[obj] = true
 	return nil
 }
 

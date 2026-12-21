@@ -46,10 +46,10 @@ type Options struct {
 	Memprofilerate int
 	// the organization that owns the change request (defaults to your default organization)
 	Organization string
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
-	// output format: "text" (default) or "json"
-	Output string
 	// Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
 	Profiling string
 	// Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -133,17 +133,17 @@ func Organization(v string) Option {
 	}
 }
 
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
+	}
+}
+
 // OtelTraces returns an Option that sets OtelTraces.
 func OtelTraces(v string) Option {
 	return func(o *Options) {
 		o.OtelTraces = v
-	}
-}
-
-// Output returns an Option that sets Output.
-func Output(v string) Option {
-	return func(o *Options) {
-		o.Output = v
 	}
 }
 

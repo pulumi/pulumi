@@ -185,7 +185,7 @@ class LocalWorkspace(Workspace):
         return (
             f"{self.__class__.__name__}(work_dir={self.work_dir!r}, "
             f"program={self.program.__name__ if self.program else None}, "
-            f"pulumi_home={self.pulumi_home!r}, env_vars={self.env_vars!r}, "
+            f"pulumi_home={self.pulumi_home!r}, env_vars={sorted(self.env_vars.keys())!r}, "
             f"secrets_provider={self.secrets_provider})"
         )
 
@@ -713,7 +713,7 @@ class LocalWorkspace(Workspace):
         plaintext_outputs = json.loads(plaintext_result.stdout)
         outputs: OutputMap = {}
         for key in plaintext_outputs:
-            secret = masked_outputs[key] == _SECRET_SENTINEL
+            secret = _SECRET_SENTINEL in json.dumps(masked_outputs.get(key))
             outputs[key] = OutputValue(value=plaintext_outputs[key], secret=secret)
         return outputs
 
@@ -1068,10 +1068,10 @@ def default_project(project_name: str) -> ProjectSettings:
 
 
 def get_stack_settings_name(name: str) -> str:
-    parts = name.split("/")
-    if len(parts) < 1:
-        return name
-    return parts[-1]
+    stack = name.rsplit("/", 1)[-1]
+    if "\\" in stack or stack == "..":
+        raise ValueError(f"invalid stack settings name: {name!r}")
+    return stack
 
 
 def _load_project_settings(work_dir: str) -> ProjectSettings:

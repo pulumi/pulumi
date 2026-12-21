@@ -72,6 +72,7 @@ func stateReurnOperation(
 		// update resources other than the input resource
 		if existingResource.URN != inputResource.URN {
 			var updatedDeps []resource.URN
+			var updatedReplaceWith []resource.URN
 			updatedPropDeps := map[resource.PropertyKey][]resource.URN{}
 
 			// We handle providers separately later on, so ignore the return here.
@@ -112,11 +113,12 @@ func stateReurnOperation(
 					if dep.URN == oldURN {
 						dep.URN = newURN
 					}
-					existingResource.ReplaceWith = append(existingResource.ReplaceWith, dep.URN)
+					updatedReplaceWith = append(updatedReplaceWith, dep.URN)
 				}
 			}
 
 			existingResource.Dependencies = updatedDeps
+			existingResource.ReplaceWith = updatedReplaceWith
 			existingResource.PropertyDependencies = updatedPropDeps
 		}
 	}

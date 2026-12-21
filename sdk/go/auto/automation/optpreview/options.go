@@ -76,6 +76,8 @@ type Options struct {
 	Neo bool
 	// Start a Neo task to help debug errors that occur during the operation
 	NeoTaskOnFailure bool
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// [EXPERIMENTAL] Override an imported environment for this run only, as <env>=<replacement>; repeatable
@@ -322,6 +324,13 @@ func Neo(v bool) Option {
 func NeoTaskOnFailure(v bool) Option {
 	return func(o *Options) {
 		o.NeoTaskOnFailure = v
+	}
+}
+
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
 	}
 }
 

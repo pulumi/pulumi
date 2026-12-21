@@ -251,7 +251,10 @@ func resolveDiscriminatedUnions(obj *model.ObjectConsExpression, modelType model
 	objTypes := GetDiscriminatedUnionObjectMapping(modelUnion)
 	for _, item := range obj.Items {
 		name, ok := item.Key.(*model.LiteralValueExpression)
-		if !ok || name.Value.AsString() != union.Discriminator {
+		if !ok {
+			continue
+		}
+		if key, ok := stringValue(name.Value); !ok || key != union.Discriminator {
 			continue
 		}
 
@@ -389,6 +392,15 @@ func convertLiteralToString(from model.Expression) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// stringValue returns the string that v holds. It returns false if v is unknown, null, or not a string, all of which
+// make cty.Value.AsString panic.
+func stringValue(v cty.Value) (string, bool) {
+	if !v.IsKnown() || v.IsNull() || !v.Type().Equals(cty.String) {
+		return "", false
+	}
+	return v.AsString(), true
 }
 
 func literalExprValue(expr model.Expression) (cty.Value, bool) {

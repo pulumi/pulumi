@@ -66,8 +66,8 @@ import (
 
 	"github.com/pulumi/pulumi/sdk/v3"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
+	sdkenv "github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/errutil"
@@ -89,6 +89,7 @@ import (
 	codegen "github.com/pulumi/pulumi/pkg/v3/codegen/nodejs"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/pcl"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
+	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 )
 
 const (
@@ -173,6 +174,11 @@ func main() {
 		}
 	}
 
+	authOpts, err := rpcutil.AuthServerInterceptorsFromEnv()
+	if err != nil {
+		cmdutil.Exit(err)
+	}
+
 	// Fire up a gRPC server, letting the kernel choose a free port.
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: cancelChannel,
@@ -182,7 +188,7 @@ func main() {
 			pulumirpc.RegisterLanguageRuntimeServer(srv, host)
 			return nil
 		},
-		Options: rpcutil.TracingServerInterceptorOptions(nil),
+		Options: append(rpcutil.TracingServerInterceptorOptions(nil), authOpts...),
 	})
 	if err != nil {
 		cmdutil.Exit(fmt.Errorf("could not start language host RPC server: %w", err))
@@ -401,6 +407,7 @@ func (host *nodeLanguageHost) connectToEngine() (pulumirpc.EngineClient, io.Clos
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		rpcutil.GrpcChannelOptions(),
 	)
+	dialOpts = append(dialOpts, rpcutil.AuthDialOptions(sdkenv.RPCToken.Value())...)
 	conn, err := grpc.NewClient(host.engineAddress, dialOpts...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("language host could not make connection to engine: %w", err)
@@ -650,6 +657,7 @@ func getPackagesFromDir(
 					Kind:             "resource",
 					Version:          version,
 					Server:           server,
+					Checksums:        info.Pulumi.Checksums,
 					Parameterization: parameterization,
 					Extension:        extension,
 				})
@@ -789,6 +797,7 @@ func (host *nodeLanguageHost) Run(ctx context.Context, req *pulumirpc.RunRequest
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		rpcutil.GrpcChannelOptions(),
 	)
+	monitorDialOpts = append(monitorDialOpts, rpcutil.AuthDialOptions(sdkenv.RPCToken.Value())...)
 	conn, err := grpc.NewClient(req.GetMonitorAddress(), monitorDialOpts...)
 	if err != nil {
 		return nil, err
@@ -805,6 +814,11 @@ func (host *nodeLanguageHost) Run(ctx context.Context, req *pulumirpc.RunRequest
 		close(serverCancel)
 	}()
 
+	authOpts, err := rpcutil.AuthServerInterceptorsFromEnv()
+	if err != nil {
+		return nil, err
+	}
+
 	// Launch the rpc server giving it the real monitor to forward messages to.
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: serverCancel,
@@ -812,7 +826,7 @@ func (host *nodeLanguageHost) Run(ctx context.Context, req *pulumirpc.RunRequest
 			pulumirpc.RegisterResourceMonitorServer(srv, &monitorProxy{target: target})
 			return nil
 		},
-		Options: rpcutil.TracingServerInterceptorOptions(tracingSpan),
+		Options: append(rpcutil.TracingServerInterceptorOptions(tracingSpan), authOpts...),
 	})
 	if err != nil {
 		return nil, err
@@ -1963,7 +1977,8 @@ func (host *nodeLanguageHost) GeneratePackage(
 	}
 
 	files, err := codegen.GeneratePackage(
-		"pulumi-language-nodejs", pkg, req.ExtraFiles, req.LocalDependencies, req.Local, schema.NewCachedLoader(loader))
+		"pulumi-language-nodejs", pkg, req.ExtraFiles, req.LocalDependencies, req.Local,
+		schema.NewCachedLoader(loader), req.GetPluginChecksums())
 	if err != nil {
 		return nil, err
 	}

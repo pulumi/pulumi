@@ -178,7 +178,31 @@ jobs:
           RUN="${URL##*/}"
 
           echo "Testing ${DEV_VERSION}: ${URL}"
-          gh run watch "$RUN" --repo pulumi/templates --exit-status --interval 60
+          retry() {
+            for attempt in 1 2 3; do
+              "$@" && return
+              echo "::warning::'$*' failed (attempt ${attempt} of 3)" >&2
+              sleep $((attempt * 30))
+            done
+            return 1
+          }
+
+          for run_attempt in 1 2 3; do
+            retry gh run watch "$RUN" --repo pulumi/templates --interval 60
+            CONCLUSION=$(retry gh run view "$RUN" --repo pulumi/templates --json conclusion --jq .conclusion)
+            if [ "$CONCLUSION" = "success" ]; then
+              exit 0
+            fi
+
+            echo "::warning::Template tests finished with '${CONCLUSION}' (attempt ${run_attempt} of 3)"
+            if [ "$run_attempt" -lt 3 ]; then
+              retry gh run rerun "$RUN" --repo pulumi/templates --failed
+              sleep 30
+            fi
+          done
+
+          echo "::error::Template tests did not pass: ${URL}"
+          exit 1
       - name: Publish the release
         if: steps.freeze.outputs.version != ''
         env:

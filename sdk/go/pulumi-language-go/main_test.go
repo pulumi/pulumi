@@ -782,7 +782,7 @@ func TestLinkImportInstructions(t *testing.T) {
 			// The printed import path must address the root package of the SDK that the
 			// generator writes, so that a program which follows the instructions compiles
 			// against the linked SDK.
-			files, err := gocodegen.GeneratePackage("pulumi-language-go", bind(t, tt.namespace, tt.goInfo), nil)
+			files, err := gocodegen.GeneratePackage("pulumi-language-go", bind(t, tt.namespace, tt.goInfo), nil, nil)
 			require.NoError(t, err)
 			generated, err := modfile.Parse("go.mod", files["go.mod"], nil)
 			require.NoError(t, err)

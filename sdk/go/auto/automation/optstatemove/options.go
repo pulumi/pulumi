@@ -50,6 +50,8 @@ type Options struct {
 	Logtostderr bool
 	// Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
 	Memprofilerate int
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// URN of a resource in the destination stack to parent moved resources under. Mutually exclusive with --include-parents
@@ -58,6 +60,8 @@ type Options struct {
 	Profiling string
 	// The name of the stack to move resources from
 	Source string
+	// Append the move to the given `file` instead of performing it. Use 'pulumi state apply' to perform all staged operations
+	Stage string
 	// Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
 	Tracing string
 	// Include the tracing header with the given contents.
@@ -153,6 +157,13 @@ func Memprofilerate(v int) Option {
 	}
 }
 
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
+	}
+}
+
 // OtelTraces returns an Option that sets OtelTraces.
 func OtelTraces(v string) Option {
 	return func(o *Options) {
@@ -178,6 +189,13 @@ func Profiling(v string) Option {
 func Source(v string) Option {
 	return func(o *Options) {
 		o.Source = v
+	}
+}
+
+// Stage returns an Option that sets Stage.
+func Stage(v string) Option {
+	return func(o *Options) {
+		o.Stage = v
 	}
 }
 

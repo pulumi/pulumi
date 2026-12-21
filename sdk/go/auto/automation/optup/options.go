@@ -78,6 +78,8 @@ type Options struct {
 	Neo bool
 	// Start a Neo task to help debug errors that occur during the operation
 	NeoTaskOnFailure bool
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// Output format. Supported values are: default and json
@@ -86,7 +88,7 @@ type Options struct {
 	OverrideEnv []string
 	// Allow P resource operations to run in parallel at once (1 for no parallelism).
 	Parallel int
-	// [EXPERIMENTAL] Path to a plan file to use for the update. The update will not perform operations that exceed its plan (e.g. replacements instead of updates, or updates insteadof sames).
+	// [PREVIEW] Path to a plan file to use for the update. The update will not perform operations that exceed its plan (e.g. replacements instead of updates, or updates insteadof sames).
 	Plan string
 	// Run one or more policy packs as part of this update
 	PolicyPack []string
@@ -337,6 +339,13 @@ func Neo(v bool) Option {
 func NeoTaskOnFailure(v bool) Option {
 	return func(o *Options) {
 		o.NeoTaskOnFailure = v
+	}
+}
+
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
 	}
 }
 

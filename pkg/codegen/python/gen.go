@@ -2491,7 +2491,7 @@ func sanitizePackageDescription(description string) string {
 	return ""
 }
 
-func genPulumiPluginFile(pkg *schema.Package) ([]byte, error) {
+func genPulumiPluginFile(pkg *schema.Package, pluginChecksums map[string][]byte) ([]byte, error) {
 	pulumiPlugin := &plugin.PulumiPluginJSON{
 		Resource: true,
 		Name:     pkg.Name,
@@ -2526,6 +2526,12 @@ func genPulumiPluginFile(pkg *schema.Package) ([]byte, error) {
 		pulumiPlugin.Version = param.BaseProvider.Version.String()
 	}
 
+	resolvedVersion, err := codegen.PluginVersionForChecksums(pulumiPlugin.Version, pkg.Version, pluginChecksums)
+	if err != nil {
+		return nil, err
+	}
+	pulumiPlugin.Version = resolvedVersion
+	pulumiPlugin.Checksums = pluginChecksums
 	return pulumiPlugin.JSON()
 }
 
@@ -3645,6 +3651,7 @@ func LanguageResources(tool string, pkg *schema.Package) (map[string]LanguageRes
 
 func GeneratePackage(
 	tool string, pkg *schema.Package, extraFiles map[string][]byte, loader schema.ReferenceLoader,
+	pluginChecksums map[string][]byte,
 ) (map[string][]byte, error) {
 	// Decode python-specific info
 	if err := pkg.ImportLanguages(map[string]schema.Language{"python": Importer}); err != nil {
@@ -3678,7 +3685,7 @@ func GeneratePackage(
 	}
 
 	// Generate pulumi-plugin.json
-	plugin, err := genPulumiPluginFile(pkg)
+	plugin, err := genPulumiPluginFile(pkg, pluginChecksums)
 	if err != nil {
 		return nil, err
 	}

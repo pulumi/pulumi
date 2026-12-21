@@ -643,6 +643,7 @@ func generateAndLinkSdksForPackages(
 			pkgSchema,
 			/*overlays*/ "",
 			/*local*/ true,
+			/*plugin checksums*/ nil,
 		)
 		cmdDiag.PrintDiagnostics(pctx.Diag, diags)
 		if err != nil {

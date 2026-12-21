@@ -661,6 +661,7 @@ func analyzerPluginDialOptions(ctx *Context, name string) []grpc.DialOption {
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		rpcutil.GrpcChannelOptions(),
 	)
+	dialOpts = append(dialOpts, rpcutil.AuthDialOptions(ctx.RunToken())...)
 
 	if ctx.DialOptions != nil {
 		metadata := map[string]any{

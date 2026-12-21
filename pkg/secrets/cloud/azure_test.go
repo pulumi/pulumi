@@ -49,13 +49,13 @@ func getAzureCaller(ctx context.Context, t *testing.T) *azidentity.DefaultAzureC
 	return credentials
 }
 
-func createAzureKey(ctx context.Context, t *testing.T, credentials *azidentity.DefaultAzureCredential) string {
+func createAzureKey(
+	ctx context.Context, t *testing.T, credentials *azidentity.DefaultAzureCredential, kty azkeys.KeyType, keySize int32,
+) string {
 	url := "pulumi-testing.vault.azure.net"
 	keysClient, err := azkeys.NewClient("https://"+url, credentials, nil)
 	require.NoError(t, err)
 	keyName := "test-key-" + randomName(t)
-	keySize := int32(2048)
-	kty := azkeys.KeyTypeRSA
 	params := azkeys.CreateKeyParameters{
 		KeySize: &keySize,
 		Kty:     &kty,
@@ -73,16 +73,48 @@ func createAzureKey(ctx context.Context, t *testing.T, credentials *azidentity.D
 func TestAzureCloudManager(t *testing.T) {
 	ctx := context.Background() //nolint:usetesting // ctx is used in t.Cleanup, which runs after t.Context is canceled
 	cfg := getAzureCaller(ctx, t)
-	keyName := createAzureKey(ctx, t, cfg)
+	keyName := createAzureKey(ctx, t, cfg, azkeys.KeyTypeRSA, 2048)
 	url := "azurekeyvault://" + keyName
 
 	testURL(ctx, t, url)
+
+	info := &workspace.ProjectStack{}
+	_, err := NewCloudSecretsManager(info, url, false)
+	require.NoError(t, err)
+	assert.Regexp(t, "^"+regexp.QuoteMeta(url)+"/[0-9a-f]{32}$", info.SecretsProvider)
+}
+
+func TestAzureCloudManagerAESKeyWrap(t *testing.T) {
+	ctx := context.Background() //nolint:usetesting // ctx is used in t.Cleanup, which runs after t.Context is canceled
+	cfg := getAzureCaller(ctx, t)
+	keyName := createAzureKey(ctx, t, cfg, azkeys.KeyTypeOctHSM, 256)
+	url := "azurekeyvault://" + keyName
+
+	testURL(ctx, t, url+"?algorithm=A256KW")
+
+	info := &workspace.ProjectStack{}
+	manager, err := NewCloudSecretsManager(info, url, false)
+	require.NoError(t, err)
+	assert.Regexp(t, "^"+regexp.QuoteMeta(url)+`/[0-9a-f]{32}\?algorithm=A256KW$`, info.SecretsProvider)
+
+	t.Setenv("PULUMI_CLOUD_SECRET_OVERRIDE", url)
+	again, err := NewCloudSecretsManager(info, "", false)
+	require.NoError(t, err)
+	assert.Equal(t, manager.State(), again.State())
+	ciphertext, err := manager.Encrypter().EncryptValue(ctx, "plaintext")
+	require.NoError(t, err)
+
+	fromState, err := NewCloudSecretsManagerFromState(manager.State())
+	require.NoError(t, err)
+	plaintext, err := fromState.Decrypter().DecryptValue(ctx, ciphertext)
+	require.NoError(t, err)
+	assert.Equal(t, "plaintext", plaintext)
 }
 
 func TestAzureCloudManagerKeyRotation(t *testing.T) {
 	ctx := context.Background() //nolint:usetesting // ctx is used in t.Cleanup, which runs after t.Context is canceled
 	cfg := getAzureCaller(ctx, t)
-	keyName := createAzureKey(ctx, t, cfg)
+	keyName := createAzureKey(ctx, t, cfg, azkeys.KeyTypeRSA, 2048)
 	url := "azurekeyvault://" + keyName
 
 	info := &workspace.ProjectStack{}

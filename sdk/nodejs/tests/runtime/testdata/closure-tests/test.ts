@@ -134,7 +134,6 @@ describe("computeCodePaths", () => {
                 "node_modules/human-signals",
                 "node_modules/is-stream",
                 "node_modules/isexe",
-                "node_modules/lru-cache",
                 "node_modules/merge-stream",
                 "node_modules/mimic-fn",
                 "node_modules/mockpackage",
@@ -147,7 +146,6 @@ describe("computeCodePaths", () => {
                 "node_modules/signal-exit",
                 "node_modules/strip-final-newline",
                 "node_modules/which",
-                "node_modules/yallist",
             ];
             if (packageManager === "pnpm") {
                 // In the zip, which@2 sits at node_modules/cross-spawn/node_modules/which under

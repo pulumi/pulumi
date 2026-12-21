@@ -94,12 +94,15 @@ func (l *LocalWorkspace) SaveProjectSettings(ctx context.Context, settings *work
 // StackSettings returns the settings object for the stack matching the specified stack name if any.
 // LocalWorkspace reads this from a Pulumi.<stack>.yaml file in Workspace.WorkDir().
 func (l *LocalWorkspace) StackSettings(ctx context.Context, stackName string) (*workspace.ProjectStack, error) {
+	name, err := getStackSettingsName(stackName)
+	if err != nil {
+		return nil, err
+	}
 	project, err := l.ProjectSettings(ctx)
 	if err != nil {
 		return nil, err
 	}
 
-	name := getStackSettingsName(stackName)
 	for _, ext := range settingsExtensions {
 		stackPath := filepath.Join(l.WorkDir(), fmt.Sprintf("Pulumi.%s%s", name, ext))
 		if _, err := os.Stat(stackPath); err == nil {
@@ -120,10 +123,12 @@ func (l *LocalWorkspace) SaveStackSettings(
 	stackName string,
 	settings *workspace.ProjectStack,
 ) error {
-	name := getStackSettingsName(stackName)
-	stackYamlPath := filepath.Join(l.WorkDir(), fmt.Sprintf("Pulumi.%s.yaml", name))
-	err := settings.Save(stackYamlPath)
+	name, err := getStackSettingsName(stackName)
 	if err != nil {
+		return err
+	}
+	stackYamlPath := filepath.Join(l.WorkDir(), fmt.Sprintf("Pulumi.%s.yaml", name))
+	if err := settings.Save(stackYamlPath); err != nil {
 		return fmt.Errorf("failed to save stack setttings for %s: %w", stackName, err)
 	}
 	return nil
@@ -1584,15 +1589,13 @@ func defaultInlineProject(projectName string) (workspace.Project, error) {
 	return proj, nil
 }
 
-// stack names come in many forms:
-// s, o/p/s, u/p/s o/s
-// so just return the last chunk which is what will be used in pulumi.<stack>.yaml
-func getStackSettingsName(stackName string) string {
-	parts := strings.Split(stackName, "/")
-	if len(parts) < 1 {
-		return stackName
+// Only the last component of a qualified stack name belongs in Pulumi.<stack>.yaml.
+func getStackSettingsName(stackName string) (string, error) {
+	name := stackName[strings.LastIndexByte(stackName, '/')+1:]
+	if strings.Contains(name, `\`) || name == ".." {
+		return "", fmt.Errorf("invalid stack settings name: %q", stackName)
 	}
-	return parts[len(parts)-1]
+	return name, nil
 }
 
 const pulumiHomeEnv = "PULUMI_HOME"

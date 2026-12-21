@@ -1,0 +1,4 @@
+component: cli/display
+kind: fix
+body: Redact secret archives in property diffs unless --show-secrets is enabled
+time: 2026-12-21T13:28:31.73936+01:00

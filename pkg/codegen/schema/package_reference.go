@@ -584,7 +584,7 @@ func (p *PartialPackage) Provider() (*Resource, error) {
 		return nil, err
 	}
 	if diags.HasErrors() {
-		return nil, err
+		return nil, diags
 	}
 	return provider, nil
 }

@@ -59,6 +59,8 @@ type PackageDescriptor struct {
 	Version *semver.Version `json:"version,omitempty" yaml:"version,omitempty"`
 	// DownloadURL is the optional URL to use when downloading the provider plugin binary.
 	DownloadURL string `json:"downloadURL,omitempty" yaml:"downloadURL,omitempty"`
+	// Checksums contains the expected SHA-256 digests of the provider archives by platform and architecture.
+	Checksums map[string][]byte `json:"checksums,omitempty" yaml:"checksums,omitempty"`
 	// Parameterization is the optional parameterization of the package.
 	Parameterization *ParameterizationDescriptor `json:"parameterization,omitempty" yaml:"parameterization,omitempty"`
 }

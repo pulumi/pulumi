@@ -1,5 +1,86 @@
 # Changelog
 
+## 3.282.0 (2026-12-20)
+
+### Features
+
+- [auto] Add `logout` to the generated automation APIs for NodeJS, Python and Go [#25037](https://github.com/pulumi/pulumi/pull/25037)
+- [auto] Return JSON by default from most generated automation API commands that support it [#25661](https://github.com/pulumi/pulumi/pull/25661)
+- [auto] Add `plugin` commands to the generated automation APIs [#26143](https://github.com/pulumi/pulumi/pull/26143)
+- [auto] Add `policy` commands to the generated automation APIs [#26144](https://github.com/pulumi/pulumi/pull/26144)
+- [auto] Add `package` commands to the generated automation APIs [#26145](https://github.com/pulumi/pulumi/pull/26145)
+- [auto] Add `stack` commands to the generated automation APIs [#26146](https://github.com/pulumi/pulumi/pull/26146)
+
+### Bug Fixes
+
+- [cli/state] Fix `pulumi state rename` duplicating the `replaceWith` entries of other resources [#26225](https://github.com/pulumi/pulumi/pull/26225)
+- [cli/new] Prompt before running local plugin executables declared in a template's Pulumi.yaml [#26158](https://github.com/pulumi/pulumi/pull/26158)
+- [programgen/go] Fix invalid Go object literals for plain object properties [#26163](https://github.com/pulumi/pulumi/pull/26163)
+- [engine] Read provider plugin checksums from saved stack state [#26187](https://github.com/pulumi/pulumi/pull/26187)
+- [engine] Verify checksums when downloading providers on demand [#26199](https://github.com/pulumi/pulumi/pull/26199)
+- [cli/display] Fix diffs revealing the names of properties nested inside secrets [#26193](https://github.com/pulumi/pulumi/pull/26193)
+- [cli] Fix loading provider checksums from Pulumi.yaml project files [#26204](https://github.com/pulumi/pulumi/pull/26204)
+- [cli/plugin] Record the last use of cached plugins that run through package installation, for example in `pulumi install`, `pulumi package` and `pulumi do` [#26216](https://github.com/pulumi/pulumi/pull/26216)
+- [cli/env] Send the command and the detected AI agent in the User-Agent of `pulumi env` requests [#26214](https://github.com/pulumi/pulumi/pull/26214)
+- [cli] Fix Pulumi Cloud requests failing when `AI_AGENT` contains control characters [#26215](https://github.com/pulumi/pulumi/pull/26215)
+
+### Improvements
+
+- [engine] Improve the performance of unmarshaling deeply nested property values [#26222](https://github.com/pulumi/pulumi/pull/26222)
+- [sdk/python] Support ty as a Python project type checker [#25998](https://github.com/pulumi/pulumi/pull/25998)
+- [cli/display] Include error messages in the `--output json` summary of failed `up`, `preview`, `refresh`, `destroy` and `import` operations [#26181](https://github.com/pulumi/pulumi/pull/26181)
+- [backend/diy] Reduce the time to save and load checkpoints [#26185](https://github.com/pulumi/pulumi/pull/26185)
+- [cli/engine] Improve the error message when an update plan file cannot be read [#26206](https://github.com/pulumi/pulumi/pull/26206)
+- [cli/policy] Show `pulumi policy exception` in the `pulumi policy` command list [#26229](https://github.com/pulumi/pulumi/pull/26229)
+
+### Miscellaneous
+
+- [cli] Remove `PULUMI_NEO_SUMMARY_MODEL`. Pulumi Cloud ignores the model the CLI sends for Neo error summaries and chooses its own [#25923](https://github.com/pulumi/pulumi/pull/25923)
+- [sdk/go] Redact secrets inside computed values in plaintext logs [#26198](https://github.com/pulumi/pulumi/pull/26198)
+## 3.281.0 (2026-12-16)
+
+### Features
+
+- [sdk/go] Add `ID` to `policyx` policy args [#26014](https://github.com/pulumi/pulumi/pull/26014)
+- [cli] Add experimental `pulumi agent` commands to manage agents, their tasks, and their automations in Pulumi Cloud [#25958](https://github.com/pulumi/pulumi/pull/25958)
+- [auto] Add `org webhook` commands to the generated automation APIs for NodeJS, Python and Go [#25068](https://github.com/pulumi/pulumi/pull/25068)
+- [cli] Add experimental `pulumi org start-trial` command to start a Pulumi Cloud trial for an organization [#25953](https://github.com/pulumi/pulumi/pull/25953)
+- [cli] Add experimental `pulumi org invite` to invite people to a Pulumi Cloud organization by email [#26108](https://github.com/pulumi/pulumi/pull/26108)
+
+### Bug Fixes
+
+- [cli] Report that a stack has never been updated in `pulumi stack` and `pulumi stack output` when it has not been deployed [#25468](https://github.com/pulumi/pulumi/pull/25468)
+- [cli/env] Explain AWS SSO OIDC network failures and timeouts in `pulumi env setup aws` in terms of the SSO region [#25694](https://github.com/pulumi/pulumi/pull/25694)
+- [engine] Avoid saving resources with an empty ID to state, and keep them as pending operations instead [#25837](https://github.com/pulumi/pulumi/pull/25837)
+- [cli/state] Fix `pulumi state move` failing the snapshot integrity check when a moved component is the parent of an explicit provider [#25853](https://github.com/pulumi/pulumi/pull/25853)
+- [programgen] Fix splat expressions over optional lists and over lists of optional primitives [#25989](https://github.com/pulumi/pulumi/pull/25989)
+- [cli/about] List each PULUMI_OPTION variable once in `pulumi about env` [#25996](https://github.com/pulumi/pulumi/pull/25996)
+- [auto] Remove the `--preview-only` option, which always failed, from the generated `destroy`, `refresh` and `import` commands [#26141](https://github.com/pulumi/pulumi/pull/26141)
+- [engine] Reject snapshots containing duplicate provider URN and ID pairs [#26068](https://github.com/pulumi/pulumi/pull/26068)
+- [engine] Fix targeted update plans failing for resources with pending replacements [#26086](https://github.com/pulumi/pulumi/pull/26086)
+- [cli] Include the target stack and preserve removal options in stack removal recovery commands [#26101](https://github.com/pulumi/pulumi/pull/26101)
+- [sdk] Include the target stack in missing configuration recovery commands in Go, Node.js, and Python [#26103](https://github.com/pulumi/pulumi/pull/26103)
+- [engine] Suppress secondary cancellation tracebacks after default provider failures [#26104](https://github.com/pulumi/pulumi/pull/26104)
+- [cli/config] Include the target stack in recovery commands for missing provider configuration [#26115](https://github.com/pulumi/pulumi/pull/26115)
+- [sdk/python] Avoid duplicate program-exit errors for Python RunError exceptions [#26105](https://github.com/pulumi/pulumi/pull/26105)
+- [engine] Keep the cached mappings of two packages apart when both map the same source provider [#26106](https://github.com/pulumi/pulumi/pull/26106)
+- [sdk/python] Hide internal loader tracebacks when reporting Python syntax errors [#26109](https://github.com/pulumi/pulumi/pull/26109)
+- [cli/install] Report dependency installation failures once [#26114](https://github.com/pulumi/pulumi/pull/26114)
+- [cli] Print the console URL and add --no-browser to skip opening a browser [#26117](https://github.com/pulumi/pulumi/pull/26117)
+- [cli] Return an error when running pulumi console with a DIY backend [#26118](https://github.com/pulumi/pulumi/pull/26118)
+- [sdk/nodejs] Serialize captured booleans and strings as literals instead of references to unrelated globals holding the same value [#26127](https://github.com/pulumi/pulumi/pull/26127)
+- [sdkgen/python] Escape schema metadata written to the generated setup.py [#26139](https://github.com/pulumi/pulumi/pull/26139)
+- [auto] Preserve leading dashes in Automation API arguments passed to the Pulumi CLI [#26150](https://github.com/pulumi/pulumi/pull/26150)
+- [sdk/nodejs] Include npm packages named like Node.js built-in modules, such as `buffer` or `events`, in serialized function code paths [#26160](https://github.com/pulumi/pulumi/pull/26160)
+
+### Improvements
+
+- [cli/plugin] Suggest which credentials to set when downloading a plugin or template from a private Git repository fails authentication [#26026](https://github.com/pulumi/pulumi/pull/26026)
+- [cli/env] Offer an Owner role in `pulumi env setup gcp` and `pulumi env setup azure` for Pulumi programs that manage IAM [#25966](https://github.com/pulumi/pulumi/pull/25966)
+- [cli/display] Include per-property diffs in the resources listed by `--output json` when combined with `--diff` in `up`, `preview`, `destroy`, `refresh`, and `import` [#24296](https://github.com/pulumi/pulumi/pull/24296)
+- [sdk/python] Support Pyrefly as a Python project type checker [#25997](https://github.com/pulumi/pulumi/pull/25997)
+- [cli/config] Update salt length for the passphrase key derivation algorithm to 16 byte [#26075](https://github.com/pulumi/pulumi/pull/26075)
+- [cli/config] Pin azkeyvault key versions, so key rotation doesn't break stacks [#26079](https://github.com/pulumi/pulumi/pull/26079)
 ## 3.280.0 (2026-12-09)
 
 ### Features

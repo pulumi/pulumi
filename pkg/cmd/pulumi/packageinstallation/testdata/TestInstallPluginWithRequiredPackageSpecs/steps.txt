@@ -12,7 +12,9 @@ LoadPluginProjectAt{ctx, "$HOME/.pulumi/plugins/resource-plugin-b-v2.0.0"} -> {P
 InstallPluginAt{ctx, "$HOME/.pulumi/plugins/resource-plugin-b-v2.0.0", PluginProject{Runtime:ProjectRuntimeInfo{name:"go"}}} -> {nil}
 DownloadPlugin.MarkInstallationDone{PluginDescriptor{Name:"plugin-b", Kind:"resource", Version:Version{Major:2}, PluginDownloadURL:"https://example.com/plugin-b.tar.gz"}, true} -> {nil}
 GetRequiredPackages{ctx, "$HOME/.pulumi/plugins/resource-plugin-b-v2.0.0", PluginProject{Runtime:ProjectRuntimeInfo{name:"go"}}} -> {nil, nil, nil}
+MarkPluginUsed{ctx, PluginDescriptor{Name:"plugin-b", Kind:"resource", Version:Version{Major:2}, PluginDownloadURL:"https://example.com/plugin-b.tar.gz"}} -> {}
 RunPackage{ctx, "$HOME/.pulumi/plugins/resource-plugin-a-v1.0.0", "$HOME/.pulumi/plugins/resource-plugin-b-v2.0.0", nil} -> {invariantProvider{path:"$HOME/.pulumi/plugins/resource-plugin-b-v2.0.0"}, nil}
 GenerateLocalSDK{ctx, ProjectRuntimeInfo{name:"go"}, "$HOME/.pulumi/plugins/resource-plugin-a-v1.0.0", invariantProvider{path:"$HOME/.pulumi/plugins/resource-plugin-b-v2.0.0"}} -> {LinkablePackageDescriptor{Path:"$HOME/.pulumi/plugins/resource-plugin-b-v2.0.0/sdk-<nil>"}, nil}
 LinkIntoProject{ctx, ProjectRuntimeInfo{name:"go"}, "$HOME/.pulumi/plugins/resource-plugin-a-v1.0.0", [1]{LinkablePackageDescriptor{Path:"$HOME/.pulumi/plugins/resource-plugin-b-v2.0.0/sdk-<nil>"}}} -> {nil}
+MarkPluginUsed{ctx, PluginDescriptor{Name:"plugin-a", Kind:"resource", Version:Version{Major:1}, PluginDownloadURL:"https://example.com/plugin-a.tar.gz"}} -> {}
 RunPackage{ctx, "/tmp", "$HOME/.pulumi/plugins/resource-plugin-a-v1.0.0", nil} -> {invariantProvider{path:"$HOME/.pulumi/plugins/resource-plugin-a-v1.0.0"}, nil}
