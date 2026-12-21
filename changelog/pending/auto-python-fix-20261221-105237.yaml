@@ -1,0 +1,4 @@
+component: auto/python
+kind: fix
+body: Hide environment variable values when printing a workspace or stack
+time: 2026-12-21T10:52:37.459959+01:00
