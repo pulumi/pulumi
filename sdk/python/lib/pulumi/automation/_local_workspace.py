@@ -1068,10 +1068,10 @@ def default_project(project_name: str) -> ProjectSettings:
 
 
 def get_stack_settings_name(name: str) -> str:
-    parts = name.split("/")
-    if len(parts) < 1:
-        return name
-    return parts[-1]
+    stack = name.rsplit("/", 1)[-1]
+    if "\\" in stack or stack == "..":
+        raise ValueError(f"invalid stack settings name: {name!r}")
+    return stack
 
 
 def _load_project_settings(work_dir: str) -> ProjectSettings:

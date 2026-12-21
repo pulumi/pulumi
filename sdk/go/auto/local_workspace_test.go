@@ -2917,6 +2917,30 @@ func TestProjectSettingsRespected(t *testing.T) {
 	assert.Equal(t, *projectSettings.Description, "This is a description")
 }
 
+func TestStackSettingsName(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	ws, err := NewLocalWorkspace(ctx, WorkDir(t.TempDir()), localBackend(t),
+		Project(workspace.Project{Name: pName, Runtime: workspace.NewProjectRuntimeInfo("go", nil)}))
+	require.NoError(t, err)
+	settings := workspace.ProjectStack{SecretsProvider: "abc"}
+	require.NoError(t, ws.SaveStackSettings(ctx, "org/project/dev..blue", &settings))
+	saved, err := ws.StackSettings(ctx, "dev..blue")
+	require.NoError(t, err)
+	assert.Equal(t, "abc", saved.SecretsProvider)
+
+	for _, name := range []string{`a\..\..\x`, `org/project/a\b`, ".."} {
+		_, err := ws.StackSettings(ctx, name)
+		require.ErrorContains(t, err, "invalid stack settings name")
+		err = ws.SaveStackSettings(ctx, name, &settings)
+		require.ErrorContains(t, err, "invalid stack settings name")
+		_, err = NewLocalWorkspace(ctx, WorkDir(t.TempDir()), localBackend(t),
+			Stacks(map[string]workspace.ProjectStack{name: settings}))
+		require.ErrorContains(t, err, "invalid stack settings name")
+	}
+}
+
 func TestSaveStackSettings(t *testing.T) {
 	t.Parallel()
 

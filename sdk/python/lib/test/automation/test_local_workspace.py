@@ -127,6 +127,24 @@ class TestLocalWorkspace(unittest.TestCase):
         settings_with_only_config = StackSettings(config=config)
         self.assertEqual(settings_with_only_config._serialize(), {"config": config})
 
+    def test_stack_settings_reject_path_segments(self):
+        with tempfile.TemporaryDirectory() as work_dir:
+            ws = LocalWorkspace(work_dir=work_dir)
+            settings = StackSettings(secrets_provider="abc")
+            ws.save_stack_settings("org/project/dev..blue", settings)
+            self.assertEqual(ws.stack_settings("dev..blue").secrets_provider, "abc")
+
+            for name in (r"a\..\..\x", r"org/project/a\b", ".."):
+                with self.subTest(name=name):
+                    with self.assertRaises(ValueError):
+                        ws.stack_settings(name)
+                    with self.assertRaises(ValueError):
+                        ws.save_stack_settings(name, settings)
+                    with self.assertRaises(ValueError):
+                        LocalWorkspace(
+                            work_dir=work_dir, stack_settings={name: settings}
+                        )
+
     def test_plugin_functions(self):
         ws = LocalWorkspace()
         # Install aws 6.1.0 plugin
