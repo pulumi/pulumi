@@ -1591,9 +1591,9 @@ func TestConfigGetterOverloads(t *testing.T) {
 
 // Test that we can run a program, attach a debugger to it, and send debugging commands using the dap protocol
 // and finally that the program terminates successfully after the debugger is detached.
+//
+//nolint:paralleltest // Both Python debugger tests can select the same port before debugpy binds it.
 func TestDebuggerAttachPython(t *testing.T) {
-	t.Parallel()
-
 	// TODO[pulumi/pulumi#18437]: Run this test on windows
 	if runtime.GOOS == "windows" {
 		t.Skip("Skipping test on windows")
@@ -1722,9 +1722,8 @@ outer:
 	wg.Wait()
 }
 
+//nolint:paralleltest // Both Python debugger tests can select the same port before debugpy binds it.
 func TestPluginDebuggerAttachPython(t *testing.T) {
-	t.Parallel()
-
 	// TODO[pulumi/pulumi#18437]: Run this test on windows
 	if runtime.GOOS == "windows" {
 		t.Skip("Skipping test on windows")
