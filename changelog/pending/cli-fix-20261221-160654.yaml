@@ -1,0 +1,4 @@
+component: cli
+kind: fix
+body: Fix `pulumi stack output --shell` writing output names and typographic quotes to the script without escaping
+time: 2026-12-21T16:06:54.62821+01:00
