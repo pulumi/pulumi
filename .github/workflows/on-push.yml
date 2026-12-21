@@ -178,7 +178,24 @@ jobs:
           RUN="${URL##*/}"
 
           echo "Testing ${DEV_VERSION}: ${URL}"
-          gh run watch "$RUN" --repo pulumi/templates --exit-status --interval 60
+          # The GitHub API is flaky, and one failed poll shouldn't cost us the
+          # release. Without --exit-status, `gh run watch` only fails when the
+          # API does, so we can retry it and check the conclusion afterwards.
+          retry() {
+            for attempt in 1 2 3 4 5; do
+              "$@" && return
+              echo "::warning::'$*' failed (attempt ${attempt} of 5)" >&2
+              sleep $((attempt * 30))
+            done
+            return 1
+          }
+
+          retry gh run watch "$RUN" --repo pulumi/templates --interval 60
+          CONCLUSION=$(retry gh run view "$RUN" --repo pulumi/templates --json conclusion --jq .conclusion)
+          if [ "$CONCLUSION" != "success" ]; then
+            echo "::error::Template tests finished with '${CONCLUSION}': ${URL}"
+            exit 1
+          fi
       - name: Publish the release
         if: steps.freeze.outputs.version != ''
         env:
