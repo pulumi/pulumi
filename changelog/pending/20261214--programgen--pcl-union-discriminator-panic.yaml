@@ -1,0 +1,4 @@
+component: programgen
+kind: fix
+body: Fix a panic in the PCL binder when the discriminator of a union input is not a string
+time: 2026-12-14T11:40:00.000000000+05:30

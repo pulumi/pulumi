@@ -203,19 +203,21 @@ func annotateAttributeValue(expr model.Expression, attributeType schema.Type) mo
 			for _, item := range attrValue.Items {
 				// annotate the nested object properties
 				// here when the key is a literal such as { key = <inner value> }
-				keyLiteral, isLit := item.Key.(*model.LiteralValueExpression)
-				if isLit {
-					correspondingSchemaType, ok := schemaProperties[keyLiteral.Value.AsString()]
-					if ok {
-						item.Value = annotateAttributeValue(item.Value, correspondingSchemaType)
+				if keyLiteral, ok := item.Key.(*model.LiteralValueExpression); ok {
+					if key, ok := stringValue(keyLiteral.Value); ok {
+						if correspondingSchemaType, ok := schemaProperties[key]; ok {
+							item.Value = annotateAttributeValue(item.Value, correspondingSchemaType)
+						}
 					}
 				}
 
 				// here when the key is a quoted literal such as { "key" = <inner value> }
 				if templateExpression, ok := item.Key.(*model.TemplateExpression); ok && len(templateExpression.Parts) == 1 {
 					if literalValue, ok := templateExpression.Parts[0].(*model.LiteralValueExpression); ok {
-						if correspondingSchemaType, ok := schemaProperties[literalValue.Value.AsString()]; ok {
-							item.Value = annotateAttributeValue(item.Value, correspondingSchemaType)
+						if key, ok := stringValue(literalValue.Value); ok {
+							if correspondingSchemaType, ok := schemaProperties[key]; ok {
+								item.Value = annotateAttributeValue(item.Value, correspondingSchemaType)
+							}
 						}
 					}
 				}
@@ -285,15 +287,15 @@ func resolveUnionOfObjects(objectExpr *model.ObjectConsExpression, union *schema
 	var discriminatorValue string
 	for _, item := range objectExpr.Items {
 		if key, ok := item.Key.(*model.LiteralValueExpression); ok {
-			if key.Value.AsString() == union.Discriminator {
+			if keyValue, ok := stringValue(key.Value); ok && keyValue == union.Discriminator {
 				if value, ok := item.Value.(*model.LiteralValueExpression); ok {
-					discriminatorValue = value.Value.AsString()
+					discriminatorValue, _ = stringValue(value.Value)
 					break
 				}
 
 				if value, ok := item.Value.(*model.TemplateExpression); ok && len(value.Parts) == 1 {
 					if literalValue, ok := value.Parts[0].(*model.LiteralValueExpression); ok {
-						discriminatorValue = literalValue.Value.AsString()
+						discriminatorValue, _ = stringValue(literalValue.Value)
 						break
 					}
 				}
@@ -351,8 +353,10 @@ func (b *binder) resolveInputUnions(
 						// found the corresponding object type for this PCL expression, resolve nested unions if any
 						nestedInputs := map[string]model.Expression{}
 						for _, item := range objectExpr.Items {
-							if key, ok := literalExprValue(item.Key); ok && key.Type().Equals(cty.String) {
-								nestedInputs[key.AsString()] = item.Value
+							if literal, ok := literalExprValue(item.Key); ok {
+								if key, ok := stringValue(literal); ok {
+									nestedInputs[key] = item.Value
+								}
 							}
 						}
 
