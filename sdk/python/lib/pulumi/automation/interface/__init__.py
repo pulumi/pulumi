@@ -49,6 +49,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -71,6 +72,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -100,6 +102,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -140,6 +144,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -160,6 +165,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -189,6 +195,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -226,6 +234,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -255,6 +264,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -292,6 +302,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -348,6 +360,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -368,6 +381,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -396,6 +410,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -433,6 +449,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -454,6 +471,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -483,6 +501,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -521,6 +541,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -551,6 +572,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -589,6 +611,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -646,6 +670,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -666,6 +691,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -695,6 +721,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -732,6 +760,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -750,6 +779,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -775,6 +805,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -808,6 +840,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -837,6 +870,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -873,6 +907,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -929,6 +965,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -949,6 +986,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -976,6 +1014,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -1013,6 +1053,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -1033,6 +1074,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -1060,6 +1102,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -1097,6 +1141,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -1125,6 +1170,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -1160,6 +1206,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -1214,6 +1262,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -1234,6 +1283,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -1262,6 +1312,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -1300,6 +1352,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -1320,6 +1373,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -1348,6 +1402,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -1386,6 +1442,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -1406,6 +1463,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -1434,6 +1492,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -1471,6 +1531,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -1494,6 +1555,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -1525,6 +1587,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -1567,6 +1631,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -1590,6 +1655,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -1621,6 +1687,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -1664,6 +1732,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -1685,6 +1754,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -1714,6 +1784,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -1753,6 +1825,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -1771,6 +1844,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -1796,6 +1870,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -1828,6 +1904,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -1846,6 +1923,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -1870,6 +1948,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -1903,6 +1983,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -1933,6 +2014,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -1971,6 +2053,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -2028,6 +2112,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -2061,6 +2146,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -2102,6 +2188,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -2164,6 +2252,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -2195,6 +2284,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -2232,6 +2322,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -2291,6 +2383,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -2310,6 +2403,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -2336,6 +2430,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -2373,6 +2469,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -2397,6 +2494,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -2428,6 +2526,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -2474,6 +2574,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -2496,6 +2597,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -2527,6 +2629,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -2569,6 +2673,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -2593,6 +2698,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -2626,6 +2732,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -2670,6 +2778,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -2692,6 +2801,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -2723,6 +2833,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -2764,6 +2876,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -2786,6 +2899,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -2817,6 +2931,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -2859,6 +2975,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -2882,6 +2999,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -2913,6 +3031,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -2956,6 +3076,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -2978,6 +3099,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -3008,6 +3130,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -3049,6 +3173,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -3072,6 +3197,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -3102,6 +3228,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -3145,6 +3273,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -3168,6 +3297,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -3198,6 +3328,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -3244,6 +3376,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -3271,6 +3404,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -3305,6 +3439,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -3358,6 +3494,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -3384,6 +3521,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -3417,6 +3555,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -3465,6 +3605,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -3487,6 +3628,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -3516,6 +3658,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -3556,6 +3700,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -3581,6 +3726,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -3612,6 +3758,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -3659,6 +3807,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -3724,6 +3873,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -3796,6 +3946,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -3922,6 +4074,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -3940,6 +4093,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -3964,6 +4118,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -3997,6 +4153,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -4016,6 +4173,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -4044,6 +4202,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -4080,6 +4240,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -4099,6 +4260,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -4126,6 +4288,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -4161,6 +4325,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -4184,6 +4349,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -4215,6 +4381,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -4258,6 +4426,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -4282,6 +4451,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -4314,6 +4484,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -4361,6 +4533,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -4399,6 +4572,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -4444,6 +4618,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -4523,6 +4699,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -4542,6 +4719,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -4570,6 +4748,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -4604,6 +4784,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -4679,6 +4860,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -4760,6 +4942,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -4921,6 +5105,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -4940,6 +5125,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -4968,6 +5154,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -5002,6 +5190,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -5020,6 +5209,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -5045,6 +5235,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -5077,6 +5269,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -5095,6 +5288,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -5119,6 +5313,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -5151,6 +5347,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -5204,6 +5401,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -5263,6 +5461,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -5365,6 +5565,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -5387,6 +5588,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -5417,6 +5619,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -5457,6 +5661,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -5479,6 +5684,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -5508,6 +5714,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -5548,6 +5756,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -5569,6 +5778,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -5600,6 +5810,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -5638,6 +5850,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -5660,6 +5873,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -5691,6 +5905,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -5731,6 +5947,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -5752,6 +5969,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -5781,6 +5999,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -5819,6 +6039,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -5840,6 +6061,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -5869,6 +6091,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -5906,6 +6130,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -5926,6 +6151,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -5954,6 +6180,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -5990,6 +6218,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -6010,6 +6239,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -6039,6 +6269,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -6075,6 +6307,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -6096,6 +6329,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -6126,6 +6360,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -6164,6 +6400,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -6184,6 +6421,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -6213,6 +6451,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -6249,6 +6489,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -6269,6 +6510,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -6298,6 +6540,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -6334,6 +6578,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -6354,6 +6599,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -6382,6 +6628,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -6418,6 +6666,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -6439,6 +6688,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -6470,6 +6720,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -6508,6 +6760,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -6530,6 +6783,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -6561,6 +6815,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -6601,6 +6857,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -6622,6 +6879,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -6651,6 +6909,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -6689,6 +6949,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -6710,6 +6971,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -6739,6 +7001,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -6776,6 +7040,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -6796,6 +7061,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -6824,6 +7090,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -6860,6 +7128,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -6880,6 +7149,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -6909,6 +7179,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -6945,6 +7217,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -6966,6 +7239,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -6996,6 +7270,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -7034,6 +7310,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -7054,6 +7331,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -7083,6 +7361,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -7119,6 +7399,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -7139,6 +7420,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -7168,6 +7450,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -7204,6 +7488,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -7224,6 +7509,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -7252,6 +7538,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -7288,6 +7576,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -7311,6 +7600,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -7341,6 +7631,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -7383,6 +7675,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -7405,6 +7698,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -7434,6 +7728,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -7474,6 +7770,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -7498,6 +7795,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -7530,6 +7828,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -7574,6 +7874,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -7596,6 +7897,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -7625,6 +7927,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -7665,6 +7969,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -7685,6 +7990,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -7712,6 +8018,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -7748,6 +8056,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -7769,6 +8078,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -7798,6 +8108,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -7836,6 +8148,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -7858,6 +8171,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -7887,6 +8201,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -7927,6 +8243,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -7949,6 +8266,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -7979,6 +8297,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -8021,6 +8341,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -8048,6 +8369,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -8084,6 +8406,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -8134,6 +8458,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -8159,6 +8484,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -8193,6 +8519,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -8239,6 +8567,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -8264,6 +8593,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -8298,6 +8628,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -8344,6 +8676,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -8368,6 +8701,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -8401,6 +8735,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -8445,6 +8781,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -8476,6 +8813,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -8516,6 +8854,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -8571,6 +8911,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -8598,6 +8939,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -8634,6 +8976,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -8684,6 +9028,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -8707,6 +9052,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -8739,6 +9085,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -8781,6 +9129,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -8800,6 +9149,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -8827,6 +9177,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -8861,6 +9213,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -8880,6 +9233,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -8906,6 +9260,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -8940,6 +9296,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -8962,6 +9319,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -8991,6 +9349,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -9031,6 +9391,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -9052,6 +9413,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -9081,6 +9443,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -9119,6 +9483,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -9139,6 +9504,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -9168,6 +9534,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -9204,6 +9572,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -9225,6 +9594,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -9255,6 +9625,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -9293,6 +9665,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -9314,6 +9687,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -9344,6 +9718,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -9382,6 +9758,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -9403,6 +9780,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -9432,6 +9810,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -9470,6 +9850,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -9489,6 +9870,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -9517,6 +9899,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -9551,6 +9935,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -9576,6 +9961,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -9609,6 +9995,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -9655,6 +10043,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -9674,6 +10063,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -9702,6 +10092,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -9736,6 +10128,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -9755,6 +10148,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -9782,6 +10176,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -9816,6 +10212,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -9846,6 +10243,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -9885,6 +10283,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -9941,6 +10341,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -9967,6 +10368,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -10002,6 +10404,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -10050,6 +10454,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -10074,6 +10479,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -10107,6 +10513,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -10151,6 +10559,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -10171,6 +10580,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -10200,6 +10610,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -10236,6 +10648,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -10257,6 +10670,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -10287,6 +10701,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -10325,6 +10741,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -10345,6 +10762,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -10373,6 +10791,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -10409,6 +10829,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -10429,6 +10850,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -10457,6 +10879,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -10493,6 +10917,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -10513,6 +10938,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -10540,6 +10966,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -10576,6 +11004,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -10597,6 +11026,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -10627,6 +11057,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -10665,6 +11097,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -10687,6 +11120,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -10717,6 +11151,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -10757,6 +11193,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -10779,6 +11216,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -10810,6 +11248,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -10850,6 +11290,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -10871,6 +11312,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -10902,6 +11344,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -10940,6 +11384,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -10960,6 +11405,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -10989,6 +11435,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -11025,6 +11473,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -11045,6 +11494,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -11073,6 +11523,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -11109,6 +11561,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -11129,6 +11582,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -11156,6 +11610,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -11192,6 +11648,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -11213,6 +11670,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -11244,6 +11702,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -11282,6 +11742,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -11313,6 +11774,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -11352,6 +11814,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -11410,6 +11874,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -11429,6 +11894,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -11457,6 +11923,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -11491,6 +11959,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -11511,6 +11980,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -11540,6 +12010,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -11576,6 +12048,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -11601,6 +12074,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -11634,6 +12108,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -11680,6 +12156,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -11699,6 +12176,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -11726,6 +12204,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -11760,6 +12240,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -11779,6 +12260,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -11806,6 +12288,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -11840,6 +12324,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -11882,6 +12367,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -11930,6 +12416,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -12012,6 +12500,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -12035,6 +12524,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -12067,6 +12557,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -12110,6 +12602,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -12134,6 +12627,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -12168,6 +12662,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -12215,6 +12711,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -12239,6 +12736,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -12273,6 +12771,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -12320,6 +12820,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -12346,6 +12847,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -12382,6 +12884,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -12433,6 +12937,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -12461,6 +12966,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -12499,6 +13005,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -12553,6 +13061,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -12577,6 +13086,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -12610,6 +13120,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -12654,6 +13166,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -12672,6 +13185,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -12697,6 +13211,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -12730,6 +13246,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -12750,6 +13267,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -12779,6 +13297,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -12815,6 +13335,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -12842,6 +13363,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -12878,6 +13400,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -12928,6 +13452,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -12946,6 +13471,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -12971,6 +13497,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -13003,6 +13531,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -13021,6 +13550,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -13045,6 +13575,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -13077,6 +13609,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -13100,6 +13633,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -13129,6 +13663,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -13172,6 +13708,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -13201,6 +13738,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -13236,6 +13774,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -13293,6 +13833,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -13315,6 +13856,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -13343,6 +13885,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -13385,6 +13929,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -13405,6 +13950,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -13432,6 +13978,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -13468,6 +14016,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -13487,6 +14036,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -13514,6 +14064,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -13548,6 +14100,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -13569,6 +14122,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -13598,6 +14152,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -13637,6 +14193,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -13658,6 +14215,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -13686,6 +14244,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -13727,6 +14287,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -13762,6 +14323,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -13804,6 +14366,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -13872,6 +14436,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -13897,6 +14462,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -13931,6 +14497,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -13977,6 +14545,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -14002,6 +14571,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -14036,6 +14606,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -14082,6 +14654,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -14100,6 +14673,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -14125,6 +14699,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -14157,6 +14733,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -14175,6 +14752,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -14200,6 +14778,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -14232,6 +14812,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -14254,6 +14835,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -14284,6 +14866,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -14327,6 +14911,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -14349,6 +14934,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -14380,6 +14966,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -14421,6 +15009,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -14442,6 +15031,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -14472,6 +15062,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -14511,6 +15103,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -14530,6 +15123,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -14559,6 +15153,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -14594,6 +15190,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -14612,6 +15209,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -14637,6 +15235,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -14671,6 +15271,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -14690,6 +15291,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -14718,6 +15320,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -14755,6 +15359,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -14777,6 +15382,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -14808,6 +15414,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -14849,6 +15457,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -14869,6 +15478,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -14898,6 +15508,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -14936,6 +15548,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -14957,6 +15570,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -14987,6 +15601,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -15028,6 +15644,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -15048,6 +15665,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -15078,6 +15696,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -15115,6 +15735,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -15133,6 +15754,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -15158,6 +15780,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -15190,6 +15814,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -15212,6 +15837,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -15243,6 +15869,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -15283,6 +15911,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -15305,6 +15934,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -15338,6 +15968,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -15379,6 +16011,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -15397,6 +16030,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -15422,6 +16056,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -15455,6 +16091,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -15474,6 +16111,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -15501,6 +16139,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -15535,6 +16175,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -15557,6 +16198,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -15588,6 +16230,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -15628,6 +16272,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -15646,6 +16291,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -15671,6 +16317,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -15704,6 +16352,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -15723,6 +16372,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -15752,6 +16402,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -15787,6 +16439,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -15805,6 +16458,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -15831,6 +16485,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -15864,6 +16520,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -15892,6 +16549,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -15929,6 +16587,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -15982,6 +16642,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -16003,6 +16664,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -16033,6 +16695,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -16071,6 +16735,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -16097,6 +16762,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -16133,6 +16799,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -16182,6 +16850,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -16201,6 +16870,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -16229,6 +16899,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -16265,6 +16937,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -16284,6 +16957,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -16312,6 +16986,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -16347,6 +17023,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -16365,6 +17042,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -16390,6 +17068,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -16422,6 +17102,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -16440,6 +17121,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -16464,6 +17146,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -16497,6 +17181,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -16518,6 +17203,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -16546,6 +17232,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -16588,6 +17276,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -16598,6 +17287,7 @@ class API:
         local: bool = False,
         out: Optional[str] = None,
         overlays: Optional[str] = None,
+        plugin_checksums: Optional[str] = None,
         server: Optional[str] = None,
         version: Optional[str] = None,
         cwd: Optional[str] = None,
@@ -16613,6 +17303,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -16623,6 +17314,7 @@ class API:
         :param local: Generate an SDK appropriate for local usage
         :param out: The directory to write the SDK to
         :param overlays: A folder of extra overlay files to copy to the generated SDK
+        :param plugin_checksums: [EXPERIMENTAL] A JSON file mapping platform and architecture (e.g. linux-amd64) to sha256:<hex> checksums
         :param server: A URL to download the plugin from. When set, the provider argument is used as the plugin name directly and no package resolution is performed.
         :param version: The provider plugin version to generate the SDK for
         :param cwd: Working directory to run the command in.
@@ -16645,6 +17337,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -16665,6 +17359,8 @@ class API:
             __flags.extend(["--out", str(out)])
         if overlays is not None:
             __flags.extend(["--overlays", str(overlays)])
+        if plugin_checksums is not None:
+            __flags.extend(["--plugin-checksums", str(plugin_checksums)])
         if server is not None:
             __flags.extend(["--server", str(server)])
         if version is not None:
@@ -16697,6 +17393,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -16717,6 +17414,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -16744,6 +17442,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -16787,6 +17487,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -16807,6 +17508,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -16834,6 +17536,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -16874,6 +17578,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -16897,6 +17602,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -16927,6 +17633,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -16973,6 +17681,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -16997,6 +17706,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -17029,6 +17739,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -17077,6 +17789,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -17095,6 +17808,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -17120,6 +17834,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -17155,6 +17871,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -17178,6 +17895,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -17208,6 +17926,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -17256,6 +17976,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -17275,6 +17996,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -17303,6 +18025,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -17340,6 +18064,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -17358,6 +18083,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -17384,6 +18110,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -17420,6 +18148,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -17444,6 +18173,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -17475,6 +18205,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -17525,6 +18257,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -17544,6 +18277,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -17571,6 +18305,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -17608,6 +18344,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -17627,6 +18364,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -17654,6 +18392,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -17695,6 +18435,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -17714,6 +18455,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -17740,6 +18482,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -17777,6 +18521,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -17801,6 +18546,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -17832,6 +18578,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -17876,6 +18624,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -17897,6 +18646,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -17927,6 +18677,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -17965,6 +18717,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -17983,6 +18736,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -18008,6 +18762,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -18041,6 +18797,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -18061,6 +18818,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -18089,6 +18847,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -18128,6 +18888,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -18148,6 +18909,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -18176,6 +18938,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -18215,6 +18979,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -18236,6 +19001,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -18267,6 +19033,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -18307,6 +19075,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -18327,6 +19096,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -18357,6 +19127,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -18395,6 +19167,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -18415,6 +19188,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -18444,6 +19218,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -18482,6 +19258,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -18501,6 +19278,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -18530,6 +19308,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -18565,6 +19345,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -18585,6 +19366,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -18615,6 +19397,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -18652,6 +19436,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -18671,6 +19456,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -18700,6 +19486,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -18736,6 +19524,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -18755,6 +19544,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -18783,6 +19573,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -18818,6 +19610,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -18836,6 +19629,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -18862,6 +19656,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -18895,6 +19691,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -18914,6 +19711,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -18942,6 +19740,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -18978,6 +19778,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -19000,6 +19801,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -19031,6 +19833,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -19074,6 +19878,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -19103,6 +19908,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -19142,6 +19948,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -19199,6 +20007,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -19218,6 +20027,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -19247,6 +20057,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -19282,6 +20094,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -19300,6 +20113,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -19325,6 +20139,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -19359,6 +20175,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -19377,6 +20194,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -19403,6 +20221,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -19439,6 +20259,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -19467,6 +20288,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -19504,6 +20326,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -19558,6 +20382,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -19583,6 +20408,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -19617,6 +20443,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -19665,6 +20493,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -19683,6 +20512,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -19710,6 +20540,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -19745,6 +20577,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -19769,6 +20602,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -19803,6 +20637,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -19849,6 +20685,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -19868,6 +20705,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -19897,6 +20735,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -19932,6 +20772,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -19951,6 +20792,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -19977,6 +20819,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -20012,6 +20856,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -20035,6 +20880,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -20067,6 +20913,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -20110,6 +20958,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -20143,6 +20992,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -20184,6 +21034,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -20247,6 +21099,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -20266,6 +21119,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -20294,6 +21148,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -20329,6 +21185,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -20363,6 +21220,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -20406,6 +21264,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -20470,6 +21330,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -20488,6 +21349,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -20513,6 +21375,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -20546,6 +21410,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -20564,6 +21429,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -20590,6 +21456,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -20625,6 +21493,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -20648,6 +21517,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -20678,6 +21548,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -20723,6 +21595,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -20741,6 +21614,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -20767,6 +21641,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -20803,6 +21679,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -20821,6 +21698,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -20848,6 +21726,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -20884,6 +21764,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -20903,6 +21784,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -20930,6 +21812,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -20965,6 +21849,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -21027,6 +21912,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -21094,6 +21980,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -21214,6 +22102,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -21233,6 +22122,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -21260,6 +22150,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -21295,6 +22187,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -21330,6 +22223,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -21373,6 +22267,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -21441,6 +22337,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -21492,6 +22389,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -21549,6 +22447,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -21648,6 +22548,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -21669,6 +22570,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -21697,6 +22599,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -21739,6 +22643,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -21757,6 +22662,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -21782,6 +22688,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -21815,6 +22723,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -21834,6 +22743,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -21860,6 +22770,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -21896,6 +22808,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -21914,6 +22827,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -21940,6 +22854,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -21973,6 +22889,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -21996,6 +22913,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -22026,6 +22944,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -22069,6 +22989,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -22094,6 +23015,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -22128,6 +23050,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -22174,6 +23098,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -22197,6 +23122,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -22229,6 +23155,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -22271,6 +23199,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -22294,6 +23223,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -22324,6 +23254,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -22366,6 +23298,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -22391,6 +23324,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -22423,6 +23357,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -22469,6 +23405,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -22492,6 +23429,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -22523,6 +23461,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -22566,6 +23506,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -22595,6 +23536,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -22631,6 +23573,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -22687,6 +23631,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -22719,6 +23664,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -22760,6 +23706,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -22821,6 +23769,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -22847,6 +23796,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -22880,6 +23830,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -22928,6 +23880,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -22955,6 +23908,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -22990,6 +23944,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -23042,6 +23998,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -23068,6 +24025,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -23103,6 +24061,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -23155,6 +24115,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -23184,6 +24145,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -23222,6 +24184,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -23278,6 +24242,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -23301,6 +24266,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -23333,6 +24299,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -23375,6 +24343,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -23398,6 +24367,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -23428,6 +24398,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -23471,6 +24443,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -23497,6 +24470,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -23531,6 +24505,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -23582,6 +24558,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -23605,6 +24582,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -23635,6 +24613,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -23679,6 +24659,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -23707,6 +24688,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -23744,6 +24726,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -23798,6 +24782,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -23821,6 +24806,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -23853,6 +24839,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -23896,6 +24884,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -23920,6 +24909,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -23953,6 +24943,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -23997,6 +24989,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -24026,6 +25019,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -24065,6 +25059,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -24120,6 +25116,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -24143,6 +25140,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -24175,6 +25173,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -24218,6 +25218,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -24241,6 +25242,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -24271,6 +25273,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -24314,6 +25318,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -24339,6 +25344,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -24372,6 +25378,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -24421,6 +25429,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -24444,6 +25453,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -24475,6 +25485,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -24518,6 +25530,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -24541,6 +25554,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -24573,6 +25587,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -24616,6 +25632,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -24639,6 +25656,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -24670,6 +25688,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -24715,6 +25735,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -24738,6 +25759,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -24769,6 +25791,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -24813,6 +25837,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -24836,6 +25861,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -24866,6 +25892,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -24909,6 +25937,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -24933,6 +25962,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -24967,6 +25997,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -25014,6 +26046,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -25037,6 +26070,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -25070,6 +26104,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -25114,6 +26150,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -25137,6 +26174,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -25168,6 +26206,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -25211,6 +26251,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -25243,6 +26284,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -25284,6 +26326,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -25346,6 +26390,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -25369,6 +26414,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -25401,6 +26447,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -25444,6 +26492,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -25467,6 +26516,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -25499,6 +26549,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -25541,6 +26593,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -25571,6 +26624,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -25611,6 +26665,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -25668,6 +26724,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -25691,6 +26748,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -25723,6 +26781,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -25767,6 +26827,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -25790,6 +26851,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -25822,6 +26884,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -25865,6 +26929,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -25888,6 +26953,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -25918,6 +26984,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -25960,6 +27028,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -25983,6 +27052,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -26013,6 +27083,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -26056,6 +27128,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -26074,6 +27147,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -26100,6 +27174,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -26133,6 +27209,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -26152,6 +27229,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -26178,6 +27256,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -26213,6 +27293,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -26233,6 +27314,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -26261,6 +27343,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -26299,6 +27383,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -26324,6 +27409,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -26357,6 +27443,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -26406,6 +27494,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -26425,6 +27514,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -26452,6 +27542,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -26487,6 +27579,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -26507,6 +27600,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -26535,6 +27629,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -26573,6 +27669,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -26595,6 +27692,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -26625,6 +27723,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -26669,6 +27769,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -26688,6 +27789,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -26715,6 +27817,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -26753,6 +27857,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -26772,6 +27877,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -26799,6 +27905,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -26833,6 +27941,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -26852,6 +27961,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -26879,6 +27989,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -26915,6 +28027,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -26935,6 +28048,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -26963,6 +28077,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -27001,6 +28117,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -27021,6 +28138,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -27049,6 +28167,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -27087,6 +28207,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -27105,6 +28226,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -27131,6 +28253,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -27163,6 +28287,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -27184,6 +28309,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -27213,6 +28339,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -27252,6 +28380,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -27273,6 +28402,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -27301,6 +28431,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -27339,6 +28471,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -27405,6 +28538,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -27477,6 +28611,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -27607,6 +28743,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -27625,6 +28762,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -27649,6 +28787,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
@@ -27681,6 +28821,7 @@ class API:
         logflow: bool = False,
         logtostderr: bool = False,
         memprofilerate: Optional[int] = None,
+        otel_metrics: Optional[str] = None,
         otel_traces: Optional[str] = None,
         profiling: Optional[str] = None,
         tracing: Optional[str] = None,
@@ -27699,6 +28840,7 @@ class API:
         :param logflow: Flow log settings to child processes (like plugins)
         :param logtostderr: Log to stderr instead of to files
         :param memprofilerate: Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
+        :param otel_metrics: Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
         :param otel_traces: Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
         :param profiling: Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
         :param tracing: Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file
@@ -27724,6 +28866,8 @@ class API:
             __flags.append("--logtostderr")
         if memprofilerate is not None:
             __flags.extend(["--memprofilerate", str(memprofilerate)])
+        if otel_metrics is not None:
+            __flags.extend(["--otel-metrics", str(otel_metrics)])
         if otel_traces is not None:
             __flags.extend(["--otel-traces", str(otel_traces)])
         if profiling is not None:
