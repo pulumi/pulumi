@@ -203,19 +203,21 @@ func annotateAttributeValue(expr model.Expression, attributeType schema.Type) mo
 			for _, item := range attrValue.Items {
 				// annotate the nested object properties
 				// here when the key is a literal such as { key = <inner value> }
-				keyLiteral, isLit := item.Key.(*model.LiteralValueExpression)
-				if isLit {
-					correspondingSchemaType, ok := schemaProperties[keyLiteral.Value.AsString()]
-					if ok {
-						item.Value = annotateAttributeValue(item.Value, correspondingSchemaType)
+				if keyLiteral, ok := item.Key.(*model.LiteralValueExpression); ok {
+					if key, ok := stringValue(keyLiteral.Value); ok {
+						if correspondingSchemaType, ok := schemaProperties[key]; ok {
+							item.Value = annotateAttributeValue(item.Value, correspondingSchemaType)
+						}
 					}
 				}
 
 				// here when the key is a quoted literal such as { "key" = <inner value> }
 				if templateExpression, ok := item.Key.(*model.TemplateExpression); ok && len(templateExpression.Parts) == 1 {
 					if literalValue, ok := templateExpression.Parts[0].(*model.LiteralValueExpression); ok {
-						if correspondingSchemaType, ok := schemaProperties[literalValue.Value.AsString()]; ok {
-							item.Value = annotateAttributeValue(item.Value, correspondingSchemaType)
+						if key, ok := stringValue(literalValue.Value); ok {
+							if correspondingSchemaType, ok := schemaProperties[key]; ok {
+								item.Value = annotateAttributeValue(item.Value, correspondingSchemaType)
+							}
 						}
 					}
 				}
@@ -282,16 +284,6 @@ func AnnotateResourceInputs(node *Resource) {
 // then tries to find out which type from the union is the one that matches the object expression.
 // We do this based on the discriminator field in the object expression.
 func resolveUnionOfObjects(objectExpr *model.ObjectConsExpression, union *schema.UnionType) schema.Type {
-	// Only known, non-null strings can name a type. Anything else (e.g. a bool or a number
-	// in a malformed input) leaves the union unresolved so binding reports a type error
-	// instead of panicking in AsString.
-	stringValue := func(v cty.Value) (string, bool) {
-		if !v.IsKnown() || v.IsNull() || !v.Type().Equals(cty.String) {
-			return "", false
-		}
-		return v.AsString(), true
-	}
-
 	var discriminatorValue string
 	for _, item := range objectExpr.Items {
 		if key, ok := item.Key.(*model.LiteralValueExpression); ok {
@@ -361,8 +353,10 @@ func (b *binder) resolveInputUnions(
 						// found the corresponding object type for this PCL expression, resolve nested unions if any
 						nestedInputs := map[string]model.Expression{}
 						for _, item := range objectExpr.Items {
-							if key, ok := literalExprValue(item.Key); ok && key.Type().Equals(cty.String) {
-								nestedInputs[key.AsString()] = item.Value
+							if literal, ok := literalExprValue(item.Key); ok {
+								if key, ok := stringValue(literal); ok {
+									nestedInputs[key] = item.Value
+								}
 							}
 						}
 

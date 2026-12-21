@@ -708,3 +708,85 @@ func TestResolveUnionOfObjectsNonStringDiscriminator(t *testing.T) {
 	// A non-string key is skipped too.
 	require.Equal(t, schema.Type(union), resolveUnionOfObjects(object(cty.NumberIntVal(1), cty.StringVal("dog")), union))
 }
+
+// TestNonStringKeysAndDiscriminators ensures that object keys and discriminator values that are not strings do
+// not panic when a program is bound, annotated, and rewritten.
+func TestNonStringKeysAndDiscriminators(t *testing.T) {
+	t.Parallel()
+
+	variant := func(kind string) schema.ComplexTypeSpec {
+		return schema.ComplexTypeSpec{ObjectTypeSpec: schema.ObjectTypeSpec{
+			Type: "object",
+			Properties: map[string]schema.PropertySpec{
+				"kind": {TypeSpec: schema.TypeSpec{Type: "string"}, Const: kind},
+			},
+			Required: []string{"kind"},
+		}}
+	}
+	properties := map[string]schema.PropertySpec{
+		"object": {TypeSpec: schema.TypeSpec{Ref: "#/types/foo:index:Cat"}},
+		"union": {TypeSpec: schema.TypeSpec{
+			OneOf: []schema.TypeSpec{
+				{Ref: "#/types/foo:index:Cat"},
+				{Ref: "#/types/foo:index:Dog"},
+			},
+			Discriminator: &schema.DiscriminatorSpec{
+				PropertyName: "kind",
+				Mapping: map[string]string{
+					"cat": "#/types/foo:index:Cat",
+					"dog": "#/types/foo:index:Dog",
+				},
+			},
+		}},
+	}
+	pkg, diags, err := schema.BindSpec(schema.PackageSpec{
+		Name:    "foo",
+		Version: "1.0.0",
+		Types: map[string]schema.ComplexTypeSpec{
+			"foo:index:Cat": variant("cat"),
+			"foo:index:Dog": variant("dog"),
+		},
+		Resources: map[string]schema.ResourceSpec{
+			"foo:index:Foo": {
+				ObjectTypeSpec:  schema.ObjectTypeSpec{Properties: properties},
+				InputProperties: properties,
+			},
+		},
+	}, schema.NewNullLoader(), schema.ValidationOptions{})
+	require.NoError(t, err)
+	require.False(t, diags.HasErrors(), "BindSpec diagnostics: %v", diags.Error())
+
+	for _, property := range []string{"object", "union"} {
+		for _, value := range []string{
+			`{ 1 = "x" }`,
+			`{ (true) = "x" }`,
+			`{ "${1}" = "x" }`,
+			`{ kind = 1 }`,
+			`{ kind = "${1}" }`,
+			`{ kind = null }`,
+		} {
+			t.Run(property+" "+value, func(t *testing.T) {
+				t.Parallel()
+
+				parser := syntax.NewParser()
+				src := fmt.Sprintf("resource foo \"foo:index:Foo\" {\n\t%s = %s\n}", property, value)
+				require.NoError(t, parser.ParseFile(strings.NewReader(src), "test.pp"))
+				require.False(t, parser.Diagnostics.HasErrors(), "parse diagnostics: %v", parser.Diagnostics)
+
+				prog, _, err := BindProgram(parser.Files, &stubSchemaLoader{Package: pkg}, NonStrictBindOptions()...)
+				require.NoError(t, err)
+
+				require.Len(t, prog.Nodes, 1)
+				res := prog.Nodes[0].(*Resource)
+				require.Len(t, res.Inputs, 1)
+				require.NotPanics(t, func() { AnnotateResourceInputs(res) })
+
+				inputType, diags := res.InputType.Traverse(hcl.TraverseAttr{Name: property})
+				require.False(t, diags.HasErrors(), "traverse diagnostics: %v", diags)
+				require.NotPanics(t, func() {
+					_, _ = RewriteConversions(res.Inputs[0].Value, inputType.(model.Type))
+				})
+			})
+		}
+	}
+}
