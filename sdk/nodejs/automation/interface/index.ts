@@ -73,6 +73,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -156,6 +160,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -226,6 +234,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -343,6 +355,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -414,6 +430,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -490,6 +510,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -612,6 +636,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -684,6 +712,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -745,6 +777,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -857,6 +893,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -929,6 +969,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -998,6 +1042,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -1108,6 +1156,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -1179,6 +1231,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -1254,6 +1310,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -1325,6 +1385,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -1411,6 +1475,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -1495,6 +1563,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -1571,6 +1643,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -1631,6 +1707,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -1696,6 +1776,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -1816,6 +1900,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -1946,6 +2034,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -2068,6 +2160,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -2136,6 +2232,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -2231,6 +2331,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -2314,6 +2418,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -2406,6 +2514,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -2488,6 +2600,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -2568,6 +2684,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -2656,6 +2776,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -2733,6 +2857,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -2819,6 +2947,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -2903,6 +3035,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -3008,6 +3144,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -3108,6 +3248,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -3184,6 +3328,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -3283,6 +3431,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -3553,6 +3705,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -3617,6 +3773,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -3689,6 +3849,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -3757,6 +3921,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -3842,6 +4010,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -3930,6 +4102,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -4088,6 +4264,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -4156,6 +4336,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -4468,6 +4652,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -4535,6 +4723,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -4595,6 +4787,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -4660,6 +4856,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -4875,6 +5075,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -4953,6 +5157,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -5038,6 +5246,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -5114,6 +5326,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -5196,6 +5412,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -5272,6 +5492,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -5344,6 +5568,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -5420,6 +5648,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -5492,6 +5724,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -5572,6 +5808,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -5646,6 +5886,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -5716,6 +5960,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -5791,6 +6039,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -5869,6 +6121,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -5951,6 +6207,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -6027,6 +6287,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -6099,6 +6363,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -6175,6 +6443,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -6247,6 +6519,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -6327,6 +6603,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -6401,6 +6681,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -6473,6 +6757,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -6542,6 +6830,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -6627,6 +6919,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -6706,6 +7002,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -6795,6 +7095,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -6874,6 +7178,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -6945,6 +7253,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -7020,6 +7332,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -7103,6 +7419,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -7182,6 +7502,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -7289,6 +7613,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -7380,6 +7708,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -7477,6 +7809,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -7564,6 +7900,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -7679,6 +8019,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -7781,6 +8125,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -7866,6 +8214,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -7933,6 +8285,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -7998,6 +8354,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -8080,6 +8440,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -8158,6 +8522,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -8230,6 +8598,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -8310,6 +8682,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -8384,6 +8760,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -8464,6 +8844,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -8531,6 +8915,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -8627,6 +9015,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -8693,6 +9085,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -8763,6 +9159,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -8881,6 +9281,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -8981,6 +9385,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -9073,6 +9481,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -9145,6 +9557,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -9223,6 +9639,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -9295,6 +9715,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -9364,6 +9788,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -9440,6 +9868,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -9514,6 +9946,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -9596,6 +10032,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -9681,6 +10121,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -9758,6 +10202,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -9830,6 +10278,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -9899,6 +10351,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -9976,6 +10432,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -10050,6 +10510,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -10182,6 +10646,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -10250,6 +10718,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -10322,6 +10794,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -10420,6 +10896,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -10486,6 +10966,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -10555,6 +11039,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -10726,6 +11214,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -10811,6 +11303,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -10909,6 +11405,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -11000,6 +11500,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -11104,6 +11608,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -11214,6 +11722,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -11301,6 +11813,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -11368,6 +11884,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -11441,6 +11961,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -11544,6 +12068,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -11606,6 +12134,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -11666,6 +12198,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -11748,6 +12284,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -11861,6 +12401,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -11943,6 +12487,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -12016,6 +12564,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -12083,6 +12635,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -12158,6 +12714,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -12237,6 +12797,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -12380,6 +12944,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -12474,6 +13042,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -12565,6 +13137,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -12626,6 +13202,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -12691,6 +13271,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -12778,6 +13362,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -12861,6 +13449,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -12940,6 +13532,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -13008,6 +13604,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -13072,6 +13672,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -13144,6 +13748,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -13229,6 +13837,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -13301,6 +13913,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -13384,6 +14000,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -13456,6 +14076,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -13520,6 +14144,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -13603,6 +14231,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -13684,6 +14316,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -13748,6 +14384,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -13818,6 +14458,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -13899,6 +14543,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -13964,6 +14612,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -14035,6 +14687,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -14099,6 +14755,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -14216,6 +14876,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -14293,6 +14957,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -14397,6 +15065,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -14468,6 +15140,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -14536,6 +15212,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -14596,6 +15276,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -14663,6 +15347,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -14752,6 +15440,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -14790,6 +15482,10 @@ export class API {
 
         if (options.overlays != null) {
             __flags.push("--overlays", "" + options.overlays);
+        }
+
+        if (options.pluginChecksums != null) {
+            __flags.push("--plugin-checksums", "" + options.pluginChecksums);
         }
 
         if (options.server != null) {
@@ -14855,6 +15551,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -14948,6 +15648,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -15029,6 +15733,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -15124,6 +15832,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -15214,6 +15926,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -15281,6 +15997,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -15374,6 +16094,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -15446,6 +16170,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -15513,6 +16241,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -15613,6 +16345,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -15685,6 +16421,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -15763,6 +16503,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -15836,6 +16580,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -15932,6 +16680,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -16007,6 +16759,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -16070,6 +16826,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -16144,6 +16904,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -16224,6 +16988,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -16309,6 +17077,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -16384,6 +17156,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -16462,6 +17238,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -16532,6 +17312,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -16609,6 +17393,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -16682,6 +17470,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -16751,6 +17543,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -16815,6 +17611,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -16886,6 +17686,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -16974,6 +17778,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -17098,6 +17906,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -17166,6 +17978,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -17229,6 +18045,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -17299,6 +18119,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -17420,6 +18244,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -17515,6 +18343,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -17583,6 +18415,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -17677,6 +18513,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -17743,6 +18583,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -17813,6 +18657,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -17898,6 +18746,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -18050,6 +18902,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -18119,6 +18975,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -18272,6 +19132,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -18335,6 +19199,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -18401,6 +19269,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -18493,6 +19365,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -18560,6 +19436,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -18633,6 +19513,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -18699,6 +19583,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -18960,6 +19848,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -19027,6 +19919,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -19167,6 +20063,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -19378,6 +20278,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -19461,6 +20365,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -19523,6 +20431,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -19599,6 +20511,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -19663,6 +20579,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -19750,6 +20670,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -19846,6 +20770,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -19929,6 +20857,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -20010,6 +20942,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -20105,6 +21041,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -20186,6 +21126,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -20297,6 +21241,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -20421,6 +21369,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -20516,6 +21468,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -20619,6 +21575,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -20718,6 +21678,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -20835,6 +21799,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -20916,6 +21884,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -21001,6 +21973,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -21101,6 +22077,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -21186,6 +22166,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -21295,6 +22279,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -21380,6 +22368,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -21471,6 +22463,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -21583,6 +22579,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -21667,6 +22667,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -21748,6 +22752,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -21845,6 +22853,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -21932,6 +22944,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -22014,6 +23030,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -22101,6 +23121,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -22184,6 +23208,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -22271,6 +23299,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -22369,6 +23401,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -22455,6 +23491,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -22539,6 +23579,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -22672,6 +23716,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -22759,6 +23807,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -22844,6 +23896,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -22964,6 +24020,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -23051,6 +24111,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -23135,6 +24199,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -23217,6 +24285,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -23304,6 +24376,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -23366,6 +24442,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -23435,6 +24515,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -23511,6 +24595,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -23611,6 +24699,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -23679,6 +24771,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -23757,6 +24853,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -23845,6 +24945,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -23920,6 +25024,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -23987,6 +25095,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -24061,6 +25173,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -24141,6 +25257,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -24219,6 +25339,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -24282,6 +25406,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -24359,6 +25487,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -24431,6 +25563,10 @@ export class API {
 
         if (options.memprofilerate != null) {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
+        }
+
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
         }
 
         if (options.otelTraces != null) {
@@ -24708,6 +25844,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -24772,6 +25912,10 @@ export class API {
             __flags.push("--memprofilerate", "" + options.memprofilerate);
         }
 
+        if (options.otelMetrics != null) {
+            __flags.push("--otel-metrics", "" + options.otelMetrics);
+        }
+
         if (options.otelTraces != null) {
             __flags.push("--otel-traces", "" + options.otelTraces);
         }
@@ -24819,6 +25963,8 @@ export interface PulumiAboutOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -24849,6 +25995,8 @@ export interface PulumiAboutEnvOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -24883,6 +26031,8 @@ export interface PulumiAgentOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -24909,6 +26059,8 @@ export interface PulumiAgentAutomationOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -24935,6 +26087,8 @@ export interface PulumiAgentAutomationEditOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -24983,6 +26137,8 @@ export interface PulumiAgentAutomationGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25013,6 +26169,8 @@ export interface PulumiAgentAutomationListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25045,6 +26203,8 @@ export interface PulumiAgentAutomationNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25095,6 +26255,8 @@ export interface PulumiAgentAutomationRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25125,6 +26287,8 @@ export interface PulumiAgentEditOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25173,6 +26337,8 @@ export interface PulumiAgentGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25203,6 +26369,8 @@ export interface PulumiAgentListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25233,6 +26401,8 @@ export interface PulumiAgentNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25279,6 +26449,8 @@ export interface PulumiAgentRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25309,6 +26481,8 @@ export interface PulumiAgentTaskOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25335,6 +26509,8 @@ export interface PulumiAgentTaskCancelOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25365,6 +26541,8 @@ export interface PulumiAgentTaskGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25395,6 +26573,8 @@ export interface PulumiAgentTaskListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25431,6 +26611,8 @@ export interface PulumiAgentTaskNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25467,6 +26649,8 @@ export interface PulumiAgentTaskReplyOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25499,6 +26683,8 @@ export interface PulumiApiOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25551,6 +26737,8 @@ export interface PulumiApiDescribeOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25601,6 +26789,8 @@ export interface PulumiApiListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25657,6 +26847,8 @@ export interface PulumiCancelOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25685,6 +26877,8 @@ export interface PulumiConfigOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25719,6 +26913,8 @@ export interface PulumiConfigCopyOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25757,6 +26953,8 @@ export interface PulumiConfigEnvAddOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25791,6 +26989,8 @@ export interface PulumiConfigEnvInitOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25829,6 +27029,8 @@ export interface PulumiConfigEnvListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25863,6 +27065,8 @@ export interface PulumiConfigEnvRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25897,6 +27101,8 @@ export interface PulumiConfigGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25933,6 +27139,8 @@ export interface PulumiConfigRefreshOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -25967,6 +27175,8 @@ export interface PulumiConfigRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26003,6 +27213,8 @@ export interface PulumiConfigRemoveAllOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26039,6 +27251,8 @@ export interface PulumiConfigSetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26083,6 +27297,8 @@ export interface PulumiConfigSetAllOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26125,6 +27341,8 @@ export interface PulumiConvertOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26165,6 +27383,8 @@ export interface PulumiDeliveryOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26191,6 +27411,8 @@ export interface PulumiDeliveryRegisterOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26309,6 +27531,8 @@ export interface PulumiDeploymentOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26335,6 +27559,8 @@ export interface PulumiDeploymentCancelOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26363,6 +27589,8 @@ export interface PulumiDeploymentGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26391,6 +27619,8 @@ export interface PulumiDeploymentListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26427,6 +27657,8 @@ export interface PulumiDeploymentLogOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26465,6 +27697,8 @@ export interface PulumiDeploymentRunOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26531,6 +27765,8 @@ export interface PulumiDeploymentSettingsOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26557,6 +27793,8 @@ export interface PulumiDeploymentSettingsDestroyOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26585,6 +27823,8 @@ export interface PulumiDeploymentSettingsEditOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26722,6 +27962,8 @@ export interface PulumiDeploymentSettingsGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26750,6 +27992,8 @@ export interface PulumiDestroyOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26844,6 +28088,8 @@ export interface PulumiDoOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26878,6 +28124,8 @@ export interface PulumiDoShowResourcesOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26912,6 +28160,8 @@ export interface PulumiEnvApprovalApplyOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26944,6 +28194,8 @@ export interface PulumiEnvApprovalApproveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -26978,6 +28230,8 @@ export interface PulumiEnvApprovalCloseOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27010,6 +28264,8 @@ export interface PulumiEnvApprovalCommentOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27042,6 +28298,8 @@ export interface PulumiEnvApprovalDiffOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27072,6 +28330,8 @@ export interface PulumiEnvApprovalGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27102,6 +28362,8 @@ export interface PulumiEnvApprovalListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27134,6 +28396,8 @@ export interface PulumiEnvApprovalLogOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27164,6 +28428,8 @@ export interface PulumiEnvApprovalRebaseOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27194,6 +28460,8 @@ export interface PulumiEnvApprovalUnapproveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27224,6 +28492,8 @@ export interface PulumiEnvChangeRequestApplyOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27256,6 +28526,8 @@ export interface PulumiEnvChangeRequestApproveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27290,6 +28562,8 @@ export interface PulumiEnvChangeRequestCloseOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27322,6 +28596,8 @@ export interface PulumiEnvChangeRequestCommentOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27354,6 +28630,8 @@ export interface PulumiEnvChangeRequestDiffOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27384,6 +28662,8 @@ export interface PulumiEnvChangeRequestGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27414,6 +28694,8 @@ export interface PulumiEnvChangeRequestListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27446,6 +28728,8 @@ export interface PulumiEnvChangeRequestLogOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27476,6 +28760,8 @@ export interface PulumiEnvChangeRequestRebaseOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27506,6 +28792,8 @@ export interface PulumiEnvChangeRequestUnapproveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27536,6 +28824,8 @@ export interface PulumiEnvCloneOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27572,6 +28862,8 @@ export interface PulumiEnvDiffOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27606,6 +28898,8 @@ export interface PulumiEnvEditOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27644,6 +28938,8 @@ export interface PulumiEnvGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27678,6 +28974,8 @@ export interface PulumiEnvInitOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27708,6 +29006,8 @@ export interface PulumiEnvListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27740,6 +29040,8 @@ export interface PulumiEnvOpenOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27774,6 +29076,8 @@ export interface PulumiEnvOpenRequestOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27808,6 +29112,8 @@ export interface PulumiEnvProviderAwsLoginOidcOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27852,6 +29158,8 @@ export interface PulumiEnvProviderAwsLoginStaticOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27892,6 +29200,8 @@ export interface PulumiEnvProviderAzureLoginOidcOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27932,6 +29242,8 @@ export interface PulumiEnvProviderAzureLoginStaticOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -27970,6 +29282,8 @@ export interface PulumiEnvProviderGcpLoginOidcOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28022,6 +29336,8 @@ export interface PulumiEnvProviderGcpLoginStaticOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28066,6 +29382,8 @@ export interface PulumiEnvReferrerListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28102,6 +29420,8 @@ export interface PulumiEnvRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28130,6 +29450,8 @@ export interface PulumiEnvRotateOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28158,6 +29480,8 @@ export interface PulumiEnvRunOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28192,6 +29516,8 @@ export interface PulumiEnvScheduleEditOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28224,6 +29550,8 @@ export interface PulumiEnvScheduleGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28254,6 +29582,8 @@ export interface PulumiEnvScheduleHistoryOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28286,6 +29616,8 @@ export interface PulumiEnvScheduleListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28318,6 +29650,8 @@ export interface PulumiEnvScheduleNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28350,6 +29684,8 @@ export interface PulumiEnvScheduleRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28378,6 +29714,8 @@ export interface PulumiEnvSetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28418,6 +29756,8 @@ export interface PulumiEnvSettingsGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28446,6 +29786,8 @@ export interface PulumiEnvSettingsSetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28474,6 +29816,8 @@ export interface PulumiEnvSetupAwsOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28524,6 +29868,8 @@ export interface PulumiEnvSetupAzureOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28566,6 +29912,8 @@ export interface PulumiEnvSetupGcpOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28604,6 +29952,8 @@ export interface PulumiEnvTagOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28634,6 +29984,8 @@ export interface PulumiEnvTagGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28664,6 +30016,8 @@ export interface PulumiEnvTagListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28696,6 +30050,8 @@ export interface PulumiEnvTagMoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28726,6 +30082,8 @@ export interface PulumiEnvTagRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28756,6 +30114,8 @@ export interface PulumiEnvVersionOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28786,6 +30146,8 @@ export interface PulumiEnvVersionHistoryOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28818,6 +30180,8 @@ export interface PulumiEnvVersionRetractOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28852,6 +30216,8 @@ export interface PulumiEnvVersionRollbackOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28886,6 +30252,8 @@ export interface PulumiEnvVersionTagOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28916,6 +30284,8 @@ export interface PulumiEnvVersionTagListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28948,6 +30318,8 @@ export interface PulumiEnvVersionTagRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -28978,6 +30350,8 @@ export interface PulumiEnvWebhookDeliveryListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29010,6 +30384,8 @@ export interface PulumiEnvWebhookEditOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29062,6 +30438,8 @@ export interface PulumiEnvWebhookGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29090,6 +30468,8 @@ export interface PulumiEnvWebhookListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29120,6 +30500,8 @@ export interface PulumiEnvWebhookNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29160,6 +30542,8 @@ export interface PulumiEnvWebhookPingOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29188,6 +30572,8 @@ export interface PulumiEnvWebhookRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29216,6 +30602,8 @@ export interface PulumiImportOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29288,6 +30676,8 @@ export interface PulumiInsightsOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29314,6 +30704,8 @@ export interface PulumiInsightsAccountOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29340,6 +30732,8 @@ export interface PulumiInsightsAccountListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29376,6 +30770,8 @@ export interface PulumiInsightsAccountNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29414,6 +30810,8 @@ export interface PulumiInsightsAccountScanOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29452,6 +30850,8 @@ export interface PulumiInsightsAccountScanGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29490,6 +30890,8 @@ export interface PulumiInsightsAccountScanListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29532,6 +30934,8 @@ export interface PulumiInsightsAccountScanLogOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29578,6 +30982,8 @@ export interface PulumiInsightsResourceOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29604,6 +31010,8 @@ export interface PulumiInsightsResourceGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29634,6 +31042,8 @@ export interface PulumiInsightsResourceSearchOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29678,6 +31088,8 @@ export interface PulumiInstallOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29714,6 +31126,8 @@ export interface PulumiLoginOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29762,6 +31176,8 @@ export interface PulumiLogoutOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29796,6 +31212,8 @@ export interface PulumiLogsDecryptOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29826,6 +31244,8 @@ export interface PulumiLogsListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29854,6 +31274,8 @@ export interface PulumiLogsRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29886,6 +31308,8 @@ export interface PulumiLogsShareOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29918,6 +31342,8 @@ export interface PulumiNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -29978,6 +31404,8 @@ export interface PulumiOrgOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30004,6 +31432,8 @@ export interface PulumiOrgAuditLogOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30030,6 +31460,8 @@ export interface PulumiOrgAuditLogExportOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30070,6 +31502,8 @@ export interface PulumiOrgAuditLogListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30110,6 +31544,8 @@ export interface PulumiOrgGetDefaultOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30136,6 +31572,8 @@ export interface PulumiOrgInviteOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30170,6 +31608,8 @@ export interface PulumiOrgMemberOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30196,6 +31636,8 @@ export interface PulumiOrgMemberEditOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30230,6 +31672,8 @@ export interface PulumiOrgMemberListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30262,6 +31706,8 @@ export interface PulumiOrgMemberRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30290,6 +31736,8 @@ export interface PulumiOrgRoleOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30316,6 +31764,8 @@ export interface PulumiOrgRoleAssignOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30344,6 +31794,8 @@ export interface PulumiOrgRoleEditOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30378,6 +31830,8 @@ export interface PulumiOrgRoleListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30408,6 +31862,8 @@ export interface PulumiOrgRoleNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30440,6 +31896,8 @@ export interface PulumiOrgRoleRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30470,6 +31928,8 @@ export interface PulumiOrgSearchOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30509,6 +31969,8 @@ export interface PulumiOrgSearchAiOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30543,6 +32005,8 @@ export interface PulumiOrgSetDefaultOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30569,6 +32033,8 @@ export interface PulumiOrgStartTrialOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30597,6 +32063,8 @@ export interface PulumiOrgUsageOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30623,6 +32091,8 @@ export interface PulumiOrgUsageGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30657,6 +32127,8 @@ export interface PulumiOrgWebhookOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30683,6 +32155,8 @@ export interface PulumiOrgWebhookDeliveryOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30709,6 +32183,8 @@ export interface PulumiOrgWebhookDeliveryListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30737,6 +32213,8 @@ export interface PulumiOrgWebhookEditOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30783,6 +32261,8 @@ export interface PulumiOrgWebhookListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30815,6 +32295,8 @@ export interface PulumiOrgWebhookNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30857,6 +32339,8 @@ export interface PulumiOrgWebhookPingOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30885,6 +32369,8 @@ export interface PulumiOrgWebhookRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30913,6 +32399,8 @@ export interface PulumiPackageAddOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30945,6 +32433,8 @@ export interface PulumiPackageGenSdkOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -30965,6 +32455,8 @@ export interface PulumiPackageGenSdkOptions extends BaseOptions {
     out?: string;
     /** A folder of extra overlay files to copy to the generated SDK */
     overlays?: string;
+    /** [EXPERIMENTAL] A JSON file mapping platform and architecture (e.g. linux-amd64) to sha256:<hex> checksums */
+    pluginChecksums?: string;
     /** A URL to download the plugin from. When set, the provider argument is used as the plugin name directly and no package resolution is performed. */
     server?: string;
     /** The provider plugin version to generate the SDK for */
@@ -30985,6 +32477,8 @@ export interface PulumiPackageGetMappingOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31015,6 +32509,8 @@ export interface PulumiPackageGetSchemaOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31045,6 +32541,8 @@ export interface PulumiPackageInfoOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31081,6 +32579,8 @@ export interface PulumiPackageNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31119,6 +32619,8 @@ export interface PulumiPackagePackSdkOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31145,6 +32647,8 @@ export interface PulumiPackagePublishOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31181,6 +32685,8 @@ export interface PulumiPackagePublishSdkOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31213,6 +32719,8 @@ export interface PulumiPackageRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31239,6 +32747,8 @@ export interface PulumiPluginInstallOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31277,6 +32787,8 @@ export interface PulumiPluginListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31305,6 +32817,8 @@ export interface PulumiPluginRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31333,6 +32847,8 @@ export interface PulumiPluginRunOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31361,6 +32877,8 @@ export interface PulumiPolicyAnalyzeOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31399,6 +32917,8 @@ export interface PulumiPolicyComplianceOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31425,6 +32945,8 @@ export interface PulumiPolicyComplianceListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31457,6 +32979,8 @@ export interface PulumiPolicyDisableOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31487,6 +33011,8 @@ export interface PulumiPolicyEnableOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31517,6 +33043,8 @@ export interface PulumiPolicyExceptionOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31543,6 +33071,8 @@ export interface PulumiPolicyExceptionApprovalOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31569,6 +33099,8 @@ export interface PulumiPolicyExceptionApprovalApproveOptions extends BaseOptions
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31601,6 +33133,8 @@ export interface PulumiPolicyExceptionApprovalCloseOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31631,6 +33165,8 @@ export interface PulumiPolicyExceptionApprovalCommentOptions extends BaseOptions
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31661,6 +33197,8 @@ export interface PulumiPolicyExceptionApprovalGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31689,6 +33227,8 @@ export interface PulumiPolicyExceptionApprovalListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31719,6 +33259,8 @@ export interface PulumiPolicyExceptionApprovalLogOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31747,6 +33289,8 @@ export interface PulumiPolicyExceptionApprovalUnapproveOptions extends BaseOptio
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31775,6 +33319,8 @@ export interface PulumiPolicyExceptionGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31803,6 +33349,8 @@ export interface PulumiPolicyExceptionListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31837,6 +33385,8 @@ export interface PulumiPolicyExceptionNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31885,6 +33435,8 @@ export interface PulumiPolicyExceptionRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31913,6 +33465,8 @@ export interface PulumiPolicyGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31939,6 +33493,8 @@ export interface PulumiPolicyGroupEditOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -31985,6 +33541,8 @@ export interface PulumiPolicyGroupGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32025,6 +33583,8 @@ export interface PulumiPolicyGroupListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32051,6 +33611,8 @@ export interface PulumiPolicyGroupNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32089,6 +33651,8 @@ export interface PulumiPolicyGroupRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32117,6 +33681,8 @@ export interface PulumiPolicyInstallOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32145,6 +33711,8 @@ export interface PulumiPolicyIssueOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32171,6 +33739,8 @@ export interface PulumiPolicyIssueEditOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32207,6 +33777,8 @@ export interface PulumiPolicyIssueExportOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32263,6 +33835,8 @@ export interface PulumiPolicyIssueGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32291,6 +33865,8 @@ export interface PulumiPolicyIssueListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32349,6 +33925,8 @@ export interface PulumiPolicyListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32375,6 +33953,8 @@ export interface PulumiPolicyNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32411,6 +33991,8 @@ export interface PulumiPolicyPublishOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32437,6 +34019,8 @@ export interface PulumiPolicyRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32463,6 +34047,8 @@ export interface PulumiPolicyValidateConfigOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32491,6 +34077,8 @@ export interface PulumiPreviewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32603,6 +34191,8 @@ export interface PulumiProjectListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32631,6 +34221,8 @@ export interface PulumiProjectNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32691,6 +34283,8 @@ export interface PulumiRefreshOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32781,6 +34375,8 @@ export interface PulumiSchemaCheckOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32813,6 +34409,8 @@ export interface PulumiSkillGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32839,6 +34437,8 @@ export interface PulumiSkillInstallOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32867,6 +34467,8 @@ export interface PulumiSkillListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32893,6 +34495,8 @@ export interface PulumiStackOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32929,6 +34533,8 @@ export interface PulumiStackChangeSecretsProviderOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -32965,6 +34571,8 @@ export interface PulumiStackDriftOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33001,6 +34609,8 @@ export interface PulumiStackDriftListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33041,6 +34651,8 @@ export interface PulumiStackDriftStatusOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33077,6 +34689,8 @@ export interface PulumiStackExportOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33117,6 +34731,8 @@ export interface PulumiStackGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33153,6 +34769,8 @@ export interface PulumiStackGraphOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33201,6 +34819,8 @@ export interface PulumiStackHistoryEventsOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33255,6 +34875,8 @@ export interface PulumiStackImportOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33297,6 +34919,8 @@ export interface PulumiStackListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33341,6 +34965,8 @@ export interface PulumiStackMigrateOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33386,6 +35012,8 @@ export interface PulumiStackNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33437,6 +35065,8 @@ export interface PulumiStackPolicyOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33473,6 +35103,8 @@ export interface PulumiStackPolicyListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33509,6 +35141,8 @@ export interface PulumiStackRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33551,6 +35185,8 @@ export interface PulumiStackRenameOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33587,6 +35223,8 @@ export interface PulumiStackScheduleOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33623,6 +35261,8 @@ export interface PulumiStackScheduleEditOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33669,6 +35309,8 @@ export interface PulumiStackScheduleGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33705,6 +35347,8 @@ export interface PulumiStackScheduleListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33743,6 +35387,8 @@ export interface PulumiStackScheduleNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33791,6 +35437,8 @@ export interface PulumiStackScheduleRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33827,6 +35475,8 @@ export interface PulumiStackSelectOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33870,6 +35520,8 @@ export interface PulumiStackTagGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33906,6 +35558,8 @@ export interface PulumiStackTagListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33942,6 +35596,8 @@ export interface PulumiStackTagRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -33978,6 +35634,8 @@ export interface PulumiStackTagSetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34014,6 +35672,8 @@ export interface PulumiStackUnselectOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34050,6 +35710,8 @@ export interface PulumiStackWebhookOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34086,6 +35748,8 @@ export interface PulumiStackWebhookDeliveryOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34122,6 +35786,8 @@ export interface PulumiStackWebhookDeliveryListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34160,6 +35826,8 @@ export interface PulumiStackWebhookDeliveryRedeliverOptions extends BaseOptions 
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34196,6 +35864,8 @@ export interface PulumiStackWebhookEditOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34250,6 +35920,8 @@ export interface PulumiStackWebhookGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34286,6 +35958,8 @@ export interface PulumiStackWebhookListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34322,6 +35996,8 @@ export interface PulumiStackWebhookNewOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34372,6 +36048,8 @@ export interface PulumiStackWebhookPingOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34408,6 +36086,8 @@ export interface PulumiStackWebhookRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34444,6 +36124,8 @@ export interface PulumiStateApplyOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34470,6 +36152,8 @@ export interface PulumiStateEditOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34498,6 +36182,8 @@ export interface PulumiStateGetOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34528,6 +36214,8 @@ export interface PulumiStateMoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34568,6 +36256,8 @@ export interface PulumiStatePromoteOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34596,6 +36286,8 @@ export interface PulumiStateProtectOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34626,6 +36318,8 @@ export interface PulumiStateRemoveOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34660,6 +36354,8 @@ export interface PulumiStateRenameOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34688,6 +36384,8 @@ export interface PulumiStateRepairOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34716,6 +36414,8 @@ export interface PulumiStateTaintOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34744,6 +36444,8 @@ export interface PulumiStateUnprotectOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34774,6 +36476,8 @@ export interface PulumiStateUntaintOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34804,6 +36508,8 @@ export interface PulumiStateUpgradeOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34830,6 +36536,8 @@ export interface PulumiTemplateListOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34862,6 +36570,8 @@ export interface PulumiTemplatePublishOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -34894,6 +36604,8 @@ export interface PulumiUpOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -35014,6 +36726,8 @@ export interface PulumiVersionOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */
@@ -35040,6 +36754,8 @@ export interface PulumiWhoamiOptions extends BaseOptions {
     logtostderr?: boolean;
     /** Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate */
     memprofilerate?: number;
+    /** Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors) */
+    otelMetrics?: string;
     /** Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors */
     otelTraces?: string;
     /** Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively */

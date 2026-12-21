@@ -48,12 +48,16 @@ type Options struct {
 	Logtostderr bool
 	// Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
 	Memprofilerate int
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// The directory to write the SDK to
 	Out string
 	// A folder of extra overlay files to copy to the generated SDK
 	Overlays string
+	// [EXPERIMENTAL] A JSON file mapping platform and architecture (e.g. linux-amd64) to sha256:<hex> checksums
+	PluginChecksums string
 	// Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
 	Profiling string
 	// A URL to download the plugin from. When set, the provider argument is used as the plugin name directly and no package resolution is performed.
@@ -148,6 +152,13 @@ func Memprofilerate(v int) Option {
 	}
 }
 
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
+	}
+}
+
 // OtelTraces returns an Option that sets OtelTraces.
 func OtelTraces(v string) Option {
 	return func(o *Options) {
@@ -166,6 +177,13 @@ func Out(v string) Option {
 func Overlays(v string) Option {
 	return func(o *Options) {
 		o.Overlays = v
+	}
+}
+
+// PluginChecksums returns an Option that sets PluginChecksums.
+func PluginChecksums(v string) Option {
+	return func(o *Options) {
+		o.PluginChecksums = v
 	}
 }
 

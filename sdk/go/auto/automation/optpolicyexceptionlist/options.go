@@ -44,6 +44,8 @@ type Options struct {
 	Memprofilerate int
 	// The organization to list policy exceptions for
 	Org string
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// Only list exceptions that name this policy
@@ -125,6 +127,13 @@ func Memprofilerate(v int) Option {
 func Org(v string) Option {
 	return func(o *Options) {
 		o.Org = v
+	}
+}
+
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
 	}
 }
 
