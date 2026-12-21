@@ -87,7 +87,10 @@ func newPolicyGroupRemoveCmdWith(factory policyGroupRemoveClientFactory) *cobra.
 			"\n" +
 			"The organization's default Policy Group cannot be deleted. Deleting\n" +
 			"a Policy Group removes all policy enforcement associations for the\n" +
-			"stacks that were assigned to it.",
+			"stacks that were assigned to it.\n" +
+			"\n" +
+			"The group's policy issues, open and closed, are deleted with it. An issue may\n" +
+			"be kept if another group runs the same policy on the same stack or account.",
 		Example: "  # Remove a Policy Group (will prompt for confirmation)\n" +
 			"  pulumi policy group remove prod-policies\n\n" +
 			"  # Remove without confirmation\n" +
@@ -164,7 +167,8 @@ func runPolicyGroupRemove(
 	factory policyGroupRemoveClientFactory, name string, args policyGroupRemoveArgs,
 ) error {
 	opts := display.Options{Color: cmdutil.GetGlobalColorization()}
-	prompt := fmt.Sprintf("This will permanently remove the policy group '%s'!", name)
+	prompt := fmt.Sprintf("This will permanently remove the policy group '%s' and its policy issues, "+
+		"both open and closed!", name)
 	if err := ui.ConfirmDeletion(args.yes, cmdutil.Interactive(), prompt, name, w, opts); err != nil {
 		return err
 	}
