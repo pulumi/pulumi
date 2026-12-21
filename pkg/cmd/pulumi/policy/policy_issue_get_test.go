@@ -22,6 +22,7 @@ import (
 	"net/http"
 	"testing"
 	"time"
+	"unicode"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -520,4 +521,47 @@ func TestFormatPolicyFramework(t *testing.T) {
 		assert.Equal(t, tt.want, formatPolicyFramework(&tt.framework))
 	}
 	assert.Empty(t, formatPolicyFramework(nil))
+}
+
+// evil holds an erase-line CSI, a set-title OSC, a C1 CSI, a bidi override, and a newline that would start a
+// new line of output.
+const evil = "x\x1b[2K\x1b]0;t\a\u009b2K\u202e\r\nFAKE: y"
+
+func assertNoControlCharacters(t *testing.T, out string) {
+	t.Helper()
+	for _, r := range out {
+		if r != '\n' && !unicode.IsGraphic(r) {
+			assert.Failf(t, "output has a non-graphic character", "%q in %q", r, out)
+			return
+		}
+	}
+}
+
+func TestPolicyIssueGet_TextEscapesControlCharacters(t *testing.T) {
+	t.Parallel()
+
+	resp := apitype.GetPolicyIssueResponse{
+		PolicyIssue: apitype.PolicyIssue{
+			ID: evil, PolicyPack: evil, PolicyPackTag: evil, PolicyName: evil, Level: evil,
+			Severity: evil, Status: evil, Priority: evil, Kind: evil,
+			AssignedTo:      &apitype.UserInfo{GitHubLogin: evil},
+			PolicyGroupName: new(evil),
+			PolicyGroupType: new(apitype.PolicyGroupMode(evil)),
+			EntityProject:   evil, EntityID: evil,
+			ResourceURN: evil, ResourceType: evil,
+			Message: evil,
+		},
+		Policy: &apitype.Policy{
+			Description: evil, RemediationSteps: evil, URL: evil,
+			Framework: &apitype.PolicyComplianceFramework{Name: evil, Version: evil, Reference: evil},
+		},
+	}
+
+	out := renderPolicyIssueGetWith(t, resp, "")
+	assertNoControlCharacters(t, out)
+	assert.NotContains(t, out, "\nFAKE")
+
+	message, err := json.Marshal(evil)
+	require.NoError(t, err)
+	assert.Contains(t, renderPolicyIssueGetWith(t, resp, "json"), `"message": `+string(message))
 }

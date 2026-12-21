@@ -30,6 +30,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
@@ -193,60 +194,64 @@ func renderPolicyIssueGetText(w io.Writer, resp apitype.GetPolicyIssueResponse) 
 		stack = fmt.Sprintf("%s/%s", issue.EntityProject, issue.EntityID)
 	}
 
-	fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "ID:", issue.ID)
-	fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "Policy pack:", pack)
-	fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "Policy:", issue.PolicyName)
-	fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "Enforcement level:", issue.Level)
+	printPolicyIssueField(w, "ID:", issue.ID)
+	printPolicyIssueField(w, "Policy pack:", pack)
+	printPolicyIssueField(w, "Policy:", issue.PolicyName)
+	printPolicyIssueField(w, "Enforcement level:", issue.Level)
 	if issue.Severity != "" {
-		fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "Severity:", string(issue.Severity))
+		printPolicyIssueField(w, "Severity:", string(issue.Severity))
 	}
 	if issue.Status != "" {
-		fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "Status:", issue.Status)
+		printPolicyIssueField(w, "Status:", string(issue.Status))
 	}
 	if issue.Priority != "" {
-		fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "Priority:", issue.Priority)
+		printPolicyIssueField(w, "Priority:", string(issue.Priority))
 	}
 	if a := issue.AssignedTo; a != nil && a.GitHubLogin != "" {
-		fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "Assignee:", a.GitHubLogin)
+		printPolicyIssueField(w, "Assignee:", a.GitHubLogin)
 	}
 	if issue.PolicyGroupName != nil && *issue.PolicyGroupName != "" {
 		group := *issue.PolicyGroupName
 		if t := issue.PolicyGroupType; t != nil && *t != "" {
 			group = fmt.Sprintf("%s (%s)", group, *t)
 		}
-		fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "Policy group:", group)
+		printPolicyIssueField(w, "Policy group:", group)
 	}
 	if issue.Kind != "" {
-		fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "Kind:", issue.Kind)
+		printPolicyIssueField(w, "Kind:", string(issue.Kind))
 	}
 	if stack != "" {
-		fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "Stack:", stack)
+		printPolicyIssueField(w, "Stack:", stack)
 	}
 	if issue.ResourceURN != "" {
-		fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "Resource URN:", issue.ResourceURN)
+		printPolicyIssueField(w, "Resource URN:", issue.ResourceURN)
 	}
 	if issue.ResourceType != "" {
-		fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "Resource type:", issue.ResourceType)
+		printPolicyIssueField(w, "Resource type:", issue.ResourceType)
 	}
 	if issue.ObservedAt != nil {
-		fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "Observed at:", issue.ObservedAt.Format(time.RFC3339Nano))
+		printPolicyIssueField(w, "Observed at:", issue.ObservedAt.Format(time.RFC3339Nano))
 	}
 	printPolicyIssueMultiline(w, "Message:", issue.Message)
 	if policy := resp.Policy; policy != nil {
 		printPolicyIssueMultiline(w, "Description:", policy.Description)
 		printPolicyIssueMultiline(w, "Remediation:", policy.RemediationSteps)
 		if framework := formatPolicyFramework(policy.Framework); framework != "" {
-			fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "Framework:", framework)
+			printPolicyIssueField(w, "Framework:", framework)
 		}
 		if policy.URL != "" {
-			fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, "More info:", policy.URL)
+			printPolicyIssueField(w, "More info:", policy.URL)
 		}
 	}
 	return nil
 }
 
+func printPolicyIssueField(w io.Writer, label, value string) {
+	fmt.Fprintf(w, "%-*s %s\n", policyIssueLabelWidth, label, ui.SanitizeLine(value))
+}
+
 func printPolicyIssueMultiline(w io.Writer, label, value string) {
-	value = strings.TrimSpace(strings.ReplaceAll(value, "\r\n", "\n"))
+	value = strings.TrimSpace(ui.SanitizeText(value))
 	if value == "" {
 		return
 	}

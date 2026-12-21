@@ -385,7 +385,7 @@ func formatMemberTags(tags map[string]string) string {
 	slices.Sort(keys)
 	pairs := make([]string, len(keys))
 	for i, k := range keys {
-		pairs[i] = k + "=" + tags[k]
+		pairs[i] = ui.SanitizeLine(k + "=" + tags[k])
 	}
 	return strings.Join(pairs, "\n")
 }
@@ -404,7 +404,7 @@ func renderPolicyGroupStacksTable(w io.Writer, stacks []cloudapitype.PolicyGroup
 		if s.RoutingProject != "" {
 			name = s.RoutingProject + "/" + s.Name
 		}
-		t.AppendRow(table.Row{name, string(s.Source), formatMemberTags(s.Tags)})
+		t.AppendRow(table.Row{ui.SanitizeLine(name), ui.SanitizeLine(string(s.Source)), formatMemberTags(s.Tags)})
 	}
 	t.SetColumnConfigs([]table.ColumnConfig{
 		{Name: "TAGS", WidthMax: policyGroupMemberTagsMax, WidthMaxEnforcer: text.WrapSoft},
@@ -423,7 +423,7 @@ func renderPolicyGroupAccountsTable(w io.Writer, accounts []cloudapitype.PolicyG
 	t.SetStyle(table.StyleLight)
 	t.AppendHeader(table.Row{"NAME", "SOURCE", "TAGS"})
 	for _, a := range accounts {
-		t.AppendRow(table.Row{a.Name, string(a.Source), formatMemberTags(a.Tags)})
+		t.AppendRow(table.Row{ui.SanitizeLine(a.Name), ui.SanitizeLine(string(a.Source)), formatMemberTags(a.Tags)})
 	}
 	t.SetColumnConfigs([]table.ColumnConfig{
 		{Name: "TAGS", WidthMax: policyGroupMemberTagsMax, WidthMaxEnforcer: text.WrapSoft},
@@ -468,11 +468,11 @@ func writePolicyGroupText(w io.Writer, resp apitype.GetPolicyGroupResponse, show
 		isDefault = "yes"
 	}
 
-	fmt.Fprintf(w, "%-22s %s\n", "Name:", resp.Name)
+	fmt.Fprintf(w, "%-22s %s\n", "Name:", ui.SanitizeLine(resp.Name))
 	fmt.Fprintf(w, "%-22s %s\n", "Org default:", isDefault)
-	fmt.Fprintf(w, "%-22s %s\n", "Mode:", string(resp.Mode))
+	fmt.Fprintf(w, "%-22s %s\n", "Mode:", ui.SanitizeLine(string(resp.Mode)))
 	if resp.AgentPoolID != nil {
-		fmt.Fprintf(w, "%-22s %s\n", "Agent pool:", *resp.AgentPoolID)
+		fmt.Fprintf(w, "%-22s %s\n", "Agent pool:", ui.SanitizeLine(*resp.AgentPoolID))
 	}
 
 	fmt.Fprintf(w, "%-22s %d\n", "Applied policy packs:", len(resp.AppliedPolicyPacks))
@@ -481,32 +481,36 @@ func writePolicyGroupText(w io.Writer, resp apitype.GetPolicyGroupResponse, show
 		if version == "" {
 			version = fmt.Sprintf("v%d", pack.Version)
 		}
-		fmt.Fprintf(w, "  - %s (%s)%s\n", pack.Name, version, formatPackConfigSummary(pack.Config))
+		fmt.Fprintf(w, "  - %s (%s)%s\n",
+			ui.SanitizeLine(pack.Name), ui.SanitizeLine(version), formatPackConfigSummary(pack.Config))
 		if showConfig {
 			for _, name := range packConfigNames(pack.Config) {
-				fmt.Fprintf(w, "      %s: %s\n", name, formatPackConfigValue(pack.Config[name]))
+				fmt.Fprintf(w, "      %s: %s\n",
+					ui.SanitizeLine(name), ui.SanitizeLine(formatPackConfigValue(pack.Config[name])))
 			}
 		}
 	}
 
 	if resp.StackMatchRule != nil {
-		fmt.Fprintf(w, "%-22s %s\n", "Stack rule:", formatMatchRule(stackMatchRule, resp.StackMatchRule))
+		fmt.Fprintf(w, "%-22s %s\n", "Stack rule:",
+			ui.SanitizeLine(formatMatchRule(stackMatchRule, resp.StackMatchRule)))
 	}
 	fmt.Fprintf(w, "%-22s %d\n", "Stacks:", len(resp.Stacks))
 	for _, s := range resp.Stacks {
 		if s.RoutingProject != "" {
-			fmt.Fprintf(w, "  - %s/%s\n", s.RoutingProject, s.Name)
+			fmt.Fprintf(w, "  - %s/%s\n", ui.SanitizeLine(s.RoutingProject), ui.SanitizeLine(s.Name))
 		} else {
-			fmt.Fprintf(w, "  - %s\n", s.Name)
+			fmt.Fprintf(w, "  - %s\n", ui.SanitizeLine(s.Name))
 		}
 	}
 
 	if resp.AccountMatchRule != nil {
-		fmt.Fprintf(w, "%-22s %s\n", "Account rule:", formatMatchRule(accountMatchRule, resp.AccountMatchRule))
+		fmt.Fprintf(w, "%-22s %s\n", "Account rule:",
+			ui.SanitizeLine(formatMatchRule(accountMatchRule, resp.AccountMatchRule)))
 	}
 	fmt.Fprintf(w, "%-22s %d\n", "Accounts:", len(resp.Accounts))
 	for _, a := range resp.Accounts {
-		fmt.Fprintf(w, "  - %s\n", a)
+		fmt.Fprintf(w, "  - %s\n", ui.SanitizeLine(a))
 	}
 	return nil
 }

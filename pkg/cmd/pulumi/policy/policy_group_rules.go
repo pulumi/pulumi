@@ -24,6 +24,7 @@ import (
 	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 
 	cmdCmd "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 )
 
 // matchRuleKind is the entity a match rule's tag conditions read: stacks or
@@ -273,6 +274,8 @@ func flattenBinary[T cloudapitype.PermissionBooleanExpressionBinary](
 	return append(flattenBinary[T](node.Left()), flattenBinary[T](node.Right())...)
 }
 
+// formatTagCondition returns false for a key or value that output escaping would change, because the escaped text
+// wouldn't read back as the same tag.
 func formatTagCondition(kind matchRuleKind, expr cloudapitype.PermissionBooleanExpression) (string, bool) {
 	prefix, op := "", "="
 	if not, ok := expr.(cloudapitype.PermissionExpressionNot); ok {
@@ -282,22 +285,26 @@ func formatTagCondition(kind matchRuleKind, expr cloudapitype.PermissionBooleanE
 
 	switch e := expr.(type) {
 	case cloudapitype.PermissionExpressionHasTag:
-		if !kind.isOwn(e.Context()) || !isShorthandKey(e.Key()) {
+		if !kind.isOwn(e.Context()) || !isShorthandKey(e.Key()) || !printsAsIs(e.Key()) {
 			return "", false
 		}
 		return prefix + e.Key(), true
 	case cloudapitype.PermissionExpressionEqual:
 		tag, ok := e.Left().(cloudapitype.PermissionExpressionTag)
-		if !ok || !kind.isOwn(tag.Context()) || !isShorthandKey(tag.Key()) {
+		if !ok || !kind.isOwn(tag.Context()) || !isShorthandKey(tag.Key()) || !printsAsIs(tag.Key()) {
 			return "", false
 		}
 		lit, ok := e.Right().(cloudapitype.PermissionLiteralExpressionString)
-		if !ok || !isShorthandValue(lit.Value()) {
+		if !ok || !isShorthandValue(lit.Value()) || !printsAsIs(lit.Value()) {
 			return "", false
 		}
 		return tag.Key() + op + lit.Value(), true
 	}
 	return "", false
+}
+
+func printsAsIs(s string) bool {
+	return ui.SanitizeLine(s) == s
 }
 
 // orWord matches "or" as a whole word in any case, which the tag-condition
