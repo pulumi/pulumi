@@ -111,16 +111,20 @@ func expectedPolicyViolation(enforcementLevel string) apitype.PolicyEvent {
 	}
 }
 
-func TestPreviewDigestMandatoryPolicyViolation(t *testing.T) {
+func TestPreviewDigestMultiplePolicyViolations(t *testing.T) {
 	t.Parallel()
 
-	events := convertJSONEvents(t, policyEventJSON("mandatory", ""), errorDiagnosticJSON, summaryJSON)
+	events := convertJSONEvents(t,
+		policyEventJSON("mandatory", ""), policyEventJSON("advisory", ""), errorDiagnosticJSON, summaryJSON)
 	out := renderPreviewDigest(t, events)
 
 	var digest display.PreviewDigest
 	require.NoError(t, json.Unmarshal(out, &digest), "output: %s", out)
 
-	assert.Equal(t, []apitype.PolicyEvent{expectedPolicyViolation("mandatory")}, digest.PolicyViolations)
+	assert.Equal(t, []apitype.PolicyEvent{
+		expectedPolicyViolation("mandatory"),
+		expectedPolicyViolation("advisory"),
+	}, digest.PolicyViolations)
 	assert.Equal(t, []display.PreviewDiagnostic{{
 		Message:  "error: preview failed\n",
 		Severity: diag.Error,
