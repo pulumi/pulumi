@@ -178,9 +178,6 @@ jobs:
           RUN="${URL##*/}"
 
           echo "Testing ${DEV_VERSION}: ${URL}"
-          # The GitHub API is flaky, and one failed poll shouldn't cost us the
-          # release. Without --exit-status, `gh run watch` only fails when the
-          # API does, so we can retry it and check the conclusion afterwards.
           retry() {
             for attempt in 1 2 3 4 5; do
               "$@" && return
