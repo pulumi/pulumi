@@ -1,0 +1,4 @@
+component: pkg
+kind: fix
+body: Fix schema binding taking exponential time on deeply nested required object types
+time: 2026-12-21T16:05:01.946452+01:00
