@@ -212,7 +212,7 @@ func confirmPolicyExceptionDecision(
 	if r.Status == changeRequestApplied || r.Status == changeRequestClosed {
 		return false, fmt.Errorf("policy exception request %s is %s", r.ID, r.Status)
 	}
-	fmt.Fprintf(stderr, "%s\n\n", headline)
+	fmt.Fprintf(stderr, "%s\n\n", ui.SanitizeLine(headline))
 	if err := renderPolicyExceptionRequest(stderr, r); err != nil {
 		return false, err
 	}

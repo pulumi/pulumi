@@ -145,15 +145,15 @@ func renderPolicyExceptionApprovalListTable(
 		}
 		slices.Sort(policies)
 		slices.Sort(targets)
-		row := table.Row{r.ID, r.Exception.PolicyPack}
+		row := table.Row{ui.SanitizeLine(r.ID), ui.SanitizeLine(r.Exception.PolicyPack)}
 		if status != "open" {
-			row = append(row, r.Status)
+			row = append(row, ui.SanitizeLine(r.Status))
 		}
 		t.AppendRow(append(row,
-			strings.Join(slices.Compact(policies), ", "),
+			ui.SanitizeLine(strings.Join(slices.Compact(policies), ", ")),
 			len(slices.Compact(targets)),
-			r.CreatedBy.GithubLogin,
-			truncateMessage(r.Exception.Reason, policyIssueMessageMax),
+			ui.SanitizeLine(r.CreatedBy.GithubLogin),
+			truncateMessage(ui.SanitizeLine(r.Exception.Reason), policyIssueMessageMax),
 		))
 	}
 	t.Render()
