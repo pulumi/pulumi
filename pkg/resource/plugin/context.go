@@ -198,6 +198,22 @@ func (ctx *Context) ProjectPlugins() []workspace.ProjectPlugin {
 	return ctx.projectPlugins
 }
 
+// RunToken returns the bearer token carried by every Context in this process. The host shares plugins between
+// contexts, so they must all use the same token.
+func RunToken() string {
+	return rpcutil.ProcessRunToken()
+}
+
+// AuthServerOptions returns gRPC server options that authenticate requests against this context's run token, in the
+// mode configured by PULUMI_GRPC_AUTH.
+func (ctx *Context) AuthServerOptions() ([]grpc.ServerOption, error) {
+	mode, err := rpcutil.AuthModeFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	return rpcutil.AuthServerInterceptors(ctx.runToken, mode), nil
+}
+
 // NewContext allocates a new context with a given sink and host. The host is required and is
 // owned by the caller: closing the context does not close the host, since a single host may be
 // shared by several contexts.

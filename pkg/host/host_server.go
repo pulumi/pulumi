@@ -54,6 +54,11 @@ func newHostServer(host plugin.Host, span opentracing.Span) (*hostServer, error)
 		cancel: make(chan bool),
 	}
 
+	mode, err := rpcutil.AuthModeFromEnv()
+	if err != nil {
+		return nil, err
+	}
+
 	// Fire up a gRPC server and start listening for incomings.
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: engine.cancel,
@@ -61,7 +66,8 @@ func newHostServer(host plugin.Host, span opentracing.Span) (*hostServer, error)
 			pulumirpc.RegisterEngineServer(srv, engine)
 			return nil
 		},
-		Options: rpcutil.TracingServerInterceptorOptions(span),
+		Options: append(rpcutil.TracingServerInterceptorOptions(span),
+			rpcutil.AuthServerInterceptors(plugin.RunToken(), mode)...),
 	})
 	if err != nil {
 		return nil, err

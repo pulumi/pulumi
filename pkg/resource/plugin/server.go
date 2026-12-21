@@ -37,6 +37,11 @@ type GrpcServer struct {
 
 // NewServer creates a new GrpcServer wired up to the given services and context.
 func NewServer(ctx *Context, registrations ...func(server *grpc.Server)) (*GrpcServer, error) {
+	authOpts, err := ctx.AuthServerOptions()
+	if err != nil {
+		return nil, err
+	}
+
 	cancel := make(chan bool)
 
 	// Fire up a gRPC server and start listening for incomings.
@@ -48,7 +53,7 @@ func NewServer(ctx *Context, registrations ...func(server *grpc.Server)) (*GrpcS
 			}
 			return nil
 		},
-		Options: rpcutil.TracingServerInterceptorOptions(ctx.tracingSpan),
+		Options: append(rpcutil.TracingServerInterceptorOptions(ctx.tracingSpan), authOpts...),
 	})
 	if err != nil {
 		return nil, err
