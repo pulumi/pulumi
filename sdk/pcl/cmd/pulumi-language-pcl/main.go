@@ -152,6 +152,11 @@ func (cmd *mainCmd) Run(p *runParams) error {
 		}
 	}
 
+	authOpts, err := rpcutil.AuthServerInterceptorsFromEnv()
+	if err != nil {
+		return err
+	}
+
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: cancelChannel,
 		Init: func(srv *grpc.Server) error {
@@ -159,7 +164,7 @@ func (cmd *mainCmd) Run(p *runParams) error {
 			pulumirpc.RegisterLanguageRuntimeServer(srv, host)
 			return nil
 		},
-		Options: rpcutil.OpenTracingServerInterceptorOptions(nil),
+		Options: append(rpcutil.OpenTracingServerInterceptorOptions(nil), authOpts...),
 	})
 	if err != nil {
 		return fmt.Errorf("could not start language host RPC server: %w", err)
