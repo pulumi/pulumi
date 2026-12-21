@@ -116,6 +116,9 @@ const (
 type runTokenCredentials string
 
 func (t runTokenCredentials) GetRequestMetadata(context.Context, ...string) (map[string]string, error) {
+	if t == "" {
+		return nil, nil
+	}
 	return map[string]string{authMetadataKey: bearerPrefix + string(t)}, nil
 }
 
@@ -123,21 +126,15 @@ func (runTokenCredentials) RequireTransportSecurity() bool {
 	return false
 }
 
-// AuthDialOptions returns dial options that attach token as a bearer token to every RPC. It returns no options if
-// token is empty.
+// AuthDialOptions returns dial options that attach token as a bearer token to every RPC. If token is empty, no token
+// is sent and servers treat the RPCs as unauthenticated.
 func AuthDialOptions(token string) []grpc.DialOption {
-	if token == "" {
-		return nil
-	}
 	return []grpc.DialOption{grpc.WithPerRPCCredentials(runTokenCredentials(token))}
 }
 
 // AuthServerInterceptors returns server options that validate the bearer token of every RPC against expected,
-// handling unauthenticated requests according to mode. It returns no options if expected is empty.
+// handling unauthenticated requests according to mode. If expected is empty, no request can authenticate.
 func AuthServerInterceptors(expected string, mode AuthMode) []grpc.ServerOption {
-	if expected == "" {
-		return nil
-	}
 	a := &authenticator{expected: []byte(expected), mode: mode}
 	return []grpc.ServerOption{
 		grpc.ChainUnaryInterceptor(a.unary),
@@ -205,7 +202,7 @@ func (a *authenticator) check(ctx context.Context) string {
 		return "missing"
 	}
 	token, ok := strings.CutPrefix(values[0], bearerPrefix)
-	if len(values) != 1 || !ok || subtle.ConstantTimeCompare([]byte(token), a.expected) != 1 {
+	if len(values) != 1 || !ok || len(a.expected) == 0 || subtle.ConstantTimeCompare([]byte(token), a.expected) != 1 {
 		return "invalid"
 	}
 	return ""

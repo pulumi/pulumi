@@ -81,6 +81,7 @@ func TestAuthInterceptors(t *testing.T) {
 		{name: "valid token", dialOpts: AuthDialOptions(token), authenticated: true},
 		{name: "no token"},
 		{name: "wrong token", dialOpts: AuthDialOptions("other-token")},
+		{name: "empty token", dialOpts: AuthDialOptions("")},
 		{name: "missing bearer prefix", metadata: metadata.Pairs("authorization", token)},
 		{
 			name:     "duplicate authorization",
@@ -116,18 +117,18 @@ func TestAuthInterceptors(t *testing.T) {
 func TestAuthServerInterceptorsWithoutExpectedToken(t *testing.T) {
 	t.Parallel()
 
-	require.Empty(t, AuthServerInterceptors("", AuthModeRequire))
-
-	client := newAuthTestClient(t, AuthServerInterceptors("", AuthModeRequire), nil)
-	unaryErr, streamErr := callUnaryAndStream(t.Context(), client)
-	require.NoError(t, unaryErr)
-	require.NoError(t, streamErr)
-}
-
-func TestAuthDialOptionsWithoutToken(t *testing.T) {
-	t.Parallel()
-
-	require.Empty(t, AuthDialOptions(""))
+	for mode, code := range map[AuthMode]codes.Code{AuthModeRequire: codes.Unauthenticated, AuthModeWarn: codes.OK} {
+		client := newAuthTestClient(t, AuthServerInterceptors("", mode), AuthDialOptions(""))
+		for _, md := range []metadata.MD{nil, metadata.Pairs("authorization", "Bearer ")} {
+			ctx := t.Context()
+			if md != nil {
+				ctx = metadata.NewOutgoingContext(ctx, md)
+			}
+			unaryErr, streamErr := callUnaryAndStream(ctx, client)
+			require.Equal(t, code, status.Code(unaryErr), "mode %v, metadata %v", mode, md)
+			require.Equal(t, code, status.Code(streamErr), "mode %v, metadata %v", mode, md)
+		}
+	}
 }
 
 func TestParseAuthMode(t *testing.T) {
