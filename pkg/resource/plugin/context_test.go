@@ -156,3 +156,18 @@ func TestNewContextRootsAtDetectedProject(t *testing.T) { //nolint:paralleltest 
 	require.Equal(t, projectDir, ctx.Root)
 	require.Equal(t, componentDir, ctx.Pwd)
 }
+
+func TestContextRunTokenSharedAcrossContexts(t *testing.T) {
+	t.Parallel()
+
+	a, err := NewContext(t.Context(), nil, nil, &MockHost{}, nil, "", nil, false, nil, nil)
+	require.NoError(t, err)
+	defer a.Close()
+	b, err := NewContextWithHost(t.Context(), nil, nil, &MockHost{}, "", "", nil, nil)
+	require.NoError(t, err)
+	defer b.Close()
+
+	require.NotEmpty(t, a.RunToken())
+	require.Equal(t, a.RunToken(), b.RunToken())
+	require.Equal(t, a.RunToken(), a.WithoutProviderDebugging().RunToken())
+}
