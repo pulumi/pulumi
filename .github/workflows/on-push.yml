@@ -179,9 +179,9 @@ jobs:
 
           echo "Testing ${DEV_VERSION}: ${URL}"
           retry() {
-            for attempt in 1 2 3 4 5; do
+            for attempt in 1 2 3; do
               "$@" && return
-              echo "::warning::'$*' failed (attempt ${attempt} of 5)" >&2
+              echo "::warning::'$*' failed (attempt ${attempt} of 3)" >&2
               sleep $((attempt * 30))
             done
             return 1
