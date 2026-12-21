@@ -581,10 +581,16 @@ func (a *Archive) openURLStream(url *url.URL) (io.ReadCloser, error) {
 		}
 		return resp.Body, nil
 	case "file":
-		contract.Assertf(url.Host == "", "file:// URIs cannot have a host: %v", url)
-		contract.Assertf(url.User == nil, "file:// URIs cannot have a user: %v", url)
-		contract.Assertf(url.RawQuery == "", "file:// URIs cannot have a query string: %v", url)
-		contract.Assertf(url.Fragment == "", "file:// URIs cannot have a fragment: %v", url)
+		switch {
+		case url.User != nil:
+			return nil, errors.New("file:// URIs cannot have user information")
+		case url.Host != "":
+			return nil, errors.New("file:// URIs cannot have a host")
+		case url.RawQuery != "":
+			return nil, errors.New("file:// URIs cannot have a query string")
+		case url.Fragment != "":
+			return nil, errors.New("file:// URIs cannot have a fragment")
+		}
 		return os.Open(url.Path)
 	default:
 		return nil, fmt.Errorf("Unrecognized or unsupported URI scheme: %v", s)
@@ -922,7 +928,7 @@ func (r *tarArchiveReader) Next() (string, *asset.Blob, error) {
 			name := filepath.Clean(file.Name)
 			return name, data, nil
 		default:
-			contract.Failf("Unrecognized tar header typeflag: %v", file.Typeflag)
+			return "", nil, fmt.Errorf("unsupported tar entry %q with type flag %q", file.Name, file.Typeflag)
 		}
 	}
 }
