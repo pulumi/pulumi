@@ -1,0 +1,4 @@
+component: backend/diy
+kind: improvement
+body: Infer the region of S3 backends in the account regional namespace from the bucket name
+time: 2026-12-21T15:32:34.132519+01:00
