@@ -185,7 +185,7 @@ class LocalWorkspace(Workspace):
         return (
             f"{self.__class__.__name__}(work_dir={self.work_dir!r}, "
             f"program={self.program.__name__ if self.program else None}, "
-            f"pulumi_home={self.pulumi_home!r}, env_vars={self.env_vars!r}, "
+            f"pulumi_home={self.pulumi_home!r}, env_vars={sorted(self.env_vars.keys())!r}, "
             f"secrets_provider={self.secrets_provider})"
         )
 
