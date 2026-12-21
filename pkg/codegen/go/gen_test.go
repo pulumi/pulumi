@@ -546,6 +546,9 @@ func TestTitle(t *testing.T) {
 	assert.Equal("_3gppInfos", Title("3gppInfos"))
 	assert.Equal("_3gppRaw", Title("3gppRaw"))
 	assert.Equal("_0foo", Title("0foo"))
+	assert.Equal("Foo_bar", Title("foo.bar"))
+	assert.Equal("A_string__evil___", Title("a string; evil()\n"))
+	assert.Equal("_foo", Title("\"foo"))
 }
 
 func TestRegressTypeDuplicatesInChunking(t *testing.T) {
