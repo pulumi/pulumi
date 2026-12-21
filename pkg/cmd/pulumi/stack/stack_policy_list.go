@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strconv"
 
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
@@ -27,10 +28,12 @@ import (
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
+	resourceanalyzer "github.com/pulumi/pulumi/pkg/v3/resource/analyzer"
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 )
 
 type stackPolicyListClient interface {
@@ -40,15 +43,24 @@ type stackPolicyListClient interface {
 	GetStackPolicyPacks(
 		ctx context.Context, stackID client.StackIdentifier, mode apitype.PolicyGroupMode,
 	) (apitype.GetStackPolicyPacksResponse, error)
+	GetPolicyPack(
+		ctx context.Context, orgName, policyPackName, versionTag string,
+	) (apitype.GetPolicyPackResponse, error)
 }
 
 type stackPolicyListRender func(w io.Writer, result stackPolicyListResult) error
 
 // stackPolicyListResult is the --output json shape of `pulumi stack policy ls`.
 type stackPolicyListResult struct {
-	Stack        string                                               `json:"stack"`
-	PolicyGroups []apitype.PolicyGroupSummary                         `json:"policyGroups"`
-	PolicyPacks  map[apitype.PolicyGroupMode][]apitype.RequiredPolicy `json:"policyPacks"`
+	Stack        string                                        `json:"stack"`
+	PolicyGroups []apitype.PolicyGroupSummary                  `json:"policyGroups"`
+	PolicyPacks  map[apitype.PolicyGroupMode][]stackPolicyPack `json:"policyPacks"`
+}
+
+type stackPolicyPack struct {
+	apitype.RequiredPolicy
+	// EnforcementLevels counts the pack's policies at each level. It's nil if they couldn't be read.
+	EnforcementLevels *resourceanalyzer.EnforcementLevelCounts `json:"enforcementLevels,omitempty"`
 }
 
 // stackPolicyModes are the modes whose packs are listed, in display order.
@@ -77,6 +89,10 @@ func newStackPolicyListCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) 
 			"`pulumi preview` and `pulumi up`; audit packs report policy issues\n" +
 			"without blocking deployments.\n" +
 			"\n" +
+			"Each pack is also listed with the number of its policies at each\n" +
+			"enforcement level, after its configuration is applied. Only mandatory\n" +
+			"and remediate policies can block a deployment.\n" +
+			"\n" +
 			"Requires the Pulumi Cloud backend.",
 		Example: "  # List the policies that apply to the current stack\n" +
 			"  pulumi stack policy ls\n\n" +
@@ -88,7 +104,7 @@ func newStackPolicyListCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) 
 			if err != nil {
 				return err
 			}
-			return runStackPolicyList(ctx, cmd.OutOrStdout(), c, stackID, args)
+			return runStackPolicyList(ctx, cmd.OutOrStdout(), cmd.ErrOrStderr(), c, stackID, args)
 		},
 	}
 
@@ -109,7 +125,7 @@ func defaultStackPolicyListOutput() outputflag.OutputFlag[stackPolicyListRender]
 }
 
 func runStackPolicyList(
-	ctx context.Context, w io.Writer,
+	ctx context.Context, w, errW io.Writer,
 	c stackPolicyListClient, stackID client.StackIdentifier, args stackPolicyListArgs,
 ) error {
 	var groups apitype.ListPolicyGroupsResponse
@@ -135,20 +151,57 @@ func runStackPolicyList(
 	result := stackPolicyListResult{
 		Stack:        stackID.String(),
 		PolicyGroups: groups.PolicyGroups,
-		PolicyPacks:  map[apitype.PolicyGroupMode][]apitype.RequiredPolicy{},
+		PolicyPacks:  map[apitype.PolicyGroupMode][]stackPolicyPack{},
 	}
 	if result.PolicyGroups == nil {
 		result.PolicyGroups = []apitype.PolicyGroupSummary{}
 	}
 
 	for i, mode := range stackPolicyModes {
-		if packs[i].RequiredPolicies == nil {
-			packs[i].RequiredPolicies = []apitype.RequiredPolicy{}
-		}
-		result.PolicyPacks[mode] = packs[i].RequiredPolicies
+		result.PolicyPacks[mode] = withEnforcementLevels(ctx, errW, c, stackID.Owner, packs[i].RequiredPolicies)
 	}
 
 	return args.output.Get()(w, result)
+}
+
+// withEnforcementLevels adds each pack's enforcement levels. If they can't be read it warns, since the rest of the list
+// is still worth showing.
+func withEnforcementLevels(
+	ctx context.Context, errW io.Writer, c stackPolicyListClient, org string, packs []apitype.RequiredPolicy,
+) []stackPolicyPack {
+	result := make([]stackPolicyPack, len(packs))
+	errs := make([]error, len(packs))
+	var g errgroup.Group
+	g.SetLimit(8)
+	for i, pack := range packs {
+		result[i].RequiredPolicy = pack
+		g.Go(func() error {
+			version := pack.VersionTag
+			if version == "" {
+				version = strconv.Itoa(pack.Version)
+			}
+			details, err := c.GetPolicyPack(ctx, org, pack.Name, version)
+			if err != nil {
+				errs[i] = err
+				return nil
+			}
+			levels, err := resourceanalyzer.EffectiveEnforcementLevels(details.Policies, pack.Config)
+			if err != nil {
+				errs[i] = err
+				return nil
+			}
+			result[i].EnforcementLevels = new(resourceanalyzer.CountEnforcementLevels(levels))
+			return nil
+		})
+	}
+	contract.IgnoreError(g.Wait())
+	for i, err := range errs {
+		if err != nil {
+			fmt.Fprintf(errW, "warning: couldn't read the enforcement levels of Policy Pack %s: %v\n",
+				ui.SanitizeLine(packs[i].Name), err)
+		}
+	}
+	return result
 }
 
 func renderStackPolicyListJSON(w io.Writer, result stackPolicyListResult) error {
@@ -185,7 +238,11 @@ func renderStackPolicyListTable(w io.Writer, result stackPolicyListResult) error
 			if version == "" {
 				version = fmt.Sprintf("v%d", p.Version)
 			}
-			rows = append(rows, cmdutil.TableRow{Columns: []string{p.Name, version, string(mode)}})
+			levels := "-"
+			if p.EnforcementLevels != nil {
+				levels = p.EnforcementLevels.String()
+			}
+			rows = append(rows, cmdutil.TableRow{Columns: []string{p.Name, version, string(mode), levels}})
 		}
 	}
 	if len(rows) == 0 {
@@ -193,7 +250,7 @@ func renderStackPolicyListTable(w io.Writer, result stackPolicyListResult) error
 		return nil
 	}
 	ui.FprintTable(w, cmdutil.Table{
-		Headers: []string{"POLICY PACK", "VERSION", "MODE"},
+		Headers: []string{"POLICY PACK", "VERSION", "MODE", "ENFORCEMENT LEVELS"},
 		Rows:    rows,
 	}, nil)
 	return nil

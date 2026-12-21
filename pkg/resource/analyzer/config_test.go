@@ -1378,3 +1378,52 @@ func TestLoadPolicyPackConfigFile(t *testing.T) {
 	assert.Equal(t, []string{"policy/shared"}, f.Environments)
 	assert.Equal(t, 1, f.Exceptions.len())
 }
+
+func TestEffectiveEnforcementLevels(t *testing.T) {
+	t.Parallel()
+
+	policies := []apitype.Policy{
+		{Name: "a", EnforcementLevel: apitype.Advisory},
+		{Name: "b", EnforcementLevel: apitype.Mandatory},
+		{Name: "c", EnforcementLevel: apitype.Disabled},
+	}
+	raw := func(s string) *json.RawMessage {
+		return new(json.RawMessage(s))
+	}
+	tests := []struct {
+		name   string
+		config map[string]*json.RawMessage
+		want   string
+	}{
+		{"defaults", nil, "1 advisory, 1 mandatory, 1 disabled"},
+		{
+			"all overrides disabled policies",
+			map[string]*json.RawMessage{"all": raw(`{"enforcementLevel": "mandatory"}`)},
+			"0 advisory, 3 mandatory, 0 disabled",
+		},
+		{
+			"policy overrides all",
+			map[string]*json.RawMessage{
+				"all": raw(`{"enforcementLevel": "remediate"}`),
+				"c":   raw(`{"enforcementLevel": "disabled"}`),
+			},
+			"0 advisory, 0 mandatory, 2 remediate, 1 disabled",
+		},
+		{
+			"properties and unknown policies don't count",
+			map[string]*json.RawMessage{"a": raw(`{"x": 1}`), "nope": raw(`{"enforcementLevel": "mandatory"}`)},
+			"1 advisory, 1 mandatory, 1 disabled",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			levels, err := EffectiveEnforcementLevels(policies, tt.config)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, CountEnforcementLevels(levels).String())
+		})
+	}
+
+	_, err := EffectiveEnforcementLevels(policies, map[string]*json.RawMessage{"a": raw(`{"enforcementLevel": "x"}`)})
+	require.ErrorContains(t, err, `"x" is not a valid enforcement level`)
+}

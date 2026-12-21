@@ -331,3 +331,54 @@ func TestLoadPolicyConfigFromFile(t *testing.T) {
 		})
 	}
 }
+
+func TestPolicyEnable_WarnsWhenAllEnablesDisabledPolicies(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct{ name, config, want string }{
+		{
+			"all", `{"all": "mandatory", "kept-off": "disabled", "chosen": "advisory"}`,
+			`"all" turns on 1 policy that aws-guardrails disables by default: security-hub`,
+		},
+		{"all disabled", `{"all": "disabled"}`, ""},
+		{"no all", `{"security-hub": "mandatory"}`, ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			path := filepath.Join(t.TempDir(), "config.json")
+			require.NoError(t, os.WriteFile(path, []byte(tt.config), 0o600))
+			pack := &backend.MockPolicyPack{
+				RefF:    func() backend.PolicyPackReference { return stubPolicyPackRef{"acme", "aws-guardrails"} },
+				EnableF: func(context.Context, string, backend.PolicyPackOperation) error { return nil },
+			}
+			group := respondJSON(t, "/api/orgs/acme/policygroups/default-policy-group", apitype.GetPolicyGroupResponse{
+				AppliedPolicyPacks: []apitype.PolicyPackMetadata{{Name: "aws-guardrails", Version: 3, VersionTag: "1.2.0"}},
+			})
+			const packPath = "/api/orgs/acme/policypacks/aws-guardrails/versions/1.2.0"
+			details := respondJSON(t, packPath, apitype.GetPolicyPackResponse{Policies: []apitype.Policy{
+				{Name: "s3", EnforcementLevel: apitype.Advisory},
+				{Name: "security-hub", EnforcementLevel: apitype.Disabled},
+				{Name: "kept-off", EnforcementLevel: apitype.Disabled},
+				{Name: "chosen", EnforcementLevel: apitype.Disabled},
+			}})
+			cmd := newPolicyEnableTestCmd(t, pack, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == packPath {
+					details(w, r)
+				} else {
+					group(w, r)
+				}
+			})
+			var stderr bytes.Buffer
+			cmd.SetOut(io.Discard)
+			cmd.SetErr(&stderr)
+			cmd.SetArgs([]string{"acme/aws-guardrails", "latest", "--config", path})
+			require.NoError(t, cmd.ExecuteContext(t.Context()))
+			if tt.want == "" {
+				assert.Empty(t, stderr.String())
+			} else {
+				assert.Contains(t, stderr.String(), tt.want)
+			}
+		})
+	}
+}

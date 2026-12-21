@@ -18,11 +18,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
+	"slices"
+	"strings"
 
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	resourceanalyzer "github.com/pulumi/pulumi/pkg/v3/resource/analyzer"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
@@ -129,6 +133,10 @@ func newPolicyEnableCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) *co
 			if err != nil {
 				return err
 			}
+			if err := warnAllEnablesDisabledPolicies(
+				ctx, cmd.ErrOrStderr(), client, policyPack.Ref(), resp.AppliedPolicyPacks, config); err != nil {
+				warn(cmd.ErrOrStderr(), fmt.Sprintf("couldn't check the enforcement levels of the Policy Pack: %v", err))
+			}
 			return outputFormat.Get()(cmd.OutOrStdout(), resp)
 		},
 	}
@@ -152,6 +160,45 @@ func newPolicyEnableCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) *co
 
 	outputflag.VarP(cmd.Flags(), &outputFormat)
 	return cmd
+}
+
+// warnAllEnablesDisabledPolicies warns if the "all" key of config turns on policies that the pack disables by default.
+// It checks the version in applied, because "latest" is resolved by the service.
+func warnAllEnablesDisabledPolicies(
+	ctx context.Context, stderr io.Writer, client policyGroupGetClient, ref backend.PolicyPackReference,
+	applied []apitype.PolicyPackMetadata, config map[string]*json.RawMessage,
+) error {
+	parsed, err := resourceanalyzer.ParsePolicyPackConfigFromAPI(config)
+	if err != nil {
+		return err
+	}
+	if all := parsed["all"].EnforcementLevel; all == "" || all == apitype.Disabled {
+		return nil
+	}
+	i := slices.IndexFunc(applied, func(p apitype.PolicyPackMetadata) bool { return p.Name == string(ref.Name()) })
+	if i < 0 {
+		return nil
+	}
+	pack, err := client.GetPolicyPack(ctx, ref.OrgName(), applied[i].Name, appliedPackVersion(applied[i]))
+	if err != nil {
+		return err
+	}
+	var enabled []string
+	for _, p := range pack.Policies {
+		if p.EnforcementLevel == apitype.Disabled && parsed[p.Name].EnforcementLevel == "" {
+			enabled = append(enabled, ui.SanitizeLine(p.Name))
+		}
+	}
+	if len(enabled) > 0 {
+		noun := "policies"
+		if len(enabled) == 1 {
+			noun = "policy"
+		}
+		warn(stderr, fmt.Sprintf("\"all\" turns on %d %s that %s disables by default: %s. "+
+			"To keep a policy off, set it to \"disabled\" in the --config file.",
+			len(enabled), noun, ref.Name(), strings.Join(enabled, ", ")))
+	}
+	return nil
 }
 
 func loadPolicyConfigFromFile(file string) (map[string]*json.RawMessage, []string, error) {
