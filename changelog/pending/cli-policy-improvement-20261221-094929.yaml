@@ -1,0 +1,4 @@
+component: cli/policy
+kind: improvement
+body: Show each Policy Pack's effective enforcement levels in `pulumi policy group get` and `pulumi stack policy ls`, and warn about configurations that block nothing or turn on disabled policies
+time: 2026-12-21T09:49:29.71302-07:00

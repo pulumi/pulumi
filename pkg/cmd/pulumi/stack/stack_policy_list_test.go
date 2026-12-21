@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -46,6 +47,9 @@ type mockStackPolicyListClient struct {
 	groupErr error
 	packErr  error
 
+	// policies are the policies of each pack, keyed by name@version. Reading any other pack fails.
+	policies map[string][]apitype.Policy
+
 	mu        sync.Mutex
 	gotStacks []client.StackIdentifier
 	gotModes  []apitype.PolicyGroupMode
@@ -70,6 +74,16 @@ func (m *mockStackPolicyListClient) GetStackPolicyPacks(
 	return m.packs[mode], m.packErr
 }
 
+func (m *mockStackPolicyListClient) GetPolicyPack(
+	_ context.Context, _, name, versionTag string,
+) (apitype.GetPolicyPackResponse, error) {
+	policies, ok := m.policies[name+"@"+versionTag]
+	if !ok {
+		return apitype.GetPolicyPackResponse{}, errors.New("no such pack")
+	}
+	return apitype.GetPolicyPackResponse{Name: name, Policies: policies}, nil
+}
+
 var stackPolicyTestStackID = client.StackIdentifier{
 	Owner:   "acme",
 	Project: "web",
@@ -78,6 +92,13 @@ var stackPolicyTestStackID = client.StackIdentifier{
 
 func sampleStackPolicyListClient() *mockStackPolicyListClient {
 	return &mockStackPolicyListClient{
+		policies: map[string][]apitype.Policy{
+			"aws-guardrails@1.2.0": {
+				{Name: "s3", EnforcementLevel: apitype.Advisory},
+				{Name: "hub", EnforcementLevel: apitype.Disabled},
+			},
+			"tagging@1": {{Name: "tags", EnforcementLevel: apitype.Advisory}},
+		},
 		groups: apitype.ListPolicyGroupsResponse{PolicyGroups: []apitype.PolicyGroupSummary{
 			{
 				Name:                  "prod-policies",
@@ -104,7 +125,7 @@ func sampleStackPolicyListClient() *mockStackPolicyListClient {
 				VersionTag:   "1.2.0",
 				PackLocation: "https://example.com/signed-download",
 				Config: map[string]*json.RawMessage{
-					"all": new(json.RawMessage(`"mandatory"`)),
+					"all": new(json.RawMessage(`{"enforcementLevel":"mandatory"}`)),
 				},
 				Environments: []string{"infra/policy-secrets"},
 			}}},
@@ -125,7 +146,7 @@ func TestStackPolicyList_JSON(t *testing.T) {
 	require.NoError(t, args.output.Set("json"))
 
 	var buf bytes.Buffer
-	require.NoError(t, runStackPolicyList(t.Context(), &buf, c, stackPolicyTestStackID, args))
+	require.NoError(t, runStackPolicyList(t.Context(), &buf, io.Discard, c, stackPolicyTestStackID, args))
 
 	assert.ElementsMatch(t, []apitype.PolicyGroupMode{
 		apitype.PolicyGroupModePreventative, apitype.PolicyGroupModeAudit,
@@ -150,9 +171,13 @@ func TestStackPolicyList_JSON(t *testing.T) {
 			"preventative": [{
 				"name": "aws-guardrails", "displayName": "AWS Guardrails", "version": 3, "versionTag": "1.2.0",
 				"packLocation": "https://example.com/signed-download",
-				"config": {"all": "mandatory"}, "environments": ["infra/policy-secrets"]
+				"config": {"all": {"enforcementLevel": "mandatory"}}, "environments": ["infra/policy-secrets"],
+				"enforcementLevels": {"advisory": 0, "mandatory": 2, "remediate": 0, "disabled": 0}
 			}],
-			"audit": [{"name": "tagging", "displayName": "Tagging", "version": 1, "versionTag": ""}]
+			"audit": [{
+				"name": "tagging", "displayName": "Tagging", "version": 1, "versionTag": "",
+				"enforcementLevels": {"advisory": 1, "mandatory": 0, "remediate": 0, "disabled": 0}
+			}]
 		}
 	}`, buf.String())
 }
@@ -164,7 +189,7 @@ func TestStackPolicyList_JSON_Empty(t *testing.T) {
 	require.NoError(t, args.output.Set("json"))
 
 	var buf bytes.Buffer
-	require.NoError(t, runStackPolicyList(t.Context(), &buf,
+	require.NoError(t, runStackPolicyList(t.Context(), &buf, io.Discard,
 		&mockStackPolicyListClient{}, stackPolicyTestStackID, args))
 	assert.JSONEq(t, `{"stack": "acme/web/prod", "policyGroups": [], "policyPacks": {"preventative": [], "audit": []}}`,
 		buf.String())
@@ -174,7 +199,7 @@ func TestStackPolicyList_Table(t *testing.T) {
 	t.Parallel()
 
 	var buf bytes.Buffer
-	require.NoError(t, runStackPolicyList(t.Context(), &buf,
+	require.NoError(t, runStackPolicyList(t.Context(), &buf, io.Discard,
 		sampleStackPolicyListClient(), stackPolicyTestStackID,
 		stackPolicyListArgs{output: defaultStackPolicyListOutput()}))
 
@@ -187,17 +212,30 @@ func TestStackPolicyList_Table(t *testing.T) {
 		{"prod-policies", "preventative", "N"},
 		{"default-audit", "audit", "Y"},
 		{},
-		{"POLICY", "PACK", "VERSION", "MODE"},
-		{"aws-guardrails", "1.2.0", "preventative"},
-		{"tagging", "v1", "audit"},
+		{"POLICY", "PACK", "VERSION", "MODE", "ENFORCEMENT", "LEVELS"},
+		{"aws-guardrails", "1.2.0", "preventative", "0", "advisory,", "2", "mandatory,", "0", "disabled"},
+		{"tagging", "v1", "audit", "1", "advisory,", "0", "mandatory,", "0", "disabled"},
 	}, rows)
+}
+
+func TestStackPolicyList_EnforcementLevelsUnavailable(t *testing.T) {
+	t.Parallel()
+
+	c := sampleStackPolicyListClient()
+	c.policies = nil
+	var buf, errBuf bytes.Buffer
+	require.NoError(t, runStackPolicyList(t.Context(), &buf, &errBuf, c, stackPolicyTestStackID,
+		stackPolicyListArgs{output: defaultStackPolicyListOutput()}))
+	assert.Contains(t, buf.String(), "tagging")
+	assert.Contains(t, errBuf.String(),
+		"warning: couldn't read the enforcement levels of Policy Pack tagging: no such pack")
 }
 
 func TestStackPolicyList_Table_Empty(t *testing.T) {
 	t.Parallel()
 
 	var buf bytes.Buffer
-	require.NoError(t, runStackPolicyList(t.Context(), &buf,
+	require.NoError(t, runStackPolicyList(t.Context(), &buf, io.Discard,
 		&mockStackPolicyListClient{}, stackPolicyTestStackID,
 		stackPolicyListArgs{output: defaultStackPolicyListOutput()}))
 
@@ -212,11 +250,11 @@ func TestStackPolicyList_Errors(t *testing.T) {
 
 	args := stackPolicyListArgs{output: defaultStackPolicyListOutput()}
 
-	err := runStackPolicyList(t.Context(), &bytes.Buffer{},
+	err := runStackPolicyList(t.Context(), io.Discard, io.Discard,
 		&mockStackPolicyListClient{groupErr: errors.New("groups boom")}, stackPolicyTestStackID, args)
 	assert.EqualError(t, err, "groups boom")
 
-	err = runStackPolicyList(t.Context(), &bytes.Buffer{},
+	err = runStackPolicyList(t.Context(), io.Discard, io.Discard,
 		&mockStackPolicyListClient{packErr: errors.New("packs boom")}, stackPolicyTestStackID, args)
 	assert.EqualError(t, err, "packs boom")
 }

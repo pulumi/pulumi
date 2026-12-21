@@ -22,12 +22,14 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/jedib0t/go-pretty/v6/text"
 	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/spf13/cobra"
+	"golang.org/x/sync/errgroup"
 
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
@@ -35,6 +37,7 @@ import (
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
+	resourceanalyzer "github.com/pulumi/pulumi/pkg/v3/resource/analyzer"
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
@@ -49,6 +52,9 @@ type policyGroupGetClient interface {
 	GetPolicyGroup(
 		ctx context.Context, orgName, policyGroup string,
 	) (apitype.GetPolicyGroupResponse, error)
+	GetPolicyPack(
+		ctx context.Context, orgName, policyPackName, versionTag string,
+	) (apitype.GetPolicyPackResponse, error)
 	ListPolicyGroupStacks(
 		ctx context.Context, orgName, policyGroup string, opts client.ListPolicyGroupMembersOptions,
 	) (cloudapitype.ListPolicyGroupStacksResponse, error)
@@ -90,7 +96,7 @@ func defaultPolicyGroupGetOutputFormat() outputflag.OutputFlag[policyGroupGetRen
 // policyGroupGetRender holds one renderer per thing `policy group get` can
 // print, so a single --output flag selects the format for all of them.
 type policyGroupGetRender struct {
-	group    func(w io.Writer, resp apitype.GetPolicyGroupResponse, showConfig bool) error
+	group    func(w io.Writer, resp apitype.GetPolicyGroupResponse, levels []*packLevels, showConfig bool) error
 	stacks   func(w io.Writer, stacks []cloudapitype.PolicyGroupStack, more bool) error
 	accounts func(w io.Writer, accounts []cloudapitype.PolicyGroupAccount, more bool) error
 }
@@ -103,8 +109,8 @@ func defaultPolicyGroupGetRenderers() outputflag.OutputFlag[policyGroupGetRender
 			accounts: renderPolicyGroupAccountsTable,
 		},
 		RenderJSON: policyGroupGetRender{
-			group: func(w io.Writer, resp apitype.GetPolicyGroupResponse, _ bool) error {
-				return renderPolicyGroupGetJSON(w, resp)
+			group: func(w io.Writer, resp apitype.GetPolicyGroupResponse, levels []*packLevels, _ bool) error {
+				return renderPolicyGroupWithLevelsJSON(w, resp, levels)
 			},
 			stacks:   renderPolicyGroupStacksJSON,
 			accounts: renderPolicyGroupAccountsJSON,
@@ -141,6 +147,10 @@ func newPolicyGroupGetCmdWith(factory policyGroupGetClientFactory) *cobra.Comman
 			"stack and account match rules, if any. Match rules are shown in the\n" +
 			"syntax `pulumi policy group edit --stack-rule` accepts, or as JSON when\n" +
 			"that syntax cannot express them.\n" +
+			"\n" +
+			"Each Policy Pack is listed with the number of its policies at each\n" +
+			"enforcement level, after its configuration is applied. Only mandatory and\n" +
+			"remediate policies can block a deployment.\n" +
 			"\n" +
 			"Pass --stacks or --accounts to list the group's member stacks or Insights\n" +
 			"accounts instead: both those added individually and those matched by the\n" +
@@ -307,7 +317,68 @@ func runPolicyGroupGet(
 		return fmt.Errorf("getting policy group: %w", err)
 	}
 
-	return render.group(w, resp, args.showConfig)
+	levels := fetchPackLevels(ctx, errW, c, org, resp.AppliedPolicyPacks)
+	if err := render.group(w, resp, levels, args.showConfig); err != nil {
+		return err
+	}
+	if resp.Mode == apitype.PolicyGroupModePreventative && noneBlock(levels) {
+		warn(errW, "nothing in this preventative Policy Group blocks deployments, "+
+			"because none of its policies are mandatory")
+	}
+	return nil
+}
+
+type packLevels = resourceanalyzer.EnforcementLevelCounts
+
+// fetchPackLevels returns the enforcement level counts of each pack, in order. A pack whose levels can't be read gets
+// a warning and a nil entry, since the rest of the group is still worth showing.
+func fetchPackLevels(
+	ctx context.Context, errW io.Writer, c policyGroupGetClient, org string, packs []apitype.PolicyPackMetadata,
+) []*packLevels {
+	levels := make([]*packLevels, len(packs))
+	errs := make([]error, len(packs))
+	var g errgroup.Group
+	g.SetLimit(8)
+	for i, pack := range packs {
+		g.Go(func() error {
+			details, err := c.GetPolicyPack(ctx, org, pack.Name, appliedPackVersion(pack))
+			if err != nil {
+				errs[i] = err
+				return nil
+			}
+			effective, err := resourceanalyzer.EffectiveEnforcementLevels(details.Policies, pack.Config)
+			if err != nil {
+				errs[i] = err
+				return nil
+			}
+			levels[i] = new(resourceanalyzer.CountEnforcementLevels(effective))
+			return nil
+		})
+	}
+	contract.IgnoreError(g.Wait())
+	for i, err := range errs {
+		if err != nil {
+			warn(errW, fmt.Sprintf("couldn't read the enforcement levels of Policy Pack %s: %v",
+				ui.SanitizeLine(packs[i].Name), err))
+		}
+	}
+	return levels
+}
+
+// appliedPackVersion is the version to request an applied pack by.
+func appliedPackVersion(pack apitype.PolicyPackMetadata) string {
+	if pack.VersionTag != "" {
+		return pack.VersionTag
+	}
+	return strconv.Itoa(pack.Version)
+}
+
+// noneBlock reports whether there are packs and none has a policy that can block a deployment. It's false if any
+// pack's levels are unknown.
+func noneBlock(levels []*packLevels) bool {
+	return len(levels) > 0 && !slices.ContainsFunc(levels, func(l *packLevels) bool {
+		return l == nil || l.Mandatory > 0 || l.Remediate > 0
+	})
 }
 
 func validatePolicyGroupGetArgs(args policyGroupGetArgs) (cloudapitype.PolicyGroupMemberSource, error) {
@@ -459,10 +530,13 @@ func renderPolicyGroupAccountsJSON(w io.Writer, accounts []cloudapitype.PolicyGr
 type policyGroupGetRenderFunc func(w io.Writer, resp apitype.GetPolicyGroupResponse) error
 
 func renderPolicyGroupGetText(w io.Writer, resp apitype.GetPolicyGroupResponse) error {
-	return writePolicyGroupText(w, resp, false)
+	return writePolicyGroupText(w, resp, nil, false)
 }
 
-func writePolicyGroupText(w io.Writer, resp apitype.GetPolicyGroupResponse, showConfig bool) error {
+// writePolicyGroupText writes a group. levels has an entry for each applied pack, or is nil to leave them out.
+func writePolicyGroupText(
+	w io.Writer, resp apitype.GetPolicyGroupResponse, levels []*packLevels, showConfig bool,
+) error {
 	isDefault := "no"
 	if resp.IsOrgDefault {
 		isDefault = "yes"
@@ -476,13 +550,16 @@ func writePolicyGroupText(w io.Writer, resp apitype.GetPolicyGroupResponse, show
 	}
 
 	fmt.Fprintf(w, "%-22s %d\n", "Applied policy packs:", len(resp.AppliedPolicyPacks))
-	for _, pack := range resp.AppliedPolicyPacks {
+	for i, pack := range resp.AppliedPolicyPacks {
 		version := pack.VersionTag
 		if version == "" {
 			version = fmt.Sprintf("v%d", pack.Version)
 		}
-		fmt.Fprintf(w, "  - %s (%s)%s\n",
-			ui.SanitizeLine(pack.Name), ui.SanitizeLine(version), formatPackConfigSummary(pack.Config))
+		summary := formatPackConfigSummary(pack.Config)
+		if i < len(levels) && levels[i] != nil {
+			summary += ": " + levels[i].String()
+		}
+		fmt.Fprintf(w, "  - %s (%s)%s\n", ui.SanitizeLine(pack.Name), ui.SanitizeLine(version), summary)
 		if showConfig {
 			for _, name := range packConfigNames(pack.Config) {
 				fmt.Fprintf(w, "      %s: %s\n",
@@ -594,9 +671,31 @@ func compactJSON(raw json.RawMessage) string {
 	return buf.String()
 }
 
-// renderPolicyGroupGetJSON normalizes nil slices to empty arrays so scripts can
-// rely on the array keys always existing.
+type policyPackWithLevels struct {
+	apitype.PolicyPackMetadata
+	EnforcementLevels *packLevels `json:"enforcementLevels,omitempty"`
+}
+
+func renderPolicyGroupWithLevelsJSON(
+	w io.Writer, resp apitype.GetPolicyGroupResponse, levels []*packLevels,
+) error {
+	packs := make([]policyPackWithLevels, len(resp.AppliedPolicyPacks))
+	for i, pack := range resp.AppliedPolicyPacks {
+		packs[i] = policyPackWithLevels{pack, levels[i]}
+	}
+	return ui.FprintJSON(w, struct {
+		apitype.GetPolicyGroupResponse
+		// AppliedPolicyPacks replaces the embedded field of the same name.
+		AppliedPolicyPacks []policyPackWithLevels `json:"appliedPolicyPacks"`
+	}{normalizePolicyGroup(resp), packs})
+}
+
 func renderPolicyGroupGetJSON(w io.Writer, resp apitype.GetPolicyGroupResponse) error {
+	return ui.FprintJSON(w, normalizePolicyGroup(resp))
+}
+
+// normalizePolicyGroup replaces nil slices with empty ones so scripts can rely on the array keys always existing.
+func normalizePolicyGroup(resp apitype.GetPolicyGroupResponse) apitype.GetPolicyGroupResponse {
 	if resp.Stacks == nil {
 		resp.Stacks = []apitype.PulumiStackReference{}
 	}
@@ -606,5 +705,5 @@ func renderPolicyGroupGetJSON(w io.Writer, resp apitype.GetPolicyGroupResponse) 
 	if resp.Accounts == nil {
 		resp.Accounts = []string{}
 	}
-	return ui.FprintJSON(w, resp)
+	return resp
 }

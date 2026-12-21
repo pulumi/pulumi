@@ -40,6 +40,18 @@ type mockPolicyGroupGetClient struct {
 	err      error
 	gotOrg   string
 	gotGroup string
+	// policies are the policies of each pack, keyed by name@version. Reading any other pack fails.
+	policies map[string][]apitype.Policy
+}
+
+func (m *mockPolicyGroupGetClient) GetPolicyPack(
+	_ context.Context, _, name, versionTag string,
+) (apitype.GetPolicyPackResponse, error) {
+	policies, ok := m.policies[name+"@"+versionTag]
+	if !ok {
+		return apitype.GetPolicyPackResponse{}, errors.New("no such pack")
+	}
+	return apitype.GetPolicyPackResponse{Name: name, Policies: policies}, nil
 }
 
 func (m *mockPolicyGroupGetClient) GetPolicyGroup(
@@ -679,7 +691,7 @@ func renderGroupText(t *testing.T, showConfig bool, packs ...apitype.PolicyPackM
 		Name:               "g",
 		Mode:               apitype.PolicyGroupModeAudit,
 		AppliedPolicyPacks: packs,
-	}, showConfig))
+	}, nil, showConfig))
 	return buf.String()
 }
 
@@ -818,7 +830,7 @@ func TestPolicyGroupGet_TextEscapesControlCharacters(t *testing.T) {
 		Stacks:         []apitype.PulumiStackReference{{RoutingProject: evil, Name: evil}, {Name: evil}},
 		Accounts:       []string{evil},
 		StackMatchRule: rules.StackMatchRule,
-	}, true))
+	}, nil, true))
 	assertNoControlCharacters(t, buf.String())
 	assert.NotContains(t, buf.String(), "\nFAKE")
 
@@ -831,4 +843,68 @@ func TestPolicyGroupGet_TextEscapesControlCharacters(t *testing.T) {
 		{Name: evil, Source: evil, Tags: tags},
 	}, false))
 	assertNoControlCharacters(t, buf.String())
+}
+
+func TestPolicyGroupGet_EnforcementLevels(t *testing.T) {
+	t.Parallel()
+
+	run := func(t *testing.T, format string, mode apitype.PolicyGroupMode, level apitype.EnforcementLevel) (
+		string, string,
+	) {
+		t.Helper()
+		resp := samplePolicyGroupResponse()
+		resp.Mode = mode
+		c := &mockPolicyGroupGetClient{resp: resp, policies: map[string][]apitype.Policy{
+			"aws-guardrails@1.2.0": {
+				{Name: "s3-no-public", EnforcementLevel: apitype.Advisory},
+				{Name: "trail", EnforcementLevel: apitype.Disabled},
+			},
+			"tagging@1": {{Name: "tags", EnforcementLevel: level}},
+		}}
+		c.resp.AppliedPolicyPacks[0].Config = map[string]*json.RawMessage{
+			"s3-no-public": raw(`{"enforcementLevel":"` + string(level) + `"}`),
+		}
+		args := policyGroupGetArgs{outputFormat: defaultPolicyGroupGetRenderers()}
+		require.NoError(t, args.outputFormat.Set(format))
+		var out, errOut bytes.Buffer
+		require.NoError(t, runPolicyGroupGet(t.Context(), &out, &errOut, stubPolicyGroupGetFactory(c, "acme"), "g", args))
+		return out.String(), errOut.String()
+	}
+	const warning = "nothing in this preventative Policy Group blocks deployments"
+
+	out, errOut := run(t, "default", apitype.PolicyGroupModePreventative, apitype.Mandatory)
+	assert.Contains(t, out, "aws-guardrails (1.2.0), 1 configured policy: 0 advisory, 1 mandatory, 1 disabled\n")
+	assert.Contains(t, out, "tagging (v1): 0 advisory, 1 mandatory, 0 disabled\n")
+	assert.Empty(t, errOut)
+
+	out, errOut = run(t, "json", apitype.PolicyGroupModePreventative, apitype.Advisory)
+	var got struct {
+		Name               string `json:"name"`
+		AppliedPolicyPacks []struct {
+			Name              string         `json:"name"`
+			EnforcementLevels map[string]int `json:"enforcementLevels"`
+		} `json:"appliedPolicyPacks"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(out), &got))
+	assert.Equal(t, "prod-policies", got.Name)
+	require.Len(t, got.AppliedPolicyPacks, 2)
+	assert.Equal(t, "aws-guardrails", got.AppliedPolicyPacks[0].Name)
+	assert.Equal(t, map[string]int{"advisory": 1, "mandatory": 0, "remediate": 0, "disabled": 1},
+		got.AppliedPolicyPacks[0].EnforcementLevels)
+	assert.Contains(t, errOut, warning)
+
+	_, errOut = run(t, "default", apitype.PolicyGroupModeAudit, apitype.Advisory)
+	assert.Empty(t, errOut)
+}
+
+func TestPolicyGroupGet_EnforcementLevelsUnavailable(t *testing.T) {
+	t.Parallel()
+
+	c := &mockPolicyGroupGetClient{resp: samplePolicyGroupResponse()}
+	var out, errOut bytes.Buffer
+	require.NoError(t, runPolicyGroupGet(t.Context(), &out, &errOut, stubPolicyGroupGetFactory(c, "acme"), "g",
+		policyGroupGetArgs{outputFormat: defaultPolicyGroupGetRenderers()}))
+	assert.Contains(t, out.String(), "  - tagging (v1)\n")
+	assert.Contains(t, errOut.String(), "couldn't read the enforcement levels of Policy Pack tagging: no such pack")
+	assert.NotContains(t, errOut.String(), "blocks deployments")
 }
