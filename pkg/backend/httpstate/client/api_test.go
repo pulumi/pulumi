@@ -674,6 +674,51 @@ func TestCall_RefreshOn401(t *testing.T) {
 		assert.Equal(t, int32(1), calls.Load(), "no retry when the refresh attempt fails")
 	})
 
+	for _, errorType := range []apitype.ErrorType{"saml_reauth_required", "saml_login_required"} {
+		t.Run("does not refresh on "+string(errorType), func(t *testing.T) {
+			t.Parallel()
+
+			orgName := "myorg"
+			samlBody, err := json.Marshal(apitype.ErrorResponse{
+				Code:    401,
+				Message: "SAML SSO authentication is required.",
+				Errors: []apitype.RequestError{
+					{Resource: "organization", Attribute: &orgName, ErrorType: errorType},
+				},
+			})
+			require.NoError(t, err)
+			var calls atomic.Int32
+			rest := newRESTClient(func(req *http.Request) (*http.Response, error) {
+				calls.Add(1)
+				return &http.Response{
+					StatusCode: 401, Status: "401 Unauthorized",
+					Header: http.Header{}, Body: io.NopCloser(bytes.NewReader(samlBody)),
+				}, nil
+			})
+
+			var refreshCalls atomic.Int32
+			tok := &refreshableAPIAccessToken{
+				accessToken:  "valid",
+				refreshToken: "rt",
+				refresh: func(_ context.Context, _ string) (string, time.Time, string, error) {
+					refreshCalls.Add(1)
+					return "fresh", time.Time{}, "", nil
+				},
+				writeback: func(string, time.Time, string) error { return nil },
+			}
+
+			err = rest.Call(t.Context(), sink,
+				"https://api.pulumi.com", "GET", "/api/test", nil, nil, nil, tok, httpCallOptions{})
+			loginErr, ok := errors.AsType[backenderr.LoginRequiredError](err)
+			require.True(t, ok, "expected a LoginRequiredError, got %v", err)
+			assert.Equal(t, "https://app.pulumi.com/signin/sso/myorg/reauth", loginErr.ReauthURL)
+			_, isWrapped := errors.AsType[samlLoginRequiredError](err)
+			assert.False(t, isWrapped, "callers see a plain LoginRequiredError")
+			assert.Equal(t, int32(0), refreshCalls.Load(), "a refresh cannot fix an expired SSO session")
+			assert.Equal(t, int32(1), calls.Load())
+		})
+	}
+
 	t.Run("plain (non-refreshable) tokens fall through to LoginRequiredError unchanged", func(t *testing.T) {
 		t.Parallel()
 
