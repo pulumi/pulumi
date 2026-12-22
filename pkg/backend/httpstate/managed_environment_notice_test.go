@@ -15,9 +15,10 @@
 package httpstate
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
-	"os"
+	"io"
 	"testing"
 	"time"
 
@@ -77,7 +78,8 @@ func TestEvaluateManagedEnvironmentReturnsPublishedDefinition(t *testing.T) {
 	assert.Equal(t, published, evaluation.PublishedDefinition)
 }
 
-func runDestroyPreview(t *testing.T, notice string, jsonDisplay bool) []engine.Event {
+// runDestroyPreview writes the JSON preview digest to jsonStdout when it is non-nil.
+func runDestroyPreview(t *testing.T, notice string, jsonStdout io.Writer) []engine.Event {
 	t.Helper()
 
 	provider := (&secrets.MockProvider{}).Add(b64.Type, func(json.RawMessage) (secrets.Manager, error) {
@@ -86,7 +88,10 @@ func runDestroyPreview(t *testing.T, notice string, jsonDisplay bool) []engine.E
 	fx := newRunEngineActionFixture(t, &deploy.Snapshot{SecretsManager: b64.NewBase64SecretsManager()},
 		provider, b64.NewBase64SecretsManager())
 	fx.op.Scopes = backend.CancellationScopes
-	fx.op.Opts.Display.JSONDisplay = jsonDisplay
+	if jsonStdout != nil {
+		fx.op.Opts.Display.JSONDisplay = true
+		fx.op.Opts.Display.Stdout = jsonStdout
+	}
 	fx.op.StackConfiguration.ManagedEnvironmentNotice = notice
 
 	events := make(chan engine.Event)
@@ -110,7 +115,7 @@ func runDestroyPreview(t *testing.T, notice string, jsonDisplay bool) []engine.E
 func TestRunEngineActionSendsManagedEnvironmentNotice(t *testing.T) {
 	t.Parallel()
 
-	events := runDestroyPreview(t, managedEnvironmentNotice, false)
+	events := runDestroyPreview(t, managedEnvironmentNotice, nil)
 	require.Greater(t, len(events), 2)
 	assert.Equal(t, engine.UpdateStartedEvent, events[0].Type)
 	assert.Equal(t, engine.StdoutColorEvent, events[1].Type)
@@ -122,7 +127,7 @@ func TestRunEngineActionSendsManagedEnvironmentNotice(t *testing.T) {
 		assert.NotEqual(t, engine.StdoutColorEvent, e.Type)
 	}
 
-	for _, e := range runDestroyPreview(t, "", false) {
+	for _, e := range runDestroyPreview(t, "", nil) {
 		assert.NotEqual(t, engine.StdoutColorEvent, e.Type)
 	}
 }
@@ -133,30 +138,21 @@ func TestRunEngineActionFiltersResolvedSecretsFromManagedEnvironmentNotice(t *te
 	const resolved = "managed-notice-resolved-secret"
 	logging.AddGlobalSecretFilter([]string{resolved}, "[secret]")
 
-	events := runDestroyPreview(t, "    + values.dbPassword: \""+resolved+"\"\n", false)
+	events := runDestroyPreview(t, "    + values.dbPassword: \""+resolved+"\"\n", nil)
 	require.Greater(t, len(events), 1)
 	assert.Equal(t,
 		engine.StdoutEventPayload{Message: "    + values.dbPassword: \"[secret]\"\n", Color: colors.Never},
 		events[1].Payload())
 }
 
-//nolint:paralleltest // replaces os.Stdout, where the JSON preview digest is printed
 func TestRunEngineActionManagedEnvironmentNoticeJSON(t *testing.T) {
-	stdout, err := os.CreateTemp(t.TempDir(), "stdout")
-	require.NoError(t, err)
-	oldStdout := os.Stdout
-	os.Stdout = stdout
-	t.Cleanup(func() {
-		os.Stdout = oldStdout
-		require.NoError(t, stdout.Close())
-	})
+	t.Parallel()
 
-	runDestroyPreview(t, managedEnvironmentNotice, true)
+	var stdout bytes.Buffer
+	runDestroyPreview(t, managedEnvironmentNotice, &stdout)
 
-	out, err := os.ReadFile(stdout.Name())
-	require.NoError(t, err)
 	var digest sdkDisplay.PreviewDigest
-	require.NoError(t, json.Unmarshal(out, &digest))
+	require.NoError(t, json.Unmarshal(stdout.Bytes(), &digest))
 	assert.Equal(t, []sdkDisplay.PreviewDiagnostic{{
 		Message:  colors.Never.Colorize(logging.FilterString(managedEnvironmentNotice)),
 		Severity: diag.Info,
