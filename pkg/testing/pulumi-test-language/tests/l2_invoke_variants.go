@@ -57,6 +57,7 @@ func init() {
 					outputs := resource.FromResourcePropertyMap(stack.Outputs)
 
 					AssertPropertyMapMember(l, outputs, "outputInput", property.New("Goodbye world"))
+					AssertPropertyMapMember(l, outputs, "nestedOutputInput", property.New("Goodbye"))
 					AssertPropertyMapMember(l, outputs, "unit", property.New("Hello world"))
 				},
 			},

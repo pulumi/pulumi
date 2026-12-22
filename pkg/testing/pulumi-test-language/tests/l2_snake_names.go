@@ -56,11 +56,11 @@ func init() {
 					}), resource.FromResourcePropertyMap(first.Outputs))
 
 					assert.Equal(l, property.NewMap(map[string]property.Value{
-						"the_input": property.New("nested"),
+						"the_input": property.New("fuzz"),
 					}), resource.FromResourcePropertyMap(third.Inputs))
 
 					assert.Equal(l, property.NewMap(map[string]property.Value{
-						"the_input": property.New("nested"),
+						"the_input": property.New("fuzz"),
 					}), resource.FromResourcePropertyMap(third.Outputs))
 
 					stack := RequireSingleResource(l, res.Snap.Resources, "pulumi:pulumi:Stack")

@@ -21,12 +21,12 @@ func main() {
 		// Datasource outputs are correctly translated
 		_, err = cool_module.NewAnother_resource(ctx, "third", &cool_module.Another_resourceArgs{
 			The_input: cool_module.Some_dataOutput(ctx, cool_module.Some_dataOutputArgs{
-				The_input: pulumi.String("fuzz"),
+				The_input: first.The_output.ApplyT(func(the_output map[string][]cool_module.Output_item) (string, error) {
+					return the_output["someKey"][0].Nested_output, nil
+				}).(pulumi.StringOutput),
 				Nested: cool_module.EntryArray{
 					&cool_module.EntryArgs{
-						Value: first.The_output.ApplyT(func(the_output map[string][]cool_module.Output_item) (string, error) {
-							return the_output["someKey"][0].Nested_output, nil
-						}).(pulumi.StringOutput),
+						Value: pulumi.String("fuzz"),
 					},
 				},
 			}, nil).ApplyT(func(invoke cool_module.Some_dataResult) (string, error) {
