@@ -47,13 +47,18 @@ func newCallbackServer() (*callbackServer, error) {
 		stop:      make(chan bool),
 	}
 
+	authOpts, err := rpcutil.AuthServerInterceptorsFromEnv()
+	if err != nil {
+		return nil, err
+	}
+
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: callbackServer.stop,
 		Init: func(srv *grpc.Server) error {
 			pulumirpc.RegisterCallbacksServer(srv, callbackServer)
 			return nil
 		},
-		Options: rpcutil.TracingServerInterceptorOptions(nil),
+		Options: append(rpcutil.TracingServerInterceptorOptions(nil), authOpts...),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("could not start resource provider service: %w", err)

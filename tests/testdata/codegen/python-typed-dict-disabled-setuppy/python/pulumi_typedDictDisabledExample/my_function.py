@@ -66,7 +66,7 @@ def my_function(my_type: Optional[pulumi.InputType['MyType']] = None,
         my_output=pulumi.get(__ret__, 'my_output'),
         simple_output=pulumi.get(__ret__, 'simple_output'))
 def my_function_output(my_type: pulumi.Input[Optional[pulumi.InputType['MyType']]] = None,
-                       simple_prop: pulumi.Input[Optional[Optional[_builtins.str]]] = None,
+                       simple_prop: pulumi.Input[Optional[_builtins.str]] = None,
                        opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[MyFunctionResult]:
     """
     Use this data source to access information about an existing resource.

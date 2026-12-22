@@ -51,6 +51,7 @@ import pulumi.resource
 import pulumi.runtime.config
 import pulumi.runtime.settings
 from pulumi.output import _OutputData
+from pulumi.runtime._grpc_auth import aio_server_interceptors
 from pulumi.runtime._grpc_settings import _GRPC_CHANNEL_OPTIONS
 from pulumi.errors import (
     InputPropertiesError,
@@ -704,7 +705,9 @@ def main(args: list[str], version: str, provider: provider.Provider) -> None:
     engine_address: str = known_args.engine
 
     async def serve() -> None:
-        server = grpc.aio.server(options=_GRPC_CHANNEL_OPTIONS)
+        server = grpc.aio.server(
+            options=_GRPC_CHANNEL_OPTIONS, interceptors=aio_server_interceptors()
+        )
         servicer = ProviderServicer(
             args, version, provider, engine_address=engine_address
         )

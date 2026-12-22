@@ -34,12 +34,14 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/opentracing/opentracing-go"
 
 	"github.com/blang/semver"
 	"github.com/djherbis/times"
+	"github.com/google/uuid"
 	"github.com/moby/term"
 
 	"github.com/spf13/cobra"
@@ -49,6 +51,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/about"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/agent"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/agentauth"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/auth"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
@@ -209,6 +212,33 @@ func parseRootPersistentFlags(rootPersistent *pflag.FlagSet, args []string) {
 }
 
 // NewPulumiCmd creates a new Pulumi Cmd instance. Its commands offer hints to hm, which may be nil to offer none.
+var registerRSSSampler = sync.OnceFunc(func() {
+	cmdutil.RegisterSampler(100*time.Millisecond, sampleRSS)
+})
+
+func sampleRSS(ctx context.Context, sink cmdutil.MetricsReporter) error {
+	sample, err := cmdutil.MeasureRSS(ctx)
+	if err != nil {
+		return err
+	}
+	sink.GaugeInt64("pulumi.cli.rss", "By", sample.Self.Bytes)
+	if sample.Complete {
+		sink.GaugeInt64("pulumi.cli.descendants.rss", "By", sample.DescendantBytes)
+		sink.GaugeInt64("pulumi.cli.total.rss", "By", sample.Self.Bytes+sample.DescendantBytes)
+	}
+	for _, process := range sample.Descendants {
+		attrs := []attribute.KeyValue{
+			attribute.Int("process.pid", process.PID),
+			attribute.String("pulumi.process.start_id", strconv.FormatUint(process.Start, 10)),
+		}
+		if process.Name != "" {
+			attrs = append(attrs, attribute.String("process.executable.name", process.Name))
+		}
+		sink.LocalGaugeInt64("pulumi.cli.descendant.rss", "By", process.Bytes, attrs...)
+	}
+	return nil
+}
+
 func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 	helpers := cmdBackend.DefaultLoginManager.CredentialHelperSession()
 	var cwd string
@@ -217,7 +247,10 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 	var tracingFlag string
 	var tracingHeaderFlag string
 	var otelTracesFlag string
+	var otelMetricsFlag string
 	var profiling string
+	var stopSamplers func() error
+	var metricsInitialized bool
 	var verbose int
 	var color string
 	var memProfileRate int
@@ -225,12 +258,24 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 	var autoLogger *backendlogging.Logger
 
 	processStartTime := time.Now()
+	invocationID := uuid.NewString()
 
 	updateCheckResult := make(chan *updateCheckResult)
 	pendingNotifications := func() []notifications.Notification { return nil }
 
 	var cmd *cobra.Command
 	cleanup := func() {
+		if stopSamplers != nil {
+			if err := stopSamplers(); err != nil {
+				slog.Warn("could not finish sampling metrics", "err", err)
+			}
+		}
+		if metricsInitialized {
+			if err := cmdutil.CloseOtelMetrics(); err != nil {
+				slog.Warn("could not close OpenTelemetry metrics", "err", err)
+			}
+		}
+
 		// Logger.Close is a no-op when autoLogger is nil.
 		if err := autoLogger.Close(); err != nil {
 			slog.Info("automatic log close error", "err", err)
@@ -373,6 +418,7 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 			metadata := getCLIMetadata(cmd, os.Environ(), args)
 			slog.InfoContext(ctx, "CLI Metadata", "metadata", metadata)
 
+			metricsRequested := otelMetricsFlag != ""
 			if cmdutil.IsOTelEnabled() {
 				tracer := otel.Tracer("pulumi-cli")
 
@@ -382,7 +428,8 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 				}
 
 				ctx, rootSpan = cmdutil.StartSpan(ctx, tracer, "pulumi",
-					oteltrace.WithTimestamp(processStartTime))
+					oteltrace.WithTimestamp(processStartTime),
+					oteltrace.WithAttributes(attribute.String("pulumi.cli.invocation_id", invocationID)))
 
 				for k, v := range metadata {
 					rootSpan.SetAttributes(attribute.String("cli."+strings.ToLower(k), v))
@@ -419,6 +466,24 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 			if profiling != "" {
 				if err := cmdutil.InitProfiling(profiling, memProfileRate); err != nil {
 					slog.WarnContext(ctx, "could not initialize profiling", "err", err)
+				}
+			}
+
+			if metricsRequested || profiling != "" {
+				attrs := []attribute.KeyValue{attribute.Int("pulumi.cli.pid", os.Getpid())}
+				if start, err := cmdutil.CurrentProcessStartID(); err == nil {
+					attrs = append(attrs, attribute.String("pulumi.cli.start_id", strconv.FormatUint(start, 10)))
+				}
+				if metricsRequested {
+					if err := cmdutil.InitOtelMetrics(ctx, otelMetricsFlag, invocationID, attrs...); err != nil {
+						slog.WarnContext(ctx, "could not initialize OpenTelemetry metrics", "err", err)
+					} else {
+						metricsInitialized = cmdutil.IsOTelMetricsEnabled()
+					}
+				}
+				if metricsInitialized || profiling != "" {
+					registerRSSSampler()
+					stopSamplers = cmdutil.StartSamplers(ctx, profiling != "", attrs...)
 				}
 			}
 
@@ -496,6 +561,8 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 	cmd.PersistentFlags().StringVar(&otelTracesFlag, "otel-traces", "",
 		"Export OpenTelemetry traces to the specified endpoint. "+
 			"Use file:// for local JSON files, grpc:// or https:// for remote collectors")
+	cmd.PersistentFlags().StringVar(&otelMetricsFlag, "otel-metrics", "",
+		"Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)")
 	cmd.PersistentFlags().StringVar(&profiling, "profiling", "",
 		"Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively")
 	cmd.PersistentFlags().IntVar(&memProfileRate, "memprofilerate", 0,
@@ -609,6 +676,7 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 			Name: "AI Commands",
 			Commands: []*cobra.Command{
 				neo.NewNeoCmd(),
+				agent.NewAgentCmd(),
 				skill.NewSkillCmd(hm),
 			},
 		},

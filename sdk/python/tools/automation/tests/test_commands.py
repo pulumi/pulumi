@@ -99,6 +99,10 @@ class TestCommands(unittest.TestCase):
         command = self.api.org()
         self.assertEqual(command, "pulumi org")
 
+    def test_policy_edit_argument_and_flag_share_name(self) -> None:
+        command = self.api.policy_edit("old", name="new")
+        self.assertEqual(command, "pulumi policy edit --name new -- old")
+
     def test_state_move_variadic(self) -> None:
         command = self.api.state_move("urn:1", "urn:2", dest="prod", source="dev")
         self.assertEqual(

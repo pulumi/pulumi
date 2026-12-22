@@ -106,7 +106,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -352,7 +351,8 @@ func (s *Stack) Preview(ctx context.Context, opts ...optpreview.Option) (Preview
 		ctx,
 		preOpts.ProgressStreams,      /* additionalOutput */
 		preOpts.ErrorProgressStreams, /* additionalErrorOutput */
-		args...,
+		args,
+		s.remoteURLArgs()...,
 	)
 	if err != nil {
 		t.Close()
@@ -486,7 +486,9 @@ func (s *Stack) Up(ctx context.Context, opts ...optup.Option) (UpResult, error) 
 	}
 
 	args = append(args, sharedArgs...)
-	stdout, stderr, code, err := s.runPulumiCmdSync(ctx, upOpts.ProgressStreams, upOpts.ErrorProgressStreams, args...)
+	stdout, stderr, code, err := s.runPulumiCmdSync(
+		ctx, upOpts.ProgressStreams, upOpts.ErrorProgressStreams, args, s.remoteURLArgs()...,
+	)
 	if err != nil {
 		return res, newAutoError(fmt.Errorf("failed to run update: %w", err), stdout, stderr, code)
 	}
@@ -590,19 +592,18 @@ func (s *Stack) ImportResources(ctx context.Context, opts ...optimport.Option) (
 		args = append(args, "--out", generatedCodePath)
 	}
 
+	var positionals []string
 	if importOpts.Converter != nil {
 		args = append(args, "--from", *importOpts.Converter)
-		if importOpts.ConverterArgs != nil {
-			args = append(args, "--")
-			args = append(args, importOpts.ConverterArgs...)
-		}
+		positionals = importOpts.ConverterArgs
 	}
 
 	stdout, stderr, code, err := s.runPulumiCmdSync(
 		ctx,
 		importOpts.ProgressStreams,      /* additionalOutputs */
 		importOpts.ErrorProgressStreams, /* additionalErrorOutputs */
-		args...,
+		args,
+		positionals...,
 	)
 	if err != nil {
 		return res, newAutoError(fmt.Errorf("failed to import resources: %w", err), stdout, stderr, code)
@@ -688,7 +689,8 @@ func (s *Stack) PreviewRefresh(ctx context.Context, opts ...optrefresh.Option) (
 		ctx,
 		refreshOpts.ProgressStreams,      /* additionalOutputs */
 		refreshOpts.ErrorProgressStreams, /* additionalErrorOutputs */
-		args...,
+		args,
+		s.remoteURLArgs()...,
 	)
 	if err != nil {
 		t.Close()
@@ -747,7 +749,8 @@ func (s *Stack) Refresh(ctx context.Context, opts ...optrefresh.Option) (Refresh
 		ctx,
 		refreshOpts.ProgressStreams,      /* additionalOutputs */
 		refreshOpts.ErrorProgressStreams, /* additionalErrorOutputs */
-		args...,
+		args,
+		s.remoteURLArgs()...,
 	)
 	if err != nil {
 		return res, newAutoError(fmt.Errorf("failed to refresh stack: %w", err), stdout, stderr, code)
@@ -920,7 +923,8 @@ func (s *Stack) PreviewDestroy(ctx context.Context, opts ...optdestroy.Option) (
 		ctx,
 		destroyOpts.ProgressStreams,      /* additionalOutputs */
 		destroyOpts.ErrorProgressStreams, /* additionalErrorOutputs */
-		args...,
+		args,
+		s.remoteURLArgs()...,
 	)
 	if err != nil {
 		t.Close()
@@ -956,13 +960,14 @@ func (s *Stack) Rename(ctx context.Context, opts ...optrename.Option) (RenameRes
 		o.ApplyOption(renameOpts)
 	}
 
-	args := renameOptsToCmd(renameOpts, s)
+	args, positionals := renameOptsToCmd(renameOpts)
 
 	stdout, stderr, code, err := s.runPulumiCmdSync(
 		ctx,
 		renameOpts.ProgressStreams,      /* additionalOutputs */
 		renameOpts.ErrorProgressStreams, /* additionalErrorOutputs */
-		args...,
+		args,
+		positionals...,
 	)
 	if err != nil {
 		return res, newAutoError(fmt.Errorf("failed to rename stack: %w", err), stdout, stderr, code)
@@ -996,9 +1001,8 @@ func (s *Stack) Rename(ctx context.Context, opts ...optrename.Option) (RenameRes
 	return res, nil
 }
 
-func renameOptsToCmd(renameOpts *optrename.Options, s *Stack) []string {
-	args := slice.Prealloc[string](3)
-	return append(args, "stack", "rename", renameOpts.StackName)
+func renameOptsToCmd(renameOpts *optrename.Options) ([]string, []string) {
+	return []string{"stack", "rename"}, []string{renameOpts.StackName}
 }
 
 // Destroy deletes all resources in a stack, leaving all history and configuration intact.
@@ -1033,7 +1037,8 @@ func (s *Stack) Destroy(ctx context.Context, opts ...optdestroy.Option) (Destroy
 		ctx,
 		destroyOpts.ProgressStreams,      /* additionalOutputs */
 		destroyOpts.ErrorProgressStreams, /* additionalErrorOutputs */
-		args...,
+		args,
+		s.remoteURLArgs()...,
 	)
 	if err != nil {
 		return res, newAutoError(fmt.Errorf("failed to destroy stack: %w", err), stdout, stderr, code)
@@ -1189,7 +1194,7 @@ func (s *Stack) History(ctx context.Context,
 		ctx,
 		nil, /* additionalOutputs */
 		nil, /* additionalErrorOutputs */
-		args...,
+		args,
 	)
 	if err != nil {
 		return nil, newAutoError(fmt.Errorf("failed to get stack history: %w", err), stdout, stderr, errCode)
@@ -1552,7 +1557,8 @@ func (s *Stack) runPulumiCmdSync(
 	ctx context.Context,
 	additionalOutput []io.Writer,
 	additionalErrorOutput []io.Writer,
-	args ...string,
+	args []string,
+	positionals ...string,
 ) (string, string, int, error) {
 	var env []string
 	debugEnv := fmt.Sprintf("%s=%s", "PULUMI_DEBUG_COMMANDS", "true")
@@ -1581,15 +1587,12 @@ func (s *Stack) runPulumiCmdSync(
 	if err != nil {
 		return "", "", -1, fmt.Errorf("failed to exec command, error getting additional args: %w", err)
 	}
-	// Everything after a "--" separator is positional and must stay last; insert our flags before it.
-	var positional []string
-	if i := slices.Index(args, "--"); i >= 0 {
-		positional = args[i:]
-		args = args[:i:i]
-	}
 	args = append(args, additionalArgs...)
 	args = append(args, "--stack", s.Name())
-	args = append(args, positional...)
+	if positionals != nil {
+		args = append(args, "--")
+		args = append(args, positionals...)
+	}
 
 	stdout, stderr, errCode, err := s.workspace.PulumiCommand().Run(
 		ctx,
@@ -1618,6 +1621,13 @@ func (s *Stack) isRemote() bool {
 	return remote
 }
 
+func (s *Stack) remoteURLArgs() []string {
+	if ws, ok := s.Workspace().(*LocalWorkspace); ok && ws.remote && ws.repo != nil && ws.repo.URL != "" {
+		return []string{ws.repo.URL}
+	}
+	return nil
+}
+
 func (s *Stack) remoteArgs() []string {
 	var remote bool
 	var repo *GitRepo
@@ -1644,9 +1654,6 @@ func (s *Stack) remoteArgs() []string {
 	args := slice.Prealloc[string](len(envvars) + len(preRunCommands))
 	args = append(args, "--remote")
 	if repo != nil {
-		if repo.URL != "" {
-			args = append(args, repo.URL)
-		}
 		if repo.Branch != "" {
 			args = append(args, "--remote-git-branch="+repo.Branch)
 		}
@@ -1755,6 +1762,16 @@ func isNestedInvocation() bool {
 	}
 }
 
+// authServerOptions authenticates requests from the CLIs this process starts. They inherit the process run token
+// from the environment, as do inline programs running in this process.
+func authServerOptions() ([]grpc.ServerOption, error) {
+	mode, err := rpcutil.AuthModeFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	return rpcutil.AuthServerInterceptors(rpcutil.ProcessRunToken(), mode), nil
+}
+
 func startLanguageRuntimeServer(fn pulumi.RunFunc) (*languageRuntimeServer, error) {
 	if isNestedInvocation() {
 		return nil, errors.New("nested stack operations are not supported https://github.com/pulumi/pulumi/issues/5058")
@@ -1766,13 +1783,18 @@ func startLanguageRuntimeServer(fn pulumi.RunFunc) (*languageRuntimeServer, erro
 	}
 	s.c = sync.NewCond(&s.m)
 
+	authOpts, err := authServerOptions()
+	if err != nil {
+		return nil, err
+	}
+
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: s.cancel,
 		Init: func(srv *grpc.Server) error {
 			pulumirpc.RegisterLanguageRuntimeServer(srv, s)
 			return nil
 		},
-		Options: rpcutil.TracingServerInterceptorOptions(nil),
+		Options: append(rpcutil.TracingServerInterceptorOptions(nil), authOpts...),
 	})
 	if err != nil {
 		return nil, err
@@ -1970,6 +1992,10 @@ func tailLogs(command string, receivers []chan<- events.EngineEvent, version sem
 
 		return t, nil
 	} else {
+		authOpts, err := authServerOptions()
+		if err != nil {
+			return nil, err
+		}
 		host := newEventsServer(receivers)
 		cancel := make(chan bool)
 		handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
@@ -1978,7 +2004,7 @@ func tailLogs(command string, receivers []chan<- events.EngineEvent, version sem
 				return nil
 			},
 			Cancel:  cancel,
-			Options: rpcutil.TracingServerInterceptorOptions(nil),
+			Options: append(rpcutil.TracingServerInterceptorOptions(nil), authOpts...),
 		})
 		if err != nil {
 			return nil, err

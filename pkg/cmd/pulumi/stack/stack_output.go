@@ -19,9 +19,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"runtime"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/kballard/go-shellquote"
 	"github.com/spf13/cobra"
@@ -34,6 +36,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/stack"
+	pkgsecrets "github.com/pulumi/pulumi/pkg/v3/secrets"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
@@ -50,7 +53,10 @@ func newStackOutputCmd() *cobra.Command {
 		Long: "Show a stack's output properties.\n" +
 			"\n" +
 			"By default, this command lists all output properties exported from a stack.\n" +
-			"If a specific property-name is supplied, just that property's value is shown.",
+			"If a specific property-name is supplied, just that property's value is shown.\n" +
+			"\n" +
+			"With --shell, properties whose names are not valid shell variable names are omitted\n" +
+			"with a warning. It is an error to request such a property by name.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if socmd.Stdout == nil {
 				socmd.Stdout = cmd.OutOrStdout()
@@ -125,7 +131,7 @@ func (cmd *stackOutputCmd) Run(ctx context.Context, args []string) error {
 	} else if cmd.jsonOut {
 		outw = &jsonStackOutputWriter{W: stdout}
 	} else if cmd.shellOut {
-		outw = newShellStackOutputWriter(stdout, osys)
+		outw = newShellStackOutputWriter(stdout, cmdutil.Diag(), osys)
 	} else {
 		outw = &consoleStackOutputWriter{W: stdout}
 	}
@@ -178,7 +184,7 @@ func (cmd *stackOutputCmd) Run(ctx context.Context, args []string) error {
 				return err
 			}
 		} else {
-			return fmt.Errorf("current stack does not have output property '%v'", name)
+			return missingStackOutput(ctx, s, secretsProvider, outputs, name)
 		}
 	} else {
 		if err := outw.WriteMany(outputs); err != nil {
@@ -191,6 +197,28 @@ func (cmd *stackOutputCmd) Run(ctx context.Context, args []string) error {
 	}
 
 	return nil
+}
+
+// neverDeployedOutputsMessage is the error for `pulumi stack output <name>` when the
+// stack has no deployment. A deployed stack that simply lacks the property keeps the
+// "does not have output property" error.
+const neverDeployedOutputsMessage = "current stack has never been updated; " +
+	"outputs are only available after the stack has been deployed (`pulumi up`)"
+
+// missingStackOutput returns the error for a named output that is not in the stack.
+// Outputs are empty both before the first deployment and when a deployment exported nothing,
+// so an empty map is not enough to tell those apart.
+func missingStackOutput(
+	ctx context.Context, s backend.Stack, secretsProvider pkgsecrets.Provider, outputs map[string]any, name string,
+) error {
+	if len(outputs) == 0 {
+		// The snapshot only selects the more specific message. If it cannot be read, the
+		// outputs are still known, so report the missing property.
+		if snap, err := s.Snapshot(ctx, secretsProvider); err == nil && !stackHasBeenUpdated(snap) {
+			return errors.New(neverDeployedOutputsMessage)
+		}
+	}
+	return fmt.Errorf("current stack does not have output property '%v'", name)
 }
 
 // stackOutputWriter writes one or more properties to stdout
@@ -233,72 +261,111 @@ func (w *jsonStackOutputWriter) WriteMany(outputs map[string]any) error {
 
 // newShellStackOutputWriter builds a stackOutputWriter
 // that generates shell scripts for the given operating system.
-func newShellStackOutputWriter(w io.Writer, os string) stackOutputWriter {
+// Outputs that the script cannot represent are reported to sink.
+func newShellStackOutputWriter(w io.Writer, sink diag.Sink, os string) stackOutputWriter {
 	switch os {
 	case "windows":
-		return &powershellStackOutputWriter{W: w}
+		return &powershellStackOutputWriter{W: w, Sink: sink}
 	default:
-		return &bashStackOutputWriter{W: w}
+		return &bashStackOutputWriter{W: w, Sink: sink}
 	}
+}
+
+// invalidShellNameError reports an output whose name is not a variable name in the target shell.
+// Such a name must not be written to a script, because the shell could run part of it as a command.
+type invalidShellNameError struct{ name string }
+
+func (e invalidShellNameError) Error() string {
+	return fmt.Sprintf("output property %q is not a valid shell variable name", e.name)
+}
+
+// writeShellOutputs writes each output with w in name order.
+// It warns about outputs with invalid names and omits them, so that one name does not hide the other outputs.
+func writeShellOutputs(w stackOutputWriter, sink diag.Sink, outputs map[string]any) error {
+	keys := slice.Prealloc[string](len(outputs))
+	for k := range outputs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	for _, k := range keys {
+		err := w.WriteOne(k, outputs[k])
+		if invalid, ok := errors.AsType[invalidShellNameError](err); ok {
+			sink.Warningf(diag.Message("", "%v; omitting it"), invalid)
+			continue
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // bashStackOutputWriter prints stack outputs as a bash shell script.
 type bashStackOutputWriter struct {
-	W io.Writer
+	W    io.Writer
+	Sink diag.Sink
 }
+
+var bashVariableName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 var _ stackOutputWriter = (*bashStackOutputWriter)(nil)
 
 func (w *bashStackOutputWriter) WriteOne(k string, v any) error {
+	if !bashVariableName.MatchString(k) {
+		return invalidShellNameError{k}
+	}
 	s := shellquote.Join(stringifyOutput(v))
 	_, err := fmt.Fprintf(w.W, "%v=%v\n", k, s)
 	return err
 }
 
 func (w *bashStackOutputWriter) WriteMany(outputs map[string]any) error {
-	keys := slice.Prealloc[string](len(outputs))
-	for v := range outputs {
-		keys = append(keys, v)
-	}
-	sort.Strings(keys)
-
-	for _, k := range keys {
-		if err := w.WriteOne(k, outputs[k]); err != nil {
-			return err
-		}
-	}
-	return nil
+	return writeShellOutputs(w, w.Sink, outputs)
 }
 
 // powershellStackOutputWriter prints stack outputs as a powershell script.
 type powershellStackOutputWriter struct {
-	W io.Writer
+	W    io.Writer
+	Sink diag.Sink
 }
+
+// isPowershellVariableName reports whether name can follow $ without braces.
+//
+// Braces would permit more names, but not safely: PowerShell resolves a name such as ${env:PATH} or ${C:\file}
+// through a provider, so the assignment would change the environment or write a file.
+func isPowershellVariableName(name string) bool {
+	return name != "" && !strings.ContainsFunc(name, func(r rune) bool {
+		// PowerShell classifies UTF-16 code units, so it does not accept letters outside the BMP.
+		return r != '_' && (r > 0xFFFF || !unicode.IsLetter(r) && !unicode.IsDigit(r))
+	})
+}
+
+// powershellQuoteEscaper doubles every character that PowerShell accepts as a single quote.
+// Besides ', these are the typographic quotes U+2018 to U+201B.
+var powershellQuoteEscaper = strings.NewReplacer(
+	"'", "''",
+	"\u2018", "\u2018\u2018",
+	"\u2019", "\u2019\u2019",
+	"\u201a", "\u201a\u201a",
+	"\u201b", "\u201b\u201b",
+)
 
 var _ stackOutputWriter = (*powershellStackOutputWriter)(nil)
 
 func (w *powershellStackOutputWriter) WriteOne(k string, v any) error {
+	if !isPowershellVariableName(k) {
+		return invalidShellNameError{k}
+	}
 	// In Powershell, single-quoted strings are taken verbatim.
-	// The only escaping necessary is to ' itself:
-	// replace each instance with two to escape.
-	s := strings.ReplaceAll(stringifyOutput(v), "'", "''")
+	// The only escaping necessary is to the quote characters.
+	s := powershellQuoteEscaper.Replace(stringifyOutput(v))
 	_, err := fmt.Fprintf(w.W, "$%v = '%v'\n", k, s)
 	return err
 }
 
 func (w *powershellStackOutputWriter) WriteMany(outputs map[string]any) error {
-	keys := slice.Prealloc[string](len(outputs))
-	for v := range outputs {
-		keys = append(keys, v)
-	}
-	sort.Strings(keys)
-
-	for _, k := range keys {
-		if err := w.WriteOne(k, outputs[k]); err != nil {
-			return err
-		}
-	}
-	return nil
+	return writeShellOutputs(w, w.Sink, outputs)
 }
 
 func getStackOutputs(snap *deploy.Snapshot, showSecrets bool) (map[string]any, error) {

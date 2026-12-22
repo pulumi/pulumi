@@ -334,7 +334,7 @@ func NewUpCmd(hm *hints.Manager) *cobra.Command {
 	) error {
 		// Retrieve the template repo.
 		templateSource := cmdTemplates.New(ctx,
-			templateNameOrURL, cmdTemplates.ScopeAll,
+			templateNameOrURL, ".", cmdTemplates.ScopeAll,
 			cmdTemplates.TemplateKindPulumiProject, env.Global())
 		defer contract.IgnoreClose(templateSource)
 
@@ -969,13 +969,10 @@ func NewUpCmd(hm *hints.Manager) *cobra.Command {
 
 	cmd.PersistentFlags().StringVar(
 		&planFilePath, "plan", "",
-		"[EXPERIMENTAL] Path to a plan file to use for the update. The update will not "+
+		"[PREVIEW] Path to a plan file to use for the update. The update will not "+
 			"perform operations that exceed its plan (e.g. replacements instead of updates, or updates instead"+
 			"of sames).",
 	)
-	if !env.Experimental.Value() {
-		contract.AssertNoErrorf(cmd.PersistentFlags().MarkHidden("plan"), `Could not mark "plan" as hidden`)
-	}
 
 	cmd.PersistentFlags().BoolVar(
 		&strict, "strict", false,

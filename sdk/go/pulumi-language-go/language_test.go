@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -38,6 +39,15 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
+
+// TestMain runs the language conformance tests with gRPC authentication enforced. The token reaches the
+// pulumi-test-language process and the programs started by the language host through the environment.
+func TestMain(m *testing.M) {
+	//nolint:forbidigo // the conformance tests run in parallel, so they cannot use t.Setenv
+	contract.IgnoreError(os.Setenv("PULUMI_GRPC_AUTH", "require"))
+	rpcutil.ProcessRunToken()
+	os.Exit(m.Run())
+}
 
 func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
 	// We can't just go run the pulumi-test-language package because of
@@ -78,10 +88,12 @@ func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
 
 	conn, err := grpc.NewClient(
 		address,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithUnaryInterceptor(rpcutil.OpenTracingClientInterceptor()),
-		grpc.WithStreamInterceptor(rpcutil.OpenTracingStreamClientInterceptor()),
-		rpcutil.GrpcChannelOptions(),
+		append(rpcutil.AuthDialOptions(rpcutil.ProcessRunToken()),
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			grpc.WithUnaryInterceptor(rpcutil.OpenTracingClientInterceptor()),
+			grpc.WithStreamInterceptor(rpcutil.OpenTracingStreamClientInterceptor()),
+			rpcutil.GrpcChannelOptions(),
+		)...,
 	)
 	require.NoError(t, err)
 
@@ -118,8 +130,6 @@ var expectedFailures = map[string]string{
 	"l2-resource-config-objects":         "cannot convert plainBooleanMap (variable of type string) to type pulumi.BoolMap", //nolint:lll
 	"l2-resource-schema-secret":          "does not preserve schema-secret unknown outputs",
 
-	"l2-plain": "map literals nested in plain list elements render without a type; generated code does not compile",
-
 	// pulumi/pulumi#18345
 	"l2-component-program-resource-ref":   "pulumi#18140: cannot use ref.Value (variable of type pulumi.StringOutput) as string value in return statement",               //nolint:lll
 	"l2-component-component-resource-ref": "pulumi#18140: cannot use ref.Value (variable of type pulumi.StringOutput) as string value in return statement",               //nolint:lll
@@ -155,6 +165,14 @@ var expectedFailures = map[string]string{
 
 // Add program overrides here for programs that can't yet be generated correctly due to programgen bugs.
 var programOverrides = map[string]*testingrpc.PrepareLanguageTestsRequest_ProgramOverride{
+	// config.Require panics. We override the test with one that has a defer to capture the panic and return it
+	// as an error so we can assert on it.
+	"l1-config-missing": {
+		Paths: []string{
+			filepath.Join("testdata", "overrides", "l1-config-missing"),
+			filepath.Join("testdata", "overrides", "l1-config-missing"),
+		},
+	},
 	// TODO[pulumi/pulumi#18202]: Delete this override when the programgen issue is addressed.
 	"l2-component-property-deps": {
 		Paths: []string{
@@ -249,7 +267,8 @@ func testLanguage(t *testing.T, config languageTestConfig) {
 			pulumirpc.RegisterLanguageRuntimeServer(srv, host)
 			return nil
 		},
-		Cancel: cancel,
+		Cancel:  cancel,
+		Options: rpcutil.AuthServerInterceptors(rpcutil.ProcessRunToken(), rpcutil.AuthModeRequire),
 	})
 	require.NoError(t, err)
 

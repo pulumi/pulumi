@@ -23,6 +23,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/pulumi/pulumi/pkg/v3/display"
@@ -30,6 +31,8 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/stack"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
@@ -53,6 +56,18 @@ type SummaryJSON struct {
 	// (or performed) operation. Unchanged (`same`) resources are omitted unless
 	// the caller passed `--show-sames`, mirroring the human-readable display.
 	Resources []ResourceJSON `json:"resources,omitempty"`
+	// Diagnostics lists the errors reported by an operation that did not succeed.
+	Diagnostics []DiagnosticJSON `json:"diagnostics,omitempty"`
+}
+
+// DiagnosticJSON is a single error in SummaryJSON.Diagnostics.
+type DiagnosticJSON struct {
+	// Severity is "error", or "info#err" for output the program wrote to stderr.
+	Severity diag.Severity `json:"severity"`
+	// URN is the resource the error relates to, if any.
+	URN string `json:"urn,omitempty"`
+	// Message is the error text, without color directives.
+	Message string `json:"message"`
 }
 
 // ResourceJSON is the per-resource entry that appears in SummaryJSON.Resources.
@@ -84,8 +99,8 @@ type PropertyDiffJSON struct {
 }
 
 // summaryJSONFromEvent extracts the summary JSON shape from a SummaryEventPayload.
-// The Resources field is populated separately by the tap as resource events flow
-// past, so this helper only fills the run-level fields.
+// The Resources and Diagnostics fields are populated separately by the tap as
+// events flow past, so this helper only fills the run-level fields.
 func summaryJSONFromEvent(p engine.SummaryEventPayload) SummaryJSON {
 	return SummaryJSON{
 		Result:   p.Result,
@@ -134,10 +149,11 @@ func NewResourceJSON(urn resource.URN, op apitype.OpType, parent string) Resourc
 // stepDiff returns the property diff that the diff display prints for a step. Creates and deletes, which the
 // diff display prints as whole objects, are every property added or deleted.
 func stepDiff(step engine.StepEventMetadata, refresh bool) *property.ObjectDiff {
-	if step.Op == deploy.OpSame {
+	old, new := step.Old, step.New
+	if step.Op == deploy.OpSame || (old == nil && new == nil) {
 		return nil
 	}
-	if step.DetailedDiff != nil {
+	if step.DetailedDiff != nil && old != nil && new != nil {
 		diff, _ := engine.TranslateDetailedDiff(&step, refresh)
 		return diff
 	}
@@ -145,7 +161,7 @@ func stepDiff(step engine.StepEventMetadata, refresh bool) *property.ObjectDiff 
 	var olds, news property.Map
 	var include []resource.PropertyKey
 	var hide []resource.PropertyPath
-	switch old, new := step.Old, step.New; {
+	switch {
 	case old == nil && new.Outputs.Len() > 0:
 		news = new.Outputs
 	case old == nil:
@@ -165,6 +181,40 @@ func stepDiff(step engine.StepEventMetadata, refresh bool) *property.ObjectDiff 
 		maps.DeleteFunc(diff.Updates, func(k string, _ property.ValueDiff) bool { return excluded(k) })
 	}
 	return diff
+}
+
+// StepDiffs computes ResourceJSON.Diff from an operation's resource events. A step has a diff exactly when the
+// diff display would print one for it, which requires opts.Type to be DisplayDiff.
+type StepDiffs struct {
+	opts   Options
+	preOps map[resource.URN]display.StepOp
+}
+
+func NewStepDiffs(opts Options) *StepDiffs {
+	return &StepDiffs{opts: opts, preOps: map[resource.URN]display.StepOp{}}
+}
+
+func (d *StepDiffs) shows(step engine.StepEventMetadata) bool {
+	return d.opts.Type == DisplayDiff && shouldShow(step, d.opts)
+}
+
+// Pre returns the diff for the step of a resource pre-event, or nil if it has none yet.
+func (d *StepDiffs) Pre(step engine.StepEventMetadata) map[string]PropertyDiffJSON {
+	d.preOps[step.URN] = step.Op
+	if !d.shows(step) || diffWaitsForOutputs(step.Op) {
+		return nil
+	}
+	return diffJSONFromStep(step, false, d.opts.ShowSecrets)
+}
+
+// Outputs returns the diff for the step of a resource outputs event, or nil if the event does not bring one. The
+// resource's pre-event must have been passed to Pre.
+func (d *StepDiffs) Outputs(step engine.StepEventMetadata) map[string]PropertyDiffJSON {
+	refresh := d.preOps[step.URN] == deploy.OpRefresh
+	if !d.shows(step) || !diffReadyAtOutputs(step.Op, refresh) {
+		return nil
+	}
+	return diffJSONFromStep(step, refresh, d.opts.ShowSecrets)
 }
 
 // diffJSONFromStep flattens a step's diff into a property path → change map.
@@ -219,6 +269,19 @@ func propertyValueJSON(v property.Value, showSecrets bool) any {
 	return serialized
 }
 
+// diagnosticJSONFromEvent converts a diagnostic event into the summary's JSON
+// shape. Returns nil for ephemeral events and those that do not report errors.
+func diagnosticJSONFromEvent(p engine.DiagEventPayload) *DiagnosticJSON {
+	if p.Ephemeral || (p.Severity != diag.Error && p.Severity != diag.Infoerr) {
+		return nil
+	}
+	return &DiagnosticJSON{
+		Severity: p.Severity,
+		URN:      string(p.URN),
+		Message:  strings.TrimRight(colors.Never.Colorize(p.Message), "\n"),
+	}
+}
+
 // writeSummaryJSON encodes a SummaryJSON to w as a single line.
 func writeSummaryJSON(w io.Writer, s SummaryJSON) error {
 	var buf bytes.Buffer
@@ -234,8 +297,8 @@ func writeSummaryJSON(w io.Writer, s SummaryJSON) error {
 
 // tapSummaryJSON returns a copy of the input channel that, in addition to
 // forwarding every event, watches for per-resource events to build up a list
-// of affected resources, and for the SummaryEvent to flush the combined
-// summary JSON to stdout as a single line.
+// of affected resources, for diagnostic events to collect errors, and for the
+// SummaryEvent to flush the combined summary JSON to stdout as a single line.
 //
 // The tap is only attached when Options.SummaryJSON is set; the rest of the
 // display pipeline is otherwise unaffected.
@@ -252,40 +315,42 @@ func tapSummaryJSON(in <-chan engine.Event, opts Options) <-chan engine.Event {
 	go func() {
 		defer close(out)
 		var resources []ResourceJSON
-		showDiff := func(step engine.StepEventMetadata) bool {
-			return opts.Type == DisplayDiff && shouldShow(step, opts)
-		}
-		preOps := map[resource.URN]display.StepOp{}
+		var diagnostics []DiagnosticJSON
+		diffs := NewStepDiffs(opts)
 		for e := range in {
 			switch e.Type { //nolint:exhaustive
 			case engine.ResourcePreEvent:
 				if payload, ok := e.Payload().(engine.ResourcePreEventPayload); ok {
-					step := payload.Metadata
-					preOps[step.URN] = step.Op
+					diff := diffs.Pre(payload.Metadata)
 					if r := resourceJSONFromEvent(payload, opts.ShowSameResources); r != nil {
-						if showDiff(step) && !diffWaitsForOutputs(step.Op) {
-							r.Diff = diffJSONFromStep(step, false, opts.ShowSecrets)
-						}
+						r.Diff = diff
 						resources = append(resources, *r)
 					}
 				}
 			case engine.ResourceOutputsEvent:
 				if payload, ok := e.Payload().(engine.ResourceOutputsEventPayload); ok {
-					step := payload.Metadata
-					refresh := preOps[step.URN] == deploy.OpRefresh
-					if showDiff(step) && diffReadyAtOutputs(step.Op, refresh) {
+					if diff := diffs.Outputs(payload.Metadata); diff != nil {
 						for i, r := range slices.Backward(resources) {
-							if r.URN == string(step.URN) {
-								resources[i].Diff = diffJSONFromStep(step, refresh, opts.ShowSecrets)
+							if r.URN == string(payload.Metadata.URN) {
+								resources[i].Diff = diff
 								break
 							}
 						}
+					}
+				}
+			case engine.DiagEvent:
+				if payload, ok := e.Payload().(engine.DiagEventPayload); ok {
+					if d := diagnosticJSONFromEvent(payload); d != nil {
+						diagnostics = append(diagnostics, *d)
 					}
 				}
 			case engine.SummaryEvent:
 				if payload, ok := e.Payload().(engine.SummaryEventPayload); ok {
 					s := summaryJSONFromEvent(payload)
 					s.Resources = resources
+					if s.Result != apitype.OperationResultSucceeded {
+						s.Diagnostics = diagnostics
+					}
 					if err := writeSummaryJSON(stdout, s); err != nil {
 						fmt.Fprintf(stderr, "warning: failed to write summary JSON: %v\n", err)
 					}

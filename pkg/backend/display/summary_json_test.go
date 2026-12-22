@@ -27,6 +27,8 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
 	"github.com/stretchr/testify/assert"
@@ -250,6 +252,54 @@ func TestTapSummaryJSON_OmitsResourcesFieldWhenEmpty(t *testing.T) {
 	assert.NotContains(t, buf.String(), `"resources"`)
 }
 
+func TestTapSummaryJSON_Diagnostics(t *testing.T) {
+	t.Parallel()
+
+	urn := resource.NewURN("dev", "myapp", "", "aws:s3/bucket:Bucket", "mybucket")
+	events := []engine.DiagEventPayload{
+		{
+			URN:      urn,
+			Prefix:   colors.SpecError + "error: " + colors.Reset,
+			Message:  colors.SpecNote + "creation failed: <quota>" + colors.Reset + "\n",
+			Severity: diag.Error,
+		},
+		{Message: "Traceback\n", Severity: diag.Infoerr},
+		{Message: "transient", Severity: diag.Error, Ephemeral: true},
+		{Message: "deprecated", Severity: diag.Warning},
+		{Message: "hello", Severity: diag.Info},
+		{Message: "noise", Severity: diag.Debug},
+	}
+	diagnostics := `,"diagnostics":[` +
+		`{"severity":"error","urn":"` + string(urn) + `","message":"creation failed: <quota>"},` +
+		`{"severity":"info#err","message":"Traceback"}]`
+
+	tests := []struct {
+		result apitype.OperationResult
+		want   string
+	}{
+		{apitype.OperationResultFailed, `{"result":"failed","duration":1` + diagnostics + "}\n"},
+		{apitype.OperationResultCanceled, `{"result":"canceled","duration":1` + diagnostics + "}\n"},
+		{apitype.OperationResultSucceeded, `{"result":"succeeded","duration":1}` + "\n"},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.result), func(t *testing.T) {
+			t.Parallel()
+
+			in := make(chan engine.Event, len(events)+1)
+			for _, e := range events {
+				in <- engine.NewEvent(e)
+			}
+			in <- engine.NewEvent(engine.SummaryEventPayload{Result: tt.result, Duration: 1})
+			close(in)
+
+			var buf bytes.Buffer
+			for range tapSummaryJSON(in, Options{Stdout: &buf}) {
+			}
+			assert.Equal(t, tt.want, buf.String())
+		})
+	}
+}
+
 func TestDiffJSONFromStep(t *testing.T) {
 	t.Parallel()
 
@@ -363,6 +413,11 @@ func TestDiffJSONFromStep(t *testing.T) {
 			name: "delete removes every input",
 			step: engine.StepEventMetadata{Op: deploy.OpDelete, Old: state(private, property.Map{})},
 			want: map[string]PropertyDiffJSON{"acl": {Kind: "delete", Old: "private"}},
+		},
+		{
+			name: "step without states has no diff",
+			step: engine.StepEventMetadata{Op: deploy.OpUpdate},
+			want: nil,
 		},
 		{
 			name: "same never has a diff",

@@ -50,12 +50,16 @@ type Options struct {
 	Logtostderr bool
 	// Enable more precise (and expensive) memory allocation profiles by setting runtime.MemProfileRate
 	Memprofilerate int
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// property path under `values` where the provider block is written
 	Path string
 	// Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
 	Profiling string
+	// GCP project ID (e.g. my-project) to set GOOGLE_PROJECT to with --export-env-vars; defaults to the project number, which some Google APIs reject
+	ProjectId string
 	// the description for the change request created by --draft
 	Reason string
 	// optional GCP service account to impersonate
@@ -157,6 +161,13 @@ func Memprofilerate(v int) Option {
 	}
 }
 
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
+	}
+}
+
 // OtelTraces returns an Option that sets OtelTraces.
 func OtelTraces(v string) Option {
 	return func(o *Options) {
@@ -175,6 +186,13 @@ func Path(v string) Option {
 func Profiling(v string) Option {
 	return func(o *Options) {
 		o.Profiling = v
+	}
+}
+
+// ProjectId returns an Option that sets ProjectId.
+func ProjectId(v string) Option {
+	return func(o *Options) {
+		o.ProjectId = v
 	}
 }
 

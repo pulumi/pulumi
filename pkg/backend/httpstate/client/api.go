@@ -115,18 +115,17 @@ func SetUserAgentAIAgent(agent string) {
 }
 
 func sanitizeUserAgentToken(s string) string {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return ""
-	}
-	replacer := strings.NewReplacer(
-		" ", "-",
-		"\t", "-",
-		"(", "",
-		")", "",
-		";", "",
-	)
-	return replacer.Replace(s)
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == ' ' || r == '\t':
+			return '-'
+		case r == '(' || r == ')' || r == ';':
+			return -1
+		case r < '!' || r > '~':
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(s))
 }
 
 func UserAgent() string {

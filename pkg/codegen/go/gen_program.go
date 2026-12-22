@@ -87,6 +87,8 @@ type generator struct {
 	// inPlainObjectField indicates that the generator is producing a value for a plain (non-input)
 	// struct field, so the object literal should be emitted as a value rather than a pointer.
 	inPlainObjectField bool
+	// isPlainObjectPtr indicates that the plain field is an optional object, which the Go SDK types as a pointer.
+	isPlainObjectPtr bool
 	// inPlainInvokeArgs indicates that the generator is producing the arguments for a plain
 	// (non-output-versioned) invoke, which uses the plain argument structs rather than the
 	// paired ...Args input shapes.
@@ -413,7 +415,7 @@ func (g *generator) genComponentDefinition(w io.Writer, componentName string, co
 	g.Indented(func() {
 		g.Fgenf(w, "%svar componentResource %s\n", g.Indent, componentTypeName)
 		token := "components:index:" + componentTypeName
-		g.Fgenf(w, "%serr := ctx.RegisterComponentResource(\"%s\", ", g.Indent, token)
+		g.Fgenf(w, "%serr := ctx.RegisterComponentResource(%q, ", g.Indent, token)
 		g.Fgenf(w, "name, &componentResource, opts...)\n")
 		g.Fgenf(w, "%sif err != nil {\n", g.Indent)
 		g.Indented(func() {
@@ -487,7 +489,7 @@ func (g *generator) genComponentDefinition(w io.Writer, componentName string, co
 			g.Fgenf(w, "err = %sctx.RegisterResourceOutputs(&componentResource, pulumi.Map{\n", g.Indent)
 			g.Indented(func() {
 				for i, output := range outputs {
-					g.Fgenf(w, "%s\"%s\": %.3v,\n", g.Indent, output.LogicalName(), values[i])
+					g.Fgenf(w, "%s%q: %.3v,\n", g.Indent, output.LogicalName(), values[i])
 				}
 			})
 			g.Fgenf(w, "%s})\n", g.Indent)
@@ -501,7 +503,7 @@ func (g *generator) genComponentDefinition(w io.Writer, componentName string, co
 			for i, output := range outputs {
 				// The field is declared as pulumi.AnyOutput, so the concrete output type the expression
 				// produces has to be converted rather than assigned.
-				g.Fgenf(w, "%scomponentResource.%s = pulumi.Any(%.3v)\n", g.Indent, Title(output.Name()), values[i])
+				g.Fgenf(w, "%scomponentResource.%s = pulumi.Any(%.3v)\n", g.Indent, Title(output.LogicalName()), values[i])
 			}
 		}
 		g.Fgenf(w, "%sreturn &componentResource, nil\n", g.Indent)
@@ -1681,12 +1683,16 @@ func (g *generator) genResource(w io.Writer, r *pcl.Resource) {
 					for _, prop := range r.Schema.InputProperties {
 						if prop.Name == attr.Name && prop.Plain {
 							g.inPlainObjectField = true
+							if opt, ok := prop.Type.(*schema.OptionalType); ok {
+								_, g.isPlainObjectPtr = opt.ElementType.(*schema.ObjectType)
+							}
 							break
 						}
 					}
 				}
 				g.Fgenf(w, "%s: %.v,\n", structFieldName(attr.Name), attr.Value)
 				g.inPlainObjectField = false
+				g.isPlainObjectPtr = false
 			}
 			g.Fprint(w, "}")
 		} else {
@@ -1719,10 +1725,7 @@ func (g *generator) genResource(w io.Writer, r *pcl.Resource) {
 		// to detect and removed unused k,v variables
 		var buf bytes.Buffer
 		g.importer.Import("fmt", "fmt")
-		resourceName := fmt.Sprintf(`fmt.Sprintf("%s-%%v", key0)`, resName)
-		if g.isComponent {
-			resourceName = fmt.Sprintf(`fmt.Sprintf("%%s-%s-%%v", name, key0)`, resName)
-		}
+		resourceName := g.resourceNameExpression(resName, true)
 		instantiate("__res", resourceName, resourceName, &buf)
 		instantiation := buf.String()
 		isValUsed := strings.Contains(instantiation, "val0")
@@ -1746,10 +1749,7 @@ func (g *generator) genResource(w io.Writer, r *pcl.Resource) {
 		g.Fgenf(w, "%[1]s = append(%[1]s, __res)\n", resNameVar)
 		g.Fgenf(w, "}\n")
 	} else {
-		resourceName := fmt.Sprintf("%q", resName)
-		if g.isComponent {
-			resourceName = fmt.Sprintf(`fmt.Sprintf("%%s-%s", name)`, resName)
-		}
+		resourceName := g.resourceNameExpression(resName, false)
 		instantiate(resNameVar, r.Name(), resourceName, w)
 	}
 }
@@ -1856,10 +1856,7 @@ func (g *generator) genReadResource(w io.Writer, r *pcl.ReadResource) {
 		g.Fgenf(w, "var %s []*%s.%s\n", resNameVar, modOrAlias, typ)
 		var buf bytes.Buffer
 		g.importer.Import("fmt", "fmt")
-		resourceName := fmt.Sprintf(`fmt.Sprintf("%s-%%v", key0)`, resName)
-		if g.isComponent {
-			resourceName = fmt.Sprintf(`fmt.Sprintf("%%s-%s-%%v", name, key0)`, resName)
-		}
+		resourceName := g.resourceNameExpression(resName, true)
 		instantiate("__res", resourceName, &buf)
 		instantiation := buf.String()
 		isValUsed := strings.Contains(instantiation, "val0")
@@ -1882,10 +1879,7 @@ func (g *generator) genReadResource(w io.Writer, r *pcl.ReadResource) {
 		g.Fgenf(w, "%[1]s = append(%[1]s, __res)\n", resNameVar)
 		g.Fgenf(w, "}\n")
 	} else {
-		resourceName := fmt.Sprintf("%q", resName)
-		if g.isComponent {
-			resourceName = fmt.Sprintf(`fmt.Sprintf("%%s-%s", name)`, resName)
-		}
+		resourceName := g.resourceNameExpression(resName, false)
 		instantiate(resNameVar, resourceName, w)
 	}
 }
@@ -1993,6 +1987,23 @@ func isDeferredOutputCast(expr model.Expression) bool {
 	return false
 }
 
+// resourceNameExpression returns the Go expression for the name of a resource. A resource in a component is prefixed
+// with the name of the component, and a ranged resource is suffixed with the key of the current iteration.
+func (g *generator) resourceNameExpression(logicalName string, ranged bool) string {
+	if !g.isComponent && !ranged {
+		return strconv.Quote(logicalName)
+	}
+
+	format, args := strings.ReplaceAll(logicalName, "%", "%%"), ""
+	if g.isComponent {
+		format, args = "%s-"+format, ", name"
+	}
+	if ranged {
+		format, args = format+"-%v", args+", key0"
+	}
+	return fmt.Sprintf("fmt.Sprintf(%q%s)", format, args)
+}
+
 func (g *generator) genComponent(w io.Writer, r *pcl.Component) {
 	// A component declared without a source has no type to construct; register the SDK's base component state
 	// against the type token that names it.
@@ -2014,10 +2025,7 @@ func (g *generator) genComponent(w io.Writer, r *pcl.Component) {
 		if g.isErrAssigned {
 			assignment = "="
 		}
-		resourceName := fmt.Sprintf("%q", r.LogicalName())
-		if g.isComponent {
-			resourceName = fmt.Sprintf(`fmt.Sprintf("%%s-%s", name)`, r.LogicalName())
-		}
+		resourceName := g.resourceNameExpression(r.LogicalName(), false)
 		register, props := "RegisterComponentResource", ""
 		if len(inputs) > 0 {
 			register = "RegisterComponentResourceV2"
@@ -2098,7 +2106,7 @@ func (g *generator) genComponent(w io.Writer, r *pcl.Component) {
 			typeParameter := deferredOutputTypeParameter(output.Expr.Type())
 			g.Fgenf(w, "%s", g.Indent)
 			g.Fgenf(w, "%s, resolve%s := pulumi.DeferredOutput[%s](ctx)\n",
-				output.Name,
+				g.nodeName(output.Name),
 				Title(output.Name),
 				typeParameter)
 		}
@@ -2108,7 +2116,7 @@ func (g *generator) genComponent(w io.Writer, r *pcl.Component) {
 	configTypes := map[string]model.Type{}
 	for _, input := range componentInputs {
 		for _, config := range configVariables {
-			if config.Name() == input.Name {
+			if config.LogicalName() == input.Name {
 				configTypes[input.Name] = config.Type()
 				destType := model.NewOutputType(config.Type())
 				expr := input.Value
@@ -2121,7 +2129,7 @@ func (g *generator) genComponent(w io.Writer, r *pcl.Component) {
 		}
 	}
 
-	componentName := r.DeclarationName()
+	componentName := Title(r.DeclarationName())
 
 	instantiate := func(varName, blockName, resourceName string, w io.Writer) {
 		if g.scopeTraversalRoots.Contains(blockName) || strings.HasPrefix(varName, "__") {
@@ -2172,10 +2180,7 @@ func (g *generator) genComponent(w io.Writer, r *pcl.Component) {
 		// ahead of range statement declaration generate the resource instantiation
 		// to detect and removed unused k,v variables
 		var buf bytes.Buffer
-		resourceName := fmt.Sprintf(`fmt.Sprintf("%s-%%v", key0)`, resName)
-		if g.isComponent {
-			resourceName = fmt.Sprintf(`fmt.Sprintf("%%s-%s-%%v", name, key0)`, resName)
-		}
+		resourceName := g.resourceNameExpression(resName, true)
 		declareDeferredOutputVariables()
 		instantiate("__res", resourceName, resourceName, &buf)
 		instantiation := buf.String()
@@ -2200,10 +2205,7 @@ func (g *generator) genComponent(w io.Writer, r *pcl.Component) {
 		g.Fgenf(w, "%[1]s = append(%[1]s, __res)\n", resNameVar)
 		g.Fgenf(w, "}\n")
 	} else {
-		resourceName := fmt.Sprintf("%q", resName)
-		if g.isComponent {
-			resourceName = fmt.Sprintf(`fmt.Sprintf("%%s-%s", name)`, resName)
-		}
+		resourceName := g.resourceNameExpression(resName, false)
 		declareDeferredOutputVariables()
 		instantiate(resNameVar, r.Name(), resourceName, w)
 	}
@@ -2330,14 +2332,22 @@ func (g *generator) genTempsMultiReturn(w io.Writer, temps []any, zeroValueType 
 			g.isErrAssigned = true
 		case *splatTemp:
 			argTyp := g.argumentTypeName(t.Value.Each.Type(), false)
+			// A splat that gives no elements is an empty list, not null, so do not start from a nil slice.
 			if optionalPrimitive(t.Value.Each.Type()) {
-				g.Fgenf(w, "var %s %s\n", t.Name, g.argumentTypeName(model.NewListType(t.Value.Each.Type()), false))
+				g.Fgenf(w, "%s := %s{}\n", t.Name, g.argumentTypeName(model.NewListType(t.Value.Each.Type()), false))
 			} else if strings.Contains(argTyp, ".") {
-				g.Fgenf(w, "var %s %sArray\n", t.Name, argTyp)
+				g.Fgenf(w, "%s := %sArray{}\n", t.Name, argTyp)
 			} else {
-				g.Fgenf(w, "var %s []%s\n", t.Name, argTyp)
+				g.Fgenf(w, "%s := []%s{}\n", t.Name, argTyp)
 			}
-			g.Fgenf(w, "for _, val0 := range %.v {\n", t.Value.Source)
+			switch {
+			case !t.Value.SourceIsValue():
+				g.Fgenf(w, "for _, val0 := range %.v {\n", t.Value.Source)
+			case model.IsOptionalType(t.Value.Source.Type()):
+				g.Fgenf(w, "if val0 := %.v; val0 != nil {\n", t.Value.Source)
+			default:
+				g.Fgenf(w, "{\nval0 := %.v\n", t.Value.Source)
+			}
 			g.Fgenf(w, "%s = append(%s, %.v)\n", t.Name, t.Name, t.Value.Each)
 			g.Fgenf(w, "}\n")
 		case *forTemp:
@@ -2490,9 +2500,9 @@ func (g *generator) genConfigVariable(w io.Writer, v *pcl.ConfigVariable) {
 		if useObjectConfig {
 			goType := g.argumentTypeName(configType, false)
 			g.Fgenf(w, "var %s %s\n", name, goType)
-			g.Fgenf(w, "cfg.%s%s(\"%s\", &%s)\n", getOrRequire, getType, v.LogicalName(), name)
+			g.Fgenf(w, "cfg.%s%s(%q, &%s)\n", getOrRequire, getType, v.LogicalName(), name)
 		} else {
-			g.Fgenf(w, "%s := cfg.%s%s(\"%s\")\n", name, getOrRequire, getType, v.LogicalName())
+			g.Fgenf(w, "%s := cfg.%s%s(%q)\n", name, getOrRequire, getType, v.LogicalName())
 		}
 	} else {
 		expr, temps := g.lowerExpression(v.DefaultValue, v.DefaultValue.Type())
@@ -2518,15 +2528,15 @@ func (g *generator) genConfigVariable(w io.Writer, v *pcl.ConfigVariable) {
 		}
 		switch configType {
 		case model.StringType:
-			g.Fgenf(w, "if param := cfg.Get(\"%s\"); param != \"\"{\n", v.LogicalName())
+			g.Fgenf(w, "if param := cfg.Get(%q); param != \"\"{\n", v.LogicalName())
 		case model.NumberType:
-			g.Fgenf(w, "if param := cfg.GetFloat64(\"%s\"); param != 0 {\n", v.LogicalName())
+			g.Fgenf(w, "if param := cfg.GetFloat64(%q); param != 0 {\n", v.LogicalName())
 		case model.IntType:
-			g.Fgenf(w, "if param := cfg.GetInt(\"%s\"); param != 0 {\n", v.LogicalName())
+			g.Fgenf(w, "if param := cfg.GetInt(%q); param != 0 {\n", v.LogicalName())
 		case model.BoolType:
-			g.Fgenf(w, "if param := cfg.GetBool(\"%s\"); param {\n", v.LogicalName())
+			g.Fgenf(w, "if param := cfg.GetBool(%q); param {\n", v.LogicalName())
 		default:
-			g.Fgenf(w, "if param := cfg.GetObject(\"%s\"); param != nil {\n", v.LogicalName())
+			g.Fgenf(w, "if param := cfg.GetObject(%q); param != nil {\n", v.LogicalName())
 		}
 		g.Fgenf(w, "%s = param\n", name)
 		g.Fgen(w, "}\n")

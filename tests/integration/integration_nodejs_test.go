@@ -15,10 +15,14 @@
 package ints
 
 import (
+	"archive/tar"
 	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -557,34 +561,6 @@ func TestConfigBasicNodeJS(t *testing.T) {
 			{Key: "a.b[1].c", Value: "false", Path: true},
 			{Key: "tokens[0]", Value: "shh", Path: true, Secret: true},
 			{Key: "foo.bar", Value: "don't tell", Path: true, Secret: true},
-		},
-	})
-}
-
-// Tests configuration error from the perspective of a Pulumi program.
-//
-//nolint:paralleltest // ProgramTest calls t.Parallel()
-func TestConfigMissingJS(t *testing.T) {
-	integration.ProgramTest(t, &integration.ProgramTestOptions{
-		Dir:           filepath.Join("config_missing", "nodejs"),
-		Dependencies:  []string{"@pulumi/pulumi"},
-		Quick:         true,
-		ExpectFailure: true,
-		ExtraRuntimeValidation: func(t *testing.T, stackInfo integration.RuntimeValidationStackInfo) {
-			assert.NotEmpty(t, stackInfo.Events)
-			text1 := "Missing required configuration variable 'config_missing_js:notFound'"
-			text2 := "\tplease set a value using the command `pulumi config set --secret config_missing_js:notFound <value>`"
-			var found1, found2 bool
-			for _, event := range stackInfo.Events {
-				if event.DiagnosticEvent != nil && strings.Contains(event.DiagnosticEvent.Message, text1) {
-					found1 = true
-				}
-				if event.DiagnosticEvent != nil && strings.Contains(event.DiagnosticEvent.Message, text2) {
-					found2 = true
-				}
-			}
-			assert.True(t, found1, "expected error %q", text1)
-			assert.True(t, found2, "expected error %q", text2)
 		},
 	})
 }
@@ -2377,6 +2353,95 @@ func TestNodeOOM(t *testing.T) {
 			assert.Contains(t, stderr.String(), "Detected a possible out of memory error")
 		},
 	})
+}
+
+func TestNodeJSProviderPluginChecksums(t *testing.T) {
+	t.Parallel()
+
+	binaryPath := testutil.TestProvider(t)
+	binary, err := os.ReadFile(binaryPath)
+	require.NoError(t, err)
+	var archive bytes.Buffer
+	compressed := gzip.NewWriter(&archive)
+	tarball := tar.NewWriter(compressed)
+	require.NoError(t, tarball.WriteHeader(&tar.Header{
+		Name: filepath.Base(binaryPath),
+		Mode: 0o755,
+		Size: int64(len(binary)),
+	}))
+	_, err = tarball.Write(binary)
+	require.NoError(t, err)
+	require.NoError(t, tarball.Close())
+	require.NoError(t, compressed.Close())
+
+	const version = "0.0.1"
+	platform := runtime.GOOS + "-" + runtime.GOARCH
+	coreSDK, err := filepath.Abs(filepath.Join("..", "..", "sdk", "nodejs", "bin"))
+	require.NoError(t, err)
+	asset := "/pulumi-resource-testprovider-v" + version + "-" + platform + ".tar.gz"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != asset {
+			http.NotFound(w, r)
+			return
+		}
+		http.ServeContent(w, r, asset, time.Time{}, bytes.NewReader(archive.Bytes()))
+	}))
+	t.Cleanup(server.Close)
+
+	for _, tt := range []struct {
+		name     string
+		digest   [sha256.Size]byte
+		wantFail bool
+	}{
+		{name: "matching archive", digest: sha256.Sum256(archive.Bytes())},
+		{name: "mismatched archive", digest: sha256.Sum256([]byte("different archive")), wantFail: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			e := ptesting.NewEnvironment(t)
+			t.Cleanup(e.DeleteIfNotFailed)
+			e.SetBackend(e.LocalURL())
+			e.SetEnvVars(
+				"PULUMI_IGNORE_AMBIENT_PLUGINS=true",
+				"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false",
+				"PULUMI_LANGUAGE_NODEJS_RUN_PATH="+filepath.ToSlash(filepath.Join(coreSDK, "cmd", "run")),
+			)
+			e.WriteTestFile("Pulumi.yaml", "name: plugin-checksums\nruntime: nodejs\n")
+			e.WriteTestFile("package.json", `{"private":true}`)
+			e.WriteTestFile("index.js", fmt.Sprintf(`
+const pulumi = require(%q);
+new pulumi.CustomResource("testprovider:index:Random", "example", { length: 5 });
+`, filepath.ToSlash(coreSDK)))
+			schemaJSON, err := json.Marshal(schema.PackageSpec{
+				Name: "testprovider", Version: version, PluginDownloadURL: server.URL,
+			})
+			require.NoError(t, err)
+			e.WriteTestFile("schema.json", string(schemaJSON))
+			e.WriteTestFile("checksums.json", fmt.Sprintf(
+				`{%q:"sha256:%x"}`, platform, tt.digest))
+			_, _ = e.RunCommand("pulumi", "package", "gen-sdk", "schema.json", "--language", "nodejs",
+				"--plugin-checksums", "checksums.json")
+
+			metadata, err := os.ReadFile(filepath.Join(e.CWD, "sdk", "nodejs", "package.json"))
+			require.NoError(t, err)
+			// Simulate an installed SDK so the language host discovers its plugin metadata.
+			e.WriteTestFile("node_modules/@pulumi/testprovider/package.json", string(metadata))
+
+			executable := filepath.Join(e.HomePath, "plugins", "resource-testprovider-v"+version, filepath.Base(binaryPath))
+			if tt.wantFail {
+				_, stderr := e.RunCommandExpectError("pulumi", "install", "--no-dependencies")
+				assert.Contains(t, stderr, "invalid checksum, expected")
+
+				_, _ = e.RunCommand("pulumi", "stack", "init", "dev")
+				stdout, stderr := e.RunCommandExpectError("pulumi", "preview", "--skip-plugin-pre-install")
+				assert.Contains(t, stdout+stderr, "invalid checksum, expected")
+				require.NoFileExists(t, executable)
+				return
+			}
+			_, _ = e.RunCommand("pulumi", "install", "--no-dependencies")
+			require.FileExists(t, executable)
+		})
+	}
 }
 
 // Test a parameterized provider with nodejs.

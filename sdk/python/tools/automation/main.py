@@ -139,6 +139,8 @@ def _generate_commands(
     arguments_spec = structure.get("arguments") if structure.get("type") == "command" else None
     vararg: Optional[ast.arg] = None
     positional_names: set = set()
+    visible_flags = [f for f in all_flags.values() if not f.get("omit")]
+    flag_names = {_snake_case(str(f.get("name", ""))) for f in visible_flags}
 
     if arguments_spec:
         arg_list = arguments_spec.get("arguments", [])
@@ -147,6 +149,8 @@ def _generate_commands(
 
         for i, arg in enumerate(arg_list):
             arg_name = _snake_case(arg.get("name", f"arg{i}"))
+            if arg_name in flag_names:
+                arg_name += "_arg"
             if arg_name in _RESERVED_KWARG_NAMES:
                 raise ValueError(
                     f"Positional argument {arg.get('name')!r} in command {command!r} "
@@ -181,7 +185,6 @@ def _generate_commands(
             positional_names.add(arg_name)
 
     # Build keyword-only parameters from the visible flags.
-    visible_flags = [f for f in all_flags.values() if not f.get("omit")]
     kwonlyargs: List[ast.arg] = []
     kw_defaults: List[Optional[ast.expr]] = []
     flag_doc_lines: List[str] = []

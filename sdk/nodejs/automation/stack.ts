@@ -38,6 +38,7 @@ import * as eventsrpc from "../proto/events_grpc_pb";
 import * as events from "../proto/events_pb";
 import * as langrpc from "../proto/language_grpc_pb";
 import { grpcChannelOptions } from "../runtime";
+import { processRunToken, runTokenServerInterceptors } from "../runtime/grpcAuth";
 
 /**
  * {@link Stack} is an isolated, independently configurable instance of a Pulumi
@@ -141,6 +142,7 @@ export class Stack {
         if (semver.gt(ver, "3.205.0")) {
             const eventsServer = new grpc.Server({
                 ...grpcChannelOptions,
+                interceptors: automationServerInterceptors(),
             });
             const eventsService = new EventsServer(onEvent);
             eventsServer.addService(eventsrpc.EventsService, eventsService);
@@ -284,6 +286,7 @@ Event: ${line}\n${e.toString()}`);
             kind = execKind.inline;
             const server = new grpc.Server({
                 ...grpcChannelOptions,
+                interceptors: automationServerInterceptors(),
             });
             const languageServer = new LanguageServer(program);
             server.addService(langrpc.LanguageRuntimeService, languageServer);
@@ -320,7 +323,7 @@ Event: ${line}\n${e.toString()}`);
 
         let upResult: CommandResult;
         try {
-            upResult = await this.runPulumiCmd(args, opts?.onOutput, opts?.onError, opts?.signal);
+            upResult = await this.runPulumiCmd(args, opts?.onOutput, opts?.onError, opts?.signal, this.remoteUrlArgs());
         } catch (e) {
             didError = true;
             throw e;
@@ -438,6 +441,7 @@ Event: ${line}\n${e.toString()}`);
             kind = execKind.inline;
             const server = new grpc.Server({
                 ...grpcChannelOptions,
+                interceptors: automationServerInterceptors(),
             });
             const languageServer = new LanguageServer(program);
             server.addService(langrpc.LanguageRuntimeService, languageServer);
@@ -478,7 +482,13 @@ Event: ${line}\n${e.toString()}`);
 
         let previewResult: CommandResult;
         try {
-            previewResult = await this.runPulumiCmd(args, opts?.onOutput, opts?.onError, opts?.signal);
+            previewResult = await this.runPulumiCmd(
+                args,
+                opts?.onOutput,
+                opts?.onError,
+                opts?.signal,
+                this.remoteUrlArgs(),
+            );
         } catch (e) {
             didError = true;
             throw e;
@@ -597,6 +607,7 @@ Event: ${line}\n${e.toString()}`);
             kind = execKind.inline;
             const server = new grpc.Server({
                 ...grpcChannelOptions,
+                interceptors: automationServerInterceptors(),
             });
             const languageServer = new LanguageServer(this.workspace.program);
             server.addService(langrpc.LanguageRuntimeService, languageServer);
@@ -619,7 +630,13 @@ Event: ${line}\n${e.toString()}`);
 
         let refResult: CommandResult;
         try {
-            refResult = await this.runPulumiCmd(args, opts?.onOutput, opts?.onError, opts?.signal);
+            refResult = await this.runPulumiCmd(
+                args,
+                opts?.onOutput,
+                opts?.onError,
+                opts?.signal,
+                this.remoteUrlArgs(),
+            );
         } catch (e) {
             didError = true;
             throw e;
@@ -702,6 +719,7 @@ Event: ${line}\n${e.toString()}`);
             kind = execKind.inline;
             const server = new grpc.Server({
                 ...grpcChannelOptions,
+                interceptors: automationServerInterceptors(),
             });
             const languageServer = new LanguageServer(this.workspace.program);
             server.addService(langrpc.LanguageRuntimeService, languageServer);
@@ -741,7 +759,13 @@ Event: ${line}\n${e.toString()}`);
 
         let previewResult: CommandResult;
         try {
-            previewResult = await this.runPulumiCmd(args, opts?.onOutput, opts?.onError, opts?.signal);
+            previewResult = await this.runPulumiCmd(
+                args,
+                opts?.onOutput,
+                opts?.onError,
+                opts?.signal,
+                this.remoteUrlArgs(),
+            );
         } catch (e) {
             didError = true;
             throw e;
@@ -855,6 +879,7 @@ Event: ${line}\n${e.toString()}`);
             kind = execKind.inline;
             const server = new grpc.Server({
                 ...grpcChannelOptions,
+                interceptors: automationServerInterceptors(),
             });
             const languageServer = new LanguageServer(this.workspace.program);
             server.addService(langrpc.LanguageRuntimeService, languageServer);
@@ -877,7 +902,13 @@ Event: ${line}\n${e.toString()}`);
 
         let desResult: CommandResult;
         try {
-            desResult = await this.runPulumiCmd(args, opts?.onOutput, opts?.onError, opts?.signal);
+            desResult = await this.runPulumiCmd(
+                args,
+                opts?.onOutput,
+                opts?.onError,
+                opts?.signal,
+                this.remoteUrlArgs(),
+            );
         } catch (e) {
             didError = true;
             throw e;
@@ -972,6 +1003,7 @@ Event: ${line}\n${e.toString()}`);
             kind = execKind.inline;
             const server = new grpc.Server({
                 ...grpcChannelOptions,
+                interceptors: automationServerInterceptors(),
             });
             const languageServer = new LanguageServer(this.workspace.program);
             server.addService(langrpc.LanguageRuntimeService, languageServer);
@@ -1011,7 +1043,13 @@ Event: ${line}\n${e.toString()}`);
 
         let previewResult: CommandResult;
         try {
-            previewResult = await this.runPulumiCmd(args, opts?.onOutput, opts?.onError, opts?.signal);
+            previewResult = await this.runPulumiCmd(
+                args,
+                opts?.onOutput,
+                opts?.onError,
+                opts?.signal,
+                this.remoteUrlArgs(),
+            );
         } catch (e) {
             didError = true;
             throw e;
@@ -1037,12 +1075,14 @@ Event: ${line}\n${e.toString()}`);
      * Rename an existing stack
      */
     async rename(options: RenameOptions): Promise<RenameResult> {
-        const args = ["stack", "rename", options.stackName];
+        const args = ["stack", "rename"];
         args.push(...this.remoteArgs());
 
         applyGlobalOpts(options, args);
 
-        const renameResult = await this.runPulumiCmd(args, options?.onOutput, options?.onError, options?.signal);
+        const renameResult = await this.runPulumiCmd(args, options.onOutput, options.onError, options.signal, [
+            options.stackName,
+        ]);
 
         if (this.isRemote && options?.showSecrets) {
             throw new Error("can't enable `showSecrets` for remote workspaces");
@@ -1114,19 +1154,15 @@ Event: ${line}\n${e.toString()}`);
             if (options.converter) {
                 // if the user specifies a converter, pass it to `--from <converter>` argument of import
                 args.push("--from", options.converter);
-                if (options.converterArgs) {
-                    // pass any additional arguments to the converter
-                    // for example using {
-                    //   converter: "terraform"
-                    //   converterArgs: "./tfstate.json"
-                    // }
-                    // would be equivalent to `pulumi import --from terraform ./tfstate.json`
-                    args.push("--");
-                    args.push(...options.converterArgs);
-                }
             }
 
-            importResult = await this.runPulumiCmd(args, options.onOutput);
+            importResult = await this.runPulumiCmd(
+                args,
+                options.onOutput,
+                undefined,
+                undefined,
+                options.converter ? options.converterArgs : undefined,
+            );
 
             const summary = await this.info(!this.isRemote && options.showSecrets);
 
@@ -1455,6 +1491,7 @@ Event: ${line}\n${e.toString()}`);
         onOutput?: (out: string) => void,
         onError?: (err: string) => void,
         signal?: AbortSignal,
+        positionals?: string[],
     ): Promise<CommandResult> {
         let envs: { [key: string]: string } = {
             PULUMI_DEBUG_COMMANDS: "true",
@@ -1469,6 +1506,9 @@ Event: ${line}\n${e.toString()}`);
         envs = { ...envs, ...this.workspace.envVars };
         const additionalArgs = await this.workspace.serializeArgsForOp(this.name);
         args = [...args, "--stack", this.name, ...additionalArgs];
+        if (positionals !== undefined) {
+            args.push("--", ...positionals);
+        }
         const result = await this.workspace.pulumiCommand.run(
             args,
             this.workspace.workDir,
@@ -1486,6 +1526,12 @@ Event: ${line}\n${e.toString()}`);
         return ws instanceof LocalWorkspace ? ws.isRemote : false;
     }
 
+    private remoteUrlArgs(): string[] | undefined {
+        const ws = this.workspace;
+        const url = ws instanceof LocalWorkspace ? ws.remoteUrl() : undefined;
+        return url ? [url] : undefined;
+    }
+
     private remoteArgs(): string[] {
         const ws = this.workspace;
         return ws instanceof LocalWorkspace ? ws.remoteArgs() : [];
@@ -1495,6 +1541,14 @@ Event: ${line}\n${e.toString()}`);
 interface ReadlineResult {
     tail: TailFile;
     rl: readline.Interface;
+}
+
+/**
+ * The CLIs this process starts and the inline programs it runs pick up the process run token from the environment.
+ */
+function automationServerInterceptors(): grpc.ServerInterceptor[] {
+    processRunToken();
+    return runTokenServerInterceptors();
 }
 
 function applyGlobalOpts(opts: GlobalOpts, args: string[]) {

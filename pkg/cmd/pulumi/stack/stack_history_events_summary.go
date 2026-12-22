@@ -72,9 +72,11 @@ func summaryResourceFor(m apitype.StepEventMetadata) summaryResource {
 
 // buildUpdateSummary reduces an engine event stream to an updateSummary,
 // mirroring the live summary tap (display.tapSummaryJSON): one resource entry
-// per attempted operation, unchanged (`same`) resources omitted.
-func buildUpdateSummary(events iter.Seq2[apitype.EngineEvent, error]) (*updateSummary, error) {
+// per attempted operation, unchanged (`same`) resources omitted. With diff,
+// entries carry the property diffs the live summary has under `--diff`.
+func buildUpdateSummary(events iter.Seq2[apitype.EngineEvent, error], diff bool) (*updateSummary, error) {
 	s := &updateSummary{}
+	diffs := display.NewStepDiffs(display.Options{Type: display.DisplayDiff})
 
 	var startTs, endTs int
 	var summaryEvent *apitype.SummaryEvent
@@ -110,7 +112,21 @@ func buildUpdateSummary(events iter.Seq2[apitype.EngineEvent, error]) (*updateSu
 			summaryEvent = ev.SummaryEvent
 		case ev.ResourcePreEvent != nil:
 			if m := ev.ResourcePreEvent.Metadata; m.Op != apitype.OpSame {
-				s.Resources = append(s.Resources, summaryResourceFor(m))
+				r := summaryResourceFor(m)
+				if diff {
+					r.Diff = diffs.Pre(display.ConvertJSONStepEventMetadata(m))
+				}
+				s.Resources = append(s.Resources, r)
+			}
+		case ev.ResOutputsEvent != nil && diff:
+			m := ev.ResOutputsEvent.Metadata
+			if d := diffs.Outputs(display.ConvertJSONStepEventMetadata(m)); d != nil {
+				for i, r := range slices.Backward(s.Resources) {
+					if r.URN == m.URN {
+						s.Resources[i].Diff = d
+						break
+					}
+				}
 			}
 		case ev.ResOpFailedEvent != nil:
 			anyFailed = true
@@ -202,6 +218,23 @@ func renderUpdateSummaryText(w io.Writer, s *updateSummary) error {
 		t.Render()
 	}
 
+	for _, r := range s.Resources {
+		if len(r.Diff) == 0 {
+			continue
+		}
+		fmt.Fprintf(w, "\n%s (%s):\n", r.Name, r.Op)
+		for _, path := range slices.Sorted(maps.Keys(r.Diff)) {
+			switch d := r.Diff[path]; d.Kind {
+			case "add":
+				fmt.Fprintf(w, "  + %s: %s\n", path, compactJSON(d.New))
+			case "delete":
+				fmt.Fprintf(w, "  - %s: %s\n", path, compactJSON(d.Old))
+			default:
+				fmt.Fprintf(w, "  ~ %s: %s => %s\n", path, compactJSON(d.Old), compactJSON(d.New))
+			}
+		}
+	}
+
 	if len(s.Diagnostics) > 0 {
 		fmt.Fprintln(w, "\nDiagnostics:")
 		for _, d := range s.Diagnostics {
@@ -214,4 +247,14 @@ func renderUpdateSummaryText(w io.Writer, s *updateSummary) error {
 	}
 
 	return nil
+}
+
+func compactJSON(v any) string {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return fmt.Sprint(v)
+	}
+	return strings.TrimSuffix(b.String(), "\n")
 }

@@ -47,6 +47,7 @@ from .rpc import (
     serialize_properties,
     unwrap_rpc_secret,
 )
+from ._grpc_auth import aio_server_interceptors
 from ._grpc_settings import _GRPC_CHANNEL_OPTIONS
 from ._state_migration_context import _state_migration_callback
 
@@ -85,7 +86,9 @@ class _CallbackServicer(callback_pb2_grpc.CallbacksServicer):
         self._state_migrations = {}
         self._monitor = monitor
         self._loop = asyncio.get_running_loop()
-        self._server = aio.server(options=_GRPC_CHANNEL_OPTIONS)
+        self._server = aio.server(
+            options=_GRPC_CHANNEL_OPTIONS, interceptors=aio_server_interceptors()
+        )
         callback_pb2_grpc.add_CallbacksServicer_to_server(self, self._server)
         port = self._server.add_insecure_port(address="127.0.0.1:0")
         self._target = f"127.0.0.1:{port}"

@@ -19,6 +19,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -31,6 +32,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/secrets"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -442,6 +444,13 @@ func TestShellStackOutputWriter_quoting(t *testing.T) {
 			wantBash: `'foo "bar" '\''baz'\'' qux'`,
 			wantPwsh: `'foo "bar" ''baz'' qux'`,
 		},
+		{
+			// PowerShell accepts each of these as a single quote.
+			desc:     "string/typographic single quotes",
+			give:     "a\u2018b\u2019c\u201ad\u201be",
+			wantBash: "a\u2018b\u2019c\u201ad\u201be",
+			wantPwsh: "'a\u2018\u2018b\u2019\u2019c\u201a\u201ad\u201b\u201be'",
+		},
 	}
 
 	for _, tt := range tests {
@@ -467,6 +476,67 @@ func TestShellStackOutputWriter_quoting(t *testing.T) {
 				want := "$myoutput = " + tt.wantPwsh + "\n"
 				assert.Equal(t, want, got.String())
 			})
+		})
+	}
+}
+
+// A shell could run part of a name that is not a variable name, so such a name must never reach the script.
+func TestShellStackOutputWriter_names(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name               string
+		validBash, validPS bool
+	}{
+		{name: "good_1", validBash: true, validPS: true},
+		{name: "_x", validBash: true, validPS: true},
+		{name: "größe", validPS: true},
+		{name: "1st", validPS: true},
+		{name: "x;echo pwned;y"},
+		{name: "x$(echo pwned)"},
+		{name: "x`echo pwned`"},
+		{name: "x\necho pwned\ny"},
+		{name: "x\n"},
+		{name: "x[$(echo pwned)]"},
+		{name: "env:PATH"},
+		{name: "my-bucket"},
+		{name: "\U0001d431"},
+		{name: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			for osys, shell := range map[string]struct {
+				valid bool
+				line  string
+			}{
+				"linux":   {tt.validBash, tt.name + "=v\n"},
+				"windows": {tt.validPS, "$" + tt.name + " = 'v'\n"},
+			} {
+				var one, many, stderr bytes.Buffer
+				sink := diag.DefaultSink(&stderr, &stderr, diag.FormatOptions{Color: colors.Never})
+
+				err := newShellStackOutputWriter(&one, sink, osys).WriteOne(tt.name, "v")
+				// The "zz" output shows that an invalid name does not stop the outputs after it.
+				require.NoError(t, newShellStackOutputWriter(&many, sink, osys).
+					WriteMany(map[string]any{tt.name: "v", "zz": "v"}))
+
+				last := map[string]string{"linux": "zz=v\n", "windows": "$zz = 'v'\n"}[osys]
+				if shell.valid {
+					require.NoError(t, err)
+					assert.Equal(t, shell.line, one.String())
+					assert.Equal(t, shell.line+last, many.String())
+					assert.Empty(t, stderr.String())
+				} else {
+					msg := fmt.Sprintf("output property %q is not a valid shell variable name", tt.name)
+					require.EqualError(t, err, msg)
+					assert.Empty(t, one.String())
+					assert.Equal(t, last, many.String())
+					assert.Equal(t, "warning: "+msg+"; omitting it\n", stderr.String())
+				}
+			}
 		})
 	}
 }

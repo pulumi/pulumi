@@ -37,6 +37,7 @@ from .events import OpMap, EngineEvent, SummaryEvent
 from ._output import OutputMap
 from ._server import LanguageServer
 from ._workspace import Workspace, PulumiFn, Deployment
+from ..runtime._grpc_auth import process_run_token, server_interceptors
 from ..runtime._grpc_settings import _GRPC_CHANNEL_OPTIONS
 from ..runtime.proto import language_pb2_grpc
 from ..runtime.proto import events_pb2_grpc
@@ -47,6 +48,14 @@ from ._tag import TagMap
 _DATETIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
 OnEvent = Callable[[EngineEvent], Any]
+
+
+def _automation_server_interceptors() -> list[grpc.ServerInterceptor]:
+    """
+    The CLIs this process starts and the inline programs it runs pick up the process run token from the environment.
+    """
+    process_run_token()
+    return server_interceptors()
 
 
 class ExecKind(str, Enum):
@@ -298,6 +307,7 @@ class Stack:
             server = grpc.server(
                 futures.ThreadPoolExecutor(max_workers=4),
                 options=_GRPC_CHANNEL_OPTIONS,
+                interceptors=_automation_server_interceptors(),
             )
 
             servicer = _EventsServicer(on_event)
@@ -411,6 +421,7 @@ class Stack:
             server = grpc.server(
                 futures.ThreadPoolExecutor(max_workers=4),
                 options=_GRPC_CHANNEL_OPTIONS,
+                interceptors=_automation_server_interceptors(),
             )
             language_server = LanguageServer(program)
             language_pb2_grpc.add_LanguageRuntimeServicer_to_server(
@@ -440,7 +451,9 @@ class Stack:
             args.extend(["--event-log", log_file])
 
         try:
-            up_result = self._run_pulumi_cmd_sync(args, on_output, on_error)
+            up_result = self._run_pulumi_cmd_sync(
+                args, on_output, on_error, positionals=self._remote_url_args()
+            )
             outputs = self.outputs()
             # If it's a remote workspace, explicitly set show_secrets to False to prevent attempting to
             # load the project file.
@@ -554,6 +567,7 @@ class Stack:
             server = grpc.server(
                 futures.ThreadPoolExecutor(max_workers=4),
                 options=_GRPC_CHANNEL_OPTIONS,
+                interceptors=_automation_server_interceptors(),
             )
             language_server = LanguageServer(program)
             language_pb2_grpc.add_LanguageRuntimeServicer_to_server(
@@ -590,7 +604,9 @@ class Stack:
         args.extend(["--event-log", log_file])
 
         try:
-            preview_result = self._run_pulumi_cmd_sync(args, on_output, on_error)
+            preview_result = self._run_pulumi_cmd_sync(
+                args, on_output, on_error, positionals=self._remote_url_args()
+            )
         finally:
             _cleanup(temp_dir, log_watcher_thread, stop_event, on_exit, grpc_server)
 
@@ -708,6 +724,7 @@ class Stack:
             server = grpc.server(
                 futures.ThreadPoolExecutor(max_workers=4),
                 options=_GRPC_CHANNEL_OPTIONS,
+                interceptors=_automation_server_interceptors(),
             )
             language_server = LanguageServer(program)
             language_pb2_grpc.add_LanguageRuntimeServicer_to_server(
@@ -739,7 +756,9 @@ class Stack:
             args.extend(["--event-log", log_file])
 
         try:
-            refresh_result = self._run_pulumi_cmd_sync(args, on_output, on_error)
+            refresh_result = self._run_pulumi_cmd_sync(
+                args, on_output, on_error, positionals=self._remote_url_args()
+            )
         finally:
             _cleanup(temp_dir, log_watcher_thread, stop_event, on_exit, grpc_server)
 
@@ -831,6 +850,7 @@ class Stack:
             server = grpc.server(
                 futures.ThreadPoolExecutor(max_workers=4),
                 options=_GRPC_CHANNEL_OPTIONS,
+                interceptors=_automation_server_interceptors(),
             )
             language_server = LanguageServer(program)
             language_pb2_grpc.add_LanguageRuntimeServicer_to_server(
@@ -865,7 +885,9 @@ class Stack:
         args.extend(["--event-log", log_file])
 
         try:
-            preview_result = self._run_pulumi_cmd_sync(args, on_output, on_error)
+            preview_result = self._run_pulumi_cmd_sync(
+                args, on_output, on_error, positionals=self._remote_url_args()
+            )
         finally:
             _cleanup(temp_dir, log_watcher_thread, stop_event, on_exit, grpc_server)
 
@@ -895,15 +917,14 @@ class Stack:
         :returns: RenameResult
         """
         extra_args = _parse_extra_args(**locals())
-        args = ["stack", "rename", stack_name]
-        args.extend(extra_args)
-
-        args.extend(self._remote_args())
+        args = ["stack", "rename", *extra_args, *self._remote_args()]
 
         if self._remote and show_secrets:
             raise RuntimeError("can't enable `showSecrets` for remote workspaces")
 
-        rename_result = self._run_pulumi_cmd_sync(args, on_output, on_error)
+        rename_result = self._run_pulumi_cmd_sync(
+            args, on_output, on_error, positionals=[stack_name]
+        )
 
         # https://github.com/pulumi/pulumi/issues/20020
         # After the rename is successful in the backend, the internal state of this
@@ -1004,6 +1025,7 @@ class Stack:
             server = grpc.server(
                 futures.ThreadPoolExecutor(max_workers=4),
                 options=_GRPC_CHANNEL_OPTIONS,
+                interceptors=_automation_server_interceptors(),
             )
             language_server = LanguageServer(program)
             language_pb2_grpc.add_LanguageRuntimeServicer_to_server(
@@ -1035,7 +1057,9 @@ class Stack:
             args.extend(["--event-log", log_file])
 
         try:
-            destroy_result = self._run_pulumi_cmd_sync(args, on_output, on_error)
+            destroy_result = self._run_pulumi_cmd_sync(
+                args, on_output, on_error, positionals=self._remote_url_args()
+            )
         finally:
             _cleanup(temp_dir, log_watcher_thread, stop_event, on_exit, grpc_server)
 
@@ -1135,6 +1159,7 @@ class Stack:
             server = grpc.server(
                 futures.ThreadPoolExecutor(max_workers=4),
                 options=_GRPC_CHANNEL_OPTIONS,
+                interceptors=_automation_server_interceptors(),
             )
             language_server = LanguageServer(program)
             language_pb2_grpc.add_LanguageRuntimeServicer_to_server(
@@ -1169,7 +1194,9 @@ class Stack:
         args.extend(["--event-log", log_file])
 
         try:
-            preview_result = self._run_pulumi_cmd_sync(args, on_output, on_error)
+            preview_result = self._run_pulumi_cmd_sync(
+                args, on_output, on_error, positionals=self._remote_url_args()
+            )
         finally:
             _cleanup(temp_dir, log_watcher_thread, stop_event, on_exit, grpc_server)
 
@@ -1236,11 +1263,12 @@ class Stack:
 
             if converter is not None:
                 args.extend(["--from", converter])
-                if converter_args is not None:
-                    args.append("--")
-                    args.extend(converter_args)
 
-            import_result = self._run_pulumi_cmd_sync(args, on_output)
+            import_result = self._run_pulumi_cmd_sync(
+                args,
+                on_output,
+                positionals=converter_args if converter is not None else None,
+            )
             summary = self.info(show_secrets and not self._remote)
             generated_code = ""
             if generate_code is not False:
@@ -1531,6 +1559,8 @@ class Stack:
         args: list[str],
         on_output: Optional[OnOutput] = None,
         on_error: Optional[OnOutput] = None,
+        *,
+        positionals: Optional[list[str]] = None,
     ) -> CommandResult:
         envs = {"PULUMI_DEBUG_COMMANDS": "true"}
         if self._remote:
@@ -1540,13 +1570,9 @@ class Stack:
         envs = {**envs, **self.workspace.env_vars}
 
         additional_args = self.workspace.serialize_args_for_op(self.name)
-        stack_args = ["--stack", self.name]
-
-        if "--" in args:
-            separator_index = args.index("--")
-            args[separator_index:separator_index] = additional_args + stack_args
-        else:
-            args.extend(additional_args + stack_args)
+        args = [*args, *additional_args, "--stack", self.name]
+        if positionals is not None:
+            args.extend(["--", *positionals])
 
         result = self.workspace.pulumi_command.run(
             args, self.workspace.work_dir, envs, on_output, on_error
@@ -1563,6 +1589,15 @@ class Stack:
             if isinstance(self.workspace, LocalWorkspace)
             else False
         )
+
+    def _remote_url_args(self) -> Optional[list[str]]:
+        from pulumi.automation._local_workspace import LocalWorkspace
+
+        if isinstance(self.workspace, LocalWorkspace) and self._remote:
+            url = self.workspace._remote_git_url
+            if url:
+                return [url]
+        return None
 
     def _remote_args(self) -> list[str]:
         from pulumi.automation._local_workspace import LocalWorkspace

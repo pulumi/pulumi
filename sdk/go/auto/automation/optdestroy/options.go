@@ -72,6 +72,8 @@ type Options struct {
 	Message string
 	// Enable Pulumi Neo's assistance for improved CLI experience and insights (can also be set with PULUMI_NEO environment variable)
 	Neo bool
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// Output format. Supported values are: default, json
@@ -80,8 +82,6 @@ type Options struct {
 	OverrideEnv []string
 	// Allow P resource operations to run in parallel at once (1 for no parallelism).
 	Parallel int
-	// Only show a preview of the destroy, but don't perform the destroy itself
-	PreviewOnly bool
 	// Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
 	Profiling string
 	// Refresh the state of the stack's resources before this update
@@ -295,6 +295,13 @@ func Neo(v bool) Option {
 	}
 }
 
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
+	}
+}
+
 // OtelTraces returns an Option that sets OtelTraces.
 func OtelTraces(v string) Option {
 	return func(o *Options) {
@@ -320,13 +327,6 @@ func OverrideEnv(v []string) Option {
 func Parallel(v int) Option {
 	return func(o *Options) {
 		o.Parallel = v
-	}
-}
-
-// PreviewOnly returns an Option that sets PreviewOnly.
-func PreviewOnly(v bool) Option {
-	return func(o *Options) {
-		o.PreviewOnly = v
 	}
 }
 

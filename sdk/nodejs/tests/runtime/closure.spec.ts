@@ -41,5 +41,23 @@ describe("closure", () => {
                 (process.versions as any).bun = undefined;
             }
         });
+
+        it("does not replace captured primitives with globals holding the same value", async () => {
+            const g = global as any;
+            g.__PULUMI_TEST_BOOL_GLOBAL__ = true;
+            g.__PULUMI_TEST_STRING_GLOBAL__ = "some-label";
+            try {
+                const options = { ssl: true, label: "some-label" };
+                const result = await runtime.serializeFunction(() => options);
+                assert.ok(
+                    !result.text.includes("__PULUMI_TEST_"),
+                    `Expected captured primitives to be serialized as literals, got:\n${result.text}`,
+                );
+                assert.ok(result.text.includes(`{ssl: true, label: "some-label"}`), result.text);
+            } finally {
+                Reflect.deleteProperty(g, "__PULUMI_TEST_BOOL_GLOBAL__");
+                Reflect.deleteProperty(g, "__PULUMI_TEST_STRING_GLOBAL__");
+            }
+        });
     });
 });

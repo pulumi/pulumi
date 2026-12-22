@@ -542,6 +542,11 @@ func newResourceMonitor(
 		return oteltrace.SpanFromContext(src.plugctx.Base())
 	}
 
+	authOpts, err := src.plugctx.AuthServerOptions()
+	if err != nil {
+		return nil, err
+	}
+
 	// Fire up a gRPC server and start listening for incomings.
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: resmon.cancel,
@@ -549,7 +554,7 @@ func newResourceMonitor(
 			pulumirpc.RegisterResourceMonitorServer(srv, resmon)
 			return nil
 		},
-		Options: sourceEvalServeOptions(src.plugctx, tracingSpan, otelParent, env.DebugGRPC.Value()),
+		Options: append(sourceEvalServeOptions(src.plugctx, tracingSpan, otelParent, env.DebugGRPC.Value()), authOpts...),
 	})
 	if err != nil {
 		return nil, err
@@ -591,6 +596,7 @@ func (rm *resmon) GetCallbacksClient(target string) (*CallbacksClient, error) {
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		rpcutil.GrpcChannelOptions(),
 	)
+	dialOpts = append(dialOpts, rpcutil.AuthDialOptions(plugin.RunToken())...)
 	if rm.grpcDialOptions != nil {
 		opts := rm.grpcDialOptions(map[string]any{
 			"mode": "client",
@@ -674,8 +680,8 @@ func sourceEvalServeOptions(
 // getProviderReference fetches the provider reference for a resource, read, or invoke from the given package with the
 // given unparsed provider reference. If the unparsed provider reference is empty, this function returns a reference
 // to the default provider for the indicated package.
-func (rm *resmon) getProviderReference(defaultProviders *defaultProviders, req providers.ProviderRequest,
-	rawProviderRef string,
+func (rm *resmon) getProviderReference(
+	ctx context.Context, defaultProviders *defaultProviders, req providers.ProviderRequest, rawProviderRef string,
 ) (sdkproviders.Reference, error) {
 	if rawProviderRef != "" {
 		ref, err := sdkproviders.ParseReference(rawProviderRef)
@@ -687,6 +693,15 @@ func (rm *resmon) getProviderReference(defaultProviders *defaultProviders, req p
 
 	ref, err := defaultProviders.getDefaultProviderRef(req)
 	if err != nil {
+		if errors.Is(err, context.Canceled) {
+			// A provider failure can shut down the monitor while this lookup is still waiting.
+			// If the manager's cancel channel is closed, the engine has already reported the failure.
+			select {
+			case <-defaultProviders.cancel:
+				return sdkproviders.Reference{}, markErrorAlreadyReported(ctx, err)
+			default:
+			}
+		}
 		return sdkproviders.Reference{}, err
 	}
 	return ref, nil
@@ -701,7 +716,7 @@ func (rm *resmon) getProviderFromSource(
 	req providers.ProviderRequest, rawProviderRef string, packageRef string,
 	token tokens.ModuleMember,
 ) (plugin.Provider, error) {
-	providerRef, err := rm.getProviderReference(defaultProviders, req, rawProviderRef)
+	providerRef, err := rm.getProviderReference(ctx, defaultProviders, req, rawProviderRef)
 	if err != nil {
 		return nil, fmt.Errorf("getProviderFromSource: %w", err)
 	} else if sdkproviders.IsDenyDefaultsProvider(providerRef) {
@@ -1455,7 +1470,7 @@ func (rm *resmon) ReadResource(ctx context.Context,
 			}
 		}
 
-		ref, provErr := rm.defaultProviders.getDefaultProviderRef(providerReq)
+		ref, provErr := rm.getProviderReference(ctx, rm.defaultProviders, providerReq, "")
 		if provErr != nil {
 			return nil, provErr
 		} else if sdkproviders.IsDenyDefaultsProvider(ref) {
@@ -1590,7 +1605,7 @@ func (rm *resmon) ExistsResource(ctx context.Context,
 			}
 		}
 
-		ref, provErr := rm.defaultProviders.getDefaultProviderRef(providerReq)
+		ref, provErr := rm.getProviderReference(ctx, rm.defaultProviders, providerReq, "")
 		if provErr != nil {
 			return nil, provErr
 		} else if sdkproviders.IsDenyDefaultsProvider(ref) {
@@ -2794,14 +2809,14 @@ func (rm *resmon) RegisterResource(ctx context.Context,
 			}
 		}
 
-		providerRef, err = rm.getProviderReference(rm.defaultProviders, providerReq, opts.GetProvider())
+		providerRef, err = rm.getProviderReference(ctx, rm.defaultProviders, providerReq, opts.GetProvider())
 		if err != nil {
 			return nil, err
 		}
 
 		providerRefs = make(map[string]string, len(opts.GetProviders()))
 		for name, provider := range opts.GetProviders() {
-			ref, err := rm.getProviderReference(rm.defaultProviders, providerReq, provider)
+			ref, err := rm.getProviderReference(ctx, rm.defaultProviders, providerReq, provider)
 			if err != nil {
 				return nil, err
 			}

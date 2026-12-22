@@ -1610,6 +1610,11 @@ func TestMissingErrorText(t *testing.T) {
 	}
 }
 
+// exeName returns the file name that plugin lookup expects for the executable name on this platform.
+func exeName(name string) string {
+	return name + getCandidateExtensions()[0]
+}
+
 func TestBundledPluginSearch(t *testing.T) {
 	// Get the path of this executable
 	exe, err := os.Executable()
@@ -1617,7 +1622,7 @@ func TestBundledPluginSearch(t *testing.T) {
 	ctx := t.Context()
 
 	// Create a fake side-by-side plugin next to this executable, it must match one of our bundled names
-	bundledPath := filepath.Join(filepath.Dir(exe), "pulumi-language-nodejs")
+	bundledPath := filepath.Join(filepath.Dir(exe), exeName("pulumi-language-nodejs"))
 	err = os.WriteFile(bundledPath, []byte{}, 0o700) //nolint: gosec // we intended to write an executable file here
 	require.NoError(t, err)
 	bundledPath, _ = filepath.EvalSymlinks(bundledPath)
@@ -1629,7 +1634,7 @@ func TestBundledPluginSearch(t *testing.T) {
 	// Create another copy of the fake plugin in $PATH
 	pathDir := t.TempDir()
 	t.Setenv("PATH", pathDir)
-	ambientPath := filepath.Join(pathDir, "pulumi-language-nodejs")
+	ambientPath := filepath.Join(pathDir, exeName("pulumi-language-nodejs"))
 	err = os.WriteFile(ambientPath, []byte{}, 0o700) //nolint: gosec
 	require.NoError(t, err)
 
@@ -1653,7 +1658,7 @@ func TestAmbientPluginsWarn(t *testing.T) {
 	// Create a fake plugin in the path
 	pathDir := t.TempDir()
 	t.Setenv("PATH", pathDir)
-	ambientPath := filepath.Join(pathDir, "pulumi-resource-mock")
+	ambientPath := filepath.Join(pathDir, exeName("pulumi-resource-mock"))
 	err := os.WriteFile(ambientPath, []byte{}, 0o700) //nolint: gosec
 	require.NoError(t, err)
 
@@ -1686,7 +1691,7 @@ func TestAmbientBundledPluginsWarn(t *testing.T) {
 	ctx := t.Context()
 
 	// Create a fake side-by-side plugin next to this executable, it must match one of our bundled names
-	bundledPath := filepath.Join(filepath.Dir(exe), "pulumi-language-nodejs")
+	bundledPath := filepath.Join(filepath.Dir(exe), exeName("pulumi-language-nodejs"))
 	err = os.WriteFile(bundledPath, []byte{}, 0o700) //nolint: gosec // we intended to write an executable file here
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -1697,7 +1702,7 @@ func TestAmbientBundledPluginsWarn(t *testing.T) {
 	// Create a copy of the fake plugin in the path
 	pathDir := t.TempDir()
 	t.Setenv("PATH", pathDir)
-	ambientPath := filepath.Join(pathDir, "pulumi-language-nodejs")
+	ambientPath := filepath.Join(pathDir, exeName("pulumi-language-nodejs"))
 	err = os.WriteFile(ambientPath, []byte{}, 0o700) //nolint: gosec
 	require.NoError(t, err)
 
@@ -1716,7 +1721,7 @@ func TestAmbientBundledPluginsWarn(t *testing.T) {
 
 	// Check we get a warning about loading this plugin
 	expectedMessage := fmt.Sprintf("warning: using pulumi-language-nodejs from $PATH at %s expected %s\n",
-		ambientPath, filepath.Join(filepath.Dir(exe), "pulumi-language-nodejs"))
+		ambientPath, filepath.Join(filepath.Dir(exe), exeName("pulumi-language-nodejs")))
 	assert.Equal(t, expectedMessage, stderr.String())
 }
 
@@ -1727,7 +1732,7 @@ func TestBundledPluginsDoNotWarn(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create a fake side-by-side plugin next to this executable, it must match one of our bundled names
-	bundledPath := filepath.Join(filepath.Dir(exe), "pulumi-language-nodejs")
+	bundledPath := filepath.Join(filepath.Dir(exe), exeName("pulumi-language-nodejs"))
 	err = os.WriteFile(bundledPath, []byte{}, 0o700) //nolint: gosec // we intended to write an executable file here
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -1763,7 +1768,7 @@ func TestSymlinkPathPluginsDoNotWarn(t *testing.T) {
 	require.NoError(t, err)
 
 	// Create a fake side-by-side plugin next to this executable, it must match one of our bundled names
-	bundledPath := filepath.Join(filepath.Dir(exe), "pulumi-language-nodejs")
+	bundledPath := filepath.Join(filepath.Dir(exe), exeName("pulumi-language-nodejs"))
 	err = os.WriteFile(bundledPath, []byte{}, 0o700) //nolint: gosec
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -1774,7 +1779,7 @@ func TestSymlinkPathPluginsDoNotWarn(t *testing.T) {
 	// Create a fake plugin in the path that is a symlink to the bundled plugin
 	pathDir := t.TempDir()
 	t.Setenv("PATH", pathDir)
-	ambientPath := filepath.Join(pathDir, "pulumi-language-nodejs")
+	ambientPath := filepath.Join(pathDir, exeName("pulumi-language-nodejs"))
 	err = os.Symlink(bundledPath, ambientPath)
 	require.NoError(t, err)
 
@@ -1838,7 +1843,7 @@ func TestProjectPluginsWithUncleanPath(t *testing.T) {
 	ctx := t.Context()
 	tempdir := t.TempDir()
 
-	err := os.WriteFile(filepath.Join(tempdir, "pulumi-resource-aws"), []byte{}, 0o600)
+	err := os.WriteFile(filepath.Join(tempdir, exeName("pulumi-resource-aws")), []byte{}, 0o600)
 	require.NoError(t, err)
 
 	t.Setenv("PULUMI_IGNORE_AMBIENT_PLUGINS", "false")
@@ -1851,7 +1856,7 @@ func TestProjectPluginsWithUncleanPath(t *testing.T) {
 			},
 		})
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(tempdir, "pulumi-resource-aws"), path)
+	assert.Equal(t, filepath.Join(tempdir, exeName("pulumi-resource-aws")), path)
 }
 
 func TestProjectPluginsWithSymlink(t *testing.T) {
@@ -1862,7 +1867,7 @@ func TestProjectPluginsWithSymlink(t *testing.T) {
 	require.NoError(t, err)
 	err = os.Symlink(filepath.Join(tempdir, "subdir"), filepath.Join(tempdir, "symlink"))
 	require.NoError(t, err)
-	err = os.WriteFile(filepath.Join(tempdir, "subdir", "pulumi-resource-aws"), []byte{}, 0o600)
+	err = os.WriteFile(filepath.Join(tempdir, "subdir", exeName("pulumi-resource-aws")), []byte{}, 0o600)
 	require.NoError(t, err)
 
 	t.Setenv("PULUMI_IGNORE_AMBIENT_PLUGINS", "false")
@@ -1875,7 +1880,7 @@ func TestProjectPluginsWithSymlink(t *testing.T) {
 			},
 		})
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(tempdir, "symlink", "pulumi-resource-aws"), path)
+	assert.Equal(t, filepath.Join(tempdir, "symlink", exeName("pulumi-resource-aws")), path)
 }
 
 func TestLastUsedTimeFromMarker(t *testing.T) {
@@ -1912,7 +1917,7 @@ func TestGetPluginPathMarksLastUsed(t *testing.T) {
 
 	pluginDir := filepath.Join(home, "plugins", "resource-mock-v1.0.0")
 	require.NoError(t, os.MkdirAll(pluginDir, 0o700))
-	err := os.WriteFile(filepath.Join(pluginDir, "pulumi-resource-mock"), []byte{}, 0o700) //nolint:gosec
+	err := os.WriteFile(filepath.Join(pluginDir, exeName("pulumi-resource-mock")), []byte{}, 0o700) //nolint:gosec
 	require.NoError(t, err)
 
 	version := semver.MustParse("1.0.0")
@@ -1927,9 +1932,59 @@ func TestGetPluginPathMarksLastUsed(t *testing.T) {
 	// Resolving the plugin's path for execution is.
 	path, err := GetPluginPath(ctx, diagtest.LogSink(t), spec, nil)
 	require.NoError(t, err)
-	assert.Equal(t, filepath.Join(pluginDir, "pulumi-resource-mock"), path)
+	assert.Equal(t, filepath.Join(pluginDir, exeName("pulumi-resource-mock")), path)
 	_, err = os.Stat(pluginDir + pluginLastUsedSuffix)
 	require.NoError(t, err)
+}
+
+func TestMarkPluginUsed(t *testing.T) {
+	ctx := t.Context()
+	t.Setenv("PULUMI_HOME", t.TempDir())
+	t.Setenv("PULUMI_IGNORE_AMBIENT_PLUGINS", "true")
+
+	version := semver.MustParse("1.0.0")
+	spec := PluginDescriptor{Name: "mock", Kind: apitype.ResourcePlugin, Version: &version}
+	pluginDir, err := spec.DirPath()
+	require.NoError(t, err)
+	require.NoError(t, os.MkdirAll(pluginDir, 0o700))
+	err = os.WriteFile(filepath.Join(pluginDir, exeName("pulumi-resource-mock")), []byte{}, 0o700) //nolint:gosec
+	require.NoError(t, err)
+
+	MarkPluginUsed(spec)
+
+	info, err := GetPluginInfo(ctx, diagtest.LogSink(t), spec, nil)
+	require.NoError(t, err)
+	stat, err := os.Stat(pluginDir + pluginLastUsedSuffix)
+	require.NoError(t, err)
+	assert.Equal(t, stat.ModTime(), info.LastUsedTime())
+}
+
+// Each run of a cached plugin must move its last-use time forward, not only the first run.
+func TestGetPluginPathUpdatesLastUsed(t *testing.T) {
+	ctx := t.Context()
+	home := t.TempDir()
+	t.Setenv("PULUMI_HOME", home)
+	t.Setenv("PULUMI_IGNORE_AMBIENT_PLUGINS", "true")
+
+	pluginDir := filepath.Join(home, "plugins", "resource-mock-v1.0.0")
+	require.NoError(t, os.MkdirAll(pluginDir, 0o700))
+	err := os.WriteFile(filepath.Join(pluginDir, exeName("pulumi-resource-mock")), []byte{}, 0o700) //nolint:gosec
+	require.NoError(t, err)
+
+	version := semver.MustParse("1.0.0")
+	spec := PluginDescriptor{Name: "mock", Kind: apitype.ResourcePlugin, Version: &version}
+
+	_, err = GetPluginPath(ctx, diagtest.LogSink(t), spec, nil)
+	require.NoError(t, err)
+	old := time.Now().Add(-48 * time.Hour)
+	require.NoError(t, os.Chtimes(pluginDir+pluginLastUsedSuffix, old, old))
+
+	_, err = GetPluginPath(ctx, diagtest.LogSink(t), spec, nil)
+	require.NoError(t, err)
+
+	info, err := GetPluginInfo(ctx, diagtest.LogSink(t), spec, nil)
+	require.NoError(t, err)
+	assert.WithinDuration(t, time.Now(), info.LastUsedTime(), time.Minute)
 }
 
 func TestNewPluginSpec(t *testing.T) {

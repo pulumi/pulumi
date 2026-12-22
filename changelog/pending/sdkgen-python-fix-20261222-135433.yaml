@@ -1,0 +1,4 @@
+component: sdkgen/python
+kind: fix
+body: Accept nested outputs in arguments to Python output-versioned functions
+time: 2026-12-22T13:54:33.608826998+01:00

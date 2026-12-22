@@ -190,6 +190,7 @@ func langRuntimePluginDialOptions(ctx *Context, runtime string) []grpc.DialOptio
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		rpcutil.GrpcChannelOptions(),
 	)
+	dialOpts = append(dialOpts, rpcutil.AuthDialOptions(ctx.RunToken())...)
 
 	if ctx.DialOptions != nil {
 		metadata := map[string]any{
@@ -533,8 +534,8 @@ func (h *langhost) InstallDependencies(ctx context.Context, request InstallDepen
 					h.runtime, request, rpcError,
 				)
 
-				contract.IgnoreError(outw.CloseWithError(rpcError))
-				contract.IgnoreError(errw.CloseWithError(rpcError))
+				contract.IgnoreClose(outw)
+				contract.IgnoreClose(errw)
 
 				done <- rpcError
 				break
@@ -806,7 +807,7 @@ func (h *langhost) GeneratePackage(
 	ctx context.Context,
 	directory string, schema string, extraFiles map[string][]byte,
 	loaderTarget string, localDependencies map[string]string,
-	local bool,
+	local bool, pluginChecksums map[string][]byte,
 ) (hcl.Diagnostics, error) {
 	logging.V(7).Infof("langhost[%v].GeneratePackage() executing", h.runtime)
 	resp, err := h.client.GeneratePackage(ctx, &pulumirpc.GeneratePackageRequest{
@@ -816,6 +817,7 @@ func (h *langhost) GeneratePackage(
 		LoaderTarget:      loaderTarget,
 		LocalDependencies: localDependencies,
 		Local:             local,
+		PluginChecksums:   pluginChecksums,
 	})
 	if err != nil {
 		rpcError := rpcerror.Convert(err)

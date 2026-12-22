@@ -239,36 +239,6 @@ func TestConfigBasicPython(t *testing.T) {
 	})
 }
 
-// Tests configuration error from the perspective of a Pulumi program.
-//
-//nolint:paralleltest // ProgramTest calls t.Parallel()
-func TestConfigMissingPython(t *testing.T) {
-	integration.ProgramTest(t, &integration.ProgramTestOptions{
-		Dir: filepath.Join("config_missing", "python"),
-		Dependencies: []string{
-			filepath.Join("..", "..", "sdk", "python"),
-		},
-		Quick:         true,
-		ExpectFailure: true,
-		ExtraRuntimeValidation: func(t *testing.T, stackInfo integration.RuntimeValidationStackInfo) {
-			assert.NotEmpty(t, stackInfo.Events)
-			text1 := "Missing required configuration variable 'config_missing_py:notFound'"
-			text2 := "\tplease set a value using the command `pulumi config set --secret config_missing_py:notFound <value>`"
-			var found1, found2 bool
-			for _, event := range stackInfo.Events {
-				if event.DiagnosticEvent != nil && strings.Contains(event.DiagnosticEvent.Message, text1) {
-					found1 = true
-				}
-				if event.DiagnosticEvent != nil && strings.Contains(event.DiagnosticEvent.Message, text2) {
-					found2 = true
-				}
-			}
-			assert.True(t, found1, "expected error %q", text1)
-			assert.True(t, found2, "expected error %q", text2)
-		},
-	})
-}
-
 // Tests that accessing config secrets using non-secret APIs results in warnings being logged.
 //
 //nolint:paralleltest // ProgramTest calls t.Parallel()
@@ -686,7 +656,7 @@ func TestPythonResourceArgs(t *testing.T) {
 		AllowDanglingReferences: true,
 	})
 	require.NoError(t, err)
-	files, err := pygen.GeneratePackage("test", pkg, map[string][]byte{}, nil)
+	files, err := pygen.GeneratePackage("test", pkg, map[string][]byte{}, nil, nil)
 	require.NoError(t, err)
 	outdir := filepath.Join(testdir, "lib")
 	require.NoError(t, os.RemoveAll(outdir))
@@ -1621,9 +1591,9 @@ func TestConfigGetterOverloads(t *testing.T) {
 
 // Test that we can run a program, attach a debugger to it, and send debugging commands using the dap protocol
 // and finally that the program terminates successfully after the debugger is detached.
+//
+//nolint:paralleltest // Both Python debugger tests can select the same port before debugpy binds it.
 func TestDebuggerAttachPython(t *testing.T) {
-	t.Parallel()
-
 	// TODO[pulumi/pulumi#18437]: Run this test on windows
 	if runtime.GOOS == "windows" {
 		t.Skip("Skipping test on windows")
@@ -1752,9 +1722,8 @@ outer:
 	wg.Wait()
 }
 
+//nolint:paralleltest // Both Python debugger tests can select the same port before debugpy binds it.
 func TestPluginDebuggerAttachPython(t *testing.T) {
-	t.Parallel()
-
 	// TODO[pulumi/pulumi#18437]: Run this test on windows
 	if runtime.GOOS == "windows" {
 		t.Skip("Skipping test on windows")

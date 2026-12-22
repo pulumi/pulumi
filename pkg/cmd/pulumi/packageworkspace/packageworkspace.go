@@ -102,6 +102,10 @@ func (Workspace) GetPluginPath(ctx context.Context, spec workspace.PluginDescrip
 	return filepath.Join(path, spec.SubDir()), nil
 }
 
+func (Workspace) MarkPluginUsed(ctx context.Context, spec workspace.PluginDescriptor) {
+	workspace.MarkPluginUsed(spec)
+}
+
 // Install an already downloaded plugin at a specific path.
 //
 // InstallPlugin should assume that all dependencies of the plugin are already
@@ -445,7 +449,9 @@ func (w Workspace) genSDK(ctx context.Context, language string, pkg *schema.Pack
 		return "", errors.Join(err, os.RemoveAll(tmpDir))
 	}
 
-	diags, err := s.lang.GeneratePackage(ctx, tmpDir, string(jsonBytes), nil, s.pctx.LoaderAddr(), nil, true /* local */)
+	diags, err := s.lang.GeneratePackage(
+		ctx, tmpDir, string(jsonBytes), nil, s.pctx.LoaderAddr(), nil, true /* local */, nil,
+	)
 	if err != nil {
 		return "", errors.Join(err, s.Close(), os.RemoveAll(tmpDir))
 	}

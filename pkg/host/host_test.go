@@ -27,9 +27,15 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/diagtest"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
+	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 	codegenrpc "github.com/pulumi/pulumi/sdk/v3/proto/go/codegen"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 )
 
 // newHost constructs a default host and returns its concrete type so tests can poke at its
@@ -510,4 +516,41 @@ func TestDefaultHostLanguageRuntimeInstallLogsToSink(t *testing.T) {
 
 	assert.Equal(t, "", stdout.String())
 	assert.Equal(t, "Downloading language plugin: test-lang\n", stderr.String())
+}
+
+func TestHostServersRequireRunToken(t *testing.T) {
+	t.Setenv("PULUMI_GRPC_AUTH", "require")
+
+	sink := diagtest.LogSink(t)
+	mockLoader := func(*plugin.Context) codegenrpc.LoaderServer {
+		return codegenrpc.UnimplementedLoaderServer{}
+	}
+	host, err := New(t.Context(), sink, sink, nil, nil, mockLoader, nil, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, host.Close()) })
+	ctx, err := plugin.NewContext(t.Context(), sink, sink, host, nil, "", nil, false, nil, nil)
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, ctx.Close()) })
+
+	dial := func(addr string, dialOpts ...grpc.DialOption) *grpc.ClientConn {
+		conn, err := grpc.NewClient(addr, append(dialOpts, grpc.WithTransportCredentials(insecure.NewCredentials()))...)
+		require.NoError(t, err)
+		t.Cleanup(func() { require.NoError(t, conn.Close()) })
+		return conn
+	}
+	authenticated := rpcutil.AuthDialOptions(plugin.RunToken())
+
+	_, err = pulumirpc.NewEngineClient(dial(host.ServerAddr())).
+		GetRootResource(t.Context(), &pulumirpc.GetRootResourceRequest{})
+	require.Equal(t, codes.Unauthenticated, status.Code(err))
+	_, err = pulumirpc.NewEngineClient(dial(host.ServerAddr(), authenticated...)).
+		GetRootResource(t.Context(), &pulumirpc.GetRootResourceRequest{})
+	require.NoError(t, err)
+
+	_, err = codegenrpc.NewLoaderClient(dial(ctx.LoaderAddr())).
+		GetSchema(t.Context(), &codegenrpc.GetSchemaRequest{})
+	require.Equal(t, codes.Unauthenticated, status.Code(err))
+	_, err = codegenrpc.NewLoaderClient(dial(ctx.LoaderAddr(), authenticated...)).
+		GetSchema(t.Context(), &codegenrpc.GetSchemaRequest{})
+	require.Equal(t, codes.Unimplemented, status.Code(err))
 }

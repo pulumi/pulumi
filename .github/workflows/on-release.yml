@@ -28,8 +28,9 @@ jobs:
         # Uses release ref (tag)
       - name: Info
         id: version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          TAG="${{ github.event.release.tag_name }}"
           PULUMI_VERSION="${TAG#v}" # remove prefix
 
           ./.github/scripts/set-output version "${PULUMI_VERSION}"
@@ -101,7 +102,8 @@ jobs:
       - name: Trigger pulumi-dotnet automation API update
         env:
           GITHUB_TOKEN: ${{ steps.esc-secrets.outputs.PULUMI_BOT_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           gh api repos/pulumi/pulumi-dotnet/dispatches \
             -f event_type=update-automation-api \
-            -f "client_payload[ref]=${{ github.event.release.tag_name }}"
+            -f "client_payload[ref]=$TAG"

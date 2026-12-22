@@ -62,6 +62,8 @@ type Options struct {
 	Memprofilerate int
 	// Optional message to associate with the update operation
 	Message string
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// The path to the file that will contain the generated resource declarations
@@ -72,8 +74,6 @@ type Options struct {
 	Parallel int
 	// The name and URN of the parent resource in the format name=urn, where name is the variable name of the parent resource
 	Parent string
-	// Only show a preview of the import, but don't perform the import itself
-	PreviewOnly bool
 	// Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
 	Profiling string
 	// The property names to use for the import in the format name1,name2
@@ -238,6 +238,13 @@ func Message(v string) Option {
 	}
 }
 
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
+	}
+}
+
 // OtelTraces returns an Option that sets OtelTraces.
 func OtelTraces(v string) Option {
 	return func(o *Options) {
@@ -270,13 +277,6 @@ func Parallel(v int) Option {
 func Parent(v string) Option {
 	return func(o *Options) {
 		o.Parent = v
-	}
-}
-
-// PreviewOnly returns an Option that sets PreviewOnly.
-func PreviewOnly(v bool) Option {
-	return func(o *Options) {
-		o.PreviewOnly = v
 	}
 }
 

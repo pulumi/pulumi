@@ -64,6 +64,8 @@ type Options struct {
 	Name string
 	// Use locally cached templates without making any network requests
 	Offline bool
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
@@ -82,6 +84,8 @@ type Options struct {
 	Tracing string
 	// Include the tracing header with the given contents.
 	TracingHeader string
+	// Allow the template to run local plugin executables it declares in Pulumi.yaml. Required when running a template with local plugins non-interactively
+	TrustTemplatePlugins bool
 	// Enable verbose logging (e.g., v=3); anything >3 is very verbose
 	Verbose int
 }
@@ -222,6 +226,13 @@ func Offline(v bool) Option {
 	}
 }
 
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
+	}
+}
+
 // OtelTraces returns an Option that sets OtelTraces.
 func OtelTraces(v string) Option {
 	return func(o *Options) {
@@ -303,6 +314,13 @@ func Tracing(v string) Option {
 func TracingHeader(v string) Option {
 	return func(o *Options) {
 		o.TracingHeader = v
+	}
+}
+
+// TrustTemplatePlugins returns an Option that sets TrustTemplatePlugins.
+func TrustTemplatePlugins(v bool) Option {
+	return func(o *Options) {
+		o.TrustTemplatePlugins = v
 	}
 }
 

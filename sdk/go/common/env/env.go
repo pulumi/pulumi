@@ -130,12 +130,6 @@ var NeoEnabled = env.Bool("NEO",
 
 // TODO: This is a soft-release feature and will be removed after the feature flag is launched
 // https://github.com/pulumi/pulumi/issues/19065
-var NeoSummaryModel = env.String("NEO_SUMMARY_MODEL",
-	"The LLM model to use for the Neo summary in diagnostics. Allowed values: 'gpt-4o-mini', 'gpt-4o'.",
-	env.Alternative("COPILOT_SUMMARY_MODEL"))
-
-// TODO: This is a soft-release feature and will be removed after the feature flag is launched
-// https://github.com/pulumi/pulumi/issues/19065
 var NeoSummaryMaxLen = env.Int("NEO_SUMMARY_MAXLEN",
 	"Max allowed length of Neo summary in diagnostics. Allowed values are from 20 to 1920.",
 	env.Alternative("COPILOT_SUMMARY_MAXLEN"))
@@ -226,6 +220,7 @@ var DisableValidation = env.Bool(
 
 Currently this disables validation of the following formats:
 	- Stack names
+	- Project names
 
 This should only be used in cases where current data does not conform to the format and either cannot be migrated
 without using the system itself, or show that the validation is too strict. Over time entries in the list above will be
@@ -295,3 +290,9 @@ var GoroutinePanicRecovery = env.Bool("GOROUTINE_PANIC_RECOVERY",
 
 var ParallelAnalyze = env.Int("PARALLEL_ANALYZE",
 	"(Experimental) Number of parallel analyze calls per resource (1 for no parallelism)")
+
+var RPCToken = env.String("RPC_TOKEN",
+	"The per-run bearer token used to authenticate gRPC traffic between Pulumi components.", env.Secret)
+
+var GRPCAuth = env.String("GRPC_AUTH",
+	"How gRPC servers handle unauthenticated requests: \"disable\", \"warn\" or \"require\".")

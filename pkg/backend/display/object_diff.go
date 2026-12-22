@@ -956,8 +956,8 @@ func (p *propertyPrinter) printPropertyValueDiff(titleFunc func(*propertyPrinter
 		shouldPrintNew := shouldPrintPropertyValue(diff.New, false)
 
 		if shouldPrintOld && shouldPrintNew {
-			if diff.Old.IsArchive() &&
-				diff.New.IsArchive() {
+			if !diff.Old.IsSecret() && !diff.New.IsSecret() &&
+				diff.Old.IsArchive() && diff.New.IsArchive() {
 				p.printArchiveDiff(titleFunc, diff.Old.AsArchive(), diff.New.AsArchive())
 				return
 			}

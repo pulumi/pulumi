@@ -19,7 +19,7 @@ from unittest.mock import MagicMock
 
 from semver import VersionInfo
 
-from pulumi.automation import LocalWorkspace, PulumiCommand
+from pulumi.automation import ConfigValue, LocalWorkspace, PulumiCommand
 from pulumi.automation._cmd import CommandResult
 from pulumi.automation._stack import Stack, StackInitMode
 
@@ -53,6 +53,57 @@ def _mock_pulumi_command(
 
 
 class TestLocalWorkspaceCommand(unittest.TestCase):
+    def test_workspace_and_stack_hide_env_var_values(self):
+        env_vars = {"PULUMI_ACCESS_TOKEN": "fake-token", "CUSTOM": "private-value"}
+        with tempfile.TemporaryDirectory() as work_dir:
+            workspace = LocalWorkspace(
+                work_dir=work_dir,
+                env_vars=env_vars,
+                pulumi_command=_mock_pulumi_command([]),
+            )
+            stack = Stack("dev", workspace, StackInitMode.SELECT)
+
+            for text in (repr(workspace), str(workspace), repr(stack), str(stack)):
+                for name, value in env_vars.items():
+                    self.assertIn(name, text)
+                    self.assertNotIn(value, text)
+
+    def test_workspace_separates_positionals_from_flags(self):
+        recorded: list[list[str]] = []
+        pulumi_command = _mock_pulumi_command(recorded)
+
+        with tempfile.TemporaryDirectory(prefix="automation-test-") as work_dir:
+            workspace = LocalWorkspace(
+                work_dir=work_dir,
+                pulumi_command=pulumi_command,
+                secrets_provider="passphrase",
+            )
+            workspace.create_stack("-stack")
+            workspace.set_config(
+                "-stack", "-key", ConfigValue(value="-value", secret=True), path=True
+            )
+            workspace.set_tag("-stack", "-key", "-value")
+
+        self.assertEqual(
+            recorded,
+            [
+                ["stack", "init", "--secrets-provider", "passphrase", "--", "-stack"],
+                [
+                    "config",
+                    "set",
+                    "--path",
+                    "--secret",
+                    "--stack",
+                    "-stack",
+                    "--non-interactive",
+                    "--",
+                    "-key",
+                    "-value",
+                ],
+                ["stack", "tag", "set", "--stack", "-stack", "--", "-key", "-value"],
+            ],
+        )
+
     def test_cancel_invokes_generated_cli_api(self):
         """
         ``stack.cancel()`` should go through the auto-generated CLI interface

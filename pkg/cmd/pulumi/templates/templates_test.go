@@ -78,7 +78,7 @@ func TestFilterOnName(t *testing.T) {
 		ctx := testContext(t)
 
 		source := newImpl(ctx, &pkgWorkspace.MockContext{}, lm, "name1",
-			ScopeAll, TemplateKindPulumiProject,
+			".", ScopeAll, TemplateKindPulumiProject,
 			templateRepository(TemplateRepository{}, TemplateNotFoundError{}),
 			env.NewEnv(mapStore),
 		)
@@ -210,7 +210,7 @@ description: An ASP.NET application running a simple container in a EKS Cluster
 	}, nil)
 
 	source := newImpl(ctx, &pkgWorkspace.MockContext{}, lm, "",
-		ScopeAll, TemplateKindPulumiProject,
+		".", ScopeAll, TemplateKindPulumiProject,
 		repoTemplates, env.NewEnv(env.MapStore{
 			"PULUMI_DISABLE_REGISTRY_RESOLVE": "true",
 		}),
@@ -253,7 +253,7 @@ func TestSurfaceListTemplateErrors_OrgTemplates(t *testing.T) {
 	lm := mockLoginManager(mockBackend)
 
 	source := newImpl(ctx, &pkgWorkspace.MockContext{}, lm, "name1",
-		ScopeAll, TemplateKindPulumiProject,
+		".", ScopeAll, TemplateKindPulumiProject,
 		templateRepository(TemplateRepository{}, TemplateNotFoundError{}),
 		env.NewEnv(env.MapStore{"PULUMI_DISABLE_REGISTRY_RESOLVE": "true"}),
 	)
@@ -288,7 +288,7 @@ func TestSurfaceListTemplateErrors_RegistryTemplates(t *testing.T) {
 	lm := mockLoginManager(mockBackend)
 
 	source := newImpl(ctx, &pkgWorkspace.MockContext{}, lm, "name1",
-		ScopeAll, TemplateKindPulumiProject,
+		".", ScopeAll, TemplateKindPulumiProject,
 		templateRepository(TemplateRepository{}, TemplateNotFoundError{}),
 		env.NewEnv(env.MapStore{
 			"PULUMI_DISABLE_REGISTRY_RESOLVE": "false",
@@ -319,7 +319,7 @@ func TestSurfaceOnEmptyError_OrgTemplates(t *testing.T) {
 	lm := mockLoginManager(mockBackend)
 
 	source := newImpl(ctx, &pkgWorkspace.MockContext{}, lm, "name1",
-		ScopeAll, TemplateKindPulumiProject,
+		".", ScopeAll, TemplateKindPulumiProject,
 		templateRepository(TemplateRepository{}, TemplateNotFoundError{}),
 		env.NewEnv(env.MapStore{
 			"PULUMI_DISABLE_REGISTRY_RESOLVE": "true",
@@ -354,7 +354,7 @@ func TestSurfaceOnEmptyError_RegistryTemplates(t *testing.T) {
 	lm := mockLoginManager(mockBackend)
 
 	source := newImpl(ctx, &pkgWorkspace.MockContext{}, lm, "name1",
-		ScopeAll, TemplateKindPulumiProject,
+		".", ScopeAll, TemplateKindPulumiProject,
 		templateRepository(TemplateRepository{}, TemplateNotFoundError{}),
 		env.NewEnv(env.MapStore{
 			"PULUMI_DISABLE_REGISTRY_RESOLVE": "false",
@@ -414,7 +414,7 @@ description: An ASP.NET application running a simple container in a EKS Cluster
 	lm := mockLoginManager(mockBackend)
 
 	source := newImpl(ctx, &pkgWorkspace.MockContext{}, lm, "name1",
-		ScopeAll, TemplateKindPulumiProject,
+		".", ScopeAll, TemplateKindPulumiProject,
 		templateRepository(TemplateRepository{}, TemplateNotFoundError{}),
 		env.NewEnv(env.MapStore{
 			"PULUMI_DISABLE_REGISTRY_RESOLVE": "true",
@@ -504,7 +504,7 @@ func createMockRegistrySource(
 	}
 
 	return newImpl(ctx, &pkgWorkspace.MockContext{}, mockLoginManager(mockBackend), "name1",
-		ScopeAll, TemplateKindPulumiProject,
+		".", ScopeAll, TemplateKindPulumiProject,
 		templateRepository(TemplateRepository{}, TemplateNotFoundError{}),
 		env.NewEnv(env.MapStore{
 			"PULUMI_DISABLE_REGISTRY_RESOLVE": "false",
@@ -611,7 +611,7 @@ func TestVCSBasedTemplateNames(t *testing.T) {
 	}
 	lm := mockLoginManager(mockBackend)
 
-	source := newImpl(ctx, &pkgWorkspace.MockContext{}, lm, "", ScopeAll, TemplateKindPulumiProject,
+	source := newImpl(ctx, &pkgWorkspace.MockContext{}, lm, "", ".", ScopeAll, TemplateKindPulumiProject,
 		templateRepository(TemplateRepository{}, TemplateNotFoundError{}),
 		env.NewEnv(env.MapStore{
 			"PULUMI_DISABLE_REGISTRY_RESOLVE": "false",
@@ -641,7 +641,7 @@ func mockRegistrySource(
 		},
 	}
 	return newImpl(testContext(t), &pkgWorkspace.MockContext{}, mockLoginManager(mockBackend),
-		"", ScopeAll, TemplateKindPulumiProject,
+		"", ".", ScopeAll, TemplateKindPulumiProject,
 		templateRepository(TemplateRepository{}, TemplateNotFoundError{}),
 		env.NewEnv(env.MapStore{"PULUMI_DISABLE_REGISTRY_RESOLVE": "false"}))
 }
@@ -721,7 +721,7 @@ func TestVCSBasedTemplateNameFilter(t *testing.T) {
 	}
 	lm := mockLoginManager(mockBackend)
 
-	source := newImpl(ctx, &pkgWorkspace.MockContext{}, lm, "target", ScopeAll, TemplateKindPulumiProject,
+	source := newImpl(ctx, &pkgWorkspace.MockContext{}, lm, "target", ".", ScopeAll, TemplateKindPulumiProject,
 		templateRepository(TemplateRepository{}, TemplateNotFoundError{}),
 		env.NewEnv(env.MapStore{
 			"PULUMI_DISABLE_REGISTRY_RESOLVE": "false",
@@ -740,8 +740,31 @@ func TestVCSBasedTemplateNameFilter(t *testing.T) {
 	assert.Equal(t, "This is from the registry", templates[1].Description())
 }
 
+func TestLocalTemplateFromDirectory(t *testing.T) {
+	t.Parallel()
+
+	cwd := t.TempDir()
+	templateDir := filepath.Join(cwd, "template")
+	require.NoError(t, os.Mkdir(templateDir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(templateDir, "Pulumi.yaml"),
+		[]byte("name: test\nruntime: yaml\n"), 0o600))
+
+	assert.False(t, isTemplateName(cwd, "template"))
+	assert.False(t, isTemplateName(cwd, "./template"))
+	assert.True(t, isTemplateName(cwd, ""))
+
+	source := New(t.Context(), "template", cwd, ScopeLocal, TemplateKindPulumiProject, env.Global())
+	t.Cleanup(func() { require.NoError(t, source.Close()) })
+	templates, err := source.ProjectTemplates()
+	require.NoError(t, err)
+	require.Len(t, templates, 1)
+	template, err := templates[0].Download(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, templateDir, template.Dir)
+}
+
 func templateRepository(repo TemplateRepository, err error) getProjectTemplateFunc {
-	return func(ctx context.Context, templateNamePathOrURL string, offline bool,
+	return func(ctx context.Context, templateNamePathOrURL string, cwd string, offline bool,
 		templateKind TemplateKind,
 	) (TemplateRepository, error) {
 		return repo, err
@@ -920,7 +943,7 @@ func TestRegistryTemplateResolution(t *testing.T) {
 			t.Parallel()
 
 			source := newImpl(ctx, &pkgWorkspace.MockContext{}, lm,
-				tc.templateURL, ScopeAll, TemplateKindPulumiProject,
+				tc.templateURL, ".", ScopeAll, TemplateKindPulumiProject,
 				templateRepository(TemplateRepository{}, TemplateNotFoundError{}),
 				env.NewEnv(env.MapStore{
 					"PULUMI_DISABLE_REGISTRY_RESOLVE": "false",
@@ -1066,7 +1089,7 @@ func TestVersionedTemplateResolution(t *testing.T) {
 			getTemplateCalls = nil
 
 			source := newImpl(ctx, &pkgWorkspace.MockContext{}, lm,
-				tc.templateURL, ScopeAll, TemplateKindPulumiProject,
+				tc.templateURL, ".", ScopeAll, TemplateKindPulumiProject,
 				templateRepository(TemplateRepository{}, TemplateNotFoundError{}),
 				env.NewEnv(env.MapStore{
 					"PULUMI_DISABLE_REGISTRY_RESOLVE": "false",
@@ -1120,7 +1143,7 @@ func TestVCSBackedTemplateRejectsVersion(t *testing.T) {
 	lm := mockLoginManager(mockBackend)
 
 	source := newImpl(ctx, &pkgWorkspace.MockContext{}, lm, "github/pulumi/pulumi%2Ftemplates%2Ftypescript@1.0.0",
-		ScopeAll, TemplateKindPulumiProject,
+		".", ScopeAll, TemplateKindPulumiProject,
 		templateRepository(TemplateRepository{}, TemplateNotFoundError{}),
 		env.NewEnv(env.MapStore{
 			"PULUMI_DISABLE_REGISTRY_RESOLVE": "false",

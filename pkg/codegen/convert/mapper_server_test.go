@@ -16,6 +16,7 @@ package convert
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,6 +25,9 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	pkghost "github.com/pulumi/pulumi/pkg/v3/host"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
@@ -31,8 +35,10 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/diagtest"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
+	codegenrpc "github.com/pulumi/pulumi/sdk/v3/proto/go/codegen"
 )
 
 // TestMapperServerFromHost_RealProvider verifies the full mapper handshake loop against a real provider binary:
@@ -89,4 +95,33 @@ func TestMapperServerFromHost_RealProvider(t *testing.T) {
 	assert.Equal(t, property.NewMap(map[string]property.Value{
 		"mapping": property.New(`{"hello":"world"}`),
 	}), res.Properties)
+}
+
+func TestMapperClientSendsRunToken(t *testing.T) {
+	cancel := make(chan bool)
+	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
+		Cancel: cancel,
+		Init: func(srv *grpc.Server) error {
+			codegenrpc.RegisterMapperServer(srv, codegenrpc.UnimplementedMapperServer{})
+			return nil
+		},
+		Options: rpcutil.AuthServerInterceptors("run-token", rpcutil.AuthModeRequire),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { close(cancel); <-handle.Done })
+	addr := fmt.Sprintf("127.0.0.1:%d", handle.Port)
+
+	call := func() error {
+		mapper, err := NewMapperClient(addr)
+		require.NoError(t, err)
+		client := mapper.(*mapperClient)
+		defer func() { require.NoError(t, client.Close()) }()
+		_, err = client.clientRaw.GetMapping(t.Context(), &codegenrpc.GetMappingRequest{})
+		return err
+	}
+
+	t.Setenv("PULUMI_RPC_TOKEN", "run-token")
+	require.Equal(t, codes.Unimplemented, status.Code(call()))
+	t.Setenv("PULUMI_RPC_TOKEN", "")
+	require.Equal(t, codes.Unauthenticated, status.Code(call()))
 }
