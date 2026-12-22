@@ -1026,7 +1026,7 @@ func TestStackImportExportSnippetsAcrossBackends(t *testing.T) {
 		e.Backend = backendURL
 
 		stackName := addRandomSuffix("snippets-import-export")
-		e.RunCommand("pulumi", "stack", "init", stackName)
+		e.StackInit(stackName)
 
 		stackFile := path.Join(e.RootPath, "stack.json")
 		e.RunCommand("pulumi", "stack", "export", "--file", stackFile)
