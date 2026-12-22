@@ -28,11 +28,11 @@ import (
 
 const stubPulumi = `#!/bin/sh
 echo "$*" >> "$STUB_LOG"
-case "$*" in "$STUB_FAIL"*) [ -z "$STUB_FAIL" ] || exit 1 ;; esac
+case "$*" in $STUB_FAIL) exit 1 ;; esac
 `
 
-// stubOptions returns options that run a stub CLI, which fails any command starting with failOn, and a function that
-// reads the cleanup commands it received.
+// stubOptions returns options that run a stub CLI and a function that reads the cleanup commands it received.
+// The stub fails commands matching the shell pattern failOn.
 func stubOptions(t *testing.T, failOn string) (*ProgramTestOptions, func() []string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -47,6 +47,7 @@ func stubOptions(t *testing.T, failOn string) (*ProgramTestOptions, func() []str
 		filepath.Join(project, "Pulumi.yaml"), []byte("name: stub\nruntime: yaml\n"), 0o600))
 	t.Setenv("STUB_LOG", log)
 	t.Setenv("STUB_FAIL", failOn)
+	t.Setenv("PULUMI_TEST_USE_SERVICE", "")
 
 	opts := &ProgramTestOptions{
 		Dir:                project,
@@ -85,10 +86,10 @@ func TestProgramTestStackCleanup(t *testing.T) {
 	}{
 		{"success", "", "", "", []string{"destroy", "stack rm", "env rm"}},
 		{"success, retain failed", "", "true", "", []string{"destroy", "stack rm", "env rm"}},
-		{"stack init fails", "stack init", "", "initializing test project", nil},
-		{"config fails", "config", "", "initializing test project", []string{"destroy", "stack rm"}},
-		{"update fails", "up", "", "initial failure", []string{"destroy", "stack rm", "env rm"}},
-		{"update fails, retain failed", "up", "true", "initial failure", []string{"destroy"}},
+		{"stack init fails", "stack init*", "", "initializing test project", nil},
+		{"config fails", "config*", "", "initializing test project", []string{"destroy", "stack rm"}},
+		{"update fails", "up*", "", "initial failure", []string{"destroy", "stack rm", "env rm"}},
+		{"update fails, retain failed", "up*", "true", "initial failure", []string{"destroy"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -119,11 +120,16 @@ func TestManualLifeCycleStackCleanup(t *testing.T) {
 		want        []string
 	}{
 		{"destroyed", "", "", false, []string{"destroy", "stack rm", "env rm"}},
-		{"destroy fails", "destroy", "", false, []string{"destroy"}},
-		{"destroy fails, forced", "destroy", "true", false, []string{"destroy", "stack rm --force", "env rm"}},
+		{"destroy fails", "destroy*", "", false, []string{"destroy"}},
+		{"destroy fails, forced", "destroy*", "true", false, []string{"destroy", "stack rm --force", "env rm"}},
 		{"skip removal", "", "", true, []string{"destroy", "env rm"}},
 		{"skip removal, forced", "", "true", true, []string{"destroy", "stack rm --force", "env rm"}},
-		{"stack rm fails", "stack rm", "", false, []string{"destroy", "stack rm", "env rm"}},
+		{"destroyed, forced", "", "true", false, []string{"destroy", "stack rm", "env rm"}},
+		{"stack rm fails", "stack rm*", "", false, []string{"destroy", "stack rm"}},
+		{
+			"unforced stack rm fails, forced", "stack rm --yes", "true", false,
+			[]string{"destroy", "stack rm", "stack rm --force", "env rm"},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -134,11 +140,31 @@ func TestManualLifeCycleStackCleanup(t *testing.T) {
 			t.Run("test", func(t *testing.T) {
 				pt := ProgramTestManualLifeCycle(t, opts)
 				require.NoError(t, pt.TestLifeCyclePrepare())
-				t.Cleanup(pt.TestCleanUp)
+				t.Cleanup(func() {
+					pt.TestFinished = true
+					pt.TestCleanUp()
+					assert.NoDirExists(t, pt.GetTmpDir())
+					assert.Equal(t, tt.want, cleanup())
+				})
 				require.NoError(t, pt.TestLifeCycleInitialize())
 			})
 
 			assert.Equal(t, tt.want, cleanup())
 		})
 	}
+}
+
+func TestDestroyCanBeRetried(t *testing.T) {
+	opts, cleanup := stubOptions(t, "destroy*")
+	t.Setenv(ptesting.ForceStackRemovalEnvVar, "")
+
+	pt := ProgramTestManualLifeCycle(t, opts)
+	require.NoError(t, pt.TestLifeCyclePrepare())
+	t.Cleanup(pt.TestCleanUp)
+	require.NoError(t, pt.TestLifeCycleInitialize())
+
+	require.ErrorContains(t, pt.TestLifeCycleDestroy(), "did not succeed")
+	t.Setenv("STUB_FAIL", "")
+	require.NoError(t, pt.TestLifeCycleDestroy())
+	assert.Equal(t, []string{"destroy", "destroy", "stack rm", "env rm"}, cleanup())
 }

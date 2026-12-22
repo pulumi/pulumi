@@ -451,7 +451,7 @@ func (opts *ProgramTestOptions) GetStackName() tokens.QName {
 
 // getEnvName returns the uniquified name for the given environment. The name is made unique by appending the FNV hash
 // of the associated stack's name. This ensures that the name is both unique and deterministic. The name must be
-// deterministic because it is computed by both LifeCycleInitialize and TestLifeCycleDestroy.
+// deterministic because it is computed more than once.
 func (opts *ProgramTestOptions) getEnvName(name string) string {
 	h := fnv.New32()
 	_, err := h.Write([]byte(opts.GetStackName()))
@@ -890,7 +890,7 @@ func ProgramTest(t *testing.T, opts *ProgramTestOptions) {
 func ProgramTestManualLifeCycle(t *testing.T, opts *ProgramTestOptions) *ProgramTester {
 	prepareProgram(t, opts)
 	pt := newProgramTester(t, opts)
-	t.Cleanup(pt.destroyStackIfInitialized)
+	t.Cleanup(pt.destroyStackIfNeeded)
 	return pt
 }
 
@@ -914,8 +914,7 @@ type ProgramTester struct {
 	TestFinished   bool                // whether or not the test if finished
 	pulumiHome     string              // The directory PULUMI_HOME will be set to
 
-	stackInitialized    bool
-	stackCleanedUp      bool
+	stackNeedsCleanup   bool
 	createdEnvironments []string
 }
 
@@ -1400,7 +1399,7 @@ func (pt *ProgramTester) checkTestFailure() error {
 
 // TestCleanUp removes any remaining stack, then the temporary directories that a test used
 func (pt *ProgramTester) TestCleanUp() {
-	pt.destroyStackIfInitialized()
+	pt.destroyStackIfNeeded()
 
 	testFinished := pt.TestFinished
 	if pt.tmpdir != "" {
@@ -1446,12 +1445,12 @@ func (pt *ProgramTester) TestLifeCycleInitAndDestroy() error {
 	}
 
 	destroyStack := func() {
-		if !pt.stackInitialized {
+		if !pt.stackNeedsCleanup {
 			return
 		}
 		// A step that returned an error has not marked the test as failed yet.
 		destroyErr := pt.destroyStack(pt.t.Failed() || !pt.TestFinished)
-		require.NoError(pt.t, destroyErr)
+		require.NoErrorf(pt.t, destroyErr, "destroying stack; earlier error: %v", err)
 	}
 	// Registered before initialization, which can fail after creating the stack.
 	if pt.opts.DestroyOnCleanup {
@@ -1569,7 +1568,7 @@ func (pt *ProgramTester) TestLifeCycleInitialize() error {
 	if err := pt.runPulumiCommand("pulumi-stack-init", stackInitArgs, dir, false); err != nil {
 		return err
 	}
-	pt.stackInitialized, pt.stackCleanedUp = true, false
+	pt.stackNeedsCleanup = true
 
 	if len(pt.opts.Config)+len(pt.opts.Secrets) > 0 {
 		setAllArgs := []string{"config", "set-all"}
@@ -1659,8 +1658,8 @@ func (pt *ProgramTester) TestLifeCycleInitialize() error {
 	return nil
 }
 
-func (pt *ProgramTester) destroyStackIfInitialized() {
-	if !pt.stackInitialized {
+func (pt *ProgramTester) destroyStackIfNeeded() {
+	if !pt.stackNeedsCleanup {
 		return
 	}
 	if err := pt.TestLifeCycleDestroy(); err != nil {
@@ -1668,17 +1667,18 @@ func (pt *ProgramTester) destroyStackIfInitialized() {
 	}
 }
 
-// TestLifeCycleDestroy destroys a stack, then removes it and its ESC environments. Removal is skipped if destroy
-// fails, for SkipStackRemoval, or for a failed test when PULUMI_TEST_RETAIN_FAILED_STACKS is set.
+// TestLifeCycleDestroy destroys a stack, then removes it and its ESC environments. The stack is
+// kept if destroy fails, for SkipStackRemoval, or for a failed test when PULUMI_TEST_RETAIN_FAILED_STACKS is set.
+// PULUMI_TEST_FORCE_STACK_REMOVAL overrides the first two.
 func (pt *ProgramTester) TestLifeCycleDestroy() error {
 	return pt.destroyStack(pt.t.Failed())
 }
 
 func (pt *ProgramTester) destroyStack(testFailed bool) error {
-	if pt.projdir == "" || pt.stackCleanedUp {
+	if pt.projdir == "" {
 		return nil
 	}
-	pt.stackCleanedUp = true
+	pt.stackNeedsCleanup = false
 
 	pt.t.Log("Destroying stack")
 	destroy := []string{"destroy", "--non-interactive", "--yes", "--skip-preview"}
@@ -1713,11 +1713,20 @@ func (pt *ProgramTester) destroyStack(testFailed bool) error {
 
 	if force || !pt.opts.SkipStackRemoval {
 		rm := []string{"stack", "rm", "--yes"}
-		if force {
-			rm = append(rm, "--force")
+		rmForced := append(slices.Clone(rm), "--force")
+		if force && (destroyErr != nil || pt.opts.SkipStackRemoval) {
+			rm = rmForced
 		}
-		if err := pt.runPulumiCommand("pulumi-stack-rm", rm, pt.projdir, false); err != nil {
-			errs = append(errs, err)
+		rmErr := pt.runPulumiCommand("pulumi-stack-rm", rm, pt.projdir, false)
+		if rmErr != nil {
+			// Report this even if forcing succeeds: destroy left resources behind.
+			errs = append(errs, rmErr)
+			if force {
+				rmErr = pt.runPulumiCommand("pulumi-stack-rm", rmForced, pt.projdir, false)
+			}
+		}
+		if rmErr != nil {
+			return errors.Join(errs...)
 		}
 	}
 
