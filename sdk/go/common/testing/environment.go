@@ -73,6 +73,7 @@ type trackedStack struct {
 // ForceStackRemovalEnvVar removes stacks even if destroy failed, which orphans any real resources.
 const ForceStackRemovalEnvVar = "PULUMI_TEST_FORCE_STACK_REMOVAL"
 
+// ForceStackRemoval reports whether ForceStackRemovalEnvVar is set.
 func ForceStackRemoval() bool {
 	return cmdutil.IsTruthy(os.Getenv(ForceStackRemovalEnvVar))
 }
@@ -159,7 +160,7 @@ func (e *Environment) removeStack(stack trackedStack) {
 		destroyed = false
 	}
 
-	rm := []string{"stack", "rm", "--yes"}
+	rm := []string{"stack", "rm", "--yes", "--preserve-config"}
 	if destroyed || ForceStackRemoval() {
 		rm = append(rm, "--force")
 	}
@@ -208,7 +209,7 @@ func (e *Environment) DeleteEnvironment() {
 }
 
 // DeleteIfNotFailed deletes the environment's HomePath and RootPath if the test hasn't failed. Otherwise
-// keeps the files around for aiding debugging.
+// keeps the files around for aiding debugging. Tracked stacks are removed either way.
 func (e *Environment) DeleteIfNotFailed() {
 	if !e.Failed() {
 		e.DeleteEnvironment()
