@@ -600,6 +600,9 @@ func pulumiAPICall(ctx context.Context,
 					}
 				}
 			}
+			if loginErr.ReauthURL != "" {
+				return "", nil, samlLoginRequiredError{loginErr}
+			}
 			return "", nil, loginErr
 		}
 
@@ -607,6 +610,16 @@ func pulumiAPICall(ctx context.Context,
 	}
 
 	return url, resp, nil
+}
+
+// samlLoginRequiredError is a LoginRequiredError caused by an expired SSO session. Refreshing the access token
+// cannot fix it, so Call returns it without attempting a refresh.
+type samlLoginRequiredError struct {
+	backenderr.LoginRequiredError
+}
+
+func (e samlLoginRequiredError) Unwrap() error {
+	return e.LoginRequiredError
 }
 
 func decodeError(respBody []byte, statusCode int, opts httpCallOptions, reqID string) error {
@@ -706,13 +719,17 @@ func (c *defaultRESTClient) Call(ctx context.Context, diag diag.Sink, cloudAPI, 
 	sentAccessToken, _ := tok.Get(ctx)
 	url, resp, err := pulumiAPICall(
 		ctx, requestSpan, diag, c.client, cloudAPI, method, path+querystring, reqBody, tok, opts)
-	if err != nil && errors.Is(err, backenderr.LoginRequiredError{}) {
+	_, samlRequired := errors.AsType[samlLoginRequiredError](err)
+	if err != nil && !samlRequired && errors.Is(err, backenderr.LoginRequiredError{}) {
 		if r, ok := tok.(refreshable); ok {
 			if refreshErr := r.Refresh(ctx, sentAccessToken); refreshErr == nil {
 				url, resp, err = pulumiAPICall(
 					ctx, requestSpan, diag, c.client, cloudAPI, method, path+querystring, reqBody, tok, opts)
 			}
 		}
+	}
+	if samlErr, ok := errors.AsType[samlLoginRequiredError](err); ok {
+		err = samlErr.LoginRequiredError
 	}
 	if err != nil {
 		otelSpan.RecordError(err)
