@@ -723,6 +723,38 @@ func (pc *Client) RefreshAccessToken(
 	return &unmarshalledResp, nil
 }
 
+// RevokeRefreshToken revokes a refresh token via /api/oauth/revoke (RFC 7009). The request is unauthenticated:
+// the refresh token itself identifies what to revoke.
+func (pc *Client) RevokeRefreshToken(ctx context.Context, refreshToken string) error {
+	if refreshToken == "" {
+		return errors.New("refresh token is required")
+	}
+	data := url.Values{
+		"token":           {refreshToken},
+		"token_type_hint": {"refresh_token"},
+	}
+	req, err := http.NewRequestWithContext(
+		ctx, "POST", pc.apiURL+"/api/oauth/revoke", strings.NewReader(data.Encode()))
+	if err != nil {
+		return fmt.Errorf("creating HTTP request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	resp, err := pc.restClient.HTTPClient().Do(req, retryNone)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return err
+		}
+		return fmt.Errorf("revoking refresh token failed: %s: %s", resp.Status, string(body))
+	}
+	return nil
+}
+
 // GetPulumiAccountDetails returns the user implied by the API token associated with this client.
 func (pc *Client) GetPulumiAccountDetails(ctx context.Context) (string, []string, *workspace.TokenInformation, error) {
 	pc.userInfoMu.Lock()
