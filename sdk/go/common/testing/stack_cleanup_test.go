@@ -87,13 +87,14 @@ func TestStackRemovedAtTestEnd(t *testing.T) {
 }
 
 //nolint:paralleltest // sets environment variables
-func TestDeleteEnvironmentRemovesStacksOnce(t *testing.T) {
+func TestStacksRemovedOnce(t *testing.T) {
 	commands := useStubPulumi(t, "")
 
 	t.Run("test", func(t *testing.T) {
 		e := NewEnvironment(t)
 		e.RemoveStackOnExit("dev")
 		e.Backend = "file://b"
+		e.RemoveStacks()
 		e.DeleteEnvironment()
 		assert.Equal(t, "file://b", e.Backend)
 	})
