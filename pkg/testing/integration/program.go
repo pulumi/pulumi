@@ -224,7 +224,7 @@ type ProgramTestOptions struct {
 	// that no changes happen.
 	SkipEmptyPreviewUpdate bool
 	// SkipStackRemoval indicates that the stack should not be removed. (And so the test's results could be inspected
-	// in the Pulumi Service after the test has completed.)
+	// in the Pulumi Service after the test has completed.) PULUMI_TEST_FORCE_STACK_REMOVAL overrides this.
 	SkipStackRemoval bool
 	// Destroy on cleanup defers stack destruction until the test cleanup step, rather than after
 	// program test execution. This is useful for more realistic stack reference testing, allowing one
@@ -943,7 +943,7 @@ func newProgramTester(t *testing.T, opts *ProgramTestOptions) *ProgramTester {
 // RetainFailedStacksEnvVar leaves the stacks of failing tests in place for debugging.
 const RetainFailedStacksEnvVar = "PULUMI_TEST_RETAIN_FAILED_STACKS"
 
-func RetainFailedStacks() bool {
+func retainFailedStacks() bool {
 	return cmdutil.IsTruthy(os.Getenv(RetainFailedStacksEnvVar))
 }
 
@@ -1449,7 +1449,8 @@ func (pt *ProgramTester) TestLifeCycleInitAndDestroy() error {
 		if !pt.stackInitialized {
 			return
 		}
-		destroyErr := pt.TestLifeCycleDestroy()
+		// A step that returned an error has not marked the test as failed yet.
+		destroyErr := pt.destroyStack(pt.t.Failed() || !pt.TestFinished)
 		require.NoError(pt.t, destroyErr)
 	}
 	// Registered before initialization, which can fail after creating the stack.
@@ -1667,8 +1668,13 @@ func (pt *ProgramTester) destroyStackIfInitialized() {
 	}
 }
 
-// TestLifeCycleDestroy destroys a stack and removes it, even if the test failed.
+// TestLifeCycleDestroy destroys a stack, then removes it and its ESC environments. Removal is skipped if destroy
+// fails, for SkipStackRemoval, or for a failed test when PULUMI_TEST_RETAIN_FAILED_STACKS is set.
 func (pt *ProgramTester) TestLifeCycleDestroy() error {
+	return pt.destroyStack(pt.t.Failed())
+}
+
+func (pt *ProgramTester) destroyStack(testFailed bool) error {
 	if pt.projdir == "" || pt.stackCleanedUp {
 		return nil
 	}
@@ -1691,6 +1697,7 @@ func (pt *ProgramTester) TestLifeCycleDestroy() error {
 	force := ptesting.ForceStackRemoval()
 	destroyErr := pt.runPulumiCommand("pulumi-destroy", destroy, pt.projdir, false)
 	if destroyErr != nil && !force {
+		// Keep the ESC environments too: destroying the remaining resources may need them.
 		return destroyErr
 	}
 
@@ -1699,7 +1706,7 @@ func (pt *ProgramTester) TestLifeCycleDestroy() error {
 		errs = append(errs, destroyErr)
 	}
 
-	if pt.t.Failed() && RetainFailedStacks() {
+	if testFailed && retainFailedStacks() {
 		pt.t.Logf("Test failed, retaining stack '%s'", pt.opts.GetStackNameWithOwner())
 		return errors.Join(errs...)
 	}
