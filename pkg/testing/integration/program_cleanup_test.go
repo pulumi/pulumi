@@ -15,6 +15,7 @@
 package integration
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -91,23 +92,26 @@ func TestProgramTestStackCleanup(t *testing.T) {
 		{"update fails", "up*", "", "initial failure", []string{"destroy", "stack rm", "env rm"}},
 		{"update fails, retain failed", "up*", "true", "initial failure", []string{"destroy"}},
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			opts, cleanup := stubOptions(t, tt.failOn)
-			t.Setenv(RetainFailedStacksEnvVar, tt.retain)
-			t.Setenv(ptesting.ForceStackRemovalEnvVar, "")
+	for _, destroyOnCleanup := range []bool{false, true} {
+		for _, tt := range tests {
+			t.Run(fmt.Sprintf("%s, destroyOnCleanup=%t", tt.name, destroyOnCleanup), func(t *testing.T) {
+				opts, cleanup := stubOptions(t, tt.failOn)
+				opts.DestroyOnCleanup = destroyOnCleanup
+				t.Setenv(RetainFailedStacksEnvVar, tt.retain)
+				t.Setenv(ptesting.ForceStackRemovalEnvVar, "")
 
-			t.Run("test", func(t *testing.T) {
-				err := ProgramTestManualLifeCycle(t, opts).TestLifeCycleInitAndDestroy()
-				if tt.wantErr == "" {
-					require.NoError(t, err)
-				} else {
-					require.ErrorContains(t, err, tt.wantErr)
-				}
+				t.Run("test", func(t *testing.T) {
+					err := ProgramTestManualLifeCycle(t, opts).TestLifeCycleInitAndDestroy()
+					if tt.wantErr == "" {
+						require.NoError(t, err)
+					} else {
+						require.ErrorContains(t, err, tt.wantErr)
+					}
+				})
+
+				assert.Equal(t, tt.want, cleanup())
 			})
-
-			assert.Equal(t, tt.want, cleanup())
-		})
+		}
 	}
 }
 
@@ -167,4 +171,17 @@ func TestDestroyCanBeRetried(t *testing.T) {
 	t.Setenv("STUB_FAIL", "")
 	require.NoError(t, pt.TestLifeCycleDestroy())
 	assert.Equal(t, []string{"destroy", "destroy", "stack rm", "env rm"}, cleanup())
+}
+
+func TestStackRemovedWithoutExplicitCleanup(t *testing.T) {
+	opts, cleanup := stubOptions(t, "")
+	t.Setenv(ptesting.ForceStackRemovalEnvVar, "")
+
+	t.Run("test", func(t *testing.T) {
+		pt := ProgramTestManualLifeCycle(t, opts)
+		require.NoError(t, pt.TestLifeCyclePrepare())
+		require.NoError(t, pt.TestLifeCycleInitialize())
+	})
+
+	assert.Equal(t, []string{"destroy", "stack rm", "env rm"}, cleanup())
 }

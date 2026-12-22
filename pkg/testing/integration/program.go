@@ -939,7 +939,7 @@ func newProgramTester(t *testing.T, opts *ProgramTestOptions) *ProgramTester {
 	}
 }
 
-// RetainFailedStacksEnvVar leaves the stacks of failing tests in place for debugging.
+// RetainFailedStacksEnvVar leaves the stacks of failing program tests in place for debugging.
 const RetainFailedStacksEnvVar = "PULUMI_TEST_RETAIN_FAILED_STACKS"
 
 func retainFailedStacks() bool {
@@ -1450,7 +1450,10 @@ func (pt *ProgramTester) TestLifeCycleInitAndDestroy() error {
 		}
 		// A step that returned an error has not marked the test as failed yet.
 		destroyErr := pt.destroyStack(pt.t.Failed() || !pt.TestFinished)
-		require.NoErrorf(pt.t, destroyErr, "destroying stack; earlier error: %v", err)
+		if destroyErr != nil {
+			destroyErr = errors.Join(err, destroyErr)
+		}
+		require.NoError(pt.t, destroyErr)
 	}
 	// Registered before initialization, which can fail after creating the stack.
 	if pt.opts.DestroyOnCleanup {
@@ -1667,9 +1670,8 @@ func (pt *ProgramTester) destroyStackIfNeeded() {
 	}
 }
 
-// TestLifeCycleDestroy destroys a stack, then removes it and its ESC environments. The stack is
-// kept if destroy fails, for SkipStackRemoval, or for a failed test when PULUMI_TEST_RETAIN_FAILED_STACKS is set.
-// PULUMI_TEST_FORCE_STACK_REMOVAL overrides the first two.
+// TestLifeCycleDestroy destroys a stack, then removes it and its ESC environments. The stack is kept if destroy fails
+// or SkipStackRemoval is set, unless ForceStackRemovalEnvVar is set. See also RetainFailedStacksEnvVar.
 func (pt *ProgramTester) TestLifeCycleDestroy() error {
 	return pt.destroyStack(pt.t.Failed())
 }
