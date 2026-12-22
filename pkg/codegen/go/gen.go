@@ -323,7 +323,9 @@ func (pkg *pkgContext) tokenToEnum(tok string) string {
 		return name
 	}
 	if mod == "" {
-		mod = components[0]
+		var err error
+		mod, err = packageRoot(pkg.pkg)
+		contract.AssertNoErrorf(err, "Unable to determine package root")
 	}
 
 	var importPath string
@@ -367,7 +369,9 @@ func (pkg *pkgContext) tokenToResource(tok string) string {
 		return name
 	}
 	if mod == "" {
-		mod = components[0]
+		var err error
+		mod, err = packageRoot(pkg.pkg)
+		contract.AssertNoErrorf(err, "Unable to determine package root")
 	}
 
 	var importPath string
