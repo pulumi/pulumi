@@ -16,13 +16,18 @@ package httpstate
 
 import (
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -297,4 +302,284 @@ func TestCurrentEnvTokenDoesNotBypassUndecryptableCredentials(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join(credsDir, "credentials.json"))
 	require.NoError(t, err)
 	assert.Equal(t, envelope, raw, "the unreadable file must be left untouched")
+}
+
+func TestPKCES256ChallengeRFC7636AppendixB(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+		pkceS256Challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"))
+}
+
+func TestNewPKCEVerifier(t *testing.T) {
+	t.Parallel()
+
+	verifier := newPKCEVerifier()
+	require.Len(t, verifier, 43, "32 bytes base64url-encoded without padding")
+	decoded, err := base64.RawURLEncoding.DecodeString(verifier)
+	require.NoError(t, err)
+	require.Len(t, decoded, 32)
+	assert.NotEqual(t, verifier, newPKCEVerifier(), "each login uses a new verifier")
+}
+
+func TestAddCodeFlowParams(t *testing.T) {
+	t.Parallel()
+
+	q := url.Values{"cliSessionPort": {"4321"}}
+	addCodeFlowParams(q, "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+	assert.Equal(t, url.Values{
+		"cliSessionPort":      {"4321"},
+		"codeChallenge":       {"E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"},
+		"codeChallengeMethod": {"S256"},
+		"clientId":            {"pulumi-cli"},
+	}, q)
+}
+
+func TestBrowserLoginServerOnLoopbackAddress(t *testing.T) {
+	t.Parallel()
+
+	l, err := net.Listen("tcp", "127.0.0.1:")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, l.Close()) })
+	_, port, err := net.SplitHostPort(l.Addr().String())
+	require.NoError(t, err)
+
+	c := make(chan browserLoginResult, 1)
+	go serveBrowserLoginServer(l, browserLoginHandler("the-nonce", welcomeURL,
+		func(code string) (*apitype.TokenExchangeGrantResponse, error) {
+			return &apitype.TokenExchangeGrantResponse{AccessToken: "access-for-" + code}, nil
+		}, c))
+
+	httpClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet,
+		"http://127.0.0.1:"+port+"/?nonce=the-nonce&code=the-code", nil)
+	require.NoError(t, err)
+	resp, err := httpClient.Do(req)
+	require.NoError(t, err)
+	require.NoError(t, resp.Body.Close())
+	assert.Equal(t, http.StatusTemporaryRedirect, resp.StatusCode)
+	assert.Equal(t, welcomeURL, resp.Header.Get("Location"))
+	result := <-c
+	require.NoError(t, result.err)
+	assert.Equal(t, "access-for-the-code", result.token.AccessToken)
+}
+
+// oauthServer is a fake Pulumi Cloud OAuth endpoint that records the forms it receives.
+type oauthServer struct {
+	*httptest.Server
+
+	mu     sync.Mutex
+	tokens []url.Values
+
+	tokenStatus int
+	tokenResp   apitype.TokenExchangeGrantResponse
+}
+
+func newOAuthServer(t *testing.T) *oauthServer {
+	s := &oauthServer{tokenStatus: http.StatusOK}
+	s.Server = httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		require.NoError(t, req.ParseForm())
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		switch req.URL.Path {
+		case "/api/oauth/token":
+			s.tokens = append(s.tokens, req.PostForm)
+			rw.WriteHeader(s.tokenStatus)
+			if s.tokenStatus != http.StatusOK {
+				_, err := rw.Write([]byte(`{"error":"invalid_grant"}`))
+				require.NoError(t, err)
+				return
+			}
+			require.NoError(t, json.NewEncoder(rw).Encode(s.tokenResp))
+		case "/api/user":
+			require.NoError(t, json.NewEncoder(rw).Encode(map[string]any{
+				"githubLogin":   "alice",
+				"organizations": []map[string]string{},
+			}))
+		default:
+			rw.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(s.Close)
+	return s
+}
+
+func (s *oauthServer) tokenRequests() []url.Values {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]url.Values(nil), s.tokens...)
+}
+
+func callbackRequest(t *testing.T, handler http.HandlerFunc, query string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	handler(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/?"+query, nil))
+	return rec
+}
+
+const welcomeURL = "https://app.example.com/welcome/cli"
+
+func TestBrowserLoginHandlerRedeemsCode(t *testing.T) {
+	t.Parallel()
+
+	var redeemed []string
+	c := make(chan browserLoginResult, 1)
+	handler := browserLoginHandler("the-nonce", welcomeURL,
+		func(code string) (*apitype.TokenExchangeGrantResponse, error) {
+			redeemed = append(redeemed, code)
+			return &apitype.TokenExchangeGrantResponse{AccessToken: "access", ExpiresIn: 3600, RefreshToken: "refresh"}, nil
+		}, c)
+
+	rec := callbackRequest(t, handler, "nonce=the-nonce&code=the-code")
+	assert.Equal(t, http.StatusTemporaryRedirect, rec.Code)
+	assert.Equal(t, welcomeURL, rec.Header().Get("Location"))
+	result := <-c
+	require.NoError(t, result.err)
+	assert.Equal(t, &apitype.TokenExchangeGrantResponse{AccessToken: "access", ExpiresIn: 3600, RefreshToken: "refresh"},
+		result.token)
+
+	rec = callbackRequest(t, handler, "nonce=the-nonce&code=the-code")
+	assert.Equal(t, http.StatusTemporaryRedirect, rec.Code, "a repeated callback still reaches the welcome page")
+	assert.Equal(t, []string{"the-code"}, redeemed, "a code must never be redeemed twice")
+	assert.Empty(t, c)
+}
+
+func TestBrowserLoginHandlerAcceptsLegacyAccessToken(t *testing.T) {
+	t.Parallel()
+
+	c := make(chan browserLoginResult, 1)
+	handler := browserLoginHandler("the-nonce", welcomeURL, func(string) (*apitype.TokenExchangeGrantResponse, error) {
+		require.FailNow(t, "the legacy flow must not redeem a code")
+		return nil, nil
+	}, c)
+
+	rec := callbackRequest(t, handler, "nonce=the-nonce&accessToken=pul-legacy")
+	assert.Equal(t, http.StatusTemporaryRedirect, rec.Code)
+	assert.Equal(t, welcomeURL, rec.Header().Get("Location"))
+	result := <-c
+	require.NoError(t, result.err)
+	assert.Equal(t, &apitype.TokenExchangeGrantResponse{AccessToken: "pul-legacy"}, result.token)
+}
+
+func TestBrowserLoginHandlerRejectsBadCallbacks(t *testing.T) {
+	t.Parallel()
+
+	for _, query := range []string{
+		"nonce=wrong&code=the-code",
+		"nonce=wrong&accessToken=pul-legacy",
+		"code=the-code",
+		"nonce=the-nonce",
+	} {
+		t.Run(query, func(t *testing.T) {
+			t.Parallel()
+
+			c := make(chan browserLoginResult, 1)
+			handler := browserLoginHandler("the-nonce", welcomeURL,
+				func(string) (*apitype.TokenExchangeGrantResponse, error) {
+					require.FailNow(t, "a bad callback must not redeem a code")
+					return nil, nil
+				}, c)
+			rec := callbackRequest(t, handler, query)
+			assert.Equal(t, http.StatusBadRequest, rec.Code)
+			assert.Empty(t, c)
+		})
+	}
+}
+
+func TestBrowserLoginHandlerReportsRedemptionFailure(t *testing.T) {
+	t.Parallel()
+
+	c := make(chan browserLoginResult, 1)
+	handler := browserLoginHandler("the-nonce", welcomeURL, func(string) (*apitype.TokenExchangeGrantResponse, error) {
+		return nil, errors.New("invalid_grant")
+	}, c)
+
+	rec := callbackRequest(t, handler, "nonce=the-nonce&code=the-code")
+	assert.Equal(t, http.StatusInternalServerError, rec.Code)
+	assert.Empty(t, rec.Header().Get("Location"), "a failed login must not show the welcome page")
+	assert.Contains(t, rec.Body.String(), "Return to your terminal")
+	result := <-c
+	require.ErrorContains(t, result.err, "invalid_grant")
+}
+
+func TestRedeemAuthorizationCode(t *testing.T) {
+	t.Parallel()
+
+	server := newOAuthServer(t)
+	server.tokenResp = apitype.TokenExchangeGrantResponse{
+		AccessToken: "access", ExpiresIn: 3600, RefreshToken: "refresh", TokenType: "Bearer",
+	}
+
+	token, err := redeemAuthorizationCode(t.Context(), server.URL, false, "the-verifier")("the-code")
+	require.NoError(t, err)
+	assert.Equal(t, "access", token.AccessToken)
+	assert.Equal(t, "refresh", token.RefreshToken)
+	assert.Equal(t, int64(3600), token.ExpiresIn)
+
+	requests := server.tokenRequests()
+	require.Len(t, requests, 1)
+	assert.Equal(t, url.Values{
+		"grant_type":    {"authorization_code"},
+		"code":          {"the-code"},
+		"code_verifier": {"the-verifier"},
+		"client_id":     {"pulumi-cli"},
+	}, requests[0])
+}
+
+func TestRedeemAuthorizationCodeFailureIsNotRetried(t *testing.T) {
+	t.Parallel()
+
+	for _, status := range []int{http.StatusBadRequest, http.StatusInternalServerError} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			t.Parallel()
+
+			server := newOAuthServer(t)
+			server.tokenStatus = status
+
+			_, err := redeemAuthorizationCode(t.Context(), server.URL, false, "the-verifier")("the-code")
+			require.ErrorContains(t, err, "authorization_code grant failed")
+			require.ErrorContains(t, err, "invalid_grant")
+			require.Len(t, server.tokenRequests(), 1, "redeeming a code twice revokes its tokens, so never retry")
+		})
+	}
+}
+
+//nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
+func TestStoreTokenResponseLegacyAccessToken(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+	server := newOAuthServer(t)
+
+	_, err := storeTokenResponse(t.Context(), server.URL, false, true,
+		&apitype.TokenExchangeGrantResponse{AccessToken: "pul-legacy"})
+	require.NoError(t, err)
+
+	stored, err := workspace.GetAccount(server.URL)
+	require.NoError(t, err)
+	assert.Equal(t, "pul-legacy", stored.AccessToken)
+	assert.Empty(t, stored.RefreshToken)
+	assert.Nil(t, stored.TokenInformation)
+}
+
+//nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
+func TestStoreTokenResponseStoresCodeTokens(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+	server := newOAuthServer(t)
+	require.NoError(t, workspace.StoreAccount(server.URL, workspace.Account{
+		AccessToken: "old-access", RefreshToken: "old-refresh",
+	}, true))
+
+	account, err := storeTokenResponse(t.Context(), server.URL, false, true, &apitype.TokenExchangeGrantResponse{
+		AccessToken: "new-access", ExpiresIn: 3600, RefreshToken: "new-refresh",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, "alice", account.Username)
+
+	stored, err := workspace.GetAccount(server.URL)
+	require.NoError(t, err)
+	assert.Equal(t, "new-access", stored.AccessToken)
+	assert.Equal(t, "new-refresh", stored.RefreshToken)
+	require.NotNil(t, stored.TokenInformation)
+	require.NotNil(t, stored.TokenInformation.ExpiresAt)
+	assert.WithinDuration(t, time.Now().Add(time.Hour), *stored.TokenInformation.ExpiresAt, time.Minute)
 }
