@@ -741,7 +741,7 @@ func TestVCSBasedTemplateNameFilter(t *testing.T) {
 }
 
 func templateRepository(repo TemplateRepository, err error) getProjectTemplateFunc {
-	return func(ctx context.Context, templateNamePathOrURL string, offline bool,
+	return func(ctx context.Context, templateNamePathOrURL string, cwd string, offline bool,
 		templateKind TemplateKind,
 	) (TemplateRepository, error) {
 		return repo, err

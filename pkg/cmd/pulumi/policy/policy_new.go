@@ -140,7 +140,7 @@ func runNewPolicyPack(ctx context.Context, args newPolicyArgs) error {
 
 	// Retrieve the templates-policy repo.
 	repo, err := cmdTemplates.RetrieveTemplates(
-		ctx, args.templateNameOrURL, args.offline, cmdTemplates.TemplateKindPolicyPack,
+		ctx, args.templateNameOrURL, cwd, args.offline, cmdTemplates.TemplateKindPolicyPack,
 	)
 	if err != nil {
 		return err

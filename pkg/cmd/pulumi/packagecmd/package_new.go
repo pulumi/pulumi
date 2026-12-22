@@ -177,7 +177,7 @@ func runNewPackage(ctx context.Context, out io.Writer, args newPackageArgs) erro
 	}
 
 	repo, err := cmdTemplates.RetrieveTemplates(
-		ctx, args.templateNameOrURL, args.offline, cmdTemplates.TemplateKindPackage)
+		ctx, args.templateNameOrURL, cwd, args.offline, cmdTemplates.TemplateKindPackage)
 	if err != nil {
 		return err
 	}
