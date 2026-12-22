@@ -1,0 +1,4 @@
+component: cli
+kind: fix
+body: Fix `pulumi policy new` resolving relative local template paths with `--dir`
+time: 2026-12-22T14:57:37.513539+01:00

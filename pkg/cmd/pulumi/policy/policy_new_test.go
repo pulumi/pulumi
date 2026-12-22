@@ -71,6 +71,49 @@ version: 0.0.1
 }
 
 //nolint:paralleltest // changes directory for process
+func TestPolicyNewSpecifiedDir(t *testing.T) {
+	base := t.TempDir()
+	t.Chdir(base)
+	cwd, err := os.Getwd()
+	require.NoError(t, err)
+
+	templateDir := filepath.Join(cwd, "template")
+	require.NoError(t, os.Mkdir(templateDir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(templateDir, "PulumiPolicy.yaml"),
+		[]byte("runtime: nodejs\nversion: 0.0.1\n"), 0o600))
+
+	for _, tt := range []struct {
+		name        string
+		template    string
+		absoluteDir bool
+	}{
+		{name: "bare-relative-dir", template: "template"},
+		{name: "dot-relative-dir", template: "./template"},
+		{name: "bare-absolute-dir", template: "template", absoluteDir: true},
+		{name: "dot-absolute-dir", template: "./template", absoluteDir: true},
+		{name: "absolute-template", template: templateDir},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := filepath.Join(tt.name, "policy")
+			if tt.absoluteDir {
+				dir = filepath.Join(cwd, dir)
+			}
+			err := runNewPolicyPack(t.Context(), newPolicyArgs{
+				dir:               dir,
+				templateNameOrURL: tt.template,
+				generateOnly:      true,
+				offline:           true,
+			})
+			require.NoError(t, err)
+			actualCwd, err := os.Getwd()
+			require.NoError(t, err)
+			assert.Equal(t, cwd, actualCwd)
+			assert.FileExists(t, filepath.Join(cwd, tt.name, "policy", "PulumiPolicy.yaml"))
+		})
+	}
+}
+
+//nolint:paralleltest // changes directory for process
 func TestInvalidPolicyPackTemplateName(t *testing.T) {
 	if testing.Short() {
 		t.Skip("Skipped in short test run")

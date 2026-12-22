@@ -331,13 +331,19 @@ func IsGitRepoTemplateURL(templateNamePathOrURL string) bool {
 }
 
 // isTemplateFileOrDirectory returns true if templateNamePathOrURL is the name of a valid file or directory.
-func isTemplateFileOrDirectory(templateNamePathOrURL string) bool {
+func isTemplateFileOrDirectory(cwd, templateNamePathOrURL string) bool {
+	if templateNamePathOrURL == "" {
+		return false
+	}
+	if !filepath.IsAbs(templateNamePathOrURL) {
+		templateNamePathOrURL = filepath.Join(cwd, templateNamePathOrURL)
+	}
 	_, err := os.Stat(templateNamePathOrURL)
 	return err == nil
 }
 
 // RetrieveTemplates retrieves a "template repository" based on the specified name, path, or URL.
-func RetrieveTemplates(ctx context.Context, templateNamePathOrURL string, offline bool,
+func RetrieveTemplates(ctx context.Context, templateNamePathOrURL string, cwd string, offline bool,
 	templateKind TemplateKind,
 ) (TemplateRepository, error) {
 	if isZIPTemplateURL(templateNamePathOrURL) {
@@ -346,8 +352,8 @@ func RetrieveTemplates(ctx context.Context, templateNamePathOrURL string, offlin
 	if IsGitRepoTemplateURL(templateNamePathOrURL) {
 		return retrieveURLTemplates(ctx, templateNamePathOrURL, offline)
 	}
-	if isTemplateFileOrDirectory(templateNamePathOrURL) {
-		return retrieveFileTemplates(templateNamePathOrURL)
+	if isTemplateFileOrDirectory(cwd, templateNamePathOrURL) {
+		return retrieveFileTemplates(cwd, templateNamePathOrURL)
 	}
 
 	// We now assume that templateNamePathOrURL is a template name that points to the
@@ -391,7 +397,15 @@ func retrieveURLTemplates(
 }
 
 // retrieveFileTemplates points to the "template repository" at the specified location in the file system.
-func retrieveFileTemplates(path string) (TemplateRepository, error) {
+func retrieveFileTemplates(cwd, path string) (TemplateRepository, error) {
+	if !filepath.IsAbs(path) {
+		p := filepath.Join(cwd, path)
+		pAbs, err := filepath.Abs(p)
+		if err != nil {
+			return TemplateRepository{}, fmt.Errorf("absolute path of %q: %w", p, err)
+		}
+		path = pAbs
+	}
 	return TemplateRepository{
 		Root:         path,
 		SubDirectory: path,

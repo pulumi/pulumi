@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -122,25 +123,28 @@ func runNewPolicyPack(ctx context.Context, args newPolicyArgs) error {
 		return fmt.Errorf("getting the working directory: %w", err)
 	}
 
-	// If dir was specified, ensure it exists and use it as the
-	// current working directory.
+	// If dir was specified, ensure it exists and use it as the destination.
+	dstDir := cwd
 	if args.dir != "" {
-		cwd, err = newcmd.UseSpecifiedDir(args.dir)
+		dstDir, err = filepath.Abs(args.dir)
 		if err != nil {
-			return err
+			return fmt.Errorf("resolving the destination directory: %w", err)
+		}
+		if err := os.MkdirAll(dstDir, os.ModePerm); err != nil {
+			return fmt.Errorf("creating the directory: %w", err)
 		}
 	}
 
 	// Return an error if the directory isn't empty.
 	if !args.force {
-		if err = newcmd.ErrorIfNotEmptyDirectory(cwd); err != nil {
+		if err = newcmd.ErrorIfNotEmptyDirectory(dstDir); err != nil {
 			return err
 		}
 	}
 
 	// Retrieve the templates-policy repo.
 	repo, err := cmdTemplates.RetrieveTemplates(
-		ctx, args.templateNameOrURL, args.offline, cmdTemplates.TemplateKindPolicyPack,
+		ctx, args.templateNameOrURL, cwd, args.offline, cmdTemplates.TemplateKindPolicyPack,
 	)
 	if err != nil {
 		return err
@@ -175,7 +179,7 @@ func runNewPolicyPack(ctx context.Context, args newPolicyArgs) error {
 
 	// Do a dry run, if we're not forcing files to be overwritten.
 	if !args.force {
-		if err = cmdTemplates.CopyTemplateFilesDryRun(template.Dir, cwd, ""); err != nil {
+		if err = cmdTemplates.CopyTemplateFilesDryRun(template.Dir, dstDir, ""); err != nil {
 			if os.IsNotExist(err) {
 				return fmt.Errorf("template '%s' not found: %w", args.templateNameOrURL, err)
 			}
@@ -184,7 +188,7 @@ func runNewPolicyPack(ctx context.Context, args newPolicyArgs) error {
 	}
 
 	// Actually copy the files.
-	if err = cmdTemplates.CopyTemplateFiles(template.Dir, cwd, args.force, "", ""); err != nil {
+	if err = cmdTemplates.CopyTemplateFiles(template.Dir, dstDir, args.force, "", ""); err != nil {
 		if os.IsNotExist(err) {
 			return fmt.Errorf("template '%s' not found: %w", args.templateNameOrURL, err)
 		}
@@ -193,7 +197,7 @@ func runNewPolicyPack(ctx context.Context, args newPolicyArgs) error {
 
 	fmt.Fprintln(args.stdout, "Created Policy Pack!")
 
-	proj, projPath, root, err := ReadPolicyProject(cwd)
+	proj, projPath, root, err := ReadPolicyProject(dstDir)
 	if err != nil {
 		return err
 	}
