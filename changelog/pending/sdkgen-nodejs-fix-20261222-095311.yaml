@@ -1,0 +1,4 @@
+component: sdkgen/nodejs
+kind: fix
+body: Fix Node.js SDKs and programs for packages with names that are not identifiers failing to build
+time: 2026-12-22T09:53:11.177969+01:00

@@ -1,0 +1,11 @@
+{
+	"name": "l2-quoted-names",
+	"devDependencies": {
+		"@types/node": "^20"
+	},
+	"dependencies": {
+		"typescript": "^4.7.0",
+		"@pulumi/pulumi": "ROOT/artifacts/pulumi-pulumi-CORE.VERSION.tgz",
+		"@pulumi/quoted-names": "ROOT/artifacts/pulumi-quoted-names-65.0.0.tgz"
+	}
+}

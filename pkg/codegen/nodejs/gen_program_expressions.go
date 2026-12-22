@@ -275,7 +275,7 @@ func functionName(tokenArg model.Expression) (string, string, string, hcl.Diagno
 	// identifiers (e.g. containing hyphens) use the sanitized name the SDK exports them under.
 	segments := strings.Split(strings.ToLower(module), "/")
 	for i, segment := range segments {
-		segments[i] = makeValidModuleSegment(segment)
+		segments[i] = makeValidIdentifier(segment)
 	}
 	module = strings.Join(segments, ".")
 	return pkg, module, tokenToFunctionName(token), diagnostics
