@@ -401,7 +401,12 @@ func tokenToName(tok string) string {
 	components := strings.Split(tok, ":")
 	contract.Assertf(len(components) == 3, "malformed token %v", tok)
 
-	return cgstrings.UppercaseFirst(cgstrings.Unhyphenate(components[2]))
+	return memberToName(components[2])
+}
+
+// memberToName returns the Python name for the member part of a Pulumi token. The name is always a legal identifier.
+func memberToName(member string) string {
+	return makeValidIdentifier(cgstrings.UppercaseFirst(cgstrings.Unhyphenate(member)))
 }
 
 // tokenToModule accepts a *Pulumi token* and returns name of the *Python module* that it
@@ -1199,7 +1204,7 @@ func (mod *modContext) genConfigStubs(variables []*schema.Property) (string, err
 	// Emit an entry for all config variables.
 	for _, p := range variables {
 		typeString := genConfigVarType(p)
-		fmt.Fprintf(w, "%s: %s\n", p.Name, typeString)
+		fmt.Fprintf(w, "%s: %s\n", PyName(p.Name), typeString)
 		selfRef := schema.DocRef{}
 		comment, err := mod.genComment(p.Comment, selfRef, false /*filterExamples*/)
 		if err != nil {
