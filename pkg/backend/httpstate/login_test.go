@@ -257,6 +257,10 @@ func TestCurrentWithLockedAccount(t *testing.T) {
 	require.ErrorAs(t, err, &lockedErr)
 	assert.Equal(t, "Your account is locked. Please contact support.", err.Error())
 	assert.NotErrorIs(t, err, ErrUnauthorized)
+
+	account, err := workspace.GetAccount(server.URL)
+	require.NoError(t, err)
+	assert.False(t, account.HasCredential(), "the locked account's credentials are removed")
 }
 
 // Regression test: an undecryptable credentials file must surface its
