@@ -18,9 +18,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/url"
 
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
@@ -46,7 +48,7 @@ func (f *fetch) listProjectTemplates(
 
 		// ...If the request has 401'd AND we've identified the backend as being a Pulumi Cloud instance, we can
 		// attempt to retrieve the template using the user's Pulumi Cloud credentials.
-		repo, err = retrievePrivatePulumiCloudTemplate(templateNamePathOrURL)
+		repo, err = retrievePrivatePulumiCloudTemplate(ctx, templateNamePathOrURL)
 		if err != nil {
 			f.addError(err)
 			return
@@ -63,7 +65,7 @@ func (f *fetch) listProjectTemplates(
 }
 
 // Retrieve a Private template from the given Pulumi Cloud URL **including an auth token for Pulumi Cloud**.
-func retrievePrivatePulumiCloudTemplate(templateURL string) (TemplateRepository, error) {
+func retrievePrivatePulumiCloudTemplate(ctx context.Context, templateURL string) (TemplateRepository, error) {
 	u, err := url.Parse(templateURL)
 	if err != nil {
 		return TemplateRepository{}, fmt.Errorf("parsing template URL: %w", err)
@@ -79,6 +81,12 @@ func retrievePrivatePulumiCloudTemplate(templateURL string) (TemplateRepository,
 			templatePulumiCloudHost,
 			err,
 		)
+	}
+
+	if fresh, err := httpstate.RefreshAccount(ctx, templatePulumiCloudHost, account); err != nil {
+		slog.InfoContext(ctx, "could not refresh the access token", "url", templatePulumiCloudHost, "err", err)
+	} else {
+		account = fresh
 	}
 
 	if account.AccessToken == "" {

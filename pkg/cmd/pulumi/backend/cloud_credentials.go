@@ -18,8 +18,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
@@ -53,12 +55,13 @@ func PluginCloudCredentialEnv(
 	if credentials := session.Lookup(url).PluginEnv(); credentials != nil {
 		return credentials, nil
 	}
-	return pulumiCloudCredentialEnv(env.Global(), url), nil
+	return pulumiCloudCredentialEnv(ctx, env.Global(), url), nil
 }
 
 // pulumiCloudCredentialEnv resolves the Pulumi Cloud API address and token passed to plugins.
-// It returns nil for non-cloud backends and when logged out.
-func pulumiCloudCredentialEnv(store env.Env, url string) map[string]string {
+// It returns nil for non-cloud backends and when logged out. A stored token is refreshed first, since
+// plugins cannot refresh it themselves.
+func pulumiCloudCredentialEnv(ctx context.Context, store env.Env, url string) map[string]string {
 	if !strings.HasPrefix(url, "https://") && !strings.HasPrefix(url, "http://") {
 		return nil
 	}
@@ -66,6 +69,11 @@ func pulumiCloudCredentialEnv(store env.Env, url string) map[string]string {
 	token := store.GetString(env.AccessToken)
 	if token == "" {
 		if account, _, err := workspace.GetAccountWithAgentFallback(url); err == nil {
+			if fresh, err := httpstate.RefreshAccount(ctx, url, account); err != nil {
+				slog.InfoContext(ctx, "could not refresh the access token passed to plugins", "url", url, "err", err)
+			} else {
+				account = fresh
+			}
 			token = account.AccessToken
 		}
 	}

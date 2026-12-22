@@ -836,17 +836,22 @@ func getCLIVersionInfo(
 	cloudURL string,
 	metadata map[string]string,
 ) (semver.Version, semver.Version, semver.Version, error) {
-	creds, err := workspace.GetStoredCredentials()
-	apiToken := creds.Accounts[creds.Current].AccessToken
-
-	if err != nil || creds.Current != cloudURL {
-		apiToken = ""
-		metadata = nil
-	}
-
-	client := client.NewClient(cloudURL, apiToken, false, cmdutil.Diag())
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
+
+	creds, err := workspace.GetStoredCredentials()
+	var account workspace.Account
+	if err != nil || creds.Current != cloudURL {
+		metadata = nil
+	} else if stored, err := workspace.GetAccount(cloudURL); err == nil {
+		account = stored
+	}
+
+	client := client.NewClient(cloudURL, account.AccessToken, false, cmdutil.Diag()).
+		WithRefresh(account.RefreshToken, func(accessToken string, expiresAt time.Time, refreshToken string) error {
+			account.SetCredentials(accessToken, expiresAt, refreshToken)
+			return account.Save(cloudURL, false)
+		})
 	latest, oldest, dev, err := client.GetCLIVersionInfo(ctx, metadata)
 	if err != nil {
 		return semver.Version{}, semver.Version{}, semver.Version{}, err
