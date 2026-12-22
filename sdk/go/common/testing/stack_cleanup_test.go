@@ -34,7 +34,6 @@ if [ "$1" = destroy ] && [ -n "$STUB_DESTROY_ERROR" ]; then
 fi
 `
 
-// useStubPulumi puts a stub in place of the CLI and returns a function that reads the commands it received.
 func useStubPulumi(t *testing.T, destroyError string) func() []string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
