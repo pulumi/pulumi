@@ -1183,18 +1183,13 @@ func (g *generator) addPulumiImport(pkg, versionPath, mod, name string) {
 		return
 	}
 
-	// Trim off anything after the first '/'.
-	// This handles transforming modules like s3/bucket to s3 (as found in
-	// aws:s3/bucket:Bucket).
-	mod = strings.SplitN(mod, "/", 2)[0]
-
-	path = importPath(mod)
 	pkgName := mod
 	if len(pkgName) == 0 || pkgName == IndexToken {
 		// If mod is empty, then the package is the root package.
 		pkgName = pkg
 	}
-	g.importer.Import(path, pkgName)
+	pkgNameParts := strings.Split(pkgName, "/")
+	g.importer.Import(path, pkgNameParts[len(pkgNameParts)-1])
 }
 
 // genPostamble closes the method

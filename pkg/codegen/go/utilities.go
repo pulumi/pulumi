@@ -72,11 +72,21 @@ func isReservedResourceField(resourceName, s string) bool {
 	}
 }
 
+// exportedName returns the exported Go identifier for a schema property name. Title replaces a leading character that
+// is not legal in an identifier with "_", and Go does not export such a name, so exportedName drops those characters.
+func exportedName(propertyName string) string {
+	trimmed := strings.TrimLeftFunc(propertyName, func(c rune) bool { return !isLegalIdentifierPart(c) })
+	if trimmed == "" {
+		return Title(propertyName)
+	}
+	return Title(trimmed)
+}
+
 // structFieldName returns the generated Go SDK struct field name for a schema property,
 // applying the same rename SDK codegen uses for properties that collide with generated
 // methods (e.g. `elementType` -> `ElementType_`).
 func structFieldName(propertyName string) string {
-	name := Title(propertyName)
+	name := exportedName(propertyName)
 	if isReservedResourceField("", name) {
 		name += "_"
 	}

@@ -1,0 +1,4 @@
+component: sdkgen/go
+kind: fix
+body: Fix Go SDKs and programs failing to build for packages with type, function or property names that are not identifiers
+time: 2026-12-22T09:50:08.222769+01:00
