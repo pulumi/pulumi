@@ -26,6 +26,7 @@ import (
 )
 
 const stubPulumi = `#!/bin/sh
+[ -d "$PULUMI_HOME" ] || exit 1
 echo "$(basename "$PWD")|$PULUMI_BACKEND_URL|$*" >> "$STUB_LOG"
 if [ "$1" = destroy ] && [ -n "$STUB_DESTROY_ERROR" ]; then
   echo "$STUB_DESTROY_ERROR" >&2
@@ -97,6 +98,20 @@ func TestStacksRemovedOnce(t *testing.T) {
 		e.RemoveStacks()
 		e.DeleteEnvironment()
 		assert.Equal(t, "file://b", e.Backend)
+	})
+
+	require.Len(t, commands(), 2)
+}
+
+//nolint:paralleltest // sets environment variables
+func TestStacksRemovedBeforeFiles(t *testing.T) {
+	commands := useStubPulumi(t, "")
+
+	t.Run("test", func(t *testing.T) {
+		e := NewEnvironment(t)
+		e.RemoveStackOnExit("dev")
+		e.DeleteIfNotFailed()
+		assert.NoDirExists(t, e.HomePath)
 	})
 
 	require.Len(t, commands(), 2)
