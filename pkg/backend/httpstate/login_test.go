@@ -372,6 +372,7 @@ type oauthServer struct {
 
 	mu     sync.Mutex
 	tokens []url.Values
+	revoke []url.Values
 
 	tokenStatus int
 	tokenResp   apitype.TokenExchangeGrantResponse
@@ -393,6 +394,8 @@ func newOAuthServer(t *testing.T) *oauthServer {
 				return
 			}
 			require.NoError(t, json.NewEncoder(rw).Encode(s.tokenResp))
+		case "/api/oauth/revoke":
+			s.revoke = append(s.revoke, req.PostForm)
 		case "/api/user":
 			require.NoError(t, json.NewEncoder(rw).Encode(map[string]any{
 				"githubLogin":   "alice",
@@ -410,6 +413,12 @@ func (s *oauthServer) tokenRequests() []url.Values {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]url.Values(nil), s.tokens...)
+}
+
+func (s *oauthServer) revokeRequests() []url.Values {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]url.Values(nil), s.revoke...)
 }
 
 func callbackRequest(t *testing.T, handler http.HandlerFunc, query string) *httptest.ResponseRecorder {
@@ -562,7 +571,7 @@ func TestStoreTokenResponseLegacyAccessToken(t *testing.T) {
 }
 
 //nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
-func TestStoreTokenResponseStoresCodeTokens(t *testing.T) {
+func TestStoreTokenResponseStoresCodeTokensAndRevokesPreviousRefreshToken(t *testing.T) {
 	ptesting.IsolateCredentials(t)
 	server := newOAuthServer(t)
 	require.NoError(t, workspace.StoreAccount(server.URL, workspace.Account{
@@ -582,4 +591,19 @@ func TestStoreTokenResponseStoresCodeTokens(t *testing.T) {
 	require.NotNil(t, stored.TokenInformation)
 	require.NotNil(t, stored.TokenInformation.ExpiresAt)
 	assert.WithinDuration(t, time.Now().Add(time.Hour), *stored.TokenInformation.ExpiresAt, time.Minute)
+	assert.Equal(t, []url.Values{{"token": {"old-refresh"}, "token_type_hint": {"refresh_token"}}},
+		server.revokeRequests())
+}
+
+//nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
+func TestStoreTokenResponseNeverRevokesPreviousAccessToken(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+	server := newOAuthServer(t)
+	require.NoError(t, workspace.StoreAccount(server.URL, workspace.Account{AccessToken: "pul-personal"}, true))
+
+	_, err := storeTokenResponse(t.Context(), server.URL, false, true, &apitype.TokenExchangeGrantResponse{
+		AccessToken: "new-access", RefreshToken: "new-refresh",
+	})
+	require.NoError(t, err)
+	assert.Empty(t, server.revokeRequests())
 }

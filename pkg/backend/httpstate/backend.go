@@ -1421,7 +1421,7 @@ func tokenExpiresAt(token *apitype.TokenExchangeGrantResponse) time.Time {
 }
 
 // storeTokenResponse logs into cloudURL with a token endpoint response: it stores the access token, its expiry and
-// the refresh token, if any.
+// the refresh token, if any, and then revokes the refresh token of the account it replaces.
 func storeTokenResponse(
 	ctx context.Context, cloudURL string, insecure, current bool, token *apitype.TokenExchangeGrantResponse,
 ) (*workspace.Account, error) {
@@ -1439,8 +1439,12 @@ func storeTokenResponse(
 		TokenInformation: tokenInfo,
 	}
 	account.SetCredentials(token.AccessToken, expiresAt, token.RefreshToken)
+	previous, previousErr := workspace.GetAccount(cloudURL)
 	if err = workspace.StoreAccount(cloudURL, account, current); err != nil {
 		return nil, err
+	}
+	if previousErr == nil && previous.RefreshToken != account.RefreshToken {
+		RevokeRefreshToken(ctx, cloudURL, previous)
 	}
 	return &account, nil
 }
