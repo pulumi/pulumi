@@ -36,6 +36,8 @@ type Options struct {
 	Color string
 	// Return at least this many events, fetching additional pages as needed
 	Count int
+	// Include per-property diffs in the summary; requires --summary
+	Diff bool
 	// Disable integrity checking of checkpoint files
 	DisableIntegrityChecking bool
 	// Filter by Pulumi Cloud engine event type code; numeric, repeatable
@@ -119,6 +121,13 @@ func Count(v int) Option {
 func Cwd(v string) Option {
 	return func(o *Options) {
 		o.Cwd = v
+	}
+}
+
+// Diff returns an Option that sets Diff.
+func Diff(v bool) Option {
+	return func(o *Options) {
+		o.Diff = v
 	}
 }
 
