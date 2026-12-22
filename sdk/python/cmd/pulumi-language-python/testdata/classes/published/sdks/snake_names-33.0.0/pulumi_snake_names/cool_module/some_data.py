@@ -8,6 +8,7 @@ import pulumi
 import pulumi.runtime
 from typing import Any, Mapping, Optional, Sequence, Union, overload
 from .. import _utilities
+from . import _inputs
 from . import outputs
 from ._inputs import *
 
@@ -54,7 +55,7 @@ def some_data(nested: Optional[Sequence[pulumi.InputType['Entry']]] = None,
 
     return AwaitableSome_dataResult(
         nested_output=pulumi.get(__ret__, 'nested_output'))
-def some_data_output(nested: pulumi.Input[Optional[Sequence[pulumi.InputType['Entry']]]] = None,
+def some_data_output(nested: pulumi.Input[Optional[Sequence[pulumi.Input[pulumi.InputType[Union['Entry', '_inputs._EntryInput']]]]]] = None,
                      the_input: pulumi.Input[Optional[_builtins.str]] = None,
                      opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[Some_dataResult]:
     """

@@ -7,12 +7,13 @@ import warnings
 import sys
 import pulumi
 import pulumi.runtime
-from typing import Any, Mapping, Optional, Sequence, Union, overload
+from typing import Any, Mapping, Optional, Sequence, Union, overload, Generic, TYPE_CHECKING
 if sys.version_info >= (3, 11):
     from typing import NotRequired, TypedDict, TypeAlias
 else:
     from typing_extensions import NotRequired, TypedDict, TypeAlias
 from .. import _utilities
+from typing_extensions import TypeVar
 
 __all__ = [
     'GetPolicyDocumentStatementArgs',
@@ -22,20 +23,44 @@ __all__ = [
 class GetPolicyDocumentStatementArgsDict(TypedDict):
     actions: NotRequired[Sequence[_builtins.str]]
 
-@pulumi.input_type
-class GetPolicyDocumentStatementArgs:
-    def __init__(__self__, *,
-                 actions: Optional[Sequence[_builtins.str]] = None):
-        if actions is not None:
-            pulumi.set(__self__, "actions", actions)
+if TYPE_CHECKING:
+    _GetPolicyDocumentStatementArgs_actions = TypeVar("_GetPolicyDocumentStatementArgs_actions", default="Optional[Sequence[_builtins.str]]")
 
-    @_builtins.property
-    @pulumi.getter
-    def actions(self) -> Optional[Sequence[_builtins.str]]:
-        return pulumi.get(self, "actions")
+    class _GetPolicyDocumentStatementArgsInputDict(TypedDict):
+        actions: NotRequired[pulumi.Input[Optional[Sequence[pulumi.Input[_builtins.str]]]]]
 
-    @actions.setter
-    def actions(self, value: Optional[Sequence[_builtins.str]]):
-        pulumi.set(self, "actions", value)
+    class GetPolicyDocumentStatementArgs(Generic[_GetPolicyDocumentStatementArgs_actions]):
+        actions: _GetPolicyDocumentStatementArgs_actions
 
+        @overload
+        def __init__(__self__: "GetPolicyDocumentStatementArgs[Optional[Sequence[_builtins.str]]]", *,
+                 actions: Optional[Sequence[_builtins.str]] = None) -> None: ...
+
+        @overload
+        def __init__(__self__: "GetPolicyDocumentStatementArgs[pulumi.Input[Optional[Sequence[pulumi.Input[_builtins.str]]]]]", *,
+                 actions: pulumi.Input[Optional[Sequence[pulumi.Input[_builtins.str]]]] = None) -> None: ...
+
+        def __init__(__self__, **kwargs: _builtins.object) -> None: ...
+
+    _GetPolicyDocumentStatementArgsInput = GetPolicyDocumentStatementArgs[pulumi.Input[Optional[Sequence[pulumi.Input[_builtins.str]]]]]
+else:
+    @pulumi.input_type
+    class GetPolicyDocumentStatementArgs:
+        def __init__(__self__, *,
+                     actions: Optional[Sequence[_builtins.str]] = None):
+            if actions is not None:
+                pulumi.set(__self__, "actions", actions)
+
+        @_builtins.property
+        @pulumi.getter
+        def actions(self) -> Optional[Sequence[_builtins.str]]:
+            return pulumi.get(self, "actions")
+
+        @actions.setter
+        def actions(self, value: Optional[Sequence[_builtins.str]]):
+            pulumi.set(self, "actions", value)
+
+
+    _GetPolicyDocumentStatementArgsInput = GetPolicyDocumentStatementArgs
+    _GetPolicyDocumentStatementArgsInputDict = GetPolicyDocumentStatementArgsDict
 

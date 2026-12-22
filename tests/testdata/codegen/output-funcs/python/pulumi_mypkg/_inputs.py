@@ -7,12 +7,13 @@ import warnings
 import sys
 import pulumi
 import pulumi.runtime
-from typing import Any, Mapping, Optional, Sequence, Union, overload
+from typing import Any, Mapping, Optional, Sequence, Union, overload, Generic, TYPE_CHECKING
 if sys.version_info >= (3, 11):
     from typing import NotRequired, TypedDict, TypeAlias
 else:
     from typing_extensions import NotRequired, TypedDict, TypeAlias
 from . import _utilities
+from typing_extensions import TypeVar
 
 __all__ = [
     'BastionShareableLink',
@@ -28,27 +29,51 @@ class BastionShareableLinkDict(TypedDict):
     Reference of the virtual machine resource.
     """
 
-@pulumi.input_type
-class BastionShareableLink:
-    def __init__(__self__, *,
-                 vm: _builtins.str):
-        """
-        Bastion Shareable Link.
+if TYPE_CHECKING:
+    _BastionShareableLink_vm = TypeVar("_BastionShareableLink_vm", default="_builtins.str")
 
-        :param _builtins.str vm: Reference of the virtual machine resource.
-        """
-        pulumi.set(__self__, "vm", vm)
+    class _BastionShareableLinkInputDict(TypedDict):
+        vm: pulumi.Input[_builtins.str]
 
-    @_builtins.property
-    @pulumi.getter
-    def vm(self) -> _builtins.str:
-        """
-        Reference of the virtual machine resource.
-        """
-        return pulumi.get(self, "vm")
+    class BastionShareableLink(Generic[_BastionShareableLink_vm]):
+        vm: _BastionShareableLink_vm
 
-    @vm.setter
-    def vm(self, value: _builtins.str):
-        pulumi.set(self, "vm", value)
+        @overload
+        def __init__(__self__: "BastionShareableLink[_builtins.str]", *,
+                 vm: _builtins.str) -> None: ...
 
+        @overload
+        def __init__(__self__: "BastionShareableLink[pulumi.Input[_builtins.str]]", *,
+                 vm: pulumi.Input[_builtins.str]) -> None: ...
+
+        def __init__(__self__, **kwargs: _builtins.object) -> None: ...
+
+    _BastionShareableLinkInput = BastionShareableLink[pulumi.Input[_builtins.str]]
+else:
+    @pulumi.input_type
+    class BastionShareableLink:
+        def __init__(__self__, *,
+                     vm: _builtins.str):
+            """
+            Bastion Shareable Link.
+
+            :param _builtins.str vm: Reference of the virtual machine resource.
+            """
+            pulumi.set(__self__, "vm", vm)
+
+        @_builtins.property
+        @pulumi.getter
+        def vm(self) -> _builtins.str:
+            """
+            Reference of the virtual machine resource.
+            """
+            return pulumi.get(self, "vm")
+
+        @vm.setter
+        def vm(self, value: _builtins.str):
+            pulumi.set(self, "vm", value)
+
+
+    _BastionShareableLinkInput = BastionShareableLink
+    _BastionShareableLinkInputDict = BastionShareableLinkDict
 

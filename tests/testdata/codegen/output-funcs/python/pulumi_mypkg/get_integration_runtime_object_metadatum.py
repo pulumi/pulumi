@@ -89,7 +89,7 @@ def get_integration_runtime_object_metadatum(factory_name: Optional[_builtins.st
         value=pulumi.get(__ret__, 'value'))
 def get_integration_runtime_object_metadatum_output(factory_name: pulumi.Input[Optional[_builtins.str]] = None,
                                                     integration_runtime_name: pulumi.Input[Optional[_builtins.str]] = None,
-                                                    metadata_path: pulumi.Input[Optional[Optional[_builtins.str]]] = None,
+                                                    metadata_path: pulumi.Input[Optional[_builtins.str]] = None,
                                                     resource_group_name: pulumi.Input[Optional[_builtins.str]] = None,
                                                     opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[GetIntegrationRuntimeObjectMetadatumResult]:
     """

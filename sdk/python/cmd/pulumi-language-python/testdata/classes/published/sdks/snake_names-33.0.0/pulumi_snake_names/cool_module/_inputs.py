@@ -6,29 +6,50 @@ import builtins as _builtins
 import warnings
 import pulumi
 import pulumi.runtime
-from typing import Any, Mapping, Optional, Sequence, Union, overload
+from typing import Any, Mapping, Optional, Sequence, Union, overload, Generic, TYPE_CHECKING
 from .. import _utilities
+from typing_extensions import TypeVar
 
 __all__ = [
     'Entry',
     'Nested_inputArgs',
 ]
 
-@pulumi.input_type
-class Entry:
-    def __init__(__self__, *,
-                 value: _builtins.str):
-        pulumi.set(__self__, "value", value)
+if TYPE_CHECKING:
+    _Entry_value = TypeVar("_Entry_value", default="_builtins.str")
 
-    @_builtins.property
-    @pulumi.getter
-    def value(self) -> _builtins.str:
-        return pulumi.get(self, "value")
+    class Entry(Generic[_Entry_value]):
+        value: _Entry_value
 
-    @value.setter
-    def value(self, value: _builtins.str):
-        pulumi.set(self, "value", value)
+        @overload
+        def __init__(__self__: "Entry[_builtins.str]", *,
+                 value: _builtins.str) -> None: ...
 
+        @overload
+        def __init__(__self__: "Entry[pulumi.Input[_builtins.str]]", *,
+                 value: pulumi.Input[_builtins.str]) -> None: ...
+
+        def __init__(__self__, **kwargs: _builtins.object) -> None: ...
+
+    _EntryInput = Entry[pulumi.Input[_builtins.str]]
+else:
+    @pulumi.input_type
+    class Entry:
+        def __init__(__self__, *,
+                     value: _builtins.str):
+            pulumi.set(__self__, "value", value)
+
+        @_builtins.property
+        @pulumi.getter
+        def value(self) -> _builtins.str:
+            return pulumi.get(self, "value")
+
+        @value.setter
+        def value(self, value: _builtins.str):
+            pulumi.set(self, "value", value)
+
+
+    _EntryInput = Entry
 
 @pulumi.input_type
 class Nested_inputArgs:

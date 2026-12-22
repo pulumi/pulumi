@@ -13,6 +13,7 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import NotRequired, TypedDict, TypeAlias
 from . import _utilities
+from . import _inputs
 from . import outputs
 from ._inputs import *
 
@@ -113,10 +114,10 @@ def get_config(base64_encode: Optional[_builtins.bool] = None,
         id=pulumi.get(__ret__, 'id'),
         parts=pulumi.get(__ret__, 'parts'),
         rendered=pulumi.get(__ret__, 'rendered'))
-def get_config_output(base64_encode: pulumi.Input[Optional[Optional[_builtins.bool]]] = None,
-                      boundary: pulumi.Input[Optional[Optional[_builtins.str]]] = None,
-                      gzip: pulumi.Input[Optional[Optional[_builtins.bool]]] = None,
-                      parts: pulumi.Input[Optional[Optional[Sequence[Union['GetConfigPartArgs', 'GetConfigPartArgsDict', 'outputs.GetConfigPartResult']]]]] = None,
+def get_config_output(base64_encode: pulumi.Input[Optional[_builtins.bool]] = None,
+                      boundary: pulumi.Input[Optional[_builtins.str]] = None,
+                      gzip: pulumi.Input[Optional[_builtins.bool]] = None,
+                      parts: pulumi.Input[Optional[Sequence[pulumi.Input[Union[Union['GetConfigPartArgs', '_inputs._GetConfigPartArgsInput'], 'GetConfigPartArgsDict', '_inputs._GetConfigPartArgsInputDict', 'outputs.GetConfigPartResult']]]]] = None,
                       opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[GetConfigResult]:
     """
     Use this data source to access information about an existing resource.

@@ -6,43 +6,68 @@ import builtins as _builtins
 import warnings
 import pulumi
 import pulumi.runtime
-from typing import Any, Mapping, Optional, Sequence, Union, overload
+from typing import Any, Mapping, Optional, Sequence, Union, overload, Generic, TYPE_CHECKING
 from .. import _utilities
+from typing_extensions import TypeVar
 
 __all__ = [
     'DefaultsInput',
     'NestedInputArgs',
 ]
 
-@pulumi.input_type
-class DefaultsInput:
-    def __init__(__self__, *,
-                 value: _builtins.str,
-                 default_value: Optional[_builtins.str] = None):
-        pulumi.set(__self__, "value", value)
-        if default_value is None:
-            default_value = 'defaulted'
-        if default_value is not None:
-            pulumi.set(__self__, "default_value", default_value)
+if TYPE_CHECKING:
+    _DefaultsInput_default_value = TypeVar("_DefaultsInput_default_value", default="Optional[_builtins.str]")
+    _DefaultsInput_value = TypeVar("_DefaultsInput_value", default="_builtins.str")
 
-    @_builtins.property
-    @pulumi.getter
-    def value(self) -> _builtins.str:
-        return pulumi.get(self, "value")
+    class DefaultsInput(Generic[_DefaultsInput_default_value, _DefaultsInput_value]):
+        default_value: _DefaultsInput_default_value
+        value: _DefaultsInput_value
 
-    @value.setter
-    def value(self, value: _builtins.str):
-        pulumi.set(self, "value", value)
+        @overload
+        def __init__(__self__: "DefaultsInput[Optional[_builtins.str], _builtins.str]", *,
+                 default_value: Optional[_builtins.str] = None,
+                 value: _builtins.str) -> None: ...
 
-    @_builtins.property
-    @pulumi.getter(name="default-value")
-    def default_value(self) -> Optional[_builtins.str]:
-        return pulumi.get(self, "default_value")
+        @overload
+        def __init__(__self__: "DefaultsInput[pulumi.Input[Optional[_builtins.str]], pulumi.Input[_builtins.str]]", *,
+                 default_value: pulumi.Input[Optional[_builtins.str]] = None,
+                 value: pulumi.Input[_builtins.str]) -> None: ...
 
-    @default_value.setter
-    def default_value(self, value: Optional[_builtins.str]):
-        pulumi.set(self, "default_value", value)
+        def __init__(__self__, **kwargs: _builtins.object) -> None: ...
 
+    _DefaultsInputInput = DefaultsInput[pulumi.Input[Optional[_builtins.str]], pulumi.Input[_builtins.str]]
+else:
+    @pulumi.input_type
+    class DefaultsInput:
+        def __init__(__self__, *,
+                     value: _builtins.str,
+                     default_value: Optional[_builtins.str] = None):
+            pulumi.set(__self__, "value", value)
+            if default_value is None:
+                default_value = 'defaulted'
+            if default_value is not None:
+                pulumi.set(__self__, "default_value", default_value)
+
+        @_builtins.property
+        @pulumi.getter
+        def value(self) -> _builtins.str:
+            return pulumi.get(self, "value")
+
+        @value.setter
+        def value(self, value: _builtins.str):
+            pulumi.set(self, "value", value)
+
+        @_builtins.property
+        @pulumi.getter(name="default-value")
+        def default_value(self) -> Optional[_builtins.str]:
+            return pulumi.get(self, "default_value")
+
+        @default_value.setter
+        def default_value(self, value: Optional[_builtins.str]):
+            pulumi.set(self, "default_value", value)
+
+
+    _DefaultsInputInput = DefaultsInput
 
 @pulumi.input_type
 class NestedInputArgs:

@@ -7,12 +7,13 @@ import warnings
 import sys
 import pulumi
 import pulumi.runtime
-from typing import Any, Mapping, Optional, Sequence, Union, overload
+from typing import Any, Mapping, Optional, Sequence, Union, overload, Generic, TYPE_CHECKING
 if sys.version_info >= (3, 11):
     from typing import NotRequired, TypedDict, TypeAlias
 else:
     from typing_extensions import NotRequired, TypedDict, TypeAlias
 from . import _utilities
+from typing_extensions import TypeVar
 
 __all__ = [
     'GetAmiIdsFilterArgs',
@@ -23,30 +24,59 @@ class GetAmiIdsFilterArgsDict(TypedDict):
     name: _builtins.str
     values: Sequence[_builtins.str]
 
-@pulumi.input_type
-class GetAmiIdsFilterArgs:
-    def __init__(__self__, *,
+if TYPE_CHECKING:
+    _GetAmiIdsFilterArgs_name = TypeVar("_GetAmiIdsFilterArgs_name", default="_builtins.str")
+    _GetAmiIdsFilterArgs_values = TypeVar("_GetAmiIdsFilterArgs_values", default="Sequence[_builtins.str]")
+
+    class _GetAmiIdsFilterArgsInputDict(TypedDict):
+        name: pulumi.Input[_builtins.str]
+        values: pulumi.Input[Sequence[pulumi.Input[_builtins.str]]]
+
+    class GetAmiIdsFilterArgs(Generic[_GetAmiIdsFilterArgs_name, _GetAmiIdsFilterArgs_values]):
+        name: _GetAmiIdsFilterArgs_name
+        values: _GetAmiIdsFilterArgs_values
+
+        @overload
+        def __init__(__self__: "GetAmiIdsFilterArgs[_builtins.str, Sequence[_builtins.str]]", *,
                  name: _builtins.str,
-                 values: Sequence[_builtins.str]):
-        pulumi.set(__self__, "name", name)
-        pulumi.set(__self__, "values", values)
+                 values: Sequence[_builtins.str]) -> None: ...
 
-    @_builtins.property
-    @pulumi.getter
-    def name(self) -> _builtins.str:
-        return pulumi.get(self, "name")
+        @overload
+        def __init__(__self__: "GetAmiIdsFilterArgs[pulumi.Input[_builtins.str], pulumi.Input[Sequence[pulumi.Input[_builtins.str]]]]", *,
+                 name: pulumi.Input[_builtins.str],
+                 values: pulumi.Input[Sequence[pulumi.Input[_builtins.str]]]) -> None: ...
 
-    @name.setter
-    def name(self, value: _builtins.str):
-        pulumi.set(self, "name", value)
+        def __init__(__self__, **kwargs: _builtins.object) -> None: ...
 
-    @_builtins.property
-    @pulumi.getter
-    def values(self) -> Sequence[_builtins.str]:
-        return pulumi.get(self, "values")
+    _GetAmiIdsFilterArgsInput = GetAmiIdsFilterArgs[pulumi.Input[_builtins.str], pulumi.Input[Sequence[pulumi.Input[_builtins.str]]]]
+else:
+    @pulumi.input_type
+    class GetAmiIdsFilterArgs:
+        def __init__(__self__, *,
+                     name: _builtins.str,
+                     values: Sequence[_builtins.str]):
+            pulumi.set(__self__, "name", name)
+            pulumi.set(__self__, "values", values)
 
-    @values.setter
-    def values(self, value: Sequence[_builtins.str]):
-        pulumi.set(self, "values", value)
+        @_builtins.property
+        @pulumi.getter
+        def name(self) -> _builtins.str:
+            return pulumi.get(self, "name")
 
+        @name.setter
+        def name(self, value: _builtins.str):
+            pulumi.set(self, "name", value)
+
+        @_builtins.property
+        @pulumi.getter
+        def values(self) -> Sequence[_builtins.str]:
+            return pulumi.get(self, "values")
+
+        @values.setter
+        def values(self, value: Sequence[_builtins.str]):
+            pulumi.set(self, "values", value)
+
+
+    _GetAmiIdsFilterArgsInput = GetAmiIdsFilterArgs
+    _GetAmiIdsFilterArgsInputDict = GetAmiIdsFilterArgsDict
 

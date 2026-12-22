@@ -13,6 +13,7 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import NotRequired, TypedDict, TypeAlias
 from . import _utilities
+from . import _inputs
 from . import outputs
 from ._enums import *
 from ._inputs import *
@@ -89,10 +90,10 @@ def list_product_families(customer_subscription_details: Optional[Union['Custome
     return AwaitableListProductFamiliesResult(
         next_link=pulumi.get(__ret__, 'next_link'),
         value=pulumi.get(__ret__, 'value'))
-def list_product_families_output(customer_subscription_details: pulumi.Input[Optional[Optional[Union['CustomerSubscriptionDetails', 'CustomerSubscriptionDetailsDict']]]] = None,
-                                 expand: pulumi.Input[Optional[Optional[_builtins.str]]] = None,
-                                 filterable_properties: pulumi.Input[Optional[Mapping[str, Sequence[Union['FilterableProperty', 'FilterablePropertyDict']]]]] = None,
-                                 skip_token: pulumi.Input[Optional[Optional[_builtins.str]]] = None,
+def list_product_families_output(customer_subscription_details: pulumi.Input[Optional[Union[Union['CustomerSubscriptionDetails', '_inputs._CustomerSubscriptionDetailsInput'], 'CustomerSubscriptionDetailsDict', '_inputs._CustomerSubscriptionDetailsInputDict']]] = None,
+                                 expand: pulumi.Input[Optional[_builtins.str]] = None,
+                                 filterable_properties: pulumi.Input[Optional[Mapping[str, pulumi.Input[Sequence[pulumi.Input[Union[Union['FilterableProperty', '_inputs._FilterablePropertyInput'], 'FilterablePropertyDict', '_inputs._FilterablePropertyInputDict']]]]]]] = None,
+                                 skip_token: pulumi.Input[Optional[_builtins.str]] = None,
                                  opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[ListProductFamiliesResult]:
     """
     The list of product families.

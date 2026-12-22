@@ -13,6 +13,7 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import NotRequired, TypedDict, TypeAlias
 from .. import _utilities
+from . import _inputs
 from . import outputs
 from ._inputs import *
 
@@ -59,7 +60,7 @@ def some_data(nested: Optional[Sequence[Union['Entry', 'EntryDict', 'outputs.Ent
 
     return AwaitableSome_dataResult(
         nested_output=pulumi.get(__ret__, 'nested_output'))
-def some_data_output(nested: pulumi.Input[Optional[Sequence[Union['Entry', 'EntryDict', 'outputs.Entry']]]] = None,
+def some_data_output(nested: pulumi.Input[Optional[Sequence[pulumi.Input[Union[Union['Entry', '_inputs._EntryInput'], 'EntryDict', '_inputs._EntryInputDict', 'outputs.Entry']]]]] = None,
                      the_input: pulumi.Input[Optional[_builtins.str]] = None,
                      opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[Some_dataResult]:
     """

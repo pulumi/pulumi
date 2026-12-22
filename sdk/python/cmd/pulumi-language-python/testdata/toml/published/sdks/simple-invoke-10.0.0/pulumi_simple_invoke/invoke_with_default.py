@@ -57,7 +57,7 @@ def invoke_with_default(value: Optional[_builtins.str] = None,
 
     return AwaitableInvokeWithDefaultResult(
         result=pulumi.get(__ret__, 'result'))
-def invoke_with_default_output(value: pulumi.Input[Optional[Optional[_builtins.str]]] = None,
+def invoke_with_default_output(value: pulumi.Input[Optional[_builtins.str]] = None,
                                opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[InvokeWithDefaultResult]:
     """
     Use this data source to access information about an existing resource.

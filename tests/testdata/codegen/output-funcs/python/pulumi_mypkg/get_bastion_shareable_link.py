@@ -13,6 +13,7 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import NotRequired, TypedDict, TypeAlias
 from . import _utilities
+from . import _inputs
 from ._inputs import *
 
 __all__ = [
@@ -73,7 +74,7 @@ def get_bastion_shareable_link(bastion_host_name: Optional[_builtins.str] = None
         next_link=pulumi.get(__ret__, 'next_link'))
 def get_bastion_shareable_link_output(bastion_host_name: pulumi.Input[Optional[_builtins.str]] = None,
                                       resource_group_name: pulumi.Input[Optional[_builtins.str]] = None,
-                                      vms: pulumi.Input[Optional[Optional[Sequence[Union['BastionShareableLink', 'BastionShareableLinkDict']]]]] = None,
+                                      vms: pulumi.Input[Optional[Sequence[pulumi.Input[Union[Union['BastionShareableLink', '_inputs._BastionShareableLinkInput'], 'BastionShareableLinkDict', '_inputs._BastionShareableLinkInputDict']]]]] = None,
                                       opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[GetBastionShareableLinkResult]:
     """
     Response for all the Bastion Shareable Link endpoints.

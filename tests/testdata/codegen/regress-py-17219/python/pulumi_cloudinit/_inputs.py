@@ -7,12 +7,13 @@ import warnings
 import sys
 import pulumi
 import pulumi.runtime
-from typing import Any, Mapping, Optional, Sequence, Union, overload
+from typing import Any, Mapping, Optional, Sequence, Union, overload, Generic, TYPE_CHECKING
 if sys.version_info >= (3, 11):
     from typing import NotRequired, TypedDict, TypeAlias
 else:
     from typing_extensions import NotRequired, TypedDict, TypeAlias
 from . import _utilities
+from typing_extensions import TypeVar
 
 __all__ = [
     'ConfigPartArgs',
@@ -85,57 +86,96 @@ class GetConfigPartArgsDict(TypedDict):
     filename: NotRequired[_builtins.str]
     merge_type: NotRequired[_builtins.str]
 
-@pulumi.input_type
-class GetConfigPartArgs:
-    def __init__(__self__, *,
+if TYPE_CHECKING:
+    _GetConfigPartArgs_content = TypeVar("_GetConfigPartArgs_content", default="_builtins.str")
+    _GetConfigPartArgs_content_type = TypeVar("_GetConfigPartArgs_content_type", default="Optional[_builtins.str]")
+    _GetConfigPartArgs_filename = TypeVar("_GetConfigPartArgs_filename", default="Optional[_builtins.str]")
+    _GetConfigPartArgs_merge_type = TypeVar("_GetConfigPartArgs_merge_type", default="Optional[_builtins.str]")
+
+    class _GetConfigPartArgsInputDict(TypedDict):
+        content: pulumi.Input[_builtins.str]
+        content_type: NotRequired[pulumi.Input[Optional[_builtins.str]]]
+        filename: NotRequired[pulumi.Input[Optional[_builtins.str]]]
+        merge_type: NotRequired[pulumi.Input[Optional[_builtins.str]]]
+
+    class GetConfigPartArgs(Generic[_GetConfigPartArgs_content, _GetConfigPartArgs_content_type, _GetConfigPartArgs_filename, _GetConfigPartArgs_merge_type]):
+        content: _GetConfigPartArgs_content
+        content_type: _GetConfigPartArgs_content_type
+        filename: _GetConfigPartArgs_filename
+        merge_type: _GetConfigPartArgs_merge_type
+
+        @overload
+        def __init__(__self__: "GetConfigPartArgs[_builtins.str, Optional[_builtins.str], Optional[_builtins.str], Optional[_builtins.str]]", *,
                  content: _builtins.str,
                  content_type: Optional[_builtins.str] = None,
                  filename: Optional[_builtins.str] = None,
-                 merge_type: Optional[_builtins.str] = None):
-        pulumi.set(__self__, "content", content)
-        if content_type is None:
-            content_type = 'text/plain'
-        if content_type is not None:
-            pulumi.set(__self__, "content_type", content_type)
-        if filename is not None:
-            pulumi.set(__self__, "filename", filename)
-        if merge_type is not None:
-            pulumi.set(__self__, "merge_type", merge_type)
+                 merge_type: Optional[_builtins.str] = None) -> None: ...
 
-    @_builtins.property
-    @pulumi.getter
-    def content(self) -> _builtins.str:
-        return pulumi.get(self, "content")
+        @overload
+        def __init__(__self__: "GetConfigPartArgs[pulumi.Input[_builtins.str], pulumi.Input[Optional[_builtins.str]], pulumi.Input[Optional[_builtins.str]], pulumi.Input[Optional[_builtins.str]]]", *,
+                 content: pulumi.Input[_builtins.str],
+                 content_type: pulumi.Input[Optional[_builtins.str]] = None,
+                 filename: pulumi.Input[Optional[_builtins.str]] = None,
+                 merge_type: pulumi.Input[Optional[_builtins.str]] = None) -> None: ...
 
-    @content.setter
-    def content(self, value: _builtins.str):
-        pulumi.set(self, "content", value)
+        def __init__(__self__, **kwargs: _builtins.object) -> None: ...
 
-    @_builtins.property
-    @pulumi.getter(name="contentType")
-    def content_type(self) -> Optional[_builtins.str]:
-        return pulumi.get(self, "content_type")
+    _GetConfigPartArgsInput = GetConfigPartArgs[pulumi.Input[_builtins.str], pulumi.Input[Optional[_builtins.str]], pulumi.Input[Optional[_builtins.str]], pulumi.Input[Optional[_builtins.str]]]
+else:
+    @pulumi.input_type
+    class GetConfigPartArgs:
+        def __init__(__self__, *,
+                     content: _builtins.str,
+                     content_type: Optional[_builtins.str] = None,
+                     filename: Optional[_builtins.str] = None,
+                     merge_type: Optional[_builtins.str] = None):
+            pulumi.set(__self__, "content", content)
+            if content_type is None:
+                content_type = 'text/plain'
+            if content_type is not None:
+                pulumi.set(__self__, "content_type", content_type)
+            if filename is not None:
+                pulumi.set(__self__, "filename", filename)
+            if merge_type is not None:
+                pulumi.set(__self__, "merge_type", merge_type)
 
-    @content_type.setter
-    def content_type(self, value: Optional[_builtins.str]):
-        pulumi.set(self, "content_type", value)
+        @_builtins.property
+        @pulumi.getter
+        def content(self) -> _builtins.str:
+            return pulumi.get(self, "content")
 
-    @_builtins.property
-    @pulumi.getter
-    def filename(self) -> Optional[_builtins.str]:
-        return pulumi.get(self, "filename")
+        @content.setter
+        def content(self, value: _builtins.str):
+            pulumi.set(self, "content", value)
 
-    @filename.setter
-    def filename(self, value: Optional[_builtins.str]):
-        pulumi.set(self, "filename", value)
+        @_builtins.property
+        @pulumi.getter(name="contentType")
+        def content_type(self) -> Optional[_builtins.str]:
+            return pulumi.get(self, "content_type")
 
-    @_builtins.property
-    @pulumi.getter(name="mergeType")
-    def merge_type(self) -> Optional[_builtins.str]:
-        return pulumi.get(self, "merge_type")
+        @content_type.setter
+        def content_type(self, value: Optional[_builtins.str]):
+            pulumi.set(self, "content_type", value)
 
-    @merge_type.setter
-    def merge_type(self, value: Optional[_builtins.str]):
-        pulumi.set(self, "merge_type", value)
+        @_builtins.property
+        @pulumi.getter
+        def filename(self) -> Optional[_builtins.str]:
+            return pulumi.get(self, "filename")
 
+        @filename.setter
+        def filename(self, value: Optional[_builtins.str]):
+            pulumi.set(self, "filename", value)
+
+        @_builtins.property
+        @pulumi.getter(name="mergeType")
+        def merge_type(self) -> Optional[_builtins.str]:
+            return pulumi.get(self, "merge_type")
+
+        @merge_type.setter
+        def merge_type(self, value: Optional[_builtins.str]):
+            pulumi.set(self, "merge_type", value)
+
+
+    _GetConfigPartArgsInput = GetConfigPartArgs
+    _GetConfigPartArgsInputDict = GetConfigPartArgsDict
 

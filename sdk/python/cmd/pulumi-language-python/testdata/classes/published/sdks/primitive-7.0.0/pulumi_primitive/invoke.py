@@ -111,10 +111,10 @@ def invoke(boolean: Optional[_builtins.bool] = None,
         number_array=pulumi.get(__ret__, 'number_array'),
         string=pulumi.get(__ret__, 'string'))
 def invoke_output(boolean: pulumi.Input[Optional[_builtins.bool]] = None,
-                  boolean_map: pulumi.Input[Optional[Mapping[str, _builtins.bool]]] = None,
+                  boolean_map: pulumi.Input[Optional[Mapping[str, pulumi.Input[_builtins.bool]]]] = None,
                   float: pulumi.Input[Optional[_builtins.float]] = None,
                   integer: pulumi.Input[Optional[_builtins.int]] = None,
-                  number_array: pulumi.Input[Optional[Sequence[_builtins.float]]] = None,
+                  number_array: pulumi.Input[Optional[Sequence[pulumi.Input[_builtins.float]]]] = None,
                   string: pulumi.Input[Optional[_builtins.str]] = None,
                   opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[InvokeResult]:
     """

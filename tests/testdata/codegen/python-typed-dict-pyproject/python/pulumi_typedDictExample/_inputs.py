@@ -7,12 +7,13 @@ import warnings
 import sys
 import pulumi
 import pulumi.runtime
-from typing import Any, Mapping, Optional, Sequence, Union, overload
+from typing import Any, Mapping, Optional, Sequence, Union, overload, Generic, TYPE_CHECKING
 if sys.version_info >= (3, 11):
     from typing import NotRequired, TypedDict, TypeAlias
 else:
     from typing_extensions import NotRequired, TypedDict, TypeAlias
 from . import _utilities
+from typing_extensions import TypeVar
 import pulumi_other
 
 __all__ = [
@@ -27,45 +28,79 @@ class MyTypeDict(TypedDict):
     external_prop: NotRequired['pulumi_other.module.Config']
     my_other_prop: NotRequired[_builtins.float]
 
-@pulumi.input_type
-class MyType:
-    def __init__(__self__, *,
-                 my_prop: _builtins.str,
+if TYPE_CHECKING:
+    _MyType_external_prop = TypeVar("_MyType_external_prop", default="Optional['pulumi_other.module.Config']")
+    _MyType_my_other_prop = TypeVar("_MyType_my_other_prop", default="Optional[_builtins.float]")
+    _MyType_my_prop = TypeVar("_MyType_my_prop", default="_builtins.str")
+
+    class _MyTypeInputDict(TypedDict):
+        external_prop: NotRequired[pulumi.Input[Optional['pulumi_other.module.Config']]]
+        my_other_prop: NotRequired[pulumi.Input[Optional[_builtins.float]]]
+        my_prop: pulumi.Input[_builtins.str]
+
+    class MyType(Generic[_MyType_external_prop, _MyType_my_other_prop, _MyType_my_prop]):
+        external_prop: _MyType_external_prop
+        my_other_prop: _MyType_my_other_prop
+        my_prop: _MyType_my_prop
+
+        @overload
+        def __init__(__self__: "MyType[Optional['pulumi_other.module.Config'], Optional[_builtins.float], _builtins.str]", *,
                  external_prop: Optional['pulumi_other.module.Config'] = None,
-                 my_other_prop: Optional[_builtins.float] = None):
-        pulumi.set(__self__, "my_prop", my_prop)
-        if external_prop is not None:
-            pulumi.set(__self__, "external_prop", external_prop)
-        if my_other_prop is not None:
-            pulumi.set(__self__, "my_other_prop", my_other_prop)
+                 my_other_prop: Optional[_builtins.float] = None,
+                 my_prop: _builtins.str) -> None: ...
 
-    @_builtins.property
-    @pulumi.getter(name="myProp")
-    def my_prop(self) -> _builtins.str:
-        return pulumi.get(self, "my_prop")
+        @overload
+        def __init__(__self__: "MyType[pulumi.Input[Optional['pulumi_other.module.Config']], pulumi.Input[Optional[_builtins.float]], pulumi.Input[_builtins.str]]", *,
+                 external_prop: pulumi.Input[Optional['pulumi_other.module.Config']] = None,
+                 my_other_prop: pulumi.Input[Optional[_builtins.float]] = None,
+                 my_prop: pulumi.Input[_builtins.str]) -> None: ...
 
-    @my_prop.setter
-    def my_prop(self, value: _builtins.str):
-        pulumi.set(self, "my_prop", value)
+        def __init__(__self__, **kwargs: _builtins.object) -> None: ...
 
-    @_builtins.property
-    @pulumi.getter(name="externalProp")
-    def external_prop(self) -> Optional['pulumi_other.module.Config']:
-        return pulumi.get(self, "external_prop")
+    _MyTypeInput = MyType[pulumi.Input[Optional['pulumi_other.module.Config']], pulumi.Input[Optional[_builtins.float]], pulumi.Input[_builtins.str]]
+else:
+    @pulumi.input_type
+    class MyType:
+        def __init__(__self__, *,
+                     my_prop: _builtins.str,
+                     external_prop: Optional['pulumi_other.module.Config'] = None,
+                     my_other_prop: Optional[_builtins.float] = None):
+            pulumi.set(__self__, "my_prop", my_prop)
+            if external_prop is not None:
+                pulumi.set(__self__, "external_prop", external_prop)
+            if my_other_prop is not None:
+                pulumi.set(__self__, "my_other_prop", my_other_prop)
 
-    @external_prop.setter
-    def external_prop(self, value: Optional['pulumi_other.module.Config']):
-        pulumi.set(self, "external_prop", value)
+        @_builtins.property
+        @pulumi.getter(name="myProp")
+        def my_prop(self) -> _builtins.str:
+            return pulumi.get(self, "my_prop")
 
-    @_builtins.property
-    @pulumi.getter(name="myOtherProp")
-    def my_other_prop(self) -> Optional[_builtins.float]:
-        return pulumi.get(self, "my_other_prop")
+        @my_prop.setter
+        def my_prop(self, value: _builtins.str):
+            pulumi.set(self, "my_prop", value)
 
-    @my_other_prop.setter
-    def my_other_prop(self, value: Optional[_builtins.float]):
-        pulumi.set(self, "my_other_prop", value)
+        @_builtins.property
+        @pulumi.getter(name="externalProp")
+        def external_prop(self) -> Optional['pulumi_other.module.Config']:
+            return pulumi.get(self, "external_prop")
 
+        @external_prop.setter
+        def external_prop(self, value: Optional['pulumi_other.module.Config']):
+            pulumi.set(self, "external_prop", value)
+
+        @_builtins.property
+        @pulumi.getter(name="myOtherProp")
+        def my_other_prop(self) -> Optional[_builtins.float]:
+            return pulumi.get(self, "my_other_prop")
+
+        @my_other_prop.setter
+        def my_other_prop(self, value: Optional[_builtins.float]):
+            pulumi.set(self, "my_other_prop", value)
+
+
+    _MyTypeInput = MyType
+    _MyTypeInputDict = MyTypeDict
 
 class MyTypeArgsDict(TypedDict):
     my_prop: pulumi.Input[_builtins.str]

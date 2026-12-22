@@ -13,6 +13,7 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import NotRequired, TypedDict, TypeAlias
 from . import _utilities
+from . import _inputs
 from . import outputs
 from ._enums import *
 from ._inputs import *
@@ -86,9 +87,9 @@ def list_configurations(configuration_filters: Optional[Sequence[Union['Configur
     return AwaitableListConfigurationsResult(
         next_link=pulumi.get(__ret__, 'next_link'),
         value=pulumi.get(__ret__, 'value'))
-def list_configurations_output(configuration_filters: pulumi.Input[Optional[Sequence[Union['ConfigurationFilters', 'ConfigurationFiltersDict']]]] = None,
-                               customer_subscription_details: pulumi.Input[Optional[Optional[Union['CustomerSubscriptionDetails', 'CustomerSubscriptionDetailsDict']]]] = None,
-                               skip_token: pulumi.Input[Optional[Optional[_builtins.str]]] = None,
+def list_configurations_output(configuration_filters: pulumi.Input[Optional[Sequence[pulumi.Input[Union[Union['ConfigurationFilters', '_inputs._ConfigurationFiltersInput'], 'ConfigurationFiltersDict', '_inputs._ConfigurationFiltersInputDict']]]]] = None,
+                               customer_subscription_details: pulumi.Input[Optional[Union[Union['CustomerSubscriptionDetails', '_inputs._CustomerSubscriptionDetailsInput'], 'CustomerSubscriptionDetailsDict', '_inputs._CustomerSubscriptionDetailsInputDict']]] = None,
+                               skip_token: pulumi.Input[Optional[_builtins.str]] = None,
                                opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[ListConfigurationsResult]:
     """
     The list of configurations.

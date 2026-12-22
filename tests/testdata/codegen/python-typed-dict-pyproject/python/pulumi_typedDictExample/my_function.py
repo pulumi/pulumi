@@ -13,6 +13,7 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import NotRequired, TypedDict, TypeAlias
 from . import _utilities
+from . import _inputs
 from . import outputs
 from ._inputs import *
 import pulumi_other
@@ -70,8 +71,8 @@ def my_function(my_type: Optional[Union['MyType', 'MyTypeDict']] = None,
     return AwaitableMyFunctionResult(
         my_output=pulumi.get(__ret__, 'my_output'),
         simple_output=pulumi.get(__ret__, 'simple_output'))
-def my_function_output(my_type: pulumi.Input[Optional[Union['MyType', 'MyTypeDict']]] = None,
-                       simple_prop: pulumi.Input[Optional[Optional[_builtins.str]]] = None,
+def my_function_output(my_type: pulumi.Input[Optional[Union[Union['MyType', '_inputs._MyTypeInput'], 'MyTypeDict', '_inputs._MyTypeInputDict']]] = None,
+                       simple_prop: pulumi.Input[Optional[_builtins.str]] = None,
                        opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[MyFunctionResult]:
     """
     Use this data source to access information about an existing resource.
