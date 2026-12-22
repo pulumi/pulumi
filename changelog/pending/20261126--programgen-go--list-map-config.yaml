@@ -1,0 +1,4 @@
+component: programgen/go
+kind: fix
+body: Read `list`, `map` and `object` config values into typed variables with `GetObject` and `RequireObject`, so the generated program compiles
+time: 2026-11-26T13:00:00Z
