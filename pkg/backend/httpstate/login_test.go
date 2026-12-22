@@ -233,6 +233,32 @@ func TestGetAccountDetails(t *testing.T) {
 	}
 }
 
+//nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
+func TestCurrentWithLockedAccount(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		_ = json.NewEncoder(w).Encode(apitype.ErrorResponse{
+			Code:    401,
+			Message: "Your account is locked. Please contact support.",
+			Errors:  []apitype.RequestError{{Resource: "user", ErrorType: "account_locked"}},
+		})
+	}))
+	defer server.Close()
+
+	require.NoError(t, workspace.StoreAccount(server.URL, workspace.Account{
+		AccessToken: "locked-token", Username: "locked-user",
+	}, true))
+
+	_, err := NewLoginManager().Current(t.Context(), server.URL, false, true)
+
+	var lockedErr backenderr.AccountLockedError
+	require.ErrorAs(t, err, &lockedErr)
+	assert.Equal(t, "Your account is locked. Please contact support.", err.Error())
+	assert.NotErrorIs(t, err, ErrUnauthorized)
+}
+
 // Regression test: an undecryptable credentials file must surface its
 // actionable error from Current instead of degrading into "not logged in".
 // Mirrors the report: PULUMI_BACKEND_URL set (so no earlier read fails),

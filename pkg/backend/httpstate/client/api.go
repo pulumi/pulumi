@@ -591,6 +591,11 @@ func pulumiAPICall(ctx context.Context,
 			loginErr := backenderr.LoginRequiredError{}
 			if errResp, ok := errors.AsType[*apitype.ErrorResponse](err); ok {
 				for _, e := range errResp.Errors {
+					if e.ErrorType == errorTypeAccountLocked {
+						return "", nil, backenderr.AccountLockedError{Message: errResp.Message}
+					}
+				}
+				for _, e := range errResp.Errors {
 					if (e.ErrorType == "saml_reauth_required" || e.ErrorType == "saml_login_required") && e.Attribute != nil {
 						if u := CloudConsoleURL(cloudAPI, "signin", "sso", *e.Attribute, "reauth"); u != "" {
 							loginErr.ReauthURL = u
@@ -607,6 +612,9 @@ func pulumiAPICall(ctx context.Context,
 
 	return url, resp, nil
 }
+
+// errorTypeAccountLocked is the ErrorType Pulumi Cloud sends with a 401 for a user whose account is locked.
+const errorTypeAccountLocked apitype.ErrorType = "account_locked"
 
 func decodeError(respBody []byte, statusCode int, opts httpCallOptions, reqID string) error {
 	if opts.ErrorResponse != nil {
@@ -707,9 +715,12 @@ func (c *defaultRESTClient) Call(ctx context.Context, diag diag.Sink, cloudAPI, 
 		ctx, requestSpan, diag, c.client, cloudAPI, method, path+querystring, reqBody, tok, opts)
 	if err != nil && errors.Is(err, backenderr.LoginRequiredError{}) {
 		if r, ok := tok.(refreshable); ok {
-			if refreshErr := r.Refresh(ctx, sentAccessToken); refreshErr == nil {
+			refreshErr := r.Refresh(ctx, sentAccessToken)
+			if refreshErr == nil {
 				url, resp, err = pulumiAPICall(
 					ctx, requestSpan, diag, c.client, cloudAPI, method, path+querystring, reqBody, tok, opts)
+			} else if _, locked := errors.AsType[backenderr.AccountLockedError](refreshErr); locked {
+				err = refreshErr
 			}
 		}
 	}
