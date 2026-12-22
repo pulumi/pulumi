@@ -334,7 +334,7 @@ func NewUpCmd(hm *hints.Manager) *cobra.Command {
 	) error {
 		// Retrieve the template repo.
 		templateSource := cmdTemplates.New(ctx,
-			templateNameOrURL, cmdTemplates.ScopeAll,
+			templateNameOrURL, ".", cmdTemplates.ScopeAll,
 			cmdTemplates.TemplateKindPulumiProject, env.Global())
 		defer contract.IgnoreClose(templateSource)
 
