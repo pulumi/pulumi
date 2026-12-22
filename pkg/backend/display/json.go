@@ -293,7 +293,13 @@ func ShowPreviewDigest(events <-chan engine.Event, done chan<- bool, opts Option
 	if stdout == nil {
 		stdout = os.Stdout
 	}
-	fmt.Fprintln(stdout, string(out))
+	if _, err := stdout.Write(append(out, '\n')); err != nil {
+		stderr := opts.Stderr
+		if stderr == nil {
+			stderr = os.Stderr
+		}
+		fmt.Fprintf(stderr, "error: failed to write JSON output: %v\n", err)
+	}
 }
 
 // getPreviewMetadataStep constructs a preview step that can be rendered to JSON

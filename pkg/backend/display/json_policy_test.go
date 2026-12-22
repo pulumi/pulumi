@@ -17,6 +17,7 @@ package display
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -195,4 +196,24 @@ func TestShowEventsJSONPreviewIncludesPolicyViolations(t *testing.T) {
 	var digest display.PreviewDigest
 	require.NoError(t, json.Unmarshal(stdout.Bytes(), &digest), "output: %s", stdout.String())
 	assert.Equal(t, []apitype.PolicyEvent{expectedPolicyViolation("mandatory")}, digest.PolicyViolations)
+}
+
+type failingWriter struct{}
+
+func (failingWriter) Write([]byte) (int, error) {
+	return 0, errors.New("disk full")
+}
+
+func TestPreviewDigestReportsWriteFailure(t *testing.T) {
+	t.Parallel()
+
+	var stderr bytes.Buffer
+	opts := defaultOpts()
+	opts.Stdout = failingWriter{}
+	opts.Stderr = &stderr
+	done := make(chan bool)
+	go ShowPreviewDigest(sliceToBufferedChan([]engine.Event{}), done, opts)
+	<-done
+
+	assert.Equal(t, "error: failed to write JSON output: disk full\n", stderr.String())
 }

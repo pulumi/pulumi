@@ -867,8 +867,7 @@ func NewUpCmd(hm *hints.Manager) *cobra.Command {
 	)
 	cmd.Flags().BoolVarP(
 		&jsonDisplay, "json", "j", false,
-		"Serialize the update diffs, operations, and overall output as JSON."+
-			" Policy violations are included in both the preview and the update output",
+		"Serialize the update diffs, operations, and overall output as JSON",
 	)
 	outputflag.Var(cmd.Flags(), &output)
 	// Hidden until --output is wired up across all operations (destroy, preview, refresh, ...).
