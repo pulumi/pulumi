@@ -14,9 +14,9 @@ output "theOutput" {
 // Datasource outputs are correctly translated
 resource "third" "snake_names:cool_module:another_resource" {
     the_input = invoke("snake_names:cool_module:some_data", {
-        the_input = first.the_output["someKey"][0].nested_output
+        the_input = "fuzz"
         nested = [{
-            value = "fuzz"
+            value = first.the_output["someKey"][0].nested_output
         }]
     }).nested_output[0]["key"].value
 }
