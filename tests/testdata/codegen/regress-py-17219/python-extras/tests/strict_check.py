@@ -20,3 +20,10 @@ import pulumi_cloudinit
 pulumi_cloudinit.Config("name")
 
 pulumi_cloudinit.get_config()
+
+# A resource output can flow through either form of a nested invoke input.
+config = pulumi_cloudinit.Config("config")
+pulumi_cloudinit.get_config_output(parts=[{"content": config.rendered}])
+pulumi_cloudinit.get_config_output(
+    parts=[pulumi_cloudinit.GetConfigPartArgs(content=config.rendered)]
+)

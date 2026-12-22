@@ -55,7 +55,7 @@ def echo_map(string_map: Optional[Mapping[str, _builtins.str]] = None,
 
     return AwaitableEchoMapResult(
         string_map=pulumi.get(__ret__, 'string_map'))
-def echo_map_output(string_map: pulumi.Input[Optional[Mapping[str, _builtins.str]]] = None,
+def echo_map_output(string_map: pulumi.Input[Optional[Mapping[str, pulumi.Input[_builtins.str]]]] = None,
                     opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[EchoMapResult]:
     """
     Use this data source to access information about an existing resource.

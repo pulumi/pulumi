@@ -20,22 +20,22 @@ __all__ = [
 ]
 
 class GetPolicyDocumentStatementArgsDict(TypedDict):
-    actions: NotRequired[Sequence[_builtins.str]]
+    actions: NotRequired[pulumi.Input[Optional[Sequence[pulumi.Input[_builtins.str]]]]]
 
 @pulumi.input_type
 class GetPolicyDocumentStatementArgs:
     def __init__(__self__, *,
-                 actions: Optional[Sequence[_builtins.str]] = None):
+                 actions: pulumi.Input[Optional[Sequence[pulumi.Input[_builtins.str]]]] = None):
         if actions is not None:
             pulumi.set(__self__, "actions", actions)
 
     @_builtins.property
     @pulumi.getter
-    def actions(self) -> Optional[Sequence[_builtins.str]]:
+    def actions(self) -> pulumi.Input[Optional[Sequence[pulumi.Input[_builtins.str]]]]:
         return pulumi.get(self, "actions")
 
     @actions.setter
-    def actions(self, value: Optional[Sequence[_builtins.str]]):
+    def actions(self, value: pulumi.Input[Optional[Sequence[pulumi.Input[_builtins.str]]]]):
         pulumi.set(self, "actions", value)
 
 

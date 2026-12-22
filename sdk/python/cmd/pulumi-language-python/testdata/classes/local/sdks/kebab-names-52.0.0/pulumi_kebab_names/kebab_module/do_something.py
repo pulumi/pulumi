@@ -53,7 +53,7 @@ def do_something(nested: Optional[pulumi.InputType['DefaultsInput']] = None,
 
     return AwaitableDoSomethingResult(
         the_output=pulumi.get(__ret__, 'the_output'))
-def do_something_output(nested: pulumi.Input[Optional[Optional[pulumi.InputType['DefaultsInput']]]] = None,
+def do_something_output(nested: pulumi.Input[Optional[pulumi.InputType['DefaultsInput']]] = None,
                         the_input: pulumi.Input[Optional[_builtins.str]] = None,
                         opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[DoSomethingResult]:
     """
