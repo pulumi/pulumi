@@ -32,8 +32,7 @@ echo "$*" >> "$STUB_LOG"
 case "$*" in $STUB_FAIL) exit 1 ;; esac
 `
 
-// stubOptions returns options that run a stub CLI and a function that reads the cleanup commands it received.
-// The stub fails commands matching the shell pattern failOn.
+// stubOptions runs a stub CLI that fails commands matching the shell pattern failOn.
 func stubOptions(t *testing.T, failOn string) (*ProgramTestOptions, func() []string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
