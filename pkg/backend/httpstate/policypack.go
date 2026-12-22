@@ -534,7 +534,7 @@ const packageDir = "package/" // Tar entries always use "/" as their separator.
 
 func installRequiredPolicy(ctx *plugin.Context, finalDir string, tgz io.ReadCloser, stdout, stderr io.Writer) error {
 	// Uncompress the policy pack.
-	err := archive.ExtractTGZWithRemap(tgz, finalDir, func(path string) string {
+	err := archive.ExtractTGZWithLimits(tgz, finalDir, func(path string) string {
 		if after, ok := strings.CutPrefix(path, packageDir); ok {
 			return after
 		}

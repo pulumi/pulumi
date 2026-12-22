@@ -121,7 +121,6 @@ func extractFile(r *tar.Reader, header *tar.Header, root *os.Root, dir string, r
 		}
 		defer contract.IgnoreClose(dst)
 
-		// We're not concerned with potential tarbombs, so disable gosec.
 		if _, err = io.Copy(dst, r); err != nil {
 			return fmt.Errorf("untarring file %s: %w", path, err)
 		}
@@ -186,6 +185,24 @@ func ExtractTGZ(r io.Reader, dir string) error {
 // rename is called on each file header and can be used to rename files during
 // unpacking. If rename returns "", the file will be dropped.
 func ExtractTGZWithRemap(r io.Reader, dir string, rename func(path string) string) error {
+	return extractTGZ(r, dir, rename, extractLimits{})
+}
+
+// ExtractTGZWithLimits is ExtractTGZWithRemap, but fails once the archive expands past 4 GiB or 100,000 entries.
+// Use it for archives from partially trusted sources, such as plugins, policy packs and skills.
+func ExtractTGZWithLimits(r io.Reader, dir string, rename func(path string) string) error {
+	return extractTGZ(r, dir, rename, extractLimits{maxBytes: 4 << 30, maxEntries: 100_000})
+}
+
+// extractLimits bounds how much an archive may expand to when it is extracted.
+type extractLimits struct {
+	// maxBytes is the maximum total size of all entries in the archive. Zero means no limit.
+	maxBytes int64
+	// maxEntries is the maximum number of entries in the archive. Zero means no limit.
+	maxEntries int
+}
+
+func extractTGZ(r io.Reader, dir string, rename func(path string) string, limits extractLimits) error {
 	// Convert to absolute path so that path traversal checks in extractFile are reliable.
 	absDir, err := filepath.Abs(dir)
 	if err != nil {
@@ -208,6 +225,8 @@ func ExtractTGZWithRemap(r io.Reader, dir string, rename func(path string) strin
 	defer contract.IgnoreClose(root)
 
 	tr := tar.NewReader(gzr)
+	var entries int
+	var size int64
 	for {
 		header, err := tr.Next()
 		if err != nil {
@@ -216,6 +235,15 @@ func ExtractTGZWithRemap(r io.Reader, dir string, rename func(path string) strin
 			}
 			return fmt.Errorf("extracting: %w", err)
 		}
+
+		entries++
+		if limits.maxEntries > 0 && entries > limits.maxEntries {
+			return fmt.Errorf("archive has more than %d entries", limits.maxEntries)
+		}
+		if limits.maxBytes > 0 && header.Size > limits.maxBytes-size {
+			return fmt.Errorf("archive expands to more than %d bytes", limits.maxBytes)
+		}
+		size += header.Size
 
 		if err = extractFile(tr, header, root, absDir, rename); err != nil {
 			return err

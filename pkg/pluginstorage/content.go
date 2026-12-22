@@ -76,7 +76,7 @@ func (p tarPlugin) Close() error {
 }
 
 func (p tarPlugin) writeToDir(finalPath string) error {
-	return archive.ExtractTGZ(p.Tgz, finalPath)
+	return archive.ExtractTGZWithLimits(p.Tgz, finalPath, func(path string) string { return path })
 }
 
 func DirPlugin(rootPath string) Content {

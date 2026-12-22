@@ -210,7 +210,7 @@ func (f fetcher) download(ctx context.Context, version semver.Version, dir strin
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("GET %s: %s", url, resp.Status)
 	}
-	return archive.ExtractTGZWithRemap(
+	return archive.ExtractTGZWithLimits(
 		http.MaxBytesReader(nil, resp.Body, maxDownload),
 		dir,
 		skillPath,
