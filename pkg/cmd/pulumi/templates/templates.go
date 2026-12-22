@@ -25,6 +25,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -246,12 +247,12 @@ var (
 
 // Create a new [Template] [Source] associated with a given [SearchScope].
 func New(
-	ctx context.Context, templateNamePathOrURL string, scope SearchScope,
+	ctx context.Context, templateNamePathOrURL string, cwd string, scope SearchScope,
 	templateKind TemplateKind, e env.Env,
 ) *Source {
 	return newImpl(
 		ctx, pkgWorkspace.Instance, cmdBackend.DefaultLoginManager,
-		templateNamePathOrURL, scope,
+		templateNamePathOrURL, cwd, scope,
 		templateKind,
 		RetrieveTemplates,
 		e,
@@ -264,7 +265,7 @@ func New(
 // getProjectTemplates.
 func newImpl(
 	ctx context.Context, ws pkgWorkspace.Context, lm cmdBackend.LoginManager,
-	templateNamePathOrURL string, scope SearchScope,
+	templateNamePathOrURL string, cwd string, scope SearchScope,
 	templateKind TemplateKind,
 	getProjectTemplates getProjectTemplateFunc,
 	e env.Env,
@@ -276,12 +277,12 @@ func newImpl(
 	if scope == ScopeAll || scope == ScopeLocal {
 		source.project.wg.Go(func() {
 			source.project.listProjectTemplates(
-				ctx, templateNamePathOrURL, scope, templateKind, getProjectTemplates, &source.cleanup,
+				ctx, templateNamePathOrURL, cwd, scope, templateKind, getProjectTemplates, &source.cleanup,
 			)
 		})
 	}
 
-	if scope == ScopeAll && templateKind == TemplateKindPulumiProject && isTemplateName(templateNamePathOrURL) {
+	if scope == ScopeAll && templateKind == TemplateKindPulumiProject && isTemplateName(cwd, templateNamePathOrURL) {
 		switch {
 		case e.GetBool(env.DisableRegistryResolve):
 			// TODO[pulumi/pulumi#24250]: remove the org templates API once we're confident in
@@ -315,13 +316,20 @@ func newImpl(
 	return &source
 }
 
-func isTemplateName(templateNamePathOrURL string) bool {
+func isTemplateName(cwd, templateNamePathOrURL string) bool {
 	return !IsGitRepoTemplateURL(templateNamePathOrURL) &&
-		!isTemplatePath(templateNamePathOrURL)
+		!isTemplatePath(cwd, templateNamePathOrURL)
 }
 
-func isTemplatePath(query string) bool {
-	_, err := os.Stat(query)
+func isTemplatePath(cwd, query string) bool {
+	if query == "" {
+		return false
+	}
+	path := query
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(cwd, path)
+	}
+	_, err := os.Stat(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		if looksLikePath(query) {
 			const msg = "%q looks like a file path, but no file exists. Assuming to be a template name"

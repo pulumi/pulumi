@@ -335,6 +335,45 @@ func TestGeneratingProjectWithExistingArgsSpecifiedNameSucceeds(t *testing.T) {
 	assert.Equal(t, projectName, proj.Name.String())
 }
 
+//nolint:paralleltest // changes directory for process
+func TestGeneratingProjectFromRelativeLocalTemplate(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		template string
+		dir      string
+	}{
+		{name: "without-dir", template: "../template"},
+		{name: "dot-path-with-dir", template: "./template", dir: "out"},
+		{name: "bare-path-with-dir", template: "template", dir: "out"},
+		{name: "parent-path-with-dir", template: "../template", dir: "out"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			base := t.TempDir()
+			writeLocalTemplate(t, base, "template", localTemplateYAML)
+			cwd := base
+			if tt.template == "../template" {
+				cwd = filepath.Join(base, "work")
+				require.NoError(t, os.Mkdir(cwd, 0o700))
+			}
+			t.Chdir(cwd)
+			err := runNew(t.Context(), newArgs{
+				generateOnly:      true,
+				yes:               true,
+				offline:           true,
+				name:              projectName,
+				prompt:            ui.PromptForValue,
+				secretsProvider:   "default",
+				templateNameOrURL: tt.template,
+				dir:               tt.dir,
+				languageTemplate:  languageTemplateMock,
+			})
+			require.NoError(t, err)
+			proj := loadProject(t, filepath.Join(cwd, tt.dir))
+			assert.Equal(t, projectName, proj.Name.String())
+		})
+	}
+}
+
 //nolint:paralleltest // changes directory for process, mocks login manager
 func TestGeneratingProjectWithExistingPromptedNameSucceeds(t *testing.T) {
 	tempdir := tempProjectDir(t)

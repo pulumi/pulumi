@@ -206,7 +206,7 @@ func runNew(ctx context.Context, args newArgs) (err error) {
 		scope = cmdTemplates.ScopeLocal
 	}
 	templateSource := cmdTemplates.New(ctx,
-		args.templateNameOrURL, scope, cmdTemplates.TemplateKindPulumiProject, env.Global())
+		args.templateNameOrURL, originalCwd, scope, cmdTemplates.TemplateKindPulumiProject, env.Global())
 	defer contract.IgnoreClose(templateSource)
 
 	cmdTemplate, err := resolveTemplate(templateSource, args, opts, args.selectOne)
@@ -601,7 +601,7 @@ func NewNewCmd(hm *hints.Manager) *cobra.Command {
 			scope = cmdTemplates.ScopeLocal
 		}
 		// Attempt to retrieve available templates.
-		s := cmdTemplates.New(ctx, "", scope, cmdTemplates.TemplateKindPulumiProject, env.Global())
+		s := cmdTemplates.New(ctx, "", ".", scope, cmdTemplates.TemplateKindPulumiProject, env.Global())
 		t, err := s.Templates()
 		return t, s, err
 	}
