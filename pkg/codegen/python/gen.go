@@ -62,6 +62,7 @@ type typeDetails struct {
 	inputType          bool
 	resourceOutputType bool
 	plainType          bool
+	outputInvokeInput  bool
 }
 
 type imports struct{ mapset.Set[string] }
@@ -1482,7 +1483,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 
 	// Produce an args class.
 	argsComment := fmt.Sprintf("The set of arguments for constructing a %s resource.", name)
-	err := mod.genType(w, resourceArgsName, argsComment, res.InputProperties, true, false)
+	err := mod.genType(w, resourceArgsName, argsComment, res.InputProperties, typeStringOpts{input: true}, false)
 	if err != nil {
 		return "", err
 	}
@@ -1495,7 +1496,7 @@ func (mod *modContext) genResource(res *schema.Resource) (string, error) {
 		len(res.StateInputs.Properties) > 0
 	if hasStateInputs {
 		stateComment := fmt.Sprintf("Input properties used for looking up and filtering %s resources.", name)
-		err = mod.genType(w, fmt.Sprintf("_%sState", name), stateComment, res.StateInputs.Properties, true, false)
+		err = mod.genType(w, fmt.Sprintf("_%sState", name), stateComment, res.StateInputs.Properties, typeStringOpts{input: true}, false)
 		if err != nil {
 			return "", err
 		}
@@ -2012,7 +2013,7 @@ func (mod *modContext) genMethods(w io.Writer, res *schema.Resource) error {
 		if len(args) > 0 {
 			fmt.Fprintln(docs, "")
 			for _, arg := range args {
-				if err := mod.genPropDocstring(docs, PyName(arg.Name), methodFunRef, arg, false /*acceptMapping*/); err != nil {
+				if err := mod.genPropDocstring(docs, PyName(arg.Name), methodFunRef, arg, typeStringOpts{input: true}); err != nil {
 					return err
 				}
 			}
@@ -2159,7 +2160,11 @@ func (mod *modContext) genFunction(fun *schema.Function) (string, error) {
 			optionsClass = "InvokeOutputOptions"
 		}
 
-		mod.genFunDef(w, fnName, returnTypeName, args, !plain /* wrapInput */, plain)
+		params := args
+		if !plain && fun.Inputs != nil && fun.Inputs.InputShape != nil {
+			params = fun.Inputs.InputShape.Properties
+		}
+		mod.genFunDef(w, fnName, returnTypeName, params, plain)
 		if err := mod.genFunDocstring(w, fun); err != nil {
 			return err
 		}
@@ -2298,7 +2303,7 @@ func (mod *modContext) genFunDocstring(w io.Writer, fun *schema.Function) error 
 	if len(args) > 0 {
 		fmt.Fprintln(docs, "")
 		for _, arg := range args {
-			if err := mod.genPropDocstring(docs, PyName(arg.Name), funRef, arg, true /*acceptMapping*/); err != nil {
+			if err := mod.genPropDocstring(docs, PyName(arg.Name), funRef, arg, typeStringOpts{input: true, acceptMapping: true}); err != nil {
 				return err
 			}
 		}
@@ -2316,7 +2321,7 @@ func (mod *modContext) genFunDeprecationMessage(w io.Writer, fun *schema.Functio
 }
 
 // Generates the function signature line `def fn(...):` without the body.
-func (mod *modContext) genFunDef(w io.Writer, name, retTypeName string, args []*schema.Property, wrapInput, plain bool) {
+func (mod *modContext) genFunDef(w io.Writer, name, retTypeName string, args []*schema.Property, plain bool) {
 	def := fmt.Sprintf("def %s(", name)
 	var indent string
 	if len(args) > 0 {
@@ -2330,18 +2335,13 @@ func (mod *modContext) genFunDef(w io.Writer, name, retTypeName string, args []*
 		}
 		pname := PyName(arg.Name)
 
-		var argType schema.Type
-		if wrapInput {
-			argType = &schema.OptionalType{
-				ElementType: &schema.InputType{
-					ElementType: arg.Type,
-				},
-			}
-		} else {
-			argType = codegen.OptionalType(arg)
+		argType := codegen.OptionalType(arg)
+		// Even a schema marked plain can receive a whole Output in an output-versioned invoke.
+		if !plain && !codegen.IsNOptionalInput(arg.Type) {
+			argType = &schema.OptionalType{ElementType: &schema.InputType{ElementType: codegen.RequiredType(arg)}}
 		}
 
-		ty := mod.typeString(argType, typeStringOpts{input: true, acceptMapping: true})
+		ty := mod.typeString(argType, typeStringOpts{input: true, acceptMapping: true, outputInvoke: !plain})
 		fmt.Fprintf(w, "%s%s: %s = None,\n", ind, pname, ty)
 	}
 	if plain {
@@ -2695,7 +2695,7 @@ func (mod *modContext) genInitDocstring(w io.Writer, res *schema.Resource, resou
 	fmt.Fprintln(b, ":param pulumi.ResourceOptions opts: Options for the resource.")
 	if !argOverload {
 		for _, prop := range res.InputProperties {
-			if err := mod.genPropDocstring(b, InitParamName(prop.Name), resRef, prop, true /*acceptMapping*/); err != nil {
+			if err := mod.genPropDocstring(b, InitParamName(prop.Name), resRef, prop, typeStringOpts{input: true, acceptMapping: true}); err != nil {
 				return err
 			}
 		}
@@ -2805,7 +2805,7 @@ func (mod *modContext) genGetDocstring(w io.Writer, res *schema.Resource) error 
 	fmt.Fprintln(b, ":param pulumi.ResourceOptions opts: Options for the resource.")
 	if res.StateInputs != nil {
 		for _, prop := range res.StateInputs.Properties {
-			if err := mod.genPropDocstring(b, InitParamName(prop.Name), schema.DocRefForResource(res), prop, true /*acceptMapping*/); err != nil {
+			if err := mod.genPropDocstring(b, InitParamName(prop.Name), schema.DocRefForResource(res), prop, typeStringOpts{input: true, acceptMapping: true}); err != nil {
 				return err
 			}
 		}
@@ -2816,7 +2816,7 @@ func (mod *modContext) genGetDocstring(w io.Writer, res *schema.Resource) error 
 	return nil
 }
 
-func (mod *modContext) genTypeDocstring(w io.Writer, comment string, properties []*schema.Property) error {
+func (mod *modContext) genTypeDocstring(w io.Writer, comment string, properties []*schema.Property, outputInvoke bool) error {
 	// b contains the full text of the docstring, without the leading and trailing triple quotes.
 	b := &bytes.Buffer{}
 
@@ -2828,7 +2828,7 @@ func (mod *modContext) genTypeDocstring(w io.Writer, comment string, properties 
 
 	for _, prop := range properties {
 		docRef := schema.DocRef{}
-		if err := mod.genPropDocstring(b, PyName(prop.Name), docRef, prop, false /*acceptMapping*/); err != nil {
+		if err := mod.genPropDocstring(b, PyName(prop.Name), docRef, prop, typeStringOpts{input: true, outputInvoke: outputInvoke}); err != nil {
 			return err
 		}
 	}
@@ -2838,12 +2838,12 @@ func (mod *modContext) genTypeDocstring(w io.Writer, comment string, properties 
 	return nil
 }
 
-func (mod *modContext) genPropDocstring(w io.Writer, name string, docRef schema.DocRef, prop *schema.Property, acceptMapping bool) error {
+func (mod *modContext) genPropDocstring(w io.Writer, name string, docRef schema.DocRef, prop *schema.Property, opts typeStringOpts) error {
 	if prop.Comment == "" {
 		return nil
 	}
 
-	ty := mod.propertyTypeString(prop, codegen.RequiredType(prop), typeStringOpts{input: true, acceptMapping: acceptMapping})
+	ty := mod.propertyTypeString(prop, codegen.RequiredType(prop), opts)
 	comment, err := mod.genComment(prop.Comment, docRef, false /*filterExamples*/)
 	if err != nil {
 		return err
@@ -2874,6 +2874,8 @@ type typeStringOpts struct {
 	acceptMapping bool
 	// Whether the object is a dict or not
 	forDict bool
+	// Whether object references come from the input shape of an output-versioned invoke.
+	outputInvoke bool
 	// Whether these types are going to be used in the docs
 	forDocs bool
 	// The property's constant value, if any; primitive leaves render as Literal[value].
@@ -2932,6 +2934,10 @@ func (mod *modContext) typeString(t schema.Type, opts typeStringOpts) string {
 	case *schema.MapType:
 		return fmt.Sprintf("Mapping[str, %s]", mod.typeString(t.ElementType, opts))
 	case *schema.ObjectType:
+		if opts.outputInvoke && t.IsInputShape() {
+			// Function arguments have always been exported under the plain shape's name.
+			t = t.PlainShape
+		}
 		if opts.forDict {
 			return mod.objectType(t, opts.input, true /*dictType*/)
 		}
@@ -3124,15 +3130,21 @@ func InitParamName(name string) string {
 func (mod *modContext) genObjectType(w io.Writer, obj *schema.ObjectType, input bool) error {
 	name := mod.unqualifiedObjectTypeName(obj, input)
 	resourceOutputType := !input && mod.details(obj).resourceOutputType
+	props := obj.Properties
+	outputInvoke := input && mod.details(obj).outputInvokeInput && obj.InputShape != nil
+	if outputInvoke {
+		props = obj.InputShape.Properties
+	}
 	if input && typedDictEnabled(mod.inputTypes) {
-		if err := mod.genDictType(w, name, obj.Comment, obj.Properties); err != nil {
+		if err := mod.genDictType(w, name, obj.Comment, props, outputInvoke); err != nil {
 			return err
 		}
 	}
-	return mod.genType(w, name, obj.Comment, obj.Properties, input, resourceOutputType)
+	return mod.genType(w, name, obj.Comment, props, typeStringOpts{input: input, outputInvoke: outputInvoke}, resourceOutputType)
 }
 
-func (mod *modContext) genType(w io.Writer, name, comment string, properties []*schema.Property, input, resourceOutput bool) error {
+func (mod *modContext) genType(w io.Writer, name, comment string, properties []*schema.Property, opts typeStringOpts, resourceOutput bool) error {
+	input := opts.input
 	// Sort required props first.
 	props := make([]*schema.Property, len(properties))
 	copy(props, properties)
@@ -3216,9 +3228,9 @@ func (mod *modContext) genType(w io.Writer, name, comment string, properties []*
 	}
 	for _, prop := range props {
 		pname := PyName(prop.Name)
-		ty := mod.propertyTypeString(prop, prop.Type, typeStringOpts{input: input})
+		ty := mod.propertyTypeString(prop, prop.Type, opts)
 		if prop.DefaultValue != nil {
-			ty = mod.propertyTypeString(prop, codegen.OptionalType(prop), typeStringOpts{input: input})
+			ty = mod.propertyTypeString(prop, codegen.OptionalType(prop), opts)
 		}
 
 		var defaultValue string
@@ -3233,7 +3245,7 @@ func (mod *modContext) genType(w io.Writer, name, comment string, properties []*
 	if err != nil {
 		return err
 	}
-	if err := mod.genTypeDocstring(w, initComment, props); err != nil {
+	if err := mod.genTypeDocstring(w, initComment, props, opts.outputInvoke); err != nil {
 		return err
 	}
 	if len(props) == 0 {
@@ -3284,7 +3296,7 @@ func (mod *modContext) genType(w io.Writer, name, comment string, properties []*
 
 	// Generate properties. Input types have getters and setters, output types only have getters.
 	if err := mod.genProperties(w, props, input /*setters*/, "", func(prop *schema.Property) string {
-		return mod.propertyTypeString(prop, prop.Type, typeStringOpts{input: input})
+		return mod.propertyTypeString(prop, prop.Type, opts)
 	}); err != nil {
 		return err
 	}
@@ -3293,7 +3305,7 @@ func (mod *modContext) genType(w io.Writer, name, comment string, properties []*
 	return nil
 }
 
-func (mod *modContext) genDictType(w io.Writer, name, comment string, properties []*schema.Property) error {
+func (mod *modContext) genDictType(w io.Writer, name, comment string, properties []*schema.Property, outputInvoke bool) error {
 	// Sort required props first.
 	props := make([]*schema.Property, len(properties))
 	copy(props, properties)
@@ -3324,7 +3336,7 @@ func (mod *modContext) genDictType(w io.Writer, name, comment string, properties
 
 	for _, prop := range props {
 		pname := PyName(prop.Name)
-		ty := mod.propertyTypeString(prop, prop.Type, typeStringOpts{input: true, forDict: true})
+		ty := mod.propertyTypeString(prop, prop.Type, typeStringOpts{input: true, forDict: true, outputInvoke: outputInvoke})
 		fmt.Fprintf(w, "%s%s: %s\n", indent, pname, ty)
 		if prop.Comment != "" {
 			propComment, err := mod.genComment(prop.Comment, docRef, false /*filterExamples*/)
@@ -3522,8 +3534,12 @@ func generateModuleContextMap(tool string, pkg *schema.Package, info PackageInfo
 			visitObjectTypes(f.Inputs.Properties, func(t schema.Type) {
 				switch T := t.(type) {
 				case *schema.ObjectType:
-					getModFromToken(T.Token, T.PackageReference).details(T).inputType = true
-					getModFromToken(T.Token, T.PackageReference).details(T).plainType = true
+					d := getModFromToken(T.Token, T.PackageReference).details(T)
+					d.inputType = true
+					d.plainType = true
+					if !f.IsMethod && f.NeedsOutputVersion() {
+						d.outputInvokeInput = true
+					}
 				case *schema.ResourceType:
 					getModFromToken(T.Token, T.Resource.PackageReference)
 				}

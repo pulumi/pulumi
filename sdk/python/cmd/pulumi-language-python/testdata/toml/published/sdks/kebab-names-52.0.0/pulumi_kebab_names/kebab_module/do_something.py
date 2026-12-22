@@ -58,7 +58,7 @@ def do_something(nested: Optional[Union['DefaultsInput', 'DefaultsInputDict']] =
 
     return AwaitableDoSomethingResult(
         the_output=pulumi.get(__ret__, 'the_output'))
-def do_something_output(nested: pulumi.Input[Optional[Optional[Union['DefaultsInput', 'DefaultsInputDict']]]] = None,
+def do_something_output(nested: pulumi.Input[Optional[Union['DefaultsInput', 'DefaultsInputDict']]] = None,
                         the_input: pulumi.Input[Optional[_builtins.str]] = None,
                         opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[DoSomethingResult]:
     """

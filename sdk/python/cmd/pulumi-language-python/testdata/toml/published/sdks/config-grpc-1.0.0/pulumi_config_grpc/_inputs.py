@@ -114,22 +114,22 @@ __all__ = [
 ]
 
 class Tbool1Dict(TypedDict):
-    x: NotRequired[_builtins.bool]
+    x: NotRequired[pulumi.Input[Optional[_builtins.bool]]]
 
 @pulumi.input_type
 class Tbool1:
     def __init__(__self__, *,
-                 x: Optional[_builtins.bool] = None):
+                 x: pulumi.Input[Optional[_builtins.bool]] = None):
         if x is not None:
             pulumi.set(__self__, "x", x)
 
     @_builtins.property
     @pulumi.getter
-    def x(self) -> Optional[_builtins.bool]:
+    def x(self) -> pulumi.Input[Optional[_builtins.bool]]:
         return pulumi.get(self, "x")
 
     @x.setter
-    def x(self, value: Optional[_builtins.bool]):
+    def x(self, value: pulumi.Input[Optional[_builtins.bool]]):
         pulumi.set(self, "x", value)
 
 
@@ -154,22 +154,22 @@ class Tbool1Args:
 
 
 class Tbool2Dict(TypedDict):
-    x: NotRequired[_builtins.bool]
+    x: NotRequired[pulumi.Input[Optional[_builtins.bool]]]
 
 @pulumi.input_type
 class Tbool2:
     def __init__(__self__, *,
-                 x: Optional[_builtins.bool] = None):
+                 x: pulumi.Input[Optional[_builtins.bool]] = None):
         if x is not None:
             pulumi.set(__self__, "x", x)
 
     @_builtins.property
     @pulumi.getter
-    def x(self) -> Optional[_builtins.bool]:
+    def x(self) -> pulumi.Input[Optional[_builtins.bool]]:
         return pulumi.get(self, "x")
 
     @x.setter
-    def x(self, value: Optional[_builtins.bool]):
+    def x(self, value: pulumi.Input[Optional[_builtins.bool]]):
         pulumi.set(self, "x", value)
 
 
@@ -194,22 +194,22 @@ class Tbool2Args:
 
 
 class Tbool3Dict(TypedDict):
-    x: NotRequired[_builtins.bool]
+    x: NotRequired[pulumi.Input[Optional[_builtins.bool]]]
 
 @pulumi.input_type
 class Tbool3:
     def __init__(__self__, *,
-                 x: Optional[_builtins.bool] = None):
+                 x: pulumi.Input[Optional[_builtins.bool]] = None):
         if x is not None:
             pulumi.set(__self__, "x", x)
 
     @_builtins.property
     @pulumi.getter
-    def x(self) -> Optional[_builtins.bool]:
+    def x(self) -> pulumi.Input[Optional[_builtins.bool]]:
         return pulumi.get(self, "x")
 
     @x.setter
-    def x(self, value: Optional[_builtins.bool]):
+    def x(self, value: pulumi.Input[Optional[_builtins.bool]]):
         pulumi.set(self, "x", value)
 
 
@@ -234,22 +234,22 @@ class Tbool3Args:
 
 
 class Tint1Dict(TypedDict):
-    x: NotRequired[_builtins.int]
+    x: NotRequired[pulumi.Input[Optional[_builtins.int]]]
 
 @pulumi.input_type
 class Tint1:
     def __init__(__self__, *,
-                 x: Optional[_builtins.int] = None):
+                 x: pulumi.Input[Optional[_builtins.int]] = None):
         if x is not None:
             pulumi.set(__self__, "x", x)
 
     @_builtins.property
     @pulumi.getter
-    def x(self) -> Optional[_builtins.int]:
+    def x(self) -> pulumi.Input[Optional[_builtins.int]]:
         return pulumi.get(self, "x")
 
     @x.setter
-    def x(self, value: Optional[_builtins.int]):
+    def x(self, value: pulumi.Input[Optional[_builtins.int]]):
         pulumi.set(self, "x", value)
 
 
@@ -274,22 +274,22 @@ class Tint1Args:
 
 
 class Tint2Dict(TypedDict):
-    x: NotRequired[_builtins.int]
+    x: NotRequired[pulumi.Input[Optional[_builtins.int]]]
 
 @pulumi.input_type
 class Tint2:
     def __init__(__self__, *,
-                 x: Optional[_builtins.int] = None):
+                 x: pulumi.Input[Optional[_builtins.int]] = None):
         if x is not None:
             pulumi.set(__self__, "x", x)
 
     @_builtins.property
     @pulumi.getter
-    def x(self) -> Optional[_builtins.int]:
+    def x(self) -> pulumi.Input[Optional[_builtins.int]]:
         return pulumi.get(self, "x")
 
     @x.setter
-    def x(self, value: Optional[_builtins.int]):
+    def x(self, value: pulumi.Input[Optional[_builtins.int]]):
         pulumi.set(self, "x", value)
 
 
@@ -314,22 +314,22 @@ class Tint2Args:
 
 
 class Tint3Dict(TypedDict):
-    x: NotRequired[_builtins.int]
+    x: NotRequired[pulumi.Input[Optional[_builtins.int]]]
 
 @pulumi.input_type
 class Tint3:
     def __init__(__self__, *,
-                 x: Optional[_builtins.int] = None):
+                 x: pulumi.Input[Optional[_builtins.int]] = None):
         if x is not None:
             pulumi.set(__self__, "x", x)
 
     @_builtins.property
     @pulumi.getter
-    def x(self) -> Optional[_builtins.int]:
+    def x(self) -> pulumi.Input[Optional[_builtins.int]]:
         return pulumi.get(self, "x")
 
     @x.setter
-    def x(self, value: Optional[_builtins.int]):
+    def x(self, value: pulumi.Input[Optional[_builtins.int]]):
         pulumi.set(self, "x", value)
 
 
@@ -354,22 +354,22 @@ class Tint3Args:
 
 
 class Tnum1Dict(TypedDict):
-    x: NotRequired[_builtins.float]
+    x: NotRequired[pulumi.Input[Optional[_builtins.float]]]
 
 @pulumi.input_type
 class Tnum1:
     def __init__(__self__, *,
-                 x: Optional[_builtins.float] = None):
+                 x: pulumi.Input[Optional[_builtins.float]] = None):
         if x is not None:
             pulumi.set(__self__, "x", x)
 
     @_builtins.property
     @pulumi.getter
-    def x(self) -> Optional[_builtins.float]:
+    def x(self) -> pulumi.Input[Optional[_builtins.float]]:
         return pulumi.get(self, "x")
 
     @x.setter
-    def x(self, value: Optional[_builtins.float]):
+    def x(self, value: pulumi.Input[Optional[_builtins.float]]):
         pulumi.set(self, "x", value)
 
 
@@ -394,22 +394,22 @@ class Tnum1Args:
 
 
 class Tnum2Dict(TypedDict):
-    x: NotRequired[_builtins.float]
+    x: NotRequired[pulumi.Input[Optional[_builtins.float]]]
 
 @pulumi.input_type
 class Tnum2:
     def __init__(__self__, *,
-                 x: Optional[_builtins.float] = None):
+                 x: pulumi.Input[Optional[_builtins.float]] = None):
         if x is not None:
             pulumi.set(__self__, "x", x)
 
     @_builtins.property
     @pulumi.getter
-    def x(self) -> Optional[_builtins.float]:
+    def x(self) -> pulumi.Input[Optional[_builtins.float]]:
         return pulumi.get(self, "x")
 
     @x.setter
-    def x(self, value: Optional[_builtins.float]):
+    def x(self, value: pulumi.Input[Optional[_builtins.float]]):
         pulumi.set(self, "x", value)
 
 
@@ -434,22 +434,22 @@ class Tnum2Args:
 
 
 class Tnum3Dict(TypedDict):
-    x: NotRequired[_builtins.float]
+    x: NotRequired[pulumi.Input[Optional[_builtins.float]]]
 
 @pulumi.input_type
 class Tnum3:
     def __init__(__self__, *,
-                 x: Optional[_builtins.float] = None):
+                 x: pulumi.Input[Optional[_builtins.float]] = None):
         if x is not None:
             pulumi.set(__self__, "x", x)
 
     @_builtins.property
     @pulumi.getter
-    def x(self) -> Optional[_builtins.float]:
+    def x(self) -> pulumi.Input[Optional[_builtins.float]]:
         return pulumi.get(self, "x")
 
     @x.setter
-    def x(self, value: Optional[_builtins.float]):
+    def x(self, value: pulumi.Input[Optional[_builtins.float]]):
         pulumi.set(self, "x", value)
 
 
@@ -474,22 +474,22 @@ class Tnum3Args:
 
 
 class TsecretBool1Dict(TypedDict):
-    secret_x: NotRequired[_builtins.bool]
+    secret_x: NotRequired[pulumi.Input[Optional[_builtins.bool]]]
 
 @pulumi.input_type
 class TsecretBool1:
     def __init__(__self__, *,
-                 secret_x: Optional[_builtins.bool] = None):
+                 secret_x: pulumi.Input[Optional[_builtins.bool]] = None):
         if secret_x is not None:
             pulumi.set(__self__, "secret_x", secret_x)
 
     @_builtins.property
     @pulumi.getter(name="secretX")
-    def secret_x(self) -> Optional[_builtins.bool]:
+    def secret_x(self) -> pulumi.Input[Optional[_builtins.bool]]:
         return pulumi.get(self, "secret_x")
 
     @secret_x.setter
-    def secret_x(self, value: Optional[_builtins.bool]):
+    def secret_x(self, value: pulumi.Input[Optional[_builtins.bool]]):
         pulumi.set(self, "secret_x", value)
 
 
@@ -514,22 +514,22 @@ class TsecretBool1Args:
 
 
 class TsecretBool2Dict(TypedDict):
-    secret_x: NotRequired[_builtins.bool]
+    secret_x: NotRequired[pulumi.Input[Optional[_builtins.bool]]]
 
 @pulumi.input_type
 class TsecretBool2:
     def __init__(__self__, *,
-                 secret_x: Optional[_builtins.bool] = None):
+                 secret_x: pulumi.Input[Optional[_builtins.bool]] = None):
         if secret_x is not None:
             pulumi.set(__self__, "secret_x", secret_x)
 
     @_builtins.property
     @pulumi.getter(name="secretX")
-    def secret_x(self) -> Optional[_builtins.bool]:
+    def secret_x(self) -> pulumi.Input[Optional[_builtins.bool]]:
         return pulumi.get(self, "secret_x")
 
     @secret_x.setter
-    def secret_x(self, value: Optional[_builtins.bool]):
+    def secret_x(self, value: pulumi.Input[Optional[_builtins.bool]]):
         pulumi.set(self, "secret_x", value)
 
 
@@ -554,22 +554,22 @@ class TsecretBool2Args:
 
 
 class TsecretBool3Dict(TypedDict):
-    secret_x: NotRequired[_builtins.bool]
+    secret_x: NotRequired[pulumi.Input[Optional[_builtins.bool]]]
 
 @pulumi.input_type
 class TsecretBool3:
     def __init__(__self__, *,
-                 secret_x: Optional[_builtins.bool] = None):
+                 secret_x: pulumi.Input[Optional[_builtins.bool]] = None):
         if secret_x is not None:
             pulumi.set(__self__, "secret_x", secret_x)
 
     @_builtins.property
     @pulumi.getter(name="secretX")
-    def secret_x(self) -> Optional[_builtins.bool]:
+    def secret_x(self) -> pulumi.Input[Optional[_builtins.bool]]:
         return pulumi.get(self, "secret_x")
 
     @secret_x.setter
-    def secret_x(self, value: Optional[_builtins.bool]):
+    def secret_x(self, value: pulumi.Input[Optional[_builtins.bool]]):
         pulumi.set(self, "secret_x", value)
 
 
@@ -594,22 +594,22 @@ class TsecretBool3Args:
 
 
 class TsecretInt1Dict(TypedDict):
-    secret_x: NotRequired[_builtins.int]
+    secret_x: NotRequired[pulumi.Input[Optional[_builtins.int]]]
 
 @pulumi.input_type
 class TsecretInt1:
     def __init__(__self__, *,
-                 secret_x: Optional[_builtins.int] = None):
+                 secret_x: pulumi.Input[Optional[_builtins.int]] = None):
         if secret_x is not None:
             pulumi.set(__self__, "secret_x", secret_x)
 
     @_builtins.property
     @pulumi.getter(name="secretX")
-    def secret_x(self) -> Optional[_builtins.int]:
+    def secret_x(self) -> pulumi.Input[Optional[_builtins.int]]:
         return pulumi.get(self, "secret_x")
 
     @secret_x.setter
-    def secret_x(self, value: Optional[_builtins.int]):
+    def secret_x(self, value: pulumi.Input[Optional[_builtins.int]]):
         pulumi.set(self, "secret_x", value)
 
 
@@ -634,22 +634,22 @@ class TsecretInt1Args:
 
 
 class TsecretInt2Dict(TypedDict):
-    secret_x: NotRequired[_builtins.int]
+    secret_x: NotRequired[pulumi.Input[Optional[_builtins.int]]]
 
 @pulumi.input_type
 class TsecretInt2:
     def __init__(__self__, *,
-                 secret_x: Optional[_builtins.int] = None):
+                 secret_x: pulumi.Input[Optional[_builtins.int]] = None):
         if secret_x is not None:
             pulumi.set(__self__, "secret_x", secret_x)
 
     @_builtins.property
     @pulumi.getter(name="secretX")
-    def secret_x(self) -> Optional[_builtins.int]:
+    def secret_x(self) -> pulumi.Input[Optional[_builtins.int]]:
         return pulumi.get(self, "secret_x")
 
     @secret_x.setter
-    def secret_x(self, value: Optional[_builtins.int]):
+    def secret_x(self, value: pulumi.Input[Optional[_builtins.int]]):
         pulumi.set(self, "secret_x", value)
 
 
@@ -674,22 +674,22 @@ class TsecretInt2Args:
 
 
 class TsecretInt3Dict(TypedDict):
-    secret_x: NotRequired[_builtins.int]
+    secret_x: NotRequired[pulumi.Input[Optional[_builtins.int]]]
 
 @pulumi.input_type
 class TsecretInt3:
     def __init__(__self__, *,
-                 secret_x: Optional[_builtins.int] = None):
+                 secret_x: pulumi.Input[Optional[_builtins.int]] = None):
         if secret_x is not None:
             pulumi.set(__self__, "secret_x", secret_x)
 
     @_builtins.property
     @pulumi.getter(name="secretX")
-    def secret_x(self) -> Optional[_builtins.int]:
+    def secret_x(self) -> pulumi.Input[Optional[_builtins.int]]:
         return pulumi.get(self, "secret_x")
 
     @secret_x.setter
-    def secret_x(self, value: Optional[_builtins.int]):
+    def secret_x(self, value: pulumi.Input[Optional[_builtins.int]]):
         pulumi.set(self, "secret_x", value)
 
 
@@ -714,22 +714,22 @@ class TsecretInt3Args:
 
 
 class TsecretNum1Dict(TypedDict):
-    secret_x: NotRequired[_builtins.float]
+    secret_x: NotRequired[pulumi.Input[Optional[_builtins.float]]]
 
 @pulumi.input_type
 class TsecretNum1:
     def __init__(__self__, *,
-                 secret_x: Optional[_builtins.float] = None):
+                 secret_x: pulumi.Input[Optional[_builtins.float]] = None):
         if secret_x is not None:
             pulumi.set(__self__, "secret_x", secret_x)
 
     @_builtins.property
     @pulumi.getter(name="secretX")
-    def secret_x(self) -> Optional[_builtins.float]:
+    def secret_x(self) -> pulumi.Input[Optional[_builtins.float]]:
         return pulumi.get(self, "secret_x")
 
     @secret_x.setter
-    def secret_x(self, value: Optional[_builtins.float]):
+    def secret_x(self, value: pulumi.Input[Optional[_builtins.float]]):
         pulumi.set(self, "secret_x", value)
 
 
@@ -754,22 +754,22 @@ class TsecretNum1Args:
 
 
 class TsecretNum2Dict(TypedDict):
-    secret_x: NotRequired[_builtins.float]
+    secret_x: NotRequired[pulumi.Input[Optional[_builtins.float]]]
 
 @pulumi.input_type
 class TsecretNum2:
     def __init__(__self__, *,
-                 secret_x: Optional[_builtins.float] = None):
+                 secret_x: pulumi.Input[Optional[_builtins.float]] = None):
         if secret_x is not None:
             pulumi.set(__self__, "secret_x", secret_x)
 
     @_builtins.property
     @pulumi.getter(name="secretX")
-    def secret_x(self) -> Optional[_builtins.float]:
+    def secret_x(self) -> pulumi.Input[Optional[_builtins.float]]:
         return pulumi.get(self, "secret_x")
 
     @secret_x.setter
-    def secret_x(self, value: Optional[_builtins.float]):
+    def secret_x(self, value: pulumi.Input[Optional[_builtins.float]]):
         pulumi.set(self, "secret_x", value)
 
 
@@ -794,22 +794,22 @@ class TsecretNum2Args:
 
 
 class TsecretNum3Dict(TypedDict):
-    secret_x: NotRequired[_builtins.float]
+    secret_x: NotRequired[pulumi.Input[Optional[_builtins.float]]]
 
 @pulumi.input_type
 class TsecretNum3:
     def __init__(__self__, *,
-                 secret_x: Optional[_builtins.float] = None):
+                 secret_x: pulumi.Input[Optional[_builtins.float]] = None):
         if secret_x is not None:
             pulumi.set(__self__, "secret_x", secret_x)
 
     @_builtins.property
     @pulumi.getter(name="secretX")
-    def secret_x(self) -> Optional[_builtins.float]:
+    def secret_x(self) -> pulumi.Input[Optional[_builtins.float]]:
         return pulumi.get(self, "secret_x")
 
     @secret_x.setter
-    def secret_x(self, value: Optional[_builtins.float]):
+    def secret_x(self, value: pulumi.Input[Optional[_builtins.float]]):
         pulumi.set(self, "secret_x", value)
 
 
@@ -834,22 +834,22 @@ class TsecretNum3Args:
 
 
 class TsecretString1Dict(TypedDict):
-    secret_x: NotRequired[_builtins.str]
+    secret_x: NotRequired[pulumi.Input[Optional[_builtins.str]]]
 
 @pulumi.input_type
 class TsecretString1:
     def __init__(__self__, *,
-                 secret_x: Optional[_builtins.str] = None):
+                 secret_x: pulumi.Input[Optional[_builtins.str]] = None):
         if secret_x is not None:
             pulumi.set(__self__, "secret_x", secret_x)
 
     @_builtins.property
     @pulumi.getter(name="secretX")
-    def secret_x(self) -> Optional[_builtins.str]:
+    def secret_x(self) -> pulumi.Input[Optional[_builtins.str]]:
         return pulumi.get(self, "secret_x")
 
     @secret_x.setter
-    def secret_x(self, value: Optional[_builtins.str]):
+    def secret_x(self, value: pulumi.Input[Optional[_builtins.str]]):
         pulumi.set(self, "secret_x", value)
 
 
@@ -874,22 +874,22 @@ class TsecretString1Args:
 
 
 class TsecretString2Dict(TypedDict):
-    secret_x: NotRequired[_builtins.str]
+    secret_x: NotRequired[pulumi.Input[Optional[_builtins.str]]]
 
 @pulumi.input_type
 class TsecretString2:
     def __init__(__self__, *,
-                 secret_x: Optional[_builtins.str] = None):
+                 secret_x: pulumi.Input[Optional[_builtins.str]] = None):
         if secret_x is not None:
             pulumi.set(__self__, "secret_x", secret_x)
 
     @_builtins.property
     @pulumi.getter(name="secretX")
-    def secret_x(self) -> Optional[_builtins.str]:
+    def secret_x(self) -> pulumi.Input[Optional[_builtins.str]]:
         return pulumi.get(self, "secret_x")
 
     @secret_x.setter
-    def secret_x(self, value: Optional[_builtins.str]):
+    def secret_x(self, value: pulumi.Input[Optional[_builtins.str]]):
         pulumi.set(self, "secret_x", value)
 
 
@@ -914,22 +914,22 @@ class TsecretString2Args:
 
 
 class TsecretString3Dict(TypedDict):
-    secret_x: NotRequired[_builtins.str]
+    secret_x: NotRequired[pulumi.Input[Optional[_builtins.str]]]
 
 @pulumi.input_type
 class TsecretString3:
     def __init__(__self__, *,
-                 secret_x: Optional[_builtins.str] = None):
+                 secret_x: pulumi.Input[Optional[_builtins.str]] = None):
         if secret_x is not None:
             pulumi.set(__self__, "secret_x", secret_x)
 
     @_builtins.property
     @pulumi.getter(name="secretX")
-    def secret_x(self) -> Optional[_builtins.str]:
+    def secret_x(self) -> pulumi.Input[Optional[_builtins.str]]:
         return pulumi.get(self, "secret_x")
 
     @secret_x.setter
-    def secret_x(self, value: Optional[_builtins.str]):
+    def secret_x(self, value: pulumi.Input[Optional[_builtins.str]]):
         pulumi.set(self, "secret_x", value)
 
 
@@ -954,22 +954,22 @@ class TsecretString3Args:
 
 
 class Tstring1Dict(TypedDict):
-    x: NotRequired[_builtins.str]
+    x: NotRequired[pulumi.Input[Optional[_builtins.str]]]
 
 @pulumi.input_type
 class Tstring1:
     def __init__(__self__, *,
-                 x: Optional[_builtins.str] = None):
+                 x: pulumi.Input[Optional[_builtins.str]] = None):
         if x is not None:
             pulumi.set(__self__, "x", x)
 
     @_builtins.property
     @pulumi.getter
-    def x(self) -> Optional[_builtins.str]:
+    def x(self) -> pulumi.Input[Optional[_builtins.str]]:
         return pulumi.get(self, "x")
 
     @x.setter
-    def x(self, value: Optional[_builtins.str]):
+    def x(self, value: pulumi.Input[Optional[_builtins.str]]):
         pulumi.set(self, "x", value)
 
 
@@ -994,22 +994,22 @@ class Tstring1Args:
 
 
 class Tstring2Dict(TypedDict):
-    x: NotRequired[_builtins.str]
+    x: NotRequired[pulumi.Input[Optional[_builtins.str]]]
 
 @pulumi.input_type
 class Tstring2:
     def __init__(__self__, *,
-                 x: Optional[_builtins.str] = None):
+                 x: pulumi.Input[Optional[_builtins.str]] = None):
         if x is not None:
             pulumi.set(__self__, "x", x)
 
     @_builtins.property
     @pulumi.getter
-    def x(self) -> Optional[_builtins.str]:
+    def x(self) -> pulumi.Input[Optional[_builtins.str]]:
         return pulumi.get(self, "x")
 
     @x.setter
-    def x(self, value: Optional[_builtins.str]):
+    def x(self, value: pulumi.Input[Optional[_builtins.str]]):
         pulumi.set(self, "x", value)
 
 
@@ -1034,22 +1034,22 @@ class Tstring2Args:
 
 
 class Tstring3Dict(TypedDict):
-    x: NotRequired[_builtins.str]
+    x: NotRequired[pulumi.Input[Optional[_builtins.str]]]
 
 @pulumi.input_type
 class Tstring3:
     def __init__(__self__, *,
-                 x: Optional[_builtins.str] = None):
+                 x: pulumi.Input[Optional[_builtins.str]] = None):
         if x is not None:
             pulumi.set(__self__, "x", x)
 
     @_builtins.property
     @pulumi.getter
-    def x(self) -> Optional[_builtins.str]:
+    def x(self) -> pulumi.Input[Optional[_builtins.str]]:
         return pulumi.get(self, "x")
 
     @x.setter
-    def x(self, value: Optional[_builtins.str]):
+    def x(self, value: pulumi.Input[Optional[_builtins.str]]):
         pulumi.set(self, "x", value)
 
 
