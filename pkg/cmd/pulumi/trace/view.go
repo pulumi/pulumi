@@ -38,28 +38,26 @@ func NewViewTraceCmd() *cobra.Command {
 			"invocation of the Pulumi CLI.\n" +
 			"\n" +
 			"This command loads trace data from the indicated file and starts a\n" +
-			"webserver to display the trace. By default, this server will listen\n" +
-			"port 8008; the --port flag can be used to change this if necessary.",
+			"webserver to display the trace on the loopback interface. By default,\n" +
+			"it listens on port 8008. Use the --port flag to change the port.",
 		Hidden: !env.DebugCommands.Value(),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			url, err := url.Parse(fmt.Sprintf("http://localhost:%d", port))
-			if err != nil {
-				return err
-			}
+			addr := fmt.Sprintf("127.0.0.1:%d", port)
+			traceURL := &url.URL{Scheme: "http", Host: addr}
 
 			store := appdash.NewMemoryStore()
 			if err := readTrace(args[0], store); err != nil {
 				return err
 			}
 
-			app, err := traceapp.New(nil, url)
+			app, err := traceapp.New(nil, traceURL)
 			if err != nil {
 				return err
 			}
 			app.Store, app.Queryer = store, store
 
-			fmt.Fprintf(cmd.OutOrStdout(), "Displaying trace at %v\n", url)
-			return http.ListenAndServe(fmt.Sprintf(":%d", port), app) //nolint:gosec
+			fmt.Fprintf(cmd.OutOrStdout(), "Displaying trace at %v\n", traceURL)
+			return http.ListenAndServe(addr, app) //nolint:gosec
 		},
 	}
 
