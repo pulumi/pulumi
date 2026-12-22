@@ -27,6 +27,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/pkg/browser"
+
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/agentauth"
@@ -36,6 +38,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/stack/snapshot"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/env"
@@ -101,10 +104,31 @@ func processCmdErrors(ctx context.Context, err error, stderr io.Writer) error {
 		// the underlying message again. We do however want it to exit with a
 		// non-zero exit code, so we return a BailError to satisfy both these needs.
 		return result.BailError(err)
+	} else if capErr, ok := errors.AsType[backenderr.WorkflowMinutesCapError](err); ok &&
+		capErr.BillingURL != "" && cmdutil.Interactive() {
+		cmdutil.DisplayErrorMessage(err)
+		offerBillingPage(os.Stdin, stderr, capErr.BillingURL, browser.OpenURL)
+		return result.BailError(err)
 	}
 
 	// In all other cases, return the unexpected error as-is for generic handling.
 	return err
+}
+
+// offerBillingPage offers to open the billing page of an organization that has used its plan's workflow minutes, where
+// it can start a trial or upgrade.
+func offerBillingPage(stdin io.Reader, stderr io.Writer, billingURL string, open func(string) error) {
+	prompt := colors.Highlight("Press <ENTER> to open the billing page in your browser, or Ctrl+C to exit",
+		"<ENTER>", colors.SpecPrompt)
+	_, printErr := fmt.Fprint(stderr, cmdutil.GetGlobalColorization().Colorize(prompt)+" ")
+	contract.IgnoreError(printErr)
+	if _, err := bufio.NewReader(stdin).ReadString('\n'); err != nil {
+		return
+	}
+	if err := open(billingURL); err != nil {
+		_, printErr = fmt.Fprintf(stderr, "Could not open a browser; visit %s\n", billingURL)
+		contract.IgnoreError(printErr)
+	}
 }
 
 func isAuthRequiredError(err error) bool {
