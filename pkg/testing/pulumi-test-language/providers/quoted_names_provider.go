@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 
 	"github.com/blang/semver"
 
@@ -31,7 +32,8 @@ import (
 // QuotedNamesProvider is used to test names that are not identifiers in any language. The module and member names of
 // the type, resource and function tokens start with `_` or `-` and hold `.`, `/`, `-`, `_` and digits. Resource
 // inputs, resource outputs, function arguments and function results each carry a property name such as `@top!` or
-// `a.b/c` at the top level and in a nested object.
+// `a.b/c` at the top level and in a nested object. Such names are also used for an enum, for property defaults, for
+// provider configuration, for the arguments of a positional function and for the argument and result of a method.
 type QuotedNamesProvider struct {
 	plugin.UnimplementedProvider
 }
@@ -56,32 +58,61 @@ func (p *QuotedNamesProvider) GetSchema(
 		"plain": {TypeSpec: schema.TypeSpec{Type: "string"}},
 		"@top!": {TypeSpec: inner},
 		"a.b/c": {TypeSpec: schema.TypeSpec{Type: "string"}},
+		"e.num/x": {TypeSpec: schema.TypeSpec{
+			Ref: "#/types/quoted-names:_my-module.v2/sub_3:-Enum_v1.x/thing-2",
+		}},
 	}
-	required := []string{"plain", "@top!", "a.b/c"}
+	required := []string{"plain", "@top!", "a.b/c", "e.num/x"}
+
+	resourceProperties := maps.Clone(properties)
+	resourceProperties["de.fault/x"] = schema.PropertySpec{
+		TypeSpec: schema.TypeSpec{Type: "string"},
+		Default:  "default",
+	}
+
+	config := map[string]schema.PropertySpec{
+		"re.gion/x": {TypeSpec: schema.TypeSpec{Type: "string"}},
+	}
 
 	pkg := schema.PackageSpec{
 		Name:    "quoted-names",
 		Version: "65.0.0",
+		Config:  schema.ConfigSpec{Variables: config},
+		Provider: &schema.ResourceSpec{
+			ObjectTypeSpec:  schema.ObjectTypeSpec{Type: "object", Properties: config},
+			InputProperties: config,
+		},
 		Types: map[string]schema.ComplexTypeSpec{
 			"quoted-names:_my-module.v2/sub_3:-Inner_v1.x/thing-2": {
 				ObjectTypeSpec: schema.ObjectTypeSpec{
 					Type: "object",
 					Properties: map[string]schema.PropertySpec{
 						"@in.ner/x": {TypeSpec: schema.TypeSpec{Type: "string"}},
+						"@de.fault/x": {
+							TypeSpec: schema.TypeSpec{Type: "string"},
+							Default:  "default",
+						},
 					},
 					Required: []string{"@in.ner/x"},
 				},
+			},
+			"quoted-names:_my-module.v2/sub_3:-Enum_v1.x/thing-2": {
+				ObjectTypeSpec: schema.ObjectTypeSpec{Type: "string"},
+				Enum:           []schema.EnumValueSpec{{Value: "o.ne/x"}, {Value: "t.wo/x"}},
 			},
 		},
 		Resources: map[string]schema.ResourceSpec{
 			"quoted-names:_my-module.v2/sub_3:-Resource_v1.x/thing-2": {
 				ObjectTypeSpec: schema.ObjectTypeSpec{
 					Type:       "object",
-					Properties: properties,
+					Properties: resourceProperties,
 					Required:   required,
 				},
-				InputProperties: properties,
+				InputProperties: resourceProperties,
 				RequiredInputs:  required,
+				Methods: map[string]string{
+					"call": "quoted-names:_my-module.v2/sub_3:-Resource_v1.x/thing-2/call",
+				},
 			},
 		},
 		Functions: map[string]schema.FunctionSpec{
@@ -96,6 +127,43 @@ func (p *QuotedNamesProvider) GetSchema(
 						Type:       "object",
 						Properties: properties,
 						Required:   required,
+					},
+				},
+			},
+			"quoted-names:_my-module.v2/sub_3:-positional_v1.x/thing-2": {
+				MultiArgumentInputs: []string{"fir.st/x", "sec.ond/x"},
+				Inputs: &schema.ObjectTypeSpec{
+					Type: "object",
+					Properties: map[string]schema.PropertySpec{
+						"fir.st/x":  {TypeSpec: schema.TypeSpec{Type: "string"}},
+						"sec.ond/x": {TypeSpec: schema.TypeSpec{Type: "string"}},
+					},
+					Required: []string{"fir.st/x", "sec.ond/x"},
+				},
+				ReturnType: &schema.ReturnTypeSpec{
+					ObjectTypeSpec: &schema.ObjectTypeSpec{
+						Type:       "object",
+						Properties: map[string]schema.PropertySpec{"res.ult/x": {TypeSpec: schema.TypeSpec{Type: "string"}}},
+						Required:   []string{"res.ult/x"},
+					},
+				},
+			},
+			"quoted-names:_my-module.v2/sub_3:-Resource_v1.x/thing-2/call": {
+				Inputs: &schema.ObjectTypeSpec{
+					Type: "object",
+					Properties: map[string]schema.PropertySpec{
+						"__self__": {TypeSpec: schema.TypeSpec{
+							Ref: "#/resources/quoted-names:_my-module.v2/sub_3:-Resource_v1.x/thing-2",
+						}},
+						"in.put/x": {TypeSpec: schema.TypeSpec{Type: "string"}},
+					},
+					Required: []string{"__self__", "in.put/x"},
+				},
+				ReturnType: &schema.ReturnTypeSpec{
+					ObjectTypeSpec: &schema.ObjectTypeSpec{
+						Type:       "object",
+						Properties: map[string]schema.PropertySpec{"out.put/x": {TypeSpec: schema.TypeSpec{Type: "string"}}},
+						Required:   []string{"out.put/x"},
 					},
 				},
 			},
@@ -125,9 +193,11 @@ func (p *QuotedNamesProvider) CheckConfig(
 			Failures: makeCheckConfigFailure("version", "version is not 65.0.0"),
 		}, nil
 	}
-	if req.News.Len() != 1 {
+	// Only the explicit provider sets the region.
+	rest := req.News.Delete("version")
+	if region, ok := rest.GetOk("re.gion/x"); rest.Len() != 0 && (!ok || !region.IsString() || rest.Len() != 1) {
 		return plugin.CheckConfigResponse{
-			Failures: makeCheckConfigFailure("", fmt.Sprintf("too many properties: %v", req.News)),
+			Failures: makeCheckConfigFailure("", fmt.Sprintf("unexpected properties: %v", req.News)),
 		}, nil
 	}
 	return plugin.CheckConfigResponse{Properties: req.News}, nil
@@ -135,7 +205,7 @@ func (p *QuotedNamesProvider) CheckConfig(
 
 // checkQuotedNames returns a failure unless props holds exactly the properties of the schema, by their exact names.
 func checkQuotedNames(props property.Map) []plugin.CheckFailure {
-	for _, name := range []string{"plain", "a.b/c"} {
+	for _, name := range []string{"plain", "a.b/c", "e.num/x"} {
 		if v, ok := props.GetOk(name); !ok || !v.IsString() {
 			return makeCheckFailure(resource.PropertyKey(name), fmt.Sprintf("missing string %q: %v", name, props))
 		}
@@ -144,10 +214,12 @@ func checkQuotedNames(props property.Map) []plugin.CheckFailure {
 	if !ok || !top.IsMap() {
 		return makeCheckFailure("@top!", fmt.Sprintf("missing object \"@top!\": %v", props))
 	}
-	if inner, ok := top.AsMap().GetOk("@in.ner/x"); !ok || !inner.IsString() || top.AsMap().Len() != 1 {
-		return makeCheckFailure("@top!", fmt.Sprintf("\"@top!\" must hold only the string \"@in.ner/x\": %v", top))
+	for _, name := range []string{"@in.ner/x", "@de.fault/x"} {
+		if v, ok := top.AsMap().GetOk(name); !ok || !v.IsString() || top.AsMap().Len() != 2 {
+			return makeCheckFailure("@top!", fmt.Sprintf("\"@top!\" must hold only two strings: %v", top))
+		}
 	}
-	if props.Len() != 3 {
+	if props.Len() != 4 {
 		return makeCheckFailure("", fmt.Sprintf("unexpected properties: %v", props))
 	}
 	return nil
@@ -158,7 +230,12 @@ func (p *QuotedNamesProvider) Check(
 ) (plugin.CheckResponse, error) {
 	switch typ := req.URN.Type(); typ {
 	case "quoted-names:_my-module.v2/sub_3:-Resource_v1.x/thing-2":
-		if failures := checkQuotedNames(req.NewInputs); failures != nil {
+		if v, ok := req.NewInputs.GetOk("de.fault/x"); !ok || !v.IsString() {
+			return plugin.CheckResponse{
+				Failures: makeCheckFailure("de.fault/x", fmt.Sprintf("missing string \"de.fault/x\": %v", req.NewInputs)),
+			}, nil
+		}
+		if failures := checkQuotedNames(req.NewInputs.Delete("de.fault/x")); failures != nil {
 			return plugin.CheckResponse{Failures: failures}, nil
 		}
 		return plugin.CheckResponse{Properties: req.NewInputs}, nil
@@ -191,13 +268,42 @@ func (p *QuotedNamesProvider) Create(
 func (p *QuotedNamesProvider) Invoke(
 	_ context.Context, req plugin.InvokeRequest,
 ) (plugin.InvokeResponse, error) {
-	if req.Tok != "quoted-names:_my-module.v2/sub_3:-invoke_v1.x/thing-2" {
+	switch req.Tok {
+	case "quoted-names:_my-module.v2/sub_3:-invoke_v1.x/thing-2":
+		if failures := checkQuotedNames(req.Args); failures != nil {
+			return plugin.InvokeResponse{Failures: failures}, nil
+		}
+		return plugin.InvokeResponse{Properties: req.Args}, nil
+	case "quoted-names:_my-module.v2/sub_3:-positional_v1.x/thing-2":
+		first, second := req.Args.Get("fir.st/x"), req.Args.Get("sec.ond/x")
+		if !first.IsString() || !second.IsString() || req.Args.Len() != 2 {
+			return plugin.InvokeResponse{
+				Failures: makeCheckFailure("", fmt.Sprintf("unexpected arguments: %v", req.Args)),
+			}, nil
+		}
+		return plugin.InvokeResponse{Properties: property.NewMap(map[string]property.Value{
+			"res.ult/x": property.New(first.AsString() + " " + second.AsString()),
+		})}, nil
+	default:
 		return plugin.InvokeResponse{}, fmt.Errorf("unknown function %v", req.Tok)
 	}
-	if failures := checkQuotedNames(req.Args); failures != nil {
-		return plugin.InvokeResponse{Failures: failures}, nil
+}
+
+func (p *QuotedNamesProvider) Call(
+	_ context.Context, req plugin.CallRequest,
+) (plugin.CallResponse, error) {
+	if req.Tok != "quoted-names:_my-module.v2/sub_3:-Resource_v1.x/thing-2/call" {
+		return plugin.CallResponse{}, fmt.Errorf("unknown method %v", req.Tok)
 	}
-	return plugin.InvokeResponse{Properties: req.Args}, nil
+	input := req.Args.Get("in.put/x")
+	if !input.IsString() || !req.Args.Get("__self__").IsResourceReference() || req.Args.Len() != 2 {
+		return plugin.CallResponse{
+			Failures: makeCheckFailure("", fmt.Sprintf("unexpected arguments: %v", req.Args)),
+		}, nil
+	}
+	return plugin.CallResponse{Return: property.NewMap(map[string]property.Value{
+		"out.put/x": input,
+	})}, nil
 }
 
 func (p *QuotedNamesProvider) GetPluginInfo(context.Context) (plugin.PluginInfo, error) {
