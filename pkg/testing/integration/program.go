@@ -1441,14 +1441,13 @@ func (pt *ProgramTester) TestLifeCycleInitAndDestroy() error {
 		if !pt.stackNeedsCleanup {
 			return
 		}
-		// A step that returned an error has not marked the test as failed yet.
-		destroyErr := pt.destroyStack(pt.t.Failed() || !pt.TestFinished)
+		destroyErr := pt.TestLifeCycleDestroy()
 		if destroyErr != nil {
 			destroyErr = errors.Join(err, destroyErr)
 		}
 		require.NoError(pt.t, destroyErr)
 	}
-	// Registered before initialization, which can fail after creating the stack.
+	// Registered before initialization, whose later steps can fail after the stack is created.
 	if pt.opts.DestroyOnCleanup {
 		// Allow other tests to refer to this stack until the test is complete.
 		pt.t.Cleanup(destroyStack)
@@ -1663,13 +1662,9 @@ func (pt *ProgramTester) destroyStackIfNeeded() {
 	}
 }
 
-// TestLifeCycleDestroy destroys a stack, then removes it and its ESC environments. The stack is kept if the test or
-// destroy failed, or SkipStackRemoval is set, unless ForceStackRemovalEnvVar is set.
+// TestLifeCycleDestroy destroys a stack, then removes it and its ESC environments. The stack is kept if the test is
+// marked as failed, destroy failed, or SkipStackRemoval is set, unless ForceStackRemovalEnvVar is set.
 func (pt *ProgramTester) TestLifeCycleDestroy() error {
-	return pt.destroyStack(pt.t.Failed())
-}
-
-func (pt *ProgramTester) destroyStack(testFailed bool) error {
 	if pt.projdir == "" {
 		return nil
 	}
@@ -1701,7 +1696,7 @@ func (pt *ProgramTester) destroyStack(testFailed bool) error {
 		errs = append(errs, destroyErr)
 	}
 
-	if testFailed && !force {
+	if pt.t.Failed() && !force {
 		pt.t.Logf("Test failed, retaining stack '%s'", pt.opts.GetStackNameWithOwner())
 		return nil
 	}

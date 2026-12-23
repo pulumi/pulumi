@@ -47,16 +47,7 @@ func stubOptions(t *testing.T, failOn string) (*ProgramTestOptions, func() []str
 	t.Setenv("STUB_FAIL", failOn)
 	t.Setenv("PULUMI_TEST_USE_SERVICE", "")
 
-	opts := &ProgramTestOptions{
-		Dir:                project,
-		Bin:                bin,
-		CloudURL:           "file://" + dir,
-		Config:             map[string]string{"key": "value"},
-		CreateEnvironments: []Environment{{Name: "env"}},
-		NoParallel:         true,
-		Quick:              true,
-	}
-	return opts, func() []string {
+	return stubProgram(project, bin), func() []string {
 		contents, err := os.ReadFile(log)
 		require.NoError(t, err)
 		var cleanup []string
@@ -75,41 +66,111 @@ func stubOptions(t *testing.T, failOn string) (*ProgramTestOptions, func() []str
 	}
 }
 
-func TestProgramTestStackCleanup(t *testing.T) {
-	tests := []struct {
-		name    string
-		failOn  string
-		force   string
-		wantErr string
-		want    []string
-	}{
-		{"success", "", "", "", []string{"destroy", "stack rm", "env rm"}},
-		{"stack init fails", "^stack init", "true", "initializing test project", nil},
-		{"config fails", "^config", "", "initializing test project", []string{"destroy"}},
-		{"config fails, forced", "^config", "true", "initializing test project", []string{"destroy", "stack rm"}},
-		{"update fails", "^up", "", "initial failure", []string{"destroy"}},
-		{"update fails, forced", "^up", "true", "initial failure", []string{"destroy", "stack rm", "env rm"}},
+func stubProgram(dir, bin string) *ProgramTestOptions {
+	return &ProgramTestOptions{
+		Dir:                dir,
+		Bin:                bin,
+		CloudURL:           "file://" + filepath.ToSlash(filepath.Dir(dir)),
+		Config:             map[string]string{"key": "value"},
+		CreateEnvironments: []Environment{{Name: "env"}},
+		NoParallel:         true,
+		Quick:              true,
 	}
-	for _, destroyOnCleanup := range []bool{false, true} {
-		for _, tt := range tests {
-			t.Run(fmt.Sprintf("%s, destroyOnCleanup=%t", tt.name, destroyOnCleanup), func(t *testing.T) {
-				opts, cleanup := stubOptions(t, tt.failOn)
-				opts.DestroyOnCleanup = destroyOnCleanup
-				t.Setenv(ptesting.ForceStackRemovalEnvVar, tt.force)
+}
 
-				t.Run("test", func(t *testing.T) {
-					err := ProgramTestManualLifeCycle(t, opts).TestLifeCycleInitAndDestroy()
-					if tt.wantErr == "" {
-						require.NoError(t, err)
-					} else {
-						require.ErrorContains(t, err, tt.wantErr)
-					}
-				})
+//nolint:paralleltest // sets environment variables
+func TestProgramTestStackCleanup(t *testing.T) {
+	removed := []string{"destroy", "stack rm", "env rm"}
+	tests := []struct {
+		name       string
+		failOn     string
+		markFailed bool
+		force      string
+		cleanup    bool
+		wantOutput []string
+		want       []string
+	}{
+		{name: "success", want: removed},
+		{name: "stack init fails", failOn: "^stack init", force: "true", wantOutput: []string{"initializing test project"}},
+		{
+			name: "config fails", failOn: "^config",
+			wantOutput: []string{"initializing test project"}, want: []string{"destroy", "stack rm"},
+		},
+		{name: "update fails", failOn: "^up", wantOutput: []string{"initial failure"}, want: removed},
+		{
+			name: "update fails, destroy on cleanup", failOn: "^up", cleanup: true,
+			wantOutput: []string{"initial failure"}, want: []string{"destroy"},
+		},
+		{
+			name: "update fails, destroy on cleanup, forced", failOn: "^up", cleanup: true, force: "true",
+			wantOutput: []string{"initial failure"}, want: removed,
+		},
+		{
+			name: "marked as failed", markFailed: true,
+			wantOutput: []string{"marked as failed"}, want: []string{"destroy"},
+		},
+		{
+			name: "marked as failed, forced", markFailed: true, force: "true",
+			wantOutput: []string{"marked as failed"}, want: removed,
+		},
+		{
+			name: "destroy fails", failOn: "^destroy",
+			wantOutput: []string{"destroy --non-interactive"}, want: []string{"destroy"},
+		},
+		{
+			name: "destroy fails, forced", failOn: "^destroy", force: "true",
+			wantOutput: []string{"destroy --non-interactive"}, want: []string{"destroy", "stack rm --force", "env rm"},
+		},
+		{
+			name: "stack rm fails, forced", failOn: "^stack rm --yes$", force: "true",
+			wantOutput: []string{"exit status 1"}, want: []string{"destroy", "stack rm", "stack rm --force", "env rm"},
+		},
+		{
+			name: "update and destroy fail", failOn: "^(up|destroy)",
+			wantOutput: []string{"initial failure", "destroy --non-interactive"}, want: []string{"destroy"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			opts, cleanup := stubOptions(t, tt.failOn)
 
-				assert.Equal(t, tt.want, cleanup())
-			})
+			// A separate process, because a failing subtest would fail this test too.
+			cmd := exec.Command(os.Args[0], "-test.v", "-test.run=^TestProgramTestHelper$")
+			cmd.Env = append(os.Environ(),
+				"PROGRAM_TEST_HELPER_DIR="+opts.Dir,
+				"PROGRAM_TEST_HELPER_BIN="+opts.Bin,
+				fmt.Sprintf("PROGRAM_TEST_HELPER_MARK_FAILED=%t", tt.markFailed),
+				fmt.Sprintf("PROGRAM_TEST_HELPER_CLEANUP=%t", tt.cleanup),
+				ptesting.ForceStackRemovalEnvVar+"="+tt.force)
+			output, err := cmd.CombinedOutput()
+
+			assert.Equal(t, len(tt.wantOutput) > 0, err != nil, "%s", output)
+			_, failure, _ := strings.Cut(string(output), "Error Trace:")
+			for _, want := range tt.wantOutput {
+				assert.Contains(t, failure, want)
+			}
+			assert.Equal(t, tt.want, cleanup())
+		})
+	}
+}
+
+//nolint:paralleltest // run by TestProgramTestStackCleanup
+func TestProgramTestHelper(t *testing.T) {
+	dir := os.Getenv("PROGRAM_TEST_HELPER_DIR")
+	if dir == "" {
+		t.Skip("run by TestProgramTestStackCleanup")
+	}
+	opts := stubProgram(dir, os.Getenv("PROGRAM_TEST_HELPER_BIN"))
+	opts.DestroyOnCleanup = os.Getenv("PROGRAM_TEST_HELPER_CLEANUP") == "true"
+	if os.Getenv("PROGRAM_TEST_HELPER_MARK_FAILED") == "true" {
+		opts.PrePulumiCommand = func(verb string) (func(error) error, error) {
+			if verb == "up" {
+				assert.Fail(t, "marked as failed")
+			}
+			return nil, nil
 		}
 	}
+	ProgramTest(t, opts)
 }
 
 func TestManualLifeCycleStackCleanup(t *testing.T) {
