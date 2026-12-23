@@ -241,7 +241,7 @@ func TestLocalSDKToolchainPins(t *testing.T) {
 	local, err := genNPMPackageMetadata(pkg, NodePackageInfo{}, nil, true, nil)
 	require.NoError(t, err)
 	require.Contains(t, local, `"typescript": "`+LocalSDKTypescriptVersion+`"`)
-	require.Contains(t, local, `"@types/node": "`+LocalSDKNodeTypesVersion+`"`)
+	require.Contains(t, local, `"@types/node": "`+MinimumNodeTypesVersion+`"`)
 
 	published, err := genNPMPackageMetadata(pkg, NodePackageInfo{}, nil, false, nil)
 	require.NoError(t, err)
