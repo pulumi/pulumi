@@ -192,8 +192,8 @@ func InstallPlugin(
 func runPackage(
 	ctx context.Context, ws Context, rootDir string, bundle runBundle, spec workspace.PackageSpec,
 ) (plugin.Provider, error) {
-	if bundle.info.cached != nil {
-		ws.MarkPluginUsed(ctx, *bundle.info.cached)
+	if bundle.info.cached {
+		ws.MarkPluginUsed(ctx, bundle.info.descriptor)
 	}
 	return ws.RunPackage(ctx, rootDir, bundle.info.pluginPath, bundle.params, spec)
 }
@@ -427,8 +427,8 @@ type pluginInfo struct {
 	//
 	// This field is required.
 	pluginPath string
-	// The plugin cache entry that holds pluginPath, or nil if pluginPath is outside the plugin cache.
-	cached *workspace.PluginDescriptor
+	// Whether pluginPath is in the plugin cache.
+	cached bool
 }
 
 // A step in the install/build graph.
@@ -691,7 +691,7 @@ func enqueueResolvedProjectDescriptor(
 		if err != nil {
 			return err
 		}
-		runBundleOut.info.cached = &descriptor
+		runBundleOut.info.cached = true
 		// If it's already installed in it's Pulumi managed location, then assuming it was installed
 		// successfully we shouldn't need to do anything else.
 		_, err = ensureProjectDir(
@@ -1034,7 +1034,7 @@ func (step downloadStep) run(ctx context.Context, p state) error {
 
 	step.runBundleOut.info.descriptor = resolved
 	step.runBundleOut.info.pluginPath = pluginDir
-	step.runBundleOut.info.cached = &resolved
+	step.runBundleOut.info.cached = true
 	return enqueueDownloadedPluginDirHasDependenciesAndIsInstalled(
 		ctx, p, step.parent, step.spec.Name, pluginDir, step.downloadCleanup, step.runBundleOut)
 }

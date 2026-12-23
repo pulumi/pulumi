@@ -1875,15 +1875,16 @@ func TestInstallPluginSet(t *testing.T) {
 	rws := &recordingWorkspace{ws, nil}
 	defer rws.save(t)
 
-	descriptor := workspace.PluginDescriptor{
-		Name:              "plugin-descriptor",
-		Version:           &semver.Version{Major: 1},
-		Kind:              apitype.ResourcePlugin,
-		PluginDownloadURL: "https://example.com/plugin-descriptor.tar.gz",
-	}
 	state, err := packageinstallation.InstallPluginSet(t.Context(),
 		[]workspace.PackageDescriptor{
-			{PluginDescriptor: descriptor},
+			{
+				PluginDescriptor: workspace.PluginDescriptor{
+					Name:              "plugin-descriptor",
+					Version:           &semver.Version{Major: 1},
+					Kind:              apitype.ResourcePlugin,
+					PluginDownloadURL: "https://example.com/plugin-descriptor.tar.gz",
+				},
+			},
 		},
 		[]workspace.PackageSpec{
 			{
@@ -1909,7 +1910,12 @@ func TestInstallPluginSet(t *testing.T) {
 	require.True(t, ws.plugins[descriptorPath].downloaded, "descriptor plugin should be downloaded")
 	require.True(t, ws.plugins[specPath].downloaded, "spec plugin should be downloaded")
 	assert.ElementsMatch(t, []workspace.PluginDescriptor{
-		descriptor,
+		{
+			Name:              "plugin-descriptor",
+			Version:           &semver.Version{Major: 1},
+			Kind:              apitype.ResourcePlugin,
+			PluginDownloadURL: "https://example.com/plugin-descriptor.tar.gz",
+		},
 		{
 			Name:              "plugin-spec",
 			Kind:              apitype.ResourcePlugin,
