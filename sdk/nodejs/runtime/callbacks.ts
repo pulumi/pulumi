@@ -297,7 +297,7 @@ export class CallbackServer implements ICallbackServer {
                 custom: request.getCustom(),
                 type: request.getType(),
                 name: request.getName(),
-                props: props === undefined ? {} : deserializeProperties(props),
+                props: props === undefined ? {} : deserializeProperties(props, undefined, true),
                 opts: ropts,
             };
 
