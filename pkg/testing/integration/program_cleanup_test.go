@@ -131,6 +131,10 @@ func TestProgramTestStackCleanup(t *testing.T) {
 		},
 		{name: "env rm fails", failOn: "^env rm", wantOutput: []string{"exit status 1"}, want: removed},
 		{
+			name: "config and destroy fail", failOn: "^(config|destroy)",
+			wantOutput: []string{"initializing test project", "destroy --non-interactive"}, want: []string{"destroy"},
+		},
+		{
 			name: "update and destroy fail", failOn: "^(up|destroy)",
 			wantOutput: []string{"initial failure", "destroy --non-interactive"}, want: []string{"destroy"},
 		},

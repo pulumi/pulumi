@@ -1459,7 +1459,8 @@ func (pt *ProgramTester) TestLifeCycleInitAndDestroy() error {
 
 	err = pt.TestLifeCycleInitialize()
 	if err != nil {
-		return fmt.Errorf("initializing test project: %w", err)
+		err = fmt.Errorf("initializing test project: %w", err)
+		return err
 	}
 
 	if err = pt.TestPreviewUpdateAndEdits(); err != nil {
