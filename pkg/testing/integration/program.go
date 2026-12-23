@@ -939,13 +939,6 @@ func newProgramTester(t *testing.T, opts *ProgramTestOptions) *ProgramTester {
 	}
 }
 
-// RetainFailedStacksEnvVar leaves the stacks of failing program tests in place for debugging.
-const RetainFailedStacksEnvVar = "PULUMI_TEST_RETAIN_FAILED_STACKS"
-
-func retainFailedStacks() bool {
-	return cmdutil.IsTruthy(os.Getenv(RetainFailedStacksEnvVar))
-}
-
 // MakeTempBackend creates a temporary backend directory which will clean up on test exit.
 func MakeTempBackend(t *testing.T) string {
 	tempDir := t.TempDir()
@@ -1670,8 +1663,8 @@ func (pt *ProgramTester) destroyStackIfNeeded() {
 	}
 }
 
-// TestLifeCycleDestroy destroys a stack, then removes it and its ESC environments. The stack is kept if destroy fails
-// or SkipStackRemoval is set, unless ForceStackRemovalEnvVar is set. See also RetainFailedStacksEnvVar.
+// TestLifeCycleDestroy destroys a stack, then removes it and its ESC environments. The stack is kept if the test or
+// destroy failed, or SkipStackRemoval is set, unless ForceStackRemovalEnvVar is set.
 func (pt *ProgramTester) TestLifeCycleDestroy() error {
 	return pt.destroyStack(pt.t.Failed())
 }
@@ -1696,7 +1689,7 @@ func (pt *ProgramTester) destroyStack(testFailed bool) error {
 	if pt.opts.DestroyCommandlineFlags != nil {
 		destroy = append(destroy, pt.opts.DestroyCommandlineFlags...)
 	}
-	force := ptesting.ForceStackRemoval()
+	force := cmdutil.IsTruthy(os.Getenv(ptesting.ForceStackRemovalEnvVar))
 	destroyErr := pt.runPulumiCommand("pulumi-destroy", destroy, pt.projdir, false)
 	if destroyErr != nil && !force {
 		// Keep the ESC environments too: destroying the remaining resources may need them.
@@ -1708,9 +1701,9 @@ func (pt *ProgramTester) destroyStack(testFailed bool) error {
 		errs = append(errs, destroyErr)
 	}
 
-	if testFailed && retainFailedStacks() {
+	if testFailed && !force {
 		pt.t.Logf("Test failed, retaining stack '%s'", pt.opts.GetStackNameWithOwner())
-		return errors.Join(errs...)
+		return nil
 	}
 
 	if force || !pt.opts.SkipStackRemoval {

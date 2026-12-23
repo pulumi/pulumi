@@ -914,7 +914,7 @@ func testConstructResourceOptions(t *testing.T, dir string, deps []string) {
 		Quick:                   true,
 		NoParallel:              true, // already called by tests
 		DestroyExcludeProtected: true, // test contains protected resources
-		SkipStackRemoval:        true, // protected resources prevent stack removal
+		SkipStackRemoval:        true, // protected resources prevent unforced stack removal
 		ExtraRuntimeValidation: func(t *testing.T, stackInfo integration.RuntimeValidationStackInfo) {
 			validate(t, stackInfo.Deployment.Resources)
 		},

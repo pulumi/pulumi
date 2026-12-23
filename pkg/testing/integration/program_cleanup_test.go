@@ -17,6 +17,7 @@ package integration
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -27,20 +28,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const stubPulumi = `#!/bin/sh
-echo "$*" >> "$STUB_LOG"
-case "$*" in $STUB_FAIL) exit 1 ;; esac
-`
-
-// stubOptions runs a stub CLI that fails commands matching the shell pattern failOn.
+// stubOptions runs a stub CLI that fails commands matching the regular expression failOn.
 func stubOptions(t *testing.T, failOn string) (*ProgramTestOptions, func() []string) {
 	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("the stub is a shell script")
-	}
 	dir := t.TempDir()
 	bin, log := filepath.Join(dir, "pulumi"), filepath.Join(dir, "log")
-	require.NoError(t, os.WriteFile(bin, []byte(stubPulumi), 0o700)) //nolint:gosec // must be executable
+	if runtime.GOOS == "windows" {
+		bin += ".exe"
+	}
+	output, err := exec.Command("go", "build", "-o", bin,
+		"github.com/pulumi/pulumi/sdk/v3/go/common/testing/testdata/stub-pulumi").CombinedOutput()
+	require.NoError(t, err, "%s", output)
 	project := filepath.Join(dir, "project")
 	require.NoError(t, os.Mkdir(project, 0o700))
 	require.NoError(t, os.WriteFile(
@@ -63,6 +61,7 @@ func stubOptions(t *testing.T, failOn string) (*ProgramTestOptions, func() []str
 		require.NoError(t, err)
 		var cleanup []string
 		for line := range strings.Lines(string(contents)) {
+			line = line[strings.LastIndex(line, "|")+1:]
 			for _, prefix := range []string{"destroy", "stack rm", "env rm"} {
 				if strings.HasPrefix(line, prefix) {
 					cleanup = append(cleanup, strings.Join(strings.Fields(line)[:len(strings.Fields(prefix))], " "))
@@ -80,24 +79,23 @@ func TestProgramTestStackCleanup(t *testing.T) {
 	tests := []struct {
 		name    string
 		failOn  string
-		retain  string
+		force   string
 		wantErr string
 		want    []string
 	}{
 		{"success", "", "", "", []string{"destroy", "stack rm", "env rm"}},
-		{"success, retain failed", "", "true", "", []string{"destroy", "stack rm", "env rm"}},
-		{"stack init fails", "stack init*", "", "initializing test project", nil},
-		{"config fails", "config*", "", "initializing test project", []string{"destroy", "stack rm"}},
-		{"update fails", "up*", "", "initial failure", []string{"destroy", "stack rm", "env rm"}},
-		{"update fails, retain failed", "up*", "true", "initial failure", []string{"destroy"}},
+		{"stack init fails", "^stack init", "true", "initializing test project", nil},
+		{"config fails", "^config", "", "initializing test project", []string{"destroy"}},
+		{"config fails, forced", "^config", "true", "initializing test project", []string{"destroy", "stack rm"}},
+		{"update fails", "^up", "", "initial failure", []string{"destroy"}},
+		{"update fails, forced", "^up", "true", "initial failure", []string{"destroy", "stack rm", "env rm"}},
 	}
 	for _, destroyOnCleanup := range []bool{false, true} {
 		for _, tt := range tests {
 			t.Run(fmt.Sprintf("%s, destroyOnCleanup=%t", tt.name, destroyOnCleanup), func(t *testing.T) {
 				opts, cleanup := stubOptions(t, tt.failOn)
 				opts.DestroyOnCleanup = destroyOnCleanup
-				t.Setenv(RetainFailedStacksEnvVar, tt.retain)
-				t.Setenv(ptesting.ForceStackRemovalEnvVar, "")
+				t.Setenv(ptesting.ForceStackRemovalEnvVar, tt.force)
 
 				t.Run("test", func(t *testing.T) {
 					err := ProgramTestManualLifeCycle(t, opts).TestLifeCycleInitAndDestroy()
@@ -123,14 +121,14 @@ func TestManualLifeCycleStackCleanup(t *testing.T) {
 		want        []string
 	}{
 		{"destroyed", "", "", false, []string{"destroy", "stack rm", "env rm"}},
-		{"destroy fails", "destroy*", "", false, []string{"destroy"}},
-		{"destroy fails, forced", "destroy*", "true", false, []string{"destroy", "stack rm --force", "env rm"}},
+		{"destroy fails", "^destroy", "", false, []string{"destroy"}},
+		{"destroy fails, forced", "^destroy", "true", false, []string{"destroy", "stack rm --force", "env rm"}},
 		{"skip removal", "", "", true, []string{"destroy", "env rm"}},
 		{"skip removal, forced", "", "true", true, []string{"destroy", "stack rm --force", "env rm"}},
 		{"destroyed, forced", "", "true", false, []string{"destroy", "stack rm", "env rm"}},
-		{"stack rm fails", "stack rm*", "", false, []string{"destroy", "stack rm"}},
+		{"stack rm fails", "^stack rm", "", false, []string{"destroy", "stack rm"}},
 		{
-			"unforced stack rm fails, forced", "stack rm --yes", "true", false,
+			"unforced stack rm fails, forced", "^stack rm --yes$", "true", false,
 			[]string{"destroy", "stack rm", "stack rm --force", "env rm"},
 		},
 	}
@@ -158,7 +156,7 @@ func TestManualLifeCycleStackCleanup(t *testing.T) {
 }
 
 func TestDestroyCanBeRetried(t *testing.T) {
-	opts, cleanup := stubOptions(t, "destroy*")
+	opts, cleanup := stubOptions(t, "^destroy")
 	t.Setenv(ptesting.ForceStackRemovalEnvVar, "")
 
 	pt := ProgramTestManualLifeCycle(t, opts)
