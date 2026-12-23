@@ -1830,6 +1830,57 @@ func TestCreateAndStartUpdateSendsManagedEnvironment(t *testing.T) {
 	}
 }
 
+func TestCreateAndStartUpdateSendsConfiguredStackTags(t *testing.T) {
+	t.Parallel()
+
+	for _, beginUpdate := range []bool{false, true} {
+		t.Run(fmt.Sprintf("beginUpdate=%t", beginUpdate), func(t *testing.T) {
+			t.Parallel()
+			fx := newRunEngineActionFixture(t, &deploy.Snapshot{}, nil, b64.NewBase64SecretsManager())
+
+			tags := make(chan map[string]string, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/stacks/owner/project/stack/update":
+					_, err := w.Write([]byte(`{"updateID": "update-id"}`))
+					require.NoError(t, err)
+				case "/api/stacks/owner/project/stack/update/update-id", "/api/stacks/owner/project/stack/begin-update":
+					var body struct {
+						Tags map[string]string `json:"tags"`
+					}
+					require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+					tags <- body.Tags
+					http.Error(w, "stop", http.StatusBadRequest)
+				default:
+					http.Error(w, "unexpected path "+r.URL.Path, http.StatusNotFound)
+				}
+			}))
+			t.Cleanup(server.Close)
+
+			sink := diag.DefaultSink(io.Discard, io.Discard, diag.FormatOptions{Color: colors.Never})
+			fx.backend.client = client.NewClient(server.URL, "token", false, sink).WithHTTPClient(server.Client())
+			fx.backend.capabilities = promise.Run(func() (apitype.Capabilities, error) {
+				return apitype.Capabilities{BeginUpdate: beginUpdate}, nil
+			})
+			fx.op.M = &backend.UpdateMetadata{}
+			fx.op.StackConfiguration.Config = config.Map{
+				config.MustMakeKey("pulumi", "tags"): config.NewObjectValue(`{"tagS": "hello", "tagB": "true"}`),
+			}
+
+			stk := &cloudStack{
+				ref: fx.stackRef, b: fx.backend,
+				tags: map[apitype.StackTagName]string{"tagB": "valueB", "tagC": "valueC"},
+			}
+			_, _, err := fx.backend.createAndStartUpdate(t.Context(), apitype.UpdateUpdate, stk, &fx.op, false)
+			require.ErrorContains(t, err, "stop")
+			assert.Equal(t, map[string]string{
+				"tagS": "hello", "tagB": "true", "tagC": "valueC",
+				"pulumi:project": "project", "pulumi:runtime": "go",
+			}, <-tags)
+		})
+	}
+}
+
 type runEngineActionFixture struct {
 	backend     *cloudBackend
 	stackRef    cloudBackendReference

@@ -21,6 +21,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"iter"
 	"net/http"
@@ -39,6 +40,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	"github.com/pulumi/pulumi/pkg/v3/registry"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
+	"github.com/pulumi/pulumi/pkg/v3/secrets"
 	"github.com/pulumi/pulumi/pkg/v3/util/testutil"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
@@ -104,6 +106,37 @@ func TestFailIfProjectNameDoesNotMatch(t *testing.T) {
 	err := runNew(t.Context(), args)
 	assert.ErrorContains(t, err, "project name (--name projectB) "+
 		"and stack reference project name (--stack projectA) must be the same")
+}
+
+//nolint:paralleltest // changes directory for process, mocks login manager
+func TestNewStackInExistingProject(t *testing.T) {
+	t.Chdir(tempProjectDir(t))
+	mockCurrentBackend(t, &backend.MockBackend{
+		NameF:              func() string { return "mock" },
+		ValidateStackNameF: func(string) error { return nil },
+		SetCurrentProjectF: func(*workspace.Project) {},
+		DoesProjectExistF:  func(context.Context, string, string) (bool, error) { return true, nil },
+		ParseStackReferenceF: func(s string) (backend.StackReference, error) {
+			assert.Equal(t, "org/project/stack", s)
+			return &backend.MockStackReference{
+				StringV: s, ProjectV: "project", NameV: tokens.MustParseStackName("stack"),
+			}, nil
+		},
+		GetStackF: func(context.Context, backend.StackReference) (backend.Stack, error) { return nil, nil },
+		DefaultSecretManagerF: func(context.Context, *workspace.ProjectStack) (secrets.Manager, error) {
+			return nil, errors.New("reached stack creation")
+		},
+	})
+
+	err := runNew(t.Context(), newArgs{
+		yes:               true,
+		prompt:            ui.PromptForValue,
+		secretsProvider:   "default",
+		stack:             "org/project/stack",
+		templateNameOrURL: localTemplate(t),
+		languageTemplate:  languageTemplateMock,
+	})
+	assert.ErrorContains(t, err, "reached stack creation")
 }
 
 //nolint:paralleltest // changes directory for process
