@@ -20,7 +20,7 @@ import functools
 import logging
 from abc import ABC, abstractmethod
 from collections.abc import Callable
-from typing import TYPE_CHECKING, Any, NamedTuple, Optional, ParamSpec
+from typing import TYPE_CHECKING, Any, NamedTuple, Optional, ParamSpec, TypeVar
 
 from google.protobuf import empty_pb2
 
@@ -40,7 +40,7 @@ from .settings import (
     get_stack,
     SETTINGS,
 )
-from .sync_await import _ensure_event_loop, _sync_await
+from .sync_await import _scoped_event_loop, _sync_await
 
 if TYPE_CHECKING:
     from ..invoke import InvokeTransform
@@ -48,6 +48,23 @@ if TYPE_CHECKING:
 
 
 P = ParamSpec("P")
+T = TypeVar("T")
+
+
+def _with_event_loop(method: Callable[P, T]) -> Callable[P, T]:
+    """Runs a monitor method on an event loop owned by the calling thread.
+
+    The monitor methods are called from the runtime's default executor, and an event loop
+    is needed there to deserialize resource references. The loop is closed again once the
+    method returns, so handling an RPC does not leave a loop behind on the worker thread.
+    """
+
+    @functools.wraps(method)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
+        with _scoped_event_loop():
+            return method(*args, **kwargs)
+
+    return wrapper
 
 
 def test(fn: Callable[P, Any]) -> Callable[P, None]:
@@ -241,10 +258,8 @@ class MockMonitor:
         """
         return list(self._stack_invoke_transforms)
 
+    @_with_event_loop
     def Invoke(self, request):
-        # Ensure we have an event loop on this thread because it's needed when deserializing resource references.
-        _ensure_event_loop()
-
         args = rpc.deserialize_properties(request.args)
 
         if request.tok == "pulumi:pulumi:getResource":
@@ -277,10 +292,8 @@ class MockMonitor:
         fields = {"failures": failures, "return": ret_proto}
         return resource_pb2.ResourceInvokeResponse(**fields)
 
+    @_with_event_loop
     def ReadResource(self, request):
-        # Ensure we have an event loop on this thread because it's needed when deserializing resource references.
-        _ensure_event_loop()
-
         state = rpc.deserialize_properties(request.properties)
 
         resource_args = MockResourceArgs(
@@ -309,14 +322,12 @@ class MockMonitor:
         )
         return resource_pb2.ExistsResourceResponse(exists=exists)
 
+    @_with_event_loop
     def RegisterResource(self, request):
         urn = self.make_urn(request.parent, request.type, request.name)
 
         if request.type == "pulumi:pulumi:Stack":
             return resource_pb2.RegisterResourceResponse(urn=urn)
-
-        # Ensure we have an event loop on this thread because it's needed when deserializing resource references.
-        _ensure_event_loop()
 
         inputs = rpc.deserialize_properties(request.object)
 
