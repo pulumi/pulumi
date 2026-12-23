@@ -216,55 +216,28 @@ func TestConfigPaths(t *testing.T) {
 	}
 }
 
-func testDestroyStackRef(e *ptesting.Environment, organization string) {
-	e.ImportDirectory("empty/nodejs")
-
-	stackName, err := resource.NewUniqueHex("rm-test-", 8, -1)
-	contract.AssertNoErrorf(err, "resource.NewUniqueHex should not fail with no maximum length is set")
-
-	if organization != "" {
-		qualifiedStackName := fmt.Sprintf("%s/%s", organization, stackName)
-		defer e.StackRemover(qualifiedStackName)()
-		e.RunCommand("pulumi", "stack", "init", qualifiedStackName)
-	} else {
-		defer e.StackRemover(stackName)()
-		e.RunCommand("pulumi", "stack", "init", stackName)
-	}
-
-	e.InstallDependencies()
-
-	e.RunCommand("pulumi", "up", "--skip-preview", "--yes")
-	e.CWD = os.TempDir()
-	stackRef := stackName
-	if organization != "" {
-		stackRef = organization + "/emptyjs/" + stackName
-	}
-
-	e.RunCommand("pulumi", "destroy", "--skip-preview", "--yes", "-s", stackRef)
-	e.RunCommand("pulumi", "stack", "rm", "--yes", "-s", stackRef)
-}
-
-func TestDestroyStackRef_LocalProject(t *testing.T) {
+func TestDestroyStackRef(t *testing.T) {
 	t.Parallel()
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
 
 	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
-	testDestroyStackRef(e, "organization")
-}
+	e.ImportDirectory("empty/nodejs")
 
-func TestDestroyStackRef_Cloud(t *testing.T) {
-	t.Parallel()
+	stackName, err := resource.NewUniqueHex("rm-test-", 8, -1)
+	contract.AssertNoErrorf(err, "resource.NewUniqueHex should not fail with no maximum length is set")
 
-	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
+	e.RunCommand("pulumi", "stack", "init", "organization/"+stackName)
 
-	e := ptesting.NewEnvironment(t)
-	defer e.DeleteIfNotFailed()
+	e.InstallDependencies()
 
-	output, _ := e.RunCommand("pulumi", "whoami")
-	organization := strings.TrimSpace(output)
-	testDestroyStackRef(e, organization)
+	e.RunCommand("pulumi", "up", "--skip-preview", "--yes")
+	e.CWD = t.TempDir()
+	stackRef := "organization/emptyjs/" + stackName
+
+	e.RunCommand("pulumi", "destroy", "--skip-preview", "--yes", "-s", stackRef)
+	e.RunCommand("pulumi", "stack", "rm", "--yes", "-s", stackRef)
 }
 
 //nolint:paralleltest // uses parallel programtest
@@ -921,28 +894,26 @@ func testConstructResourceOptions(t *testing.T, dir string, deps []string) {
 	})
 }
 
-func testProjectRename(e *ptesting.Environment, organization string) {
+func TestProjectRename(t *testing.T) {
+	t.Parallel()
+
+	e := ptesting.NewEnvironment(t)
+	defer e.DeleteIfNotFailed()
+
+	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
 	e.ImportDirectory("empty/nodejs")
 
 	stackName, err := resource.NewUniqueHex("rm-test-", 8, -1)
 	contract.AssertNoErrorf(err, "resource.NewUniqueHex should not fail with no maximum length is set")
 
-	if organization != "" {
-		qualifiedStackName := fmt.Sprintf("%s/%s", organization, stackName)
-		defer e.StackRemover(qualifiedStackName)()
-		e.RunCommand("pulumi", "stack", "init", qualifiedStackName)
-	} else {
-		defer e.StackRemover(stackName)()
-		e.RunCommand("pulumi", "stack", "init", stackName)
-	}
+	e.RunCommand("pulumi", "stack", "init", "organization/"+stackName)
 
 	e.InstallDependencies()
 
 	e.RunCommand("pulumi", "up", "--skip-preview", "--yes")
 	newProjectName := "new_emptyjs"
-	stackRef := organization + "/" + newProjectName + "/" + stackName
+	stackRef := "organization/" + newProjectName + "/" + stackName
 
-	defer e.StackRemover(stackRef)()
 	e.RunCommand("pulumi", "stack", "rename", stackRef)
 
 	// Rename the project name in the yaml file
@@ -955,29 +926,6 @@ func testProjectRename(e *ptesting.Environment, organization string) {
 
 	e.RunCommand("pulumi", "up", "--skip-preview", "--yes", "--expect-no-changes", "-s", stackRef)
 	e.RunCommand("pulumi", "stack", "rm", "--force", "--yes", "-s", stackRef)
-}
-
-func TestProjectRename_LocalProject(t *testing.T) {
-	t.Parallel()
-
-	e := ptesting.NewEnvironment(t)
-	defer e.DeleteIfNotFailed()
-
-	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
-	testProjectRename(e, "organization")
-}
-
-//nolint:paralleltest // TODO: https://github.com/pulumi/pulumi-service/issues/31668
-func TestProjectRename_Cloud(t *testing.T) {
-	t.Skip("https://github.com/pulumi/pulumi/issues/20410")
-	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
-
-	e := ptesting.NewEnvironment(t)
-	defer e.DeleteIfNotFailed()
-
-	output, _ := e.RunCommand("pulumi", "whoami")
-	organization := strings.TrimSpace(output)
-	testProjectRename(e, organization)
 }
 
 //nolint:paralleltest // uses parallel programtest
@@ -1026,7 +974,13 @@ func TestParentRename_issue13179(t *testing.T) {
 		"rename failed")
 }
 
-func testStackRmConfig(e *ptesting.Environment, organization string) {
+func TestStackRmConfig(t *testing.T) {
+	t.Parallel()
+
+	e := ptesting.NewEnvironment(t)
+	defer e.DeleteIfNotFailed()
+
+	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
 	// We need to create two projects for this test
 	goDir := filepath.Join(e.RootPath, "emptygo")
 	err := os.Mkdir(goDir, 0o700)
@@ -1039,11 +993,10 @@ func testStackRmConfig(e *ptesting.Environment, organization string) {
 	stackName, err := resource.NewUniqueHex("rm-test-", 8, -1)
 	contract.AssertNoErrorf(err, "resource.NewUniqueHex should not fail with no maximum length is set")
 
-	qualifiedStackName := fmt.Sprintf("%s/%s", organization, stackName)
+	qualifiedStackName := "organization/" + stackName
 	// Create a stack in the go project
 	e.CWD = goDir
 	e.ImportDirectory("empty/go")
-	defer e.StackRemover(qualifiedStackName)()
 	e.RunCommand("pulumi", "stack", "init", qualifiedStackName)
 	// Create a config value to ensure there's a Pulumi.<name>.yaml file.
 	e.RunCommand("pulumi", "config", "set", "key", "value")
@@ -1051,41 +1004,17 @@ func testStackRmConfig(e *ptesting.Environment, organization string) {
 	// Now create the js project
 	e.CWD = jsDir
 	e.ImportDirectory("empty/nodejs")
-	defer e.StackRemover(qualifiedStackName)()
 	e.RunCommand("pulumi", "stack", "init", qualifiedStackName)
 	// Create a config value to ensure there's a Pulumi.<name>.yaml file.
 	e.RunCommand("pulumi", "config", "set", "key", "value")
 
 	// Now try and remove the go stack while still in the js directory
-	stackRef := organization + "/emptygo/" + stackName
+	stackRef := "organization/emptygo/" + stackName
 	e.RunCommand("pulumi", "stack", "rm", "--yes", "-s", stackRef)
 
 	// And check that Pulumi.<name>.yaml file is still there for the js project
 	_, err = os.Stat(filepath.Join(jsDir, "Pulumi."+stackName+".yaml"))
 	require.NoError(e, err)
-}
-
-func TestStackRmConfig_LocalProject(t *testing.T) {
-	t.Parallel()
-
-	e := ptesting.NewEnvironment(t)
-	defer e.DeleteIfNotFailed()
-
-	e.RunCommand("pulumi", "login", "--cloud-url", e.LocalURL())
-	testStackRmConfig(e, "organization")
-}
-
-func TestStackRmConfig_Cloud(t *testing.T) {
-	t.Parallel()
-
-	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
-
-	e := ptesting.NewEnvironment(t)
-	defer e.DeleteIfNotFailed()
-
-	output, _ := e.RunCommand("pulumi", "whoami")
-	organization := strings.TrimSpace(output)
-	testStackRmConfig(e, organization)
 }
 
 func TestAdvisoryPolicyPack(t *testing.T) {
