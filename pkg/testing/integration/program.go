@@ -224,7 +224,7 @@ type ProgramTestOptions struct {
 	// that no changes happen.
 	SkipEmptyPreviewUpdate bool
 	// SkipStackRemoval indicates that the stack should not be removed. (And so the test's results could be inspected
-	// in the Pulumi Service after the test has completed.)
+	// in the Pulumi Service after the test has completed.) PULUMI_TEST_FORCE_STACK_REMOVAL overrides this.
 	SkipStackRemoval bool
 	// Destroy on cleanup defers stack destruction until the test cleanup step, rather than after
 	// program test execution. This is useful for more realistic stack reference testing, allowing one
@@ -450,8 +450,7 @@ func (opts *ProgramTestOptions) GetStackName() tokens.QName {
 }
 
 // getEnvName returns the uniquified name for the given environment. The name is made unique by appending the FNV hash
-// of the associated stack's name. This ensures that the name is both unique and deterministic. The name must be
-// deterministic because it is computed by both LifeCycleInitialize and TestLifeCycleDestroy.
+// of the associated stack's name. This ensures that the name is both unique and deterministic.
 func (opts *ProgramTestOptions) getEnvName(name string) string {
 	h := fnv.New32()
 	_, err := h.Write([]byte(opts.GetStackName()))
@@ -890,6 +889,7 @@ func ProgramTest(t *testing.T, opts *ProgramTestOptions) {
 func ProgramTestManualLifeCycle(t *testing.T, opts *ProgramTestOptions) *ProgramTester {
 	prepareProgram(t, opts)
 	pt := newProgramTester(t, opts)
+	t.Cleanup(pt.destroyStackIfNeeded)
 	return pt
 }
 
@@ -912,6 +912,9 @@ type ProgramTester struct {
 	projdir        string              // the project directory we use for this run
 	TestFinished   bool                // whether or not the test if finished
 	pulumiHome     string              // The directory PULUMI_HOME will be set to
+
+	stackNeedsCleanup   bool
+	createdEnvironments []string
 }
 
 func newProgramTester(t *testing.T, opts *ProgramTestOptions) *ProgramTester {
@@ -1386,8 +1389,11 @@ func (pt *ProgramTester) checkTestFailure() error {
 	return nil
 }
 
-// TestCleanUp cleans up the temporary directory that a test used
+// TestCleanUp cleans up the temporary directory that a test used. If ForceStackRemovalEnvVar is set, it first removes
+// any remaining stack.
 func (pt *ProgramTester) TestCleanUp() {
+	pt.destroyStackIfNeeded()
+
 	testFinished := pt.TestFinished
 	if pt.tmpdir != "" {
 		if !testFinished || pt.t.Failed() {
@@ -1431,21 +1437,29 @@ func (pt *ProgramTester) TestLifeCycleInitAndDestroy() error {
 		defer pt.TestCleanUp()
 	}
 
-	err = pt.TestLifeCycleInitialize()
-	if err != nil {
-		return fmt.Errorf("initializing test project: %w", err)
-	}
-
 	destroyStack := func() {
+		if !pt.stackNeedsCleanup {
+			return
+		}
 		destroyErr := pt.TestLifeCycleDestroy()
+		if destroyErr != nil {
+			destroyErr = errors.Join(err, destroyErr)
+		}
 		require.NoError(pt.t, destroyErr)
 	}
+	// Registered before initialization, whose later steps can fail after the stack is created.
 	if pt.opts.DestroyOnCleanup {
 		// Allow other tests to refer to this stack until the test is complete.
 		pt.t.Cleanup(destroyStack)
 	} else {
 		// Ensure that before we exit, we attempt to destroy and remove the stack.
 		defer destroyStack()
+	}
+
+	err = pt.TestLifeCycleInitialize()
+	if err != nil {
+		err = fmt.Errorf("initializing test project: %w", err)
+		return err
 	}
 
 	if err = pt.TestPreviewUpdateAndEdits(); err != nil {
@@ -1550,6 +1564,7 @@ func (pt *ProgramTester) TestLifeCycleInitialize() error {
 	if err := pt.runPulumiCommand("pulumi-stack-init", stackInitArgs, dir, false); err != nil {
 		return err
 	}
+	pt.stackNeedsCleanup = true
 
 	if len(pt.opts.Config)+len(pt.opts.Secrets) > 0 {
 		setAllArgs := []string{"config", "set-all"}
@@ -1602,6 +1617,8 @@ func (pt *ProgramTester) TestLifeCycleInitialize() error {
 		}
 
 		initArgs := []string{"env", "init", name, "-f", envFile}
+		// Recorded first, because a failed init can still create the environment.
+		pt.createdEnvironments = append(pt.createdEnvironments, name)
 		if err := pt.runPulumiCommand("pulumi-env-init", initArgs, dir, false); err != nil {
 			return err
 		}
@@ -1638,49 +1655,83 @@ func (pt *ProgramTester) TestLifeCycleInitialize() error {
 	return nil
 }
 
-// TestLifeCycleDestroy destroys a stack and removes it
+func (pt *ProgramTester) destroyStackIfNeeded() {
+	// Opt-in, because other repositories' hand-driven tests may leave real resources in place on purpose.
+	if !pt.stackNeedsCleanup || !cmdutil.IsTruthy(os.Getenv(ptesting.ForceStackRemovalEnvVar)) {
+		return
+	}
+	if err := pt.TestLifeCycleDestroy(); err != nil {
+		pt.t.Logf("error removing stack %q: %v", pt.opts.GetStackNameWithOwner(), err)
+	}
+}
+
+// TestLifeCycleDestroy destroys a stack, then removes it and its ESC environments. The stack is kept if the test is
+// marked as failed, destroy failed, or SkipStackRemoval is set, unless ForceStackRemovalEnvVar is set.
 func (pt *ProgramTester) TestLifeCycleDestroy() error {
-	if pt.projdir != "" {
-		// Destroy and remove the stack.
-		pt.t.Log("Destroying stack")
-		destroy := []string{"destroy", "--non-interactive", "--yes", "--skip-preview"}
-		if pt.opts.GetDebugUpdates() {
-			destroy = append(destroy, "-d")
-		}
-		if pt.opts.JSONOutput {
-			destroy = append(destroy, "--json")
-		}
-		if pt.opts.DestroyExcludeProtected {
-			destroy = append(destroy, "--exclude-protected")
-		}
-		if pt.opts.DestroyCommandlineFlags != nil {
-			destroy = append(destroy, pt.opts.DestroyCommandlineFlags...)
-		}
-		if err := pt.runPulumiCommand("pulumi-destroy", destroy, pt.projdir, false); err != nil {
-			return err
-		}
+	if pt.projdir == "" {
+		return nil
+	}
+	pt.stackNeedsCleanup = false
 
-		if pt.t.Failed() {
-			pt.t.Logf("Test failed, retaining stack '%s'", pt.opts.GetStackNameWithOwner())
-			return nil
-		}
+	pt.t.Log("Destroying stack")
+	destroy := []string{"destroy", "--non-interactive", "--yes", "--skip-preview"}
+	if pt.opts.GetDebugUpdates() {
+		destroy = append(destroy, "-d")
+	}
+	if pt.opts.JSONOutput {
+		destroy = append(destroy, "--json")
+	}
+	if pt.opts.DestroyExcludeProtected {
+		destroy = append(destroy, "--exclude-protected")
+	}
+	if pt.opts.DestroyCommandlineFlags != nil {
+		destroy = append(destroy, pt.opts.DestroyCommandlineFlags...)
+	}
+	force := cmdutil.IsTruthy(os.Getenv(ptesting.ForceStackRemovalEnvVar))
+	destroyErr := pt.runPulumiCommand("pulumi-destroy", destroy, pt.projdir, false)
+	if destroyErr != nil && !force {
+		// Keep the ESC environments too: destroying the remaining resources may need them.
+		return destroyErr
+	}
 
-		if !pt.opts.SkipStackRemoval {
-			err := pt.runPulumiCommand("pulumi-stack-rm", []string{"stack", "rm", "--yes"}, pt.projdir, false)
-			if err != nil {
-				return err
+	var errs []error
+	if destroyErr != nil {
+		errs = append(errs, destroyErr)
+	}
+
+	if pt.t.Failed() && !force {
+		pt.t.Logf("Test failed, retaining stack '%s'", pt.opts.GetStackNameWithOwner())
+		return nil
+	}
+
+	if force || !pt.opts.SkipStackRemoval {
+		rm := []string{"stack", "rm", "--yes"}
+		rmForced := append(slices.Clone(rm), "--force")
+		if force && (destroyErr != nil || pt.opts.SkipStackRemoval) {
+			rm = rmForced
+		}
+		rmErr := pt.runPulumiCommand("pulumi-stack-rm", rm, pt.projdir, false)
+		if rmErr != nil {
+			// Report this even if forcing succeeds: destroy left resources behind.
+			errs = append(errs, rmErr)
+			if force {
+				rmErr = pt.runPulumiCommand("pulumi-stack-rm", rmForced, pt.projdir, false)
 			}
 		}
-
-		for _, env := range pt.opts.CreateEnvironments {
-			name := pt.opts.getEnvNameWithOwner(env.Name)
-			err := pt.runPulumiCommand("pulumi-env-rm", []string{"env", "rm", "--yes", name}, pt.projdir, false)
-			if err != nil {
-				return err
-			}
+		if rmErr != nil {
+			return errors.Join(errs...)
 		}
 	}
-	return nil
+
+	for _, name := range pt.createdEnvironments {
+		err := pt.runPulumiCommand("pulumi-env-rm", []string{"env", "rm", "--yes", name}, pt.projdir, false)
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	pt.createdEnvironments = nil
+
+	return errors.Join(errs...)
 }
 
 // TestPreviewUpdateAndEdits runs the preview, update, and any relevant edits
