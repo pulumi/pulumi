@@ -135,6 +135,7 @@ func TestRemoteLifecycle(t *testing.T) {
 	stack := strings.ToLower("p-t-remotelifecycle-" + randomSuffix())
 	fullyQualifiedStack := fmt.Sprintf("%s/%s/%s", owner, proj, stack)
 
+	defer e.StackRemover(fullyQualifiedStack)()
 	e.RunCommand("pulumi", "stack", "init", "--no-select", "--stack", fullyQualifiedStack)
 
 	args := func(command string) []string {

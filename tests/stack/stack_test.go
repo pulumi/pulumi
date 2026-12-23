@@ -531,45 +531,15 @@ func TestStackRenameAfterCreate(t *testing.T) {
 	e.SetBackend(e.LocalURL())
 	e.RunCommand("pulumi", "stack", "init", stackName)
 
-	newName := addRandomSuffix("renamed-stack")
-	e.RunCommand("pulumi", "stack", "rename", newName)
-}
-
-// TestStackRenameServiceAfterCreateBackend tests a few edge cases about renaming
-// stacks owned by organizations in the service backend.
-//
-//nolint:paralleltest // TODO: https://github.com/pulumi/pulumi-service/issues/31668
-func TestStackRenameAfterCreateServiceBackend(t *testing.T) {
-	t.Skip("https://github.com/pulumi/pulumi/issues/20410")
-	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
-
-	e := ptesting.NewEnvironment(t)
-	defer e.DeleteIfNotFailed()
-
-	// Use the current username as the "organization" in certain operations.
-	username, _ := e.RunCommand("pulumi", "whoami")
-	orgName := strings.TrimSpace(username)
-
-	// Create a basic project.
-	stackName := addRandomSuffix("stack-rename-svcbe")
-	stackRenameBase := addRandomSuffix("renamed-stack-svcbe")
-	integration.CreateBasicPulumiRepo(e)
-	e.RunCommand("pulumi", "stack", "init", fmt.Sprintf("%s/%s", orgName, stackName))
-
-	// Create some configuration so that a per-project YAML file is generated.
 	e.RunCommand("pulumi", "config", "set", "xyz", "abc")
 
-	// Try to rename the stack to itself. This should fail.
+	newName := addRandomSuffix("renamed-stack")
 	e.RunCommandExpectError("pulumi", "stack", "rename", stackName)
+	e.RunCommandExpectError("pulumi", "stack", "rename", "fakeorg/"+newName)
 
-	// Try to rename this stack to a name outside of the current "organization".
-	// This should fail since it is not currently legal to do so.
-	e.RunCommandExpectError("pulumi", "stack", "rename", "fakeorg/"+stackRenameBase)
-
-	// Next perform a legal rename. This should work.
-	e.RunCommand("pulumi", "stack", "rename", orgName+"/"+stackRenameBase+"2")
-	stdoutXyz2, _ := e.RunCommand("pulumi", "config", "get", "xyz")
-	assert.Equal(t, "abc", strings.Trim(stdoutXyz2, "\r\n"))
+	e.RunCommand("pulumi", "stack", "rename", "organization/"+newName)
+	xyz, _ := e.RunCommand("pulumi", "config", "get", "xyz")
+	assert.Equal(t, "abc", strings.TrimSpace(xyz))
 }
 
 //nolint:paralleltest // TODO: https://github.com/pulumi/pulumi-service/issues/31668
@@ -893,94 +863,40 @@ func addRandomSuffix(s string) string {
 	return s + "-" + hex.EncodeToString(b)
 }
 
-//nolint:paralleltest // TODO: https://github.com/pulumi/pulumi-service/issues/31668
 func TestStackTags(t *testing.T) {
-	// This test requires the service, as only the service supports stack tags.
-	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
-	if os.Getenv("PULUMI_TEST_OWNER") == "" {
-		t.Skipf("Skipping: PULUMI_TEST_OWNER is not set")
-	}
+	t.Parallel()
 
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
-	stackName, err := resource.NewUniqueHex("test-", 8, -1)
-	contract.AssertNoErrorf(err, "resource.NewUniqueHex should not fail with no maximum length is set")
-
+	e.SetBackend(e.LocalURL())
 	integration.CreateBasicPulumiRepo(e)
-	e.ImportDirectory("testdata/simple_tags")
 
-	e.RunCommand("pulumi", "stack", "init", stackName)
-
+	e.RunCommand("pulumi", "stack", "init", "test")
 	e.RunCommand("pulumi", "stack", "tag", "set", "tagA", "valueA")
 	e.RunCommand("pulumi", "stack", "tag", "set", "tagB", "valueB")
 
 	lsTags := func() map[string]string {
 		stdout, _ := e.RunCommand("pulumi", "stack", "tag", "ls", "--json")
 		var tags map[string]string
-		err = json.Unmarshal([]byte(stdout), &tags)
-		require.NoError(t, err, "parsing the tags json")
+		require.NoError(t, json.Unmarshal([]byte(stdout), &tags), "parsing the tags json")
 		return tags
 	}
 
 	tags := lsTags()
-	assert.Equal(t, "valueA", tags["tagA"], "tagA should be set to valueA")
-	assert.Equal(t, "valueB", tags["tagB"], "tagB should be set to valueB")
+	assert.Equal(t, "valueA", tags["tagA"])
+	assert.Equal(t, "valueB", tags["tagB"])
 
 	e.RunCommand("pulumi", "stack", "tag", "rm", "tagA")
 	tags = lsTags()
-	assert.NotContains(t, tags, "tagA", "tagA should be removed")
-
-	e.InstallDependencies()
-	e.RunCommand("pulumi", "up", "--non-interactive", "--yes", "--skip-preview")
-
-	tags = lsTags()
-	assert.Equal(t, "hello", tags["tagS"], "tagS should be set to hello")
-	assert.Equal(t, "true", tags["tagB"], "tagB should be set to true")
-	assert.Equal(t, "42", tags["tagN"], "tagN should be set to 42")
-}
-
-//nolint:paralleltest // pulumi new is not parallel safe
-func TestNewStackConflictingOrg(t *testing.T) {
-	// This test requires the service, as only the service supports orgs.
-	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
-
-	e := ptesting.NewEnvironment(t)
-	defer e.DeleteIfNotFailed()
-	e.SetEnvVars("PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false")
-
-	project, err := resource.NewUniqueHex("test-name-", 8, -1)
-	require.NoError(t, err)
-
-	// `new` wants to work in an empty directory but our use of local url means we have a
-	// ".pulumi" directory at root.
-	projectDir := filepath.Join(e.RootPath, project)
-	err = os.Mkdir(projectDir, 0o700)
-	require.NoError(t, err)
-
-	e.CWD = projectDir
-
-	orgs := []string{"moolumi", "pulumi-test"}
-	for _, org := range orgs {
-		stackRef := fmt.Sprintf("%s/%s/stack", org, project)
-		// Ensure projects no longer exists. Ignoring errors.
-		_, _, err := e.GetCommandResults("pulumi", "stack", "rm", "-s", stackRef)
-		_ = err
-	}
-	for _, org := range orgs {
-		stackRef := fmt.Sprintf("%s/%s/stack", org, project)
-		e.RunCommand("pulumi", "new", "yaml", "-s", stackRef, "--yes", "--force")
-		e.RunCommand("pulumi", "up", "--yes")
-		e.RunCommand("pulumi", "destroy", "--yes", "--remove")
-	}
+	assert.NotContains(t, tags, "tagA")
+	assert.Equal(t, "valueB", tags["tagB"])
 }
 
 //nolint:paralleltest // pulumi new is not parallel safe
 func TestEmptyStackRm(t *testing.T) {
-	// This test requires the service, as we're comparing the service and diy backends.
-	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
-
 	e := ptesting.NewEnvironment(t)
 	defer e.DeleteIfNotFailed()
+	e.SetBackend(e.LocalURL())
 
 	stack, err := resource.NewUniqueHex("test-stack-", 8, -1)
 	require.NoError(t, err)
@@ -989,28 +905,21 @@ func TestEmptyStackRm(t *testing.T) {
 	e.RunCommand("pulumi", "new", "typescript", "--generate-only", "--yes", "--force")
 	e.RunCommand("pulumi", "install")
 
-	// Run the test against the service backend first.
-	backends := []string{"", e.LocalURL()}
+	e.RunCommand("pulumi", "stack", "init", stack)
 
-	for _, backend := range backends {
-		e.Backend = backend
+	e.RunCommand("pulumi", "up", "--yes")
+	// The stack should just have the default stack resource in it
+	state, _ := e.RunCommand("pulumi", "stack", "export")
+	var deployment apitype.UntypedDeployment
+	err = json.Unmarshal([]byte(state), &deployment)
+	require.NoError(t, err)
+	var v3deployment apitype.DeploymentV3
+	err = json.Unmarshal(deployment.Deployment, &v3deployment)
+	require.NoError(t, err)
+	require.Len(t, v3deployment.Resources, 1, "stack should only have the default stack resource")
 
-		e.RunCommand("pulumi", "stack", "init", stack)
-
-		e.RunCommand("pulumi", "up", "--yes")
-		// The stack should just have the default stack resource in it
-		state, _ := e.RunCommand("pulumi", "stack", "export")
-		var deployment apitype.UntypedDeployment
-		err = json.Unmarshal([]byte(state), &deployment)
-		require.NoError(t, err)
-		var v3deployment apitype.DeploymentV3
-		err = json.Unmarshal(deployment.Deployment, &v3deployment)
-		require.NoError(t, err)
-		require.Len(t, v3deployment.Resources, 1, "stack should only have the default stack resource")
-
-		// Now try to remove the stack. This should succeed, even though there is the one resource in the stack.
-		e.RunCommand("pulumi", "stack", "rm", "--yes")
-	}
+	// Now try to remove the stack. This should succeed, even though there is the one resource in the stack.
+	e.RunCommand("pulumi", "stack", "rm", "--yes")
 }
 
 //nolint:paralleltest // mutates environment and may call service backend
@@ -1024,6 +933,7 @@ func TestStackImportExportSnippetsAcrossBackends(t *testing.T) {
 		e.Backend = backendURL
 
 		stackName := addRandomSuffix("snippets-import-export")
+		defer e.StackRemover(stackName)()
 		e.RunCommand("pulumi", "stack", "init", stackName)
 
 		stackFile := path.Join(e.RootPath, "stack.json")

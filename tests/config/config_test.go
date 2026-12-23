@@ -421,6 +421,7 @@ func TestConfigCommandsUsingEnvironments(t *testing.T) {
 	integration.CreateBasicPulumiRepo(e)
 	e.RunCommand("pulumi", "org", "set-default", getTestOrg())
 	stackName := ptesting.RandomStackName()
+	defer e.StackRemover(stackName)()
 	e.RunCommand("pulumi", "stack", "init", stackName)
 
 	// check config is empty
