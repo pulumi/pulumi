@@ -62,8 +62,7 @@ type Environment struct {
 	Stdin io.Reader
 }
 
-// ForceStackRemovalEnvVar removes the stacks of failed tests too, even if destroy fails, which orphans any real
-// resources.
+// ForceStackRemovalEnvVar removes stacks even if the test or destroy failed, which can orphan real resources.
 const ForceStackRemovalEnvVar = "PULUMI_TEST_FORCE_STACK_REMOVAL"
 
 // WriteYarnRCForTest writes a .yarnrc file which sets global configuration for every yarn inovcation. We use this
@@ -100,9 +99,8 @@ func NewEnvironment(t *testing.T) *Environment {
 	}
 }
 
-// StackRemover returns a function that destroys and removes a stack, using the current directory and backend. Defer it
-// after deferring the environment's deletion, so that it runs first. The stack of a failed test is kept for debugging,
-// unless ForceStackRemovalEnvVar is set. Errors are logged and do not fail the test.
+// StackRemover returns a function that destroys and removes a stack. Defer it after the environment's deletion, so
+// that it runs first. A failed test keeps its stack, unless ForceStackRemovalEnvVar is set. Errors are only logged.
 func (e *Environment) StackRemover(stackName string) func() {
 	dir, backend := e.CWD, e.Backend
 	return func() {
