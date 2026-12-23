@@ -2761,6 +2761,23 @@ func (pc *Client) RenewUpdateLease(ctx context.Context, update UpdateIdentifier,
 	return resp.Token, nil
 }
 
+// CreateUpdatePluginToken requests an access token for the plugins of the indicated update. The service binds the
+// token to the update: it is only valid while the update runs, and only in the stack's organization. The request is
+// never retried.
+func (pc *Client) CreateUpdatePluginToken(ctx context.Context, update UpdateIdentifier) (string, error) {
+	var resp struct {
+		AccessToken string `json:"accessToken"`
+	}
+	if err := pc.restCallWithOptions(ctx, "POST", getUpdatePath(update, "plugin_token"), nil, struct{}{}, &resp,
+		httpCallOptions{RetryPolicy: retryNone}); err != nil {
+		return "", err
+	}
+	if resp.AccessToken == "" {
+		return "", errors.New("plugin token response has no access token")
+	}
+	return resp.AccessToken, nil
+}
+
 // PatchUpdateCheckpoint patches the checkpoint for the indicated update with the given contents.
 func (pc *Client) PatchUpdateCheckpoint(
 	ctx context.Context,

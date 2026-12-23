@@ -252,6 +252,8 @@ type cloudBackend struct {
 	readingUpdateID atomic.Pointer[string]
 
 	stackOutputsWaitLimit time.Duration
+
+	refreshable bool
 }
 
 // Assert we implement the backend.Backend and backend.SpecificDeploymentExporter interfaces.
@@ -311,6 +313,7 @@ func New(ctx context.Context, d diag.Sink,
 		userInfo:       detectUserInfo(ctx, d, apiClient, account),
 		defaultOrg:     defaultOrg,
 		currentProject: project,
+		refreshable:    account.RefreshToken != "",
 	}, nil
 }
 
@@ -2313,6 +2316,30 @@ func checkCapabilityVersion(feature string, version int) error {
 	}
 }
 
+// pluginCloudCredentialEnv returns the Pulumi Cloud credentials passed to the plugins of a started update: the
+// credential helper's, or, for a stored login with a refresh token, a token the service binds to the update.
+// Otherwise, or if the service cannot issue such a token, it returns fallback.
+func (b *cloudBackend) pluginCloudCredentialEnv(
+	ctx context.Context, update client.UpdateIdentifier, fallback map[string]string,
+) map[string]string {
+	if b.helper != nil && b.helper.HasHTTP() {
+		return b.helper.PluginEnv()
+	}
+	if !b.refreshable || env.AccessToken.Value() != "" {
+		return fallback
+	}
+	token, err := b.client.CreateUpdatePluginToken(ctx, update)
+	if err != nil {
+		logging.V(7).Infof("Could not get a plugin token for update %s, using the default credentials: %v",
+			update.UpdateID, err)
+		return fallback
+	}
+	return map[string]string{
+		env.APIURL.Var().Name():      b.url,
+		env.AccessToken.Var().Name(): token,
+	}
+}
+
 func (b *cloudBackend) runEngineAction(
 	ctx context.Context, kind apitype.UpdateKind, stackRef backend.StackReference,
 	op backend.UpdateOperation, update client.UpdateIdentifier, token, permalink string,
@@ -2320,9 +2347,7 @@ func (b *cloudBackend) runEngineAction(
 	callerEventsOpt chan<- engine.Event, dryRun bool, journalVersion int64,
 ) (*deploy.Plan, sdkDisplay.ResourceChanges, *deploy.Snapshot, error) {
 	contract.Assertf(token != "", "persisted actions require a token")
-	if b.helper != nil && b.helper.HasHTTP() {
-		op.Opts.Engine.CloudCredentialEnv = b.helper.PluginEnv()
-	}
+	op.Opts.Engine.CloudCredentialEnv = b.pluginCloudCredentialEnv(ctx, update, op.Opts.Engine.CloudCredentialEnv)
 
 	// Send synchronously before anything can fail, so the caller always gets it and the send
 	// can't outlive the caller's channel. Not sent to the display: it would land in the event log.
