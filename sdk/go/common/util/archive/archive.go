@@ -189,7 +189,6 @@ func ExtractTGZWithRemap(r io.Reader, dir string, rename func(path string) strin
 }
 
 // ExtractTGZWithLimits is ExtractTGZWithRemap, but fails once the archive expands past 4 GiB or 100,000 entries.
-// Use it for archives from partially trusted sources, such as plugins, policy packs and skills.
 func ExtractTGZWithLimits(r io.Reader, dir string, rename func(path string) string) error {
 	return extractTGZ(r, dir, rename, extractLimits{maxBytes: 4 << 30, maxEntries: 100_000})
 }
