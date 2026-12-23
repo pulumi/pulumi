@@ -531,7 +531,6 @@ func TestStackRenameAfterCreate(t *testing.T) {
 	e.SetBackend(e.LocalURL())
 	e.RunCommand("pulumi", "stack", "init", stackName)
 
-	// Create some configuration so that a per-stack YAML file is generated.
 	e.RunCommand("pulumi", "config", "set", "xyz", "abc")
 
 	newName := addRandomSuffix("renamed-stack")
