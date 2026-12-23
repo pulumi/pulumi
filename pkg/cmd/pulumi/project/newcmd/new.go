@@ -428,7 +428,7 @@ func runNew(ctx context.Context, args newArgs) (err error) {
 		if err := InstallDependencies(pluginCtx, &proj.Runtime, entryPoint); err != nil {
 			return err
 		}
-		packages, err = InstallRequiredPackages(ctx, pluginCtx, proj, root, entryPoint,
+		packages, _, err = InstallRequiredPackages(ctx, pluginCtx, proj, root, entryPoint,
 			continuation, -1, false, registry, args.stderr, args.stderr)
 		if err != nil {
 			return err

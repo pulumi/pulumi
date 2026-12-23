@@ -1875,16 +1875,15 @@ func TestInstallPluginSet(t *testing.T) {
 	rws := &recordingWorkspace{ws, nil}
 	defer rws.save(t)
 
-	_, err := packageinstallation.InstallPluginSet(t.Context(),
+	descriptor := workspace.PluginDescriptor{
+		Name:              "plugin-descriptor",
+		Version:           &semver.Version{Major: 1},
+		Kind:              apitype.ResourcePlugin,
+		PluginDownloadURL: "https://example.com/plugin-descriptor.tar.gz",
+	}
+	state, err := packageinstallation.InstallPluginSet(t.Context(),
 		[]workspace.PackageDescriptor{
-			{
-				PluginDescriptor: workspace.PluginDescriptor{
-					Name:              "plugin-descriptor",
-					Version:           &semver.Version{Major: 1},
-					Kind:              apitype.ResourcePlugin,
-					PluginDownloadURL: "https://example.com/plugin-descriptor.tar.gz",
-				},
-			},
+			{PluginDescriptor: descriptor},
 		},
 		[]workspace.PackageSpec{
 			{
@@ -1909,6 +1908,14 @@ func TestInstallPluginSet(t *testing.T) {
 
 	require.True(t, ws.plugins[descriptorPath].downloaded, "descriptor plugin should be downloaded")
 	require.True(t, ws.plugins[specPath].downloaded, "spec plugin should be downloaded")
+	assert.ElementsMatch(t, []workspace.PluginDescriptor{
+		descriptor,
+		{
+			Name:              "plugin-spec",
+			Kind:              apitype.ResourcePlugin,
+			PluginDownloadURL: "https://example.com/plugin-spec.tar.gz",
+		},
+	}, state.PluginDescriptors())
 }
 
 // A provider that is attached with PULUMI_DEBUG_PROVIDERS already runs. It has no
@@ -2057,9 +2064,11 @@ func TestInstallContinuationSkipsDuplicateWork(t *testing.T) {
 	// None of the previously performed work should be repeated.
 	replay := &recordingWorkspace{ws, nil}
 	defer replay.save(t)
-	_, replayErr := packageinstallation.InstallPluginSet(t.Context(),
+	replayed, replayErr := packageinstallation.InstallPluginSet(t.Context(),
 		nil, specs, proj, "/project", options(continuation), nil, replay)
 	require.NoError(t, replayErr)
+	require.Len(t, replayed.PluginDescriptors(), 1)
+	assert.ElementsMatch(t, continuation.PluginDescriptors(), replayed.PluginDescriptors())
 }
 
 // TestInstallContinuationLinksDifferentParameterization verifies that the

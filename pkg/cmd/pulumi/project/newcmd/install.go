@@ -69,26 +69,26 @@ func InstallDependencies(ctx *plugin.Context, runtime *workspace.ProjectRuntimeI
 }
 
 // InstallRequiredPackages asks the language runtime which packages the program requires,
-// resolves them, and then installs them.
+// resolves and installs them, and returns the packages and installation state.
 func InstallRequiredPackages(
 	ctx context.Context, pctx *plugin.Context, proj *workspace.Project, root, main string,
 	prior packageinstallation.State, parallelism int, useLanguageVersionTools bool,
 	reg registry.Registry, stdout, stderr io.Writer,
-) ([]workspace.PackageDescriptor, error) {
+) ([]workspace.PackageDescriptor, packageinstallation.State, error) {
 	lang, err := pctx.Host.LanguageRuntime(pctx, proj.Runtime.Name())
 	if err != nil {
-		return nil, fmt.Errorf("failed to load language plugin %s: %w", proj.Runtime.Name(), err)
+		return nil, packageinstallation.State{}, fmt.Errorf("failed to load language plugin %s: %w", proj.Runtime.Name(), err)
 	}
 
 	programInfo := plugin.NewProgramInfo(pctx.Root, pctx.Pwd, main, proj.Runtime.Options())
 	packages, specs, err := lang.GetRequiredPackages(ctx, programInfo)
 	if err != nil {
-		return nil, err
+		return nil, packageinstallation.State{}, err
 	}
 
 	projPath, err := workspace.DetectProjectPathFrom(root)
 	if err != nil {
-		return nil, fmt.Errorf("locating Pulumi.yaml: %w", err)
+		return nil, packageinstallation.State{}, fmt.Errorf("locating Pulumi.yaml: %w", err)
 	}
 
 	ws := packageworkspace.New(pluginstorage.Instance, pkgWorkspace.Instance, pctx, stdout, stderr, nil,
@@ -96,7 +96,7 @@ func InstallRequiredPackages(
 			UseLanguageVersionTools: useLanguageVersionTools,
 		})
 
-	_, err = packageinstallation.InstallPluginSet(ctx, packages, specs, proj, filepath.Dir(projPath),
+	state, err := packageinstallation.InstallPluginSet(ctx, packages, specs, proj, filepath.Dir(projPath),
 		packageinstallation.Options{
 			Concurrency: parallelism,
 			PriorState:  prior,
@@ -107,9 +107,9 @@ func InstallRequiredPackages(
 			},
 		}, reg, ws)
 	if err != nil {
-		return nil, fmt.Errorf("installing packages: %w", err)
+		return nil, packageinstallation.State{}, fmt.Errorf("installing packages: %w", err)
 	}
-	return packages, nil
+	return packages, state, nil
 }
 
 // InstallPackagesFromProject processes packages specified in the Pulumi.yaml file
