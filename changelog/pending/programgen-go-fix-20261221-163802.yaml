@@ -1,4 +1,0 @@
-component: programgen/go
-kind: fix
-body: Escape logical names in generated Go programs
-time: 2026-12-21T16:38:02.890531+01:00

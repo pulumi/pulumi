@@ -1,4 +1,0 @@
-component: engine
-kind: fix
-body: Preserve provider plugin checksums for matching releases during updates
-time: 2026-12-17T12:35:36.770996+01:00

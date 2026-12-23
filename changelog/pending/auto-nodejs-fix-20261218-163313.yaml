@@ -1,4 +1,0 @@
-component: auto/nodejs
-kind: fix
-body: Mark stack outputs that contain nested secrets as secret
-time: 2026-12-18T16:33:13.856417+01:00

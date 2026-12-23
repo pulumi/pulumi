@@ -1,4 +1,0 @@
-component: backend/service
-kind: fix
-body: Show the account-locked message from Pulumi Cloud instead of asking to log in again
-time: 2026-12-16T17:16:29.742615-05:00

@@ -1,4 +1,0 @@
-component: cli
-kind: feat
-body: Report CLI and descendant working-set metrics through OpenTelemetry and Go execution traces
-time: 2026-12-14T19:05:14.335645-08:00

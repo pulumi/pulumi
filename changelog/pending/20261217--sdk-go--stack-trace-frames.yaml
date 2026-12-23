@@ -1,3 +1,0 @@
-component: sdk/go
-kind: improvement
-body: Improve the performance of registering resources and calling invokes

@@ -1,4 +1,0 @@
-component: auto
-kind: fix
-body: Prevent stack names from redirecting stack settings reads and writes outside the workspace
-time: 2026-12-21T10:41:57.536388+01:00

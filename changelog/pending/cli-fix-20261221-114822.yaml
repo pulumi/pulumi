@@ -1,4 +1,0 @@
-component: cli
-kind: fix
-body: Prevent DNS rebinding attacks against the CLI profiling server
-time: 2026-12-21T11:48:22.953058+01:00
