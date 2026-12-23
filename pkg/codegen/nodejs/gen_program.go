@@ -1120,7 +1120,7 @@ func resourceTypeName(r *pcl.Resource) (string, string, string, hcl.Diagnostics)
 		module = moduleName(module, r.Schema.PackageReference)
 	}
 
-	return pkg, module, cgstrings.UppercaseFirst(cgstrings.Unhyphenate(member)), diagnostics
+	return pkg, module, memberName(member), diagnostics
 }
 
 func readResourceTypeName(r *pcl.ReadResource) (string, string, string, hcl.Diagnostics) {
@@ -1130,7 +1130,7 @@ func readResourceTypeName(r *pcl.ReadResource) (string, string, string, hcl.Diag
 		module = moduleName(module, r.Schema.PackageReference)
 	}
 
-	return pkg, module, cgstrings.UppercaseFirst(cgstrings.Unhyphenate(member)), diagnostics
+	return pkg, module, memberName(member), diagnostics
 }
 
 func moduleName(module string, pkg schema.PackageReference) string {
@@ -1156,7 +1156,7 @@ func moduleName(module string, pkg schema.PackageReference) string {
 	// exports them under.
 	segments := strings.Split(strings.ToLower(module), "/")
 	for i, segment := range segments {
-		segments[i] = makeValidModuleSegment(segment)
+		segments[i] = makeValidIdentifier(segment)
 	}
 	return strings.Join(segments, ".")
 }
