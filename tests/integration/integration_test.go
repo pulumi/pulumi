@@ -224,9 +224,11 @@ func testDestroyStackRef(e *ptesting.Environment, organization string) {
 
 	if organization != "" {
 		qualifiedStackName := fmt.Sprintf("%s/%s", organization, stackName)
-		e.StackInit(qualifiedStackName)
+		defer e.StackRemover(qualifiedStackName)()
+		e.RunCommand("pulumi", "stack", "init", qualifiedStackName)
 	} else {
-		e.StackInit(stackName)
+		defer e.StackRemover(stackName)()
+		e.RunCommand("pulumi", "stack", "init", stackName)
 	}
 
 	e.InstallDependencies()
@@ -912,7 +914,7 @@ func testConstructResourceOptions(t *testing.T, dir string, deps []string) {
 		Quick:                   true,
 		NoParallel:              true, // already called by tests
 		DestroyExcludeProtected: true, // test contains protected resources
-		SkipStackRemoval:        true, // protected resources prevent unforced stack removal
+		SkipStackRemoval:        true, // protected resources prevent stack removal
 		ExtraRuntimeValidation: func(t *testing.T, stackInfo integration.RuntimeValidationStackInfo) {
 			validate(t, stackInfo.Deployment.Resources)
 		},
@@ -927,9 +929,11 @@ func testProjectRename(e *ptesting.Environment, organization string) {
 
 	if organization != "" {
 		qualifiedStackName := fmt.Sprintf("%s/%s", organization, stackName)
-		e.StackInit(qualifiedStackName)
+		defer e.StackRemover(qualifiedStackName)()
+		e.RunCommand("pulumi", "stack", "init", qualifiedStackName)
 	} else {
-		e.StackInit(stackName)
+		defer e.StackRemover(stackName)()
+		e.RunCommand("pulumi", "stack", "init", stackName)
 	}
 
 	e.InstallDependencies()
@@ -938,8 +942,8 @@ func testProjectRename(e *ptesting.Environment, organization string) {
 	newProjectName := "new_emptyjs"
 	stackRef := organization + "/" + newProjectName + "/" + stackName
 
+	defer e.StackRemover(stackRef)()
 	e.RunCommand("pulumi", "stack", "rename", stackRef)
-	e.RemoveStackOnExit(stackRef)
 
 	// Rename the project name in the yaml file
 	projFilename := filepath.Join(e.CWD, "Pulumi.yaml")
@@ -1039,14 +1043,16 @@ func testStackRmConfig(e *ptesting.Environment, organization string) {
 	// Create a stack in the go project
 	e.CWD = goDir
 	e.ImportDirectory("empty/go")
-	e.StackInit(qualifiedStackName)
+	defer e.StackRemover(qualifiedStackName)()
+	e.RunCommand("pulumi", "stack", "init", qualifiedStackName)
 	// Create a config value to ensure there's a Pulumi.<name>.yaml file.
 	e.RunCommand("pulumi", "config", "set", "key", "value")
 
 	// Now create the js project
 	e.CWD = jsDir
 	e.ImportDirectory("empty/nodejs")
-	e.StackInit(qualifiedStackName)
+	defer e.StackRemover(qualifiedStackName)()
+	e.RunCommand("pulumi", "stack", "init", qualifiedStackName)
 	// Create a config value to ensure there's a Pulumi.<name>.yaml file.
 	e.RunCommand("pulumi", "config", "set", "key", "value")
 
