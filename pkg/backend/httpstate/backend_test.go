@@ -37,7 +37,6 @@ import (
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 
 	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -55,6 +54,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/promise"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
@@ -1902,6 +1902,18 @@ config:
 			}, <-tags)
 		})
 	}
+}
+
+func TestRenameStackRejectsAnotherOwner(t *testing.T) {
+	t.Parallel()
+	fx := newRunEngineActionFixture(t, &deploy.Snapshot{}, nil, b64.NewBase64SecretsManager())
+	defaultOrg := &promise.CompletionSource[string]{}
+	defaultOrg.MustFulfill("owner")
+	fx.backend.defaultOrg = defaultOrg.Promise()
+
+	stk := &cloudStack{ref: fx.stackRef, b: fx.backend}
+	_, err := fx.backend.RenameStack(t.Context(), stk, "other/project/renamed")
+	require.ErrorContains(t, err, "New stack owner, other, does not match existing owner, owner.")
 }
 
 type runEngineActionFixture struct {
