@@ -126,6 +126,11 @@ func TestProgramTestStackCleanup(t *testing.T) {
 			wantOutput: []string{"exit status 1"}, want: []string{"destroy", "stack rm", "stack rm --force", "env rm"},
 		},
 		{
+			name: "env init fails", failOn: "^env init",
+			wantOutput: []string{"initializing test project"}, want: removed,
+		},
+		{name: "env rm fails", failOn: "^env rm", wantOutput: []string{"exit status 1"}, want: removed},
+		{
 			name: "update and destroy fail", failOn: "^(up|destroy)",
 			wantOutput: []string{"initial failure", "destroy --non-interactive"}, want: []string{"destroy"},
 		},
@@ -202,13 +207,10 @@ func TestManualLifeCycleStackCleanup(t *testing.T) {
 			t.Run("test", func(t *testing.T) {
 				pt := ProgramTestManualLifeCycle(t, opts)
 				require.NoError(t, pt.TestLifeCyclePrepare())
-				t.Cleanup(func() {
-					pt.TestFinished = true
-					pt.TestCleanUp()
-					assert.NoDirExists(t, pt.GetTmpDir())
-					assert.Equal(t, tt.want, cleanup())
-				})
+				t.Cleanup(pt.TestCleanUp)
 				require.NoError(t, pt.TestLifeCycleInitialize())
+				err := pt.TestLifeCycleDestroy()
+				assert.Equal(t, tt.failOn != "", err != nil, "%v", err)
 			})
 
 			assert.Equal(t, tt.want, cleanup())
@@ -231,15 +233,50 @@ func TestDestroyCanBeRetried(t *testing.T) {
 	assert.Equal(t, []string{"destroy", "destroy", "stack rm", "env rm"}, cleanup())
 }
 
-func TestStackRemovedWithoutExplicitCleanup(t *testing.T) {
+func TestAbandonedStackCleanup(t *testing.T) {
+	removed := []string{"destroy", "stack rm", "env rm"}
+	tests := []struct {
+		name    string
+		force   string
+		cleanUp bool
+		want    []string
+	}{
+		{"default", "", false, nil},
+		{"default, TestCleanUp", "", true, nil},
+		{"forced", "true", false, removed},
+		{"forced, TestCleanUp", "true", true, removed},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			opts, cleanup := stubOptions(t, "")
+			t.Setenv(ptesting.ForceStackRemovalEnvVar, tt.force)
+
+			t.Run("test", func(t *testing.T) {
+				pt := ProgramTestManualLifeCycle(t, opts)
+				require.NoError(t, pt.TestLifeCyclePrepare())
+				require.NoError(t, pt.TestLifeCycleInitialize())
+				if tt.cleanUp {
+					pt.TestFinished = true
+					pt.TestCleanUp()
+					assert.NoDirExists(t, pt.GetTmpDir())
+					assert.Equal(t, tt.want, cleanup())
+				}
+			})
+
+			assert.Equal(t, tt.want, cleanup())
+		})
+	}
+}
+
+func TestEnvironmentsRemovedOnce(t *testing.T) {
 	opts, cleanup := stubOptions(t, "")
 	t.Setenv(ptesting.ForceStackRemovalEnvVar, "")
 
-	t.Run("test", func(t *testing.T) {
-		pt := ProgramTestManualLifeCycle(t, opts)
-		require.NoError(t, pt.TestLifeCyclePrepare())
-		require.NoError(t, pt.TestLifeCycleInitialize())
-	})
-
-	assert.Equal(t, []string{"destroy", "stack rm", "env rm"}, cleanup())
+	pt := ProgramTestManualLifeCycle(t, opts)
+	require.NoError(t, pt.TestLifeCyclePrepare())
+	t.Cleanup(pt.TestCleanUp)
+	require.NoError(t, pt.TestLifeCycleInitialize())
+	require.NoError(t, pt.TestLifeCycleDestroy())
+	require.NoError(t, pt.TestLifeCycleDestroy())
+	assert.Equal(t, []string{"destroy", "stack rm", "env rm", "destroy", "stack rm"}, cleanup())
 }

@@ -1390,7 +1390,8 @@ func (pt *ProgramTester) checkTestFailure() error {
 	return nil
 }
 
-// TestCleanUp removes any remaining stack, then the temporary directories that a test used
+// TestCleanUp cleans up the temporary directory that a test used. If ForceStackRemovalEnvVar is set, it first removes
+// any remaining stack.
 func (pt *ProgramTester) TestCleanUp() {
 	pt.destroyStackIfNeeded()
 
@@ -1616,10 +1617,11 @@ func (pt *ProgramTester) TestLifeCycleInitialize() error {
 		}
 
 		initArgs := []string{"env", "init", name, "-f", envFile}
+		// Recorded first, because a failed init can still create the environment.
+		pt.createdEnvironments = append(pt.createdEnvironments, name)
 		if err := pt.runPulumiCommand("pulumi-env-init", initArgs, dir, false); err != nil {
 			return err
 		}
-		pt.createdEnvironments = append(pt.createdEnvironments, name)
 	}
 
 	if len(pt.opts.Environments) != 0 {
@@ -1654,7 +1656,8 @@ func (pt *ProgramTester) TestLifeCycleInitialize() error {
 }
 
 func (pt *ProgramTester) destroyStackIfNeeded() {
-	if !pt.stackNeedsCleanup {
+	// Opt-in, because other repositories' hand-driven tests may leave real resources in place on purpose.
+	if !pt.stackNeedsCleanup || !cmdutil.IsTruthy(os.Getenv(ptesting.ForceStackRemovalEnvVar)) {
 		return
 	}
 	if err := pt.TestLifeCycleDestroy(); err != nil {
@@ -1726,6 +1729,7 @@ func (pt *ProgramTester) TestLifeCycleDestroy() error {
 			errs = append(errs, err)
 		}
 	}
+	pt.createdEnvironments = nil
 
 	return errors.Join(errs...)
 }
