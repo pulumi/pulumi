@@ -45,6 +45,13 @@ func stubOptions(t *testing.T, failOnRegexp string) (*ProgramTestOptions, func()
 	t.Setenv("STUB_LOG", log)
 	t.Setenv("STUB_FAIL", failOnRegexp)
 	t.Setenv("PULUMI_TEST_USE_SERVICE", "")
+	// ProgramTest keeps the directories of failed and unfinished tests.
+	temp := filepath.Join(dir, "temp")
+	require.NoError(t, os.Mkdir(temp, 0o700))
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, temp)
+	}
+	t.Setenv("PULUMI_FAILED_TESTS_DIR", "")
 
 	return stubProgram(project, bin), func() []string {
 		contents, err := os.ReadFile(log)
