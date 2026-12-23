@@ -554,7 +554,8 @@ func TestStackRenameAfterCreateServiceBackend(t *testing.T) {
 	stackName := addRandomSuffix("stack-rename-svcbe")
 	stackRenameBase := addRandomSuffix("renamed-stack-svcbe")
 	integration.CreateBasicPulumiRepo(e)
-	e.StackInit(fmt.Sprintf("%s/%s", orgName, stackName))
+	defer e.StackRemover(orgName + "/" + stackName)()
+	e.RunCommand("pulumi", "stack", "init", fmt.Sprintf("%s/%s", orgName, stackName))
 
 	// Create some configuration so that a per-project YAML file is generated.
 	e.RunCommand("pulumi", "config", "set", "xyz", "abc")
@@ -567,8 +568,8 @@ func TestStackRenameAfterCreateServiceBackend(t *testing.T) {
 	e.RunCommandExpectError("pulumi", "stack", "rename", "fakeorg/"+stackRenameBase)
 
 	// Next perform a legal rename. This should work.
+	defer e.StackRemover(orgName + "/" + stackRenameBase + "2")()
 	e.RunCommand("pulumi", "stack", "rename", orgName+"/"+stackRenameBase+"2")
-	e.RemoveStackOnExit(orgName + "/" + stackRenameBase + "2")
 	stdoutXyz2, _ := e.RunCommand("pulumi", "config", "get", "xyz")
 	assert.Equal(t, "abc", strings.Trim(stdoutXyz2, "\r\n"))
 }
@@ -896,7 +897,7 @@ func addRandomSuffix(s string) string {
 
 //nolint:paralleltest // TODO: https://github.com/pulumi/pulumi-service/issues/31668
 func TestStackTags(t *testing.T) {
-	// This test requires the service, as only the service supports stack tags.
+	// This test requires the service, as only the service applies `pulumi:tags` during an update.
 	ptesting.RequireSecret(t, "PULUMI_ACCESS_TOKEN")
 	if os.Getenv("PULUMI_TEST_OWNER") == "" {
 		t.Skipf("Skipping: PULUMI_TEST_OWNER is not set")
@@ -910,7 +911,8 @@ func TestStackTags(t *testing.T) {
 	integration.CreateBasicPulumiRepo(e)
 	e.ImportDirectory("testdata/simple_tags")
 
-	e.StackInit(stackName)
+	defer e.StackRemover(stackName)()
+	e.RunCommand("pulumi", "stack", "init", stackName)
 
 	e.RunCommand("pulumi", "stack", "tag", "set", "tagA", "valueA")
 	e.RunCommand("pulumi", "stack", "tag", "set", "tagB", "valueB")
@@ -969,7 +971,7 @@ func TestNewStackConflictingOrg(t *testing.T) {
 	}
 	for _, org := range orgs {
 		stackRef := fmt.Sprintf("%s/%s/stack", org, project)
-		e.RemoveStackOnExit(stackRef)
+		defer e.StackRemover(stackRef)()
 		e.RunCommand("pulumi", "new", "yaml", "-s", stackRef, "--yes", "--force")
 		e.RunCommand("pulumi", "up", "--yes")
 		e.RunCommand("pulumi", "destroy", "--yes", "--remove")
@@ -997,7 +999,8 @@ func TestEmptyStackRm(t *testing.T) {
 	for _, backend := range backends {
 		e.Backend = backend
 
-		e.StackInit(stack)
+		defer e.StackRemover(stack)()
+		e.RunCommand("pulumi", "stack", "init", stack)
 
 		e.RunCommand("pulumi", "up", "--yes")
 		// The stack should just have the default stack resource in it
@@ -1026,7 +1029,8 @@ func TestStackImportExportSnippetsAcrossBackends(t *testing.T) {
 		e.Backend = backendURL
 
 		stackName := addRandomSuffix("snippets-import-export")
-		e.StackInit(stackName)
+		defer e.StackRemover(stackName)()
+		e.RunCommand("pulumi", "stack", "init", stackName)
 
 		stackFile := path.Join(e.RootPath, "stack.json")
 		e.RunCommand("pulumi", "stack", "export", "--file", stackFile)
