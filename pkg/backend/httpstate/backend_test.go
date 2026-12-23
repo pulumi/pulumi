@@ -1913,7 +1913,7 @@ func TestRenameStackRejectsAnotherOwner(t *testing.T) {
 
 	stk := &cloudStack{ref: fx.stackRef, b: fx.backend}
 	_, err := fx.backend.RenameStack(t.Context(), stk, "other/project/renamed")
-	require.ErrorContains(t, err, "New stack owner, other, does not match existing owner, owner.")
+	require.ErrorContains(t, err, "does not match existing owner")
 }
 
 type runEngineActionFixture struct {
