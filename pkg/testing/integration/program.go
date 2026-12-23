@@ -450,8 +450,7 @@ func (opts *ProgramTestOptions) GetStackName() tokens.QName {
 }
 
 // getEnvName returns the uniquified name for the given environment. The name is made unique by appending the FNV hash
-// of the associated stack's name. This ensures that the name is both unique and deterministic. The name must be
-// deterministic because it is computed more than once.
+// of the associated stack's name. This ensures that the name is both unique and deterministic.
 func (opts *ProgramTestOptions) getEnvName(name string) string {
 	h := fnv.New32()
 	_, err := h.Write([]byte(opts.GetStackName()))

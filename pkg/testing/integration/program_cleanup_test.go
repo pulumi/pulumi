@@ -28,8 +28,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// stubOptions runs a stub CLI that fails commands matching the regular expression failOn.
-func stubOptions(t *testing.T, failOn string) (*ProgramTestOptions, func() []string) {
+func stubOptions(t *testing.T, failOnRegexp string) (*ProgramTestOptions, func() []string) {
 	t.Helper()
 	dir := t.TempDir()
 	bin, log := filepath.Join(dir, "pulumi"), filepath.Join(dir, "log")
@@ -44,7 +43,7 @@ func stubOptions(t *testing.T, failOn string) (*ProgramTestOptions, func() []str
 	require.NoError(t, os.WriteFile(
 		filepath.Join(project, "Pulumi.yaml"), []byte("name: stub\nruntime: yaml\n"), 0o600))
 	t.Setenv("STUB_LOG", log)
-	t.Setenv("STUB_FAIL", failOn)
+	t.Setenv("STUB_FAIL", failOnRegexp)
 	t.Setenv("PULUMI_TEST_USE_SERVICE", "")
 
 	return stubProgram(project, bin), func() []string {
