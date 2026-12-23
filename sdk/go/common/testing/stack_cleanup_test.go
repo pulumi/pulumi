@@ -38,7 +38,6 @@ func buildStubPulumi(t *testing.T) string {
 	return bin
 }
 
-//nolint:paralleltest // sets environment variables
 func TestStackRemover(t *testing.T) {
 	const destroy = "project|file://a|destroy --yes --skip-preview --non-interactive --stack dev"
 	const remove = "project|file://a|stack rm --yes --preserve-config --stack dev"
