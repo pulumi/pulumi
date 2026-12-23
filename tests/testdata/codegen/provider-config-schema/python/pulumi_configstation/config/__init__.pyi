@@ -16,22 +16,22 @@ from .. import _utilities
 from . import outputs
 from .. import outputs as _root_outputs
 
-favoritePlants: Optional[str]
+favorite_plants: Optional[str]
 
-favoriteSandwich: Optional[str]
+favorite_sandwich: Optional[str]
 """
 omg my favorite sandwich
 """
 
-isMember: bool
+is_member: bool
 
 kids: Optional[str]
 
 name: Optional[str]
 
-numberOfSheep: Optional[int]
+number_of_sheep: Optional[int]
 
-secretCode: Optional[str]
+secret_code: Optional[str]
 """
 This is a huge secret
 """
