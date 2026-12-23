@@ -180,28 +180,24 @@ func ExtractTGZ(r io.Reader, dir string) error {
 	return ExtractTGZWithRemap(r, dir, func(path string) string { return path })
 }
 
+const (
+	// maxExtractBytes bounds the total uncompressed size of an archive, well above the largest provider plugins.
+	maxExtractBytes = 4 << 30
+	// maxExtractEntries bounds the number of entries in an archive.
+	maxExtractEntries = 100_000
+)
+
 // ExtractTGZ uncompresses a .tar.gz/.tgz file into a specific directory.
 //
 // rename is called on each file header and can be used to rename files during
 // unpacking. If rename returns "", the file will be dropped.
+//
+// Extraction fails if the archive expands past 4 GiB or contains more than 100,000 entries.
 func ExtractTGZWithRemap(r io.Reader, dir string, rename func(path string) string) error {
-	return extractTGZ(r, dir, rename, extractLimits{})
+	return extractTGZ(r, dir, rename, maxExtractBytes, maxExtractEntries)
 }
 
-// ExtractTGZWithLimits is ExtractTGZWithRemap, but fails once the archive expands past 4 GiB or 100,000 entries.
-func ExtractTGZWithLimits(r io.Reader, dir string, rename func(path string) string) error {
-	return extractTGZ(r, dir, rename, extractLimits{maxBytes: 4 << 30, maxEntries: 100_000})
-}
-
-// extractLimits bounds how much an archive may expand to when it is extracted.
-type extractLimits struct {
-	// maxBytes is the maximum total size of all entries in the archive. Zero means no limit.
-	maxBytes int64
-	// maxEntries is the maximum number of entries in the archive. Zero means no limit.
-	maxEntries int
-}
-
-func extractTGZ(r io.Reader, dir string, rename func(path string) string, limits extractLimits) error {
+func extractTGZ(r io.Reader, dir string, rename func(path string) string, maxBytes int64, maxEntries int) error {
 	// Convert to absolute path so that path traversal checks in extractFile are reliable.
 	absDir, err := filepath.Abs(dir)
 	if err != nil {
@@ -236,11 +232,11 @@ func extractTGZ(r io.Reader, dir string, rename func(path string) string, limits
 		}
 
 		entries++
-		if limits.maxEntries > 0 && entries > limits.maxEntries {
-			return fmt.Errorf("archive has more than %d entries", limits.maxEntries)
+		if entries > maxEntries {
+			return fmt.Errorf("archive has more than %d entries", maxEntries)
 		}
-		if limits.maxBytes > 0 && header.Size > limits.maxBytes-size {
-			return fmt.Errorf("archive expands to more than %d bytes", limits.maxBytes)
+		if header.Size > maxBytes-size {
+			return fmt.Errorf("archive expands to more than %d bytes", maxBytes)
 		}
 		size += header.Size
 
