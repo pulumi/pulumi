@@ -633,6 +633,10 @@ func ValidateProject(raw any) error {
 		return err
 	}
 
+	if err := validateConfigObjects(project["config"]); err != nil {
+		return err
+	}
+
 	notAllowedRe := regexp.MustCompile(`'(\w[a-zA-Z0-9_]*)' not allowed$`)
 
 	var errs []error
@@ -675,6 +679,27 @@ func ValidateProject(raw any) error {
 	}
 	appendError(validationError)
 
+	return errors.Join(errs...)
+}
+
+func validateConfigObjects(config any) error {
+	entries, ok := config.(map[string]any)
+	if !ok {
+		return nil
+	}
+
+	declarationKeys := []string{"type", "items", "description", "secret", "default", "value"}
+
+	var errs []error
+	for _, name := range slices.Sorted(maps.Keys(entries)) {
+		entry, ok := entries[name].(map[string]any)
+		if !ok || len(entry) == 0 {
+			continue
+		}
+		if !slices.ContainsFunc(declarationKeys, func(key string) bool { _, has := entry[key]; return has }) {
+			errs = append(errs, fmt.Errorf("#/config/%s: object values must be nested under a 'value' key", name))
+		}
+	}
 	return errors.Join(errs...)
 }
 

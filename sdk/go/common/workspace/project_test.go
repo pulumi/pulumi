@@ -249,6 +249,24 @@ func TestProjectLoadJSON(t *testing.T) {
 		}
 	})
 
+	t.Run("object config value", func(t *testing.T) {
+		t.Parallel()
+
+		_, err := writeAndLoad(t, `{"name": "project", "runtime": "test", "config": {"aws:my-key": {"some-field": "x"}}}`)
+
+		assert.ErrorContains(t, err, "#/config/aws:my-key: object values must be nested under a 'value' key")
+		assert.NotContains(t, err.Error(), "oneOf failed")
+	})
+
+	t.Run("unknown config declaration attribute", func(t *testing.T) {
+		t.Parallel()
+
+		_, err := writeAndLoad(t,
+			`{"name": "project", "runtime": "test", "config": {"key": {"type": "string", "unknown": "x"}}}`)
+
+		assert.ErrorContains(t, err, "#/config/key: additionalProperties 'unknown' not allowed")
+	})
+
 	t.Run("multiple errors, 2", func(t *testing.T) {
 		t.Parallel()
 
