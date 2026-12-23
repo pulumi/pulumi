@@ -25,6 +25,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -35,6 +37,7 @@ import (
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 
 	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -1833,8 +1836,26 @@ func TestCreateAndStartUpdateSendsManagedEnvironment(t *testing.T) {
 func TestCreateAndStartUpdateSendsConfiguredStackTags(t *testing.T) {
 	t.Parallel()
 
-	for _, beginUpdate := range []bool{false, true} {
-		t.Run(fmt.Sprintf("beginUpdate=%t", beginUpdate), func(t *testing.T) {
+	projectFile := filepath.Join(t.TempDir(), "Pulumi.yaml")
+	require.NoError(t, os.WriteFile(projectFile, []byte(`name: project
+runtime: go
+config:
+  pulumi:tags:
+    value:
+      tagS: hello
+      tagB: "true"
+      tagN: "42"
+`), 0o600))
+
+	for _, tc := range []struct {
+		name        string
+		beginUpdate bool
+		path        string
+	}{
+		{"legacy start", false, "/api/stacks/owner/project/stack/update/update-id"},
+		{"begin-update", true, "/api/stacks/owner/project/stack/begin-update"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			fx := newRunEngineActionFixture(t, &deploy.Snapshot{}, nil, b64.NewBase64SecretsManager())
 
@@ -1844,7 +1865,7 @@ func TestCreateAndStartUpdateSendsConfiguredStackTags(t *testing.T) {
 				case "/api/stacks/owner/project/stack/update":
 					_, err := w.Write([]byte(`{"updateID": "update-id"}`))
 					require.NoError(t, err)
-				case "/api/stacks/owner/project/stack/update/update-id", "/api/stacks/owner/project/stack/begin-update":
+				case tc.path:
 					var body struct {
 						Tags map[string]string `json:"tags"`
 					}
@@ -1860,21 +1881,23 @@ func TestCreateAndStartUpdateSendsConfiguredStackTags(t *testing.T) {
 			sink := diag.DefaultSink(io.Discard, io.Discard, diag.FormatOptions{Color: colors.Never})
 			fx.backend.client = client.NewClient(server.URL, "token", false, sink).WithHTTPClient(server.Client())
 			fx.backend.capabilities = promise.Run(func() (apitype.Capabilities, error) {
-				return apitype.Capabilities{BeginUpdate: beginUpdate}, nil
+				return apitype.Capabilities{BeginUpdate: tc.beginUpdate}, nil
 			})
 			fx.op.M = &backend.UpdateMetadata{}
-			fx.op.StackConfiguration.Config = config.Map{
-				config.MustMakeKey("pulumi", "tags"): config.NewObjectValue(`{"tagS": "hello", "tagB": "true"}`),
-			}
+			proj, err := workspace.LoadProject(projectFile)
+			require.NoError(t, err)
+			fx.op.Proj = proj
+			require.NoError(t, pkgWorkspace.ApplyProjectConfig(t.Context(), "stack", proj, esc.Value{},
+				fx.op.StackConfiguration.Config, config.NopEncrypter, config.NopDecrypter))
 
 			stk := &cloudStack{
 				ref: fx.stackRef, b: fx.backend,
 				tags: map[apitype.StackTagName]string{"tagB": "valueB", "tagC": "valueC"},
 			}
-			_, _, err := fx.backend.createAndStartUpdate(t.Context(), apitype.UpdateUpdate, stk, &fx.op, false)
+			_, _, err = fx.backend.createAndStartUpdate(t.Context(), apitype.UpdateUpdate, stk, &fx.op, false)
 			require.ErrorContains(t, err, "stop")
 			assert.Equal(t, map[string]string{
-				"tagS": "hello", "tagB": "true", "tagC": "valueC",
+				"tagS": "hello", "tagB": "true", "tagN": "42", "tagC": "valueC",
 				"pulumi:project": "project", "pulumi:runtime": "go",
 			}, <-tags)
 		})
