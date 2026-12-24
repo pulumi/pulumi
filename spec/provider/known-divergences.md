@@ -1,0 +1,79 @@
+# Known Engine and Proto Divergences (Milestone 2 Action Items)
+
+The core specification chapters define the **ideal contract** between the Pulumi engine and resource providers. During the Milestone 1 audit of `pkg/resource/deploy`, `pkg/resource/plugin`, and `proto/pulumi/provider.proto`, we identified 16 places where the current `pulumi/pulumi` implementation or proto documentation diverges from that contract.
+
+Every item below has a decided target behavior and is tracked here as a concrete Milestone 2 fix (alongside `providerspec` regression tests locking in the fixed behavior). For newly discovered, undecided questions during ongoing Milestone 1 authoring, see [open-questions.md](./open-questions.md).
+
+---
+
+## Engine Divergences and Bugs
+
+### <a id="kd-01"></a>KD-01: `CheckConfig`/`CheckConfig2`, `DiffConfig`, and `Configure` ignore `Handshake` capabilities and unknown policy
+* **Current behavior:** `pkg/resource/plugin/provider_plugin.go:728-769,872-890` always sends `CheckConfig`/`CheckConfig2` and `DiffConfig` with `KeepSecrets: false, KeepResources: false, RejectNonUTF8Strings: false`, ignoring `p.protocol` negotiated during `Handshake` (`ConfigureRequest.args` also omits `RejectNonUTF8Strings`, due to a default-polarity inversion when migrating `KeepByteString` in `91f148c80c` / #25275). Furthermore, `Registry.Check` (`pkg/resource/deploy/providers/registry.go:688-693`) always sets `AllowUnknowns: true` on `CheckConfig`/`CheckConfig2` even in non-preview updates (introduced during signature normalization in `78c48204e0` / #16302), and `DiffConfig` ignores `req.AllowUnknowns` (always `KeepUnknowns: true`).
+* **Target contract & Milestone 2 action:** Historical evidence (`5db1fcabeb` / #12003, #16876, #17819, #18809, and `l2_provider_grpc_config_schema_secret.go:40-42`) confirms unconditional secret/resource stripping on `CheckConfig`/`DiffConfig` was a pre-`Handshake` workaround, whereas `ConfigureRequest.args` secret handling is an intentional backwards-compatibility obligation (`proto/pulumi/provider.proto:463-469`, #17683). Update `provider_plugin.go`, `registry.go`, language conformance tests (`l2_provider_grpc_config_*.go`), and `providerspec/provider_lifecycle_test.go` so `CheckConfig2`/`CheckConfig` and `DiffConfig` honor `Handshake`-negotiated `accept_secrets`, `accept_resources`, and `accepts_byte_string` (plus `accepts_byte_string` on `Configure`) and respect preview/unknown policy. See [wire-values.md](./wire-values.md#secrets) and [provider-lifecycle.md](./provider-lifecycle.md#4-checkconfig2-and-checkconfig).
+
+### <a id="kd-02"></a>KD-02: `ImportStep.Apply` silently swallows `ErrorResourceInitFailed` without a warning
+* **Current behavior:** During `Import` (CLI and program-level), `ImportStep.Apply` (`pkg/resource/deploy/step.go:2198-2219`, `#2893` / `e1a52693dc`) catches `*plugin.InitError`, persists `s.new.InitErrors`, and succeeds (`err = nil`) without emitting any diagnostic warning (unlike `RefreshStep.Apply`, which emits an unhealthy-resource warning per `#2633` / `fac6944781`).
+* **Target contract & Milestone 2 action:** Keep `Import` succeeding with `initErrors` persisted when `properties != nil && inputs != nil`, and add `Diag().Warningf(...)` in `ImportStep.Apply` so CLI and program-level imports surface the partial initialization failure. See [custom-resources.md](./custom-resources.md#5-read).
+
+### <a id="kd-03"></a>KD-03: CLI `pulumi import` regressions (`imp.Properties` subsetting & discarded `CheckConfig` outputs)
+* **Current behavior:** Two independent regressions affect CLI `pulumi import`:
+  1. `pkg/resource/deploy/step.go:2239,2313-2324` assigns `s.new.Inputs = inputs` before filtering `imp.Properties` and never clears `s.new.Inputs`, so explicit property selection does not drop unselected keys (regressed in `#19339` / `961156bb35`).
+  2. `pkg/resource/deploy/import.go:441-454,535-548` discards normalized `CheckResponse.Properties` returned by `Registry.Check` when registering default and explicit imported providers (regressed in `#16302` / `78c48204e0` and `#21671`).
+* **Target contract & Milestone 2 action:** Preserve the intentional CLI (`Read -> Check`, warning-only failures, no `Diff`, `#8922`) vs. program (`Read -> Check -> Diff [-> Update]`, `#19339`) import distinction ([operations.md](./operations.md#5-import)), and fix both regressions separately with focused tests: (1) build the filtered `imp.Properties` subset into a fresh map in `step.go`, and (2) persist/configure imported providers using `CheckResponse.Properties` in `import.go`.
+
+### <a id="kd-04"></a>KD-04: `pkg/resource/plugin/provider_server.go` mishandles `DetailedDiff`, `DiffDeleteReplace`, and `diffs`
+* **Current behavior:** `pkg/resource/plugin/provider_server.go:153-186` serializes `DetailedDiff` on the wire but never sets `HasDetailedDiff: true`, causing the engine client (`provider_plugin.go:827-830`) to discard `DetailedDiff`. It also maps `DiffDeleteReplace` to `PropertyDiff_DELETE` (instead of `DELETE_REPLACE`) at lines 165–166, and appends full detailed property paths rather than top-level property names to `diffs` at line 155 (violating `provider.proto:937-939`).
+* **Target contract & Milestone 2 action:** Fix in a standalone bugfix PR in `pulumi/pulumi`. (The `providerspec` test harness and `refprovider` implement `pulumirpc.ResourceProviderServer` directly to avoid these bugs.)
+
+### <a id="kd-05"></a>KD-05: `Create` drops `StatusUnknown` on non-partial errors
+* **Current behavior:** `pkg/resource/plugin/provider_plugin.go:1514-1515` returns zero-value `CreateResponse{}` (`Status: StatusOK`) on `Internal`/`DataLoss`/`Unknown` gRPC errors, unlike `Read` and `Update` which propagate `StatusUnknown`.
+* **Target contract & Milestone 2 action:** Propagate `resourceStatus` (including `StatusUnknown`) on non-partial `Create` errors in `provider_plugin.go`.
+
+### <a id="kd-06"></a>KD-06: `Registry.Diff` DBR fallback closes live provider without removing it from the registry map
+* **Current behavior:** When `Registry.Diff` falls back to `(URN, ID)` during delete-before-replace fanout and `DiffConfig` indicates replacement, `pkg/resource/deploy/providers/registry.go:789-791` closes the live old provider without removing it from the registry map.
+* **Target contract & Milestone 2 action:** Ensure the registry does not retain a closed provider handle on DBR fallback.
+
+### <a id="kd-07"></a>KD-07: `Configure` panics on `ResourceReference` values when building deprecated `variables`
+* **Current behavior:** `pkg/resource/plugin/provider_plugin.go:1143-1147` filters `ConfigureRequest.args` with `KeepResources: true`, but lines 1112–1135 first build the deprecated `ConfigureRequest.variables` map using `removeSecrets` (`provider_plugin.go:986-1015`), which has no `ResourceReference` case and panics at `contract.Assertf(v.IsMap(), ...)`.
+* **Target contract & Milestone 2 action:** Do not weaken the `ConfigureRequest.args` contract. Handle `ResourceReference` in `removeSecrets` (or downgrade/skip it for deprecated `variables`). See [wire-values.md](./wire-values.md#secrets) and [provider-lifecycle.md](./provider-lifecycle.md#6-configure).
+
+### <a id="kd-08"></a>KD-08: `RejectUnknowns: true` does not inspect computed IDs inside retained `ResourceReference` values
+* **Current behavior:** `pkg/resource/plugin/property_filter.go:200-203` returns a `ResourceReference` immediately when `KeepResources: true` without checking whether `ref.ID.IsComputed()`. As a result, a `ResourceReference` with an unknown ID (`"id": ""` or an unknown sentinel) can pass through non-preview `Create`/`Update`/`Read` response validation even when `RejectUnknowns: true` (introduced when `#25211` / `a5330f7964` and `#25302` migrated to `propertyrpc` + `FilterProperties`).
+* **Target contract & Milestone 2 action:** Component references omit `"id"` (`ref.ID.IsNull() == true`), whereas `ref.ID.IsComputed() == true` exclusively indicates an unresolved custom-resource ID. Update `pkg/resource/plugin/property_filter.go:200-202` to reject retained `ResourceReference` values with `ref.ID.IsComputed()` when `RejectUnknowns: true` (keeping component references valid), and add tests. See [wire-values.md](./wire-values.md#unknown-computed-values).
+
+### <a id="kd-09"></a>KD-09: Engine does not compute missing `Asset`/`Archive` hashes on provider responses or before elision
+* **Current behavior:** `source_eval.go` computes missing hashes on program inputs using `WorkingDirectory: rm.workingDirectory`, but `provider_plugin.go` does not populate missing hashes on provider responses (`Check`/`Create`/`Update`/`Read`) or before applying `ElideAssetContents: true` (`property_filter.go:172-197`). If a provider returns a newly constructed full `Asset`/`Archive` without `"hash"`, the engine persists `Hash: ""` and later elides it into an empty envelope (no hash, no content), breaking diffing and restoration.
+* **Target contract & Milestone 2 action:** Computing canonical `Archive` hashes (raw bytes for existing archive files, with deterministic POSIX tar streaming fallback for non-archive sources like directories and `AssetArchive`s in `archive.go:806-834`) and resolving relative paths belong on the engine, not providers. Update `provider_plugin.go` to compute missing hashes on newly returned full assets/archives before persisting or eliding. See [wire-values.md](./wire-values.md#assets-archives-and-content-elision).
+
+### <a id="kd-10"></a>KD-10: Preview `CreateResponse.id` is forwarded instead of ignored
+* **Current behavior:** During `preview`, `provider_plugin.go:1519` reads `resp.GetId()` and `step.go:518` assigns `s.new.ID = id` (only skipping the empty-ID error check), so a non-empty preview ID leaks into downstream registration responses (`source_eval.go:3445`).
+* **Target contract & Milestone 2 action:** The ideal spec ([custom-resources.md](./custom-resources.md#3-create)) requires the engine to ignore `CreateResponse.id` during preview so placeholder IDs cannot leak downstream. Verify whether any existing providers rely on predicted preview IDs before enforcing in `provider_plugin.go` / `step.go`.
+
+### <a id="kd-11"></a>KD-11: `CheckFailure.property` is not parsed as a `PropertyPath` during diagnostic rendering
+* **Current behavior:** `issueCheckFailures` (`pkg/resource/deploy/step_generator.go:3227-3231`) renders non-empty `CheckFailure.property` values by indexing `inputs[failure.Property]` directly as a top-level map key rather than parsing `PropertyPath`. Nested paths (e.g. `settings.port` or `rules[0].cidr`) therefore fail to look up the offending input value when formatting the diagnostic.
+* **Target contract & Milestone 2 action:** Update `issueCheckFailures` in `step_generator.go` to parse and resolve `PropertyPath` values when rendering diagnostics. See [custom-resources.md](./custom-resources.md#1-check).
+
+### <a id="kd-12"></a>KD-12: Hash-only `Archive` restoration fails on `Read`/`Update` responses
+* **Current behavior:** When a provider echoes an elided (hash-only) `Archive` envelope on `Read` or `Update`, `sdk/go/propertyrpc/unmarshal.go:153-158` calls `archive.Deserialize`, which returns `&Archive{Sig: ArchiveSig, Assets: make(map[string]any), Hash: hash}` (`sdk/go/common/resource/archive/archive.go:313`) — a **non-nil** empty `Assets` map. `restoreElidedAssetContents` (`pkg/resource/plugin/provider_plugin.go:1027-1029,1066-1071`) checks `v.Assets == nil` in `isEmptyArchive`, so hash-only `Archive` values are never restored from prior state/inputs even when `"hash"` matches.
+* **Target contract & Milestone 2 action:** Fix `isEmptyArchive` (or `archive.Deserialize` for hash-only envelopes) and add a `providerspec` `Archive` elision/restoration test. See [wire-values.md](./wire-values.md#assets-archives-and-content-elision) and [custom-resources.md](./custom-resources.md#4-update).
+
+### <a id="kd-13"></a>KD-13: `CheckRequest.old_outputs` sends empty `Struct{}` instead of `nil` on create and replace
+* **Current behavior:** `proto/pulumi/provider.proto:693-695` specifies that `CheckRequest.old_outputs` is populated only for `Check` calls following existing resource state (not create or replace). However, `plugin.CheckRequest.OldOutputs` (`pkg/resource/plugin/provider.go:303`) is a non-nullable `property.Map` and `propertyrpc.Marshal` (`sdk/go/propertyrpc/marshal.go:39-45`) unconditionally emits `&structpb.Struct{}`, so `provider_plugin.go:1280` sends an empty `Struct{}` rather than omitting `old_outputs` (`nil`) on create and replace.
+* **Target contract & Milestone 2 action:** Align with `provider.proto:693-695` and the engine's `nil != empty` protobuf `Struct` convention: omit `old_outputs` (`nil`) on create and replace (unlike `olds`, which remains empty `Struct{}` for legacy provider compatibility). Update `plugin.CheckRequest.OldOutputs` (or pass a presence signal) and `provider_plugin.go:1280`. See [custom-resources.md](./custom-resources.md#1-check).
+
+---
+
+## Proto Documentation Divergences
+
+### <a id="kd-14"></a>KD-14: `Handshake` vs. `ConfigureResponse` capability requirements in `provider.proto`
+* **Current behavior:** `proto/pulumi/provider.proto:131-135,513-536` states unconditionally that `Handshake`-implementing providers *must* support and always return `true` for `acceptSecrets` and `acceptResources`, and that `ConfigureResponse` capability flags *must* match `ProviderHandshakeResponse` (with `supportsPreview: true`). In practice, `provider_plugin.go:333-342` accepts `false` values in `Handshake`, and once `Handshake` succeeds, `provider_plugin.go:1189-1200` ignores `ConfigureResponse` capability flags completely.
+* **Target contract & Milestone 2 action:** `Handshake` is authoritative on modern engines, and `ConfigureResponse` capability flags follow the spec's conditional-`MUST` legacy compatibility policy ([provider-lifecycle.md](./provider-lifecycle.md#2-handshake-and-capability-negotiation), [legacy-compatibility.md](./legacy-compatibility.md#1-pre-handshake-capability-negotiation)): required only for providers targeting pre-`Handshake` engines. Update `proto/pulumi/provider.proto` doc comments to match.
+
+### <a id="kd-15"></a>KD-15: `DiffResponse` invariant wording in `provider.proto`
+* **Current behavior:** `proto/pulumi/provider.proto:915-920` states the four `DiffResponse` invariants unconditionally rather than scoped to `hasDetailedDiff: true`, references a nonexistent `diff` field instead of `diffs`, and omits `PropertyPath` syntax validation in invariant 4 (`provider.proto:937-948` clarifies the intended `hasDetailedDiff` scoping). Meanwhile, `provider_plugin.go` intentionally remains tolerant for v1 compatibility (noting `#17610` for opt-in validation and `pulumi-terraform-bridge#3742` / engine `#26087` for output-only diff filtering).
+* **Target contract & Milestone 2 action:** Keep the four invariants as Provider `MUST`s enforced by Milestone 3 conformance tests (preserving the tolerant v1 engine decoder in [custom-resources.md](./custom-resources.md#2-diff)), and tighten `proto/pulumi/provider.proto:915-920` wording.
+
+### <a id="kd-16"></a>KD-16: Literal proto comment conflict on `Create` atomicity vs. `ErrorResourceInitFailed`
+* **Current behavior:** `proto/pulumi/provider.proto:171-174` states that if `Create` fails it may return `ErrorResourceInitFailed`, and in the very next sentence says that if `Create` returns an error, the resource must *not* have been created ("transactional or atomic").
+* **Target contract & Milestone 2 action:** Update `proto/pulumi/provider.proto:171-174` to match the two-case contract in [custom-resources.md](./custom-resources.md#3-create) (normal error = atomic / nothing created; `ErrorResourceInitFailed` with non-empty `id` = partial state persisted for recovery).
