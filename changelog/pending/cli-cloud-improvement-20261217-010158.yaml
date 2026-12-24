@@ -1,0 +1,4 @@
+component: cli/cloud
+kind: improvement
+body: Suggest similar operation IDs when `pulumi api` receives an unknown operation ID
+time: 2026-12-17T01:01:58.086574+01:00

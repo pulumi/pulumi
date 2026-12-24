@@ -15,15 +15,18 @@
 package cloud
 
 import (
+	"cmp"
 	"net/http"
 	"net/url"
 	"path"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gorilla/mux"
 	"github.com/pgavlin/fx/v2"
 
+	"github.com/pulumi/pulumi/pkg/v3/util/editdistance"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 )
 
@@ -65,21 +68,81 @@ type MatchResult struct {
 	Bindings map[string]Binding // keyed by spec param name (e.g. "orgName")
 }
 
+// similarOperationIDs returns up to limit operation IDs closest to id,
+// ordered by edit distance and then alphabetically.
+func similarOperationIDs(ops []*Operation, id string, limit int) []string {
+	if id == "" || limit <= 0 {
+		return nil
+	}
+
+	type candidate struct {
+		id       string
+		distance int
+	}
+	query := strings.ToLower(id)
+	queryLen := utf8.RuneCountInString(query)
+	seen := make(map[string]struct{}, len(ops))
+	var candidates []candidate
+	for _, op := range ops {
+		if op.OperationID == "" {
+			continue
+		}
+		lowerID := strings.ToLower(op.OperationID)
+		if _, ok := seen[lowerID]; ok {
+			continue
+		}
+		seen[lowerID] = struct{}{}
+
+		maxLen := max(queryLen, utf8.RuneCountInString(lowerID))
+		var threshold int
+		switch {
+		case maxLen <= 2:
+			continue
+		case maxLen < 6:
+			threshold = 1
+		default:
+			threshold = max(3, maxLen*2/5)
+		}
+		if distance := editdistance.OSA(query, lowerID); distance <= threshold {
+			candidates = append(candidates, candidate{id: op.OperationID, distance: distance})
+		}
+	}
+
+	slices.SortFunc(candidates, func(a, b candidate) int {
+		return cmp.Or(
+			cmp.Compare(a.distance, b.distance),
+			strings.Compare(a.id, b.id),
+		)
+	})
+	if len(candidates) > limit {
+		candidates = candidates[:limit]
+	}
+	ids := make([]string, 0, len(candidates))
+	for _, c := range candidates {
+		ids = append(ids, c.id)
+	}
+	return ids
+}
+
 // MatchByOperationID finds the Operation in idx whose OperationID matches id
 // case-insensitively. Returns a structured APIError on no match or on an
-// ambiguous match.
+// ambiguous match. No-match errors suggest similar operation IDs when any are close.
 func MatchByOperationID(idx *Index, id string) (*MatchResult, error) {
 	matches := slices.Collect(fx.Filter(
 		slices.Values(idx.Operations),
 		func(op *Operation) bool { return strings.EqualFold(op.OperationID, id) },
 	))
 	if len(matches) == 0 {
+		suggestions := []string{
+			"run 'pulumi api list' to see available endpoints",
+			"operation IDs are case-insensitive but must match exactly otherwise",
+		}
+		if similar := similarOperationIDs(idx.Operations, id, 3); len(similar) > 0 {
+			suggestions = append([]string{"did you mean: " + strings.Join(similar, ", ")}, suggestions...)
+		}
 		return nil, NewAPIError(cmdutil.ExitCodeError, ErrNoMatch,
 			"no operation with ID "+id).
-			WithSuggestions(
-				"run 'pulumi api list' to see available endpoints",
-				"operation IDs are case-insensitive but must match exactly otherwise",
-			)
+			WithSuggestions(suggestions...)
 	}
 	if len(matches) > 1 {
 		paths := make([]string, 0, len(matches))
