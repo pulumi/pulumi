@@ -18,6 +18,7 @@ package executable
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -32,4 +33,22 @@ func TestIsExecutableOnWindows(t *testing.T) {
 	isExec, err := IsExecutable(exe)
 	require.NoError(t, err)
 	require.True(t, isExec)
+}
+
+func TestIsExecutableNotPEOnWindows(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "main.a")
+	require.NoError(t, os.WriteFile(path, []byte("!<arch>\n"), 0o600))
+
+	isExec, err := IsExecutable(path)
+	require.NoError(t, err)
+	require.False(t, isExec)
+}
+
+func TestIsExecutableMissingOnWindows(t *testing.T) {
+	t.Parallel()
+
+	_, err := IsExecutable(filepath.Join(t.TempDir(), "missing.exe"))
+	require.ErrorIs(t, err, os.ErrNotExist)
 }
