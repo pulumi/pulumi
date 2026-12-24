@@ -1,0 +1,4 @@
+component: auto/python
+kind: fix
+body: Fix `import_stack` leaving its temporary state file on disk when the import fails
+time: 2026-12-24T14:29:02.084431+01:00
