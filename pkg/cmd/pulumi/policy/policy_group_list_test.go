@@ -93,3 +93,14 @@ func TestWritePolicyGroupListAgentHint(t *testing.T) {
 	assert.NotContains(t, agent.String(), "--stacks")
 	assert.NotContains(t, agent.String(), "--group")
 }
+
+func TestPolicyGroupList_TableEscapesControlCharacters(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	require.NoError(t, formatPolicyGroupsConsole(&buf, []apitype.PolicyGroupSummary{
+		{Name: evil, Mode: apitype.PolicyGroupMode(evil)},
+	}))
+	assertNoControlCharacters(t, buf.String())
+	assert.NotContains(t, buf.String(), "\nFAKE")
+}

@@ -164,7 +164,7 @@ func formatPolicyGroupsConsole(w io.Writer, policyGroups []apitype.PolicyGroupSu
 
 	for _, group := range policyGroups {
 		// Name column
-		name := group.Name
+		name := ui.SanitizeLine(group.Name)
 
 		// Default column
 		var defaultGroup string
@@ -182,7 +182,7 @@ func formatPolicyGroupsConsole(w io.Writer, policyGroups []apitype.PolicyGroupSu
 
 		columns := []string{
 			name, defaultGroup, numPolicyPacks, numStacks,
-			strconv.Itoa(group.NumAccounts), string(group.Mode),
+			strconv.Itoa(group.NumAccounts), ui.SanitizeLine(string(group.Mode)),
 		}
 		rows = append(rows, cmdutil.TableRow{Columns: columns})
 	}
