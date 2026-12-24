@@ -21,44 +21,66 @@ package about
 import (
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
+	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	declared "github.com/pulumi/pulumi/sdk/v3/go/common/util/env"
 )
 
+// envVarAbout is the JSON representation of a declared environment variable.
+type envVarAbout struct {
+	Name        string `json:"name"`
+	Alternative string `json:"alternative,omitempty"`
+	Description string `json:"description"`
+	Value       string `json:"value"`
+}
+
+type aboutEnvRenderFunc func(w io.Writer, vars []declared.Var) error
+
 func newAboutEnvCmd() *cobra.Command {
+	output := outputflag.OutputFlag[aboutEnvRenderFunc]{
+		RenderForTerminal: func(w io.Writer, vars []declared.Var) error {
+			table := cmdutil.Table{
+				Headers: []string{"Variable", "Description", "Value"},
+			}
+			for _, v := range vars {
+				table.Rows = append(table.Rows, cmdutil.TableRow{
+					Columns: []string{v.Name(), v.Description, v.Value.String()},
+				})
+			}
+			ui.FprintTable(w, table, nil)
+			return nil
+		},
+		RenderJSON: func(w io.Writer, vars []declared.Var) error {
+			out := make([]envVarAbout, 0, len(vars))
+			for _, v := range vars {
+				out = append(out, envVarAbout{
+					Name:        v.Name(),
+					Alternative: v.Alternative(),
+					Description: v.Description,
+					Value:       v.Value.String(),
+				})
+			}
+			return ui.FprintJSON(w, out)
+		},
+	}
+
 	cmd := &cobra.Command{
 		Use:   "env",
 		Short: "An overview of the environmental variables used by pulumi",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			table := cmdutil.Table{
-				Headers: []string{"Variable", "Description", "Value"},
+			vars := listedVariables()
+			foundError := reportInvalidEnvVars(cmdutil.Diag(), vars)
+			if err := output.Get()(cmd.OutOrStdout(), vars); err != nil {
+				return err
 			}
-			var foundError bool
-			// The same flag is declared on many commands, so each PULUMI_OPTION_*
-			// name is registered once per command. Keep the first declaration.
-			seenOption := map[string]struct{}{}
-			optionPrefix := declared.Prefix + "OPTION_"
-			for _, v := range declared.Variables() {
-				name := v.Name()
-				if strings.HasPrefix(name, optionPrefix) {
-					if _, ok := seenOption[name]; ok {
-						continue
-					}
-					seenOption[name] = struct{}{}
-				}
-				foundError = foundError || emitEnvVarDiag(v)
-				table.Rows = append(table.Rows, cmdutil.TableRow{
-					Columns: []string{name, v.Description, v.Value.String()},
-				})
-			}
-			ui.FprintTable(cmd.OutOrStdout(), table, nil)
 			if foundError {
 				return errors.New("invalid environmental variables found")
 			}
@@ -68,18 +90,54 @@ func newAboutEnvCmd() *cobra.Command {
 
 	constrictor.AttachArguments(cmd, constrictor.NoArgs)
 
+	// The parent `about` command declares a persistent --output/--json flag for its own summary.
+	// Declaring local flags with the same names here shadows them, so `env` renders its own output.
+	outputflag.VarWithJSONAlias(cmd, cmd.Flags(), &output)
+
 	return cmd
 }
 
-func emitEnvVarDiag(val declared.Var) bool {
+// listedVariables returns the declared variables to list. The same flag is declared on many
+// commands, so each PULUMI_OPTION_* name is registered once per command. Keep the first
+// declaration.
+func listedVariables() []declared.Var {
+	seenOption := map[string]struct{}{}
+	optionPrefix := declared.Prefix + "OPTION_"
+	var vars []declared.Var
+	for _, v := range declared.Variables() {
+		name := v.Name()
+		if strings.HasPrefix(name, optionPrefix) {
+			if _, ok := seenOption[name]; ok {
+				continue
+			}
+			seenOption[name] = struct{}{}
+		}
+		vars = append(vars, v)
+	}
+	return vars
+}
+
+// reportInvalidEnvVars emits a diagnostic for every variable with an invalid value,
+// and reports whether any of them was an error.
+func reportInvalidEnvVars(sink diag.Sink, vars []declared.Var) bool {
+	var foundError bool
+	for _, v := range vars {
+		if emitEnvVarDiag(sink, v) {
+			foundError = true
+		}
+	}
+	return foundError
+}
+
+func emitEnvVarDiag(sink diag.Sink, val declared.Var) bool {
 	err := val.Value.Validate()
 	if err.Error != nil {
-		cmdutil.Diag().Errorf(&diag.Diag{
+		sink.Errorf(&diag.Diag{
 			Message: fmt.Sprintf("%s: %v", val.Name(), err.Error),
 		})
 	}
 	if err.Warning != nil {
-		cmdutil.Diag().Warningf(&diag.Diag{
+		sink.Warningf(&diag.Diag{
 			Message: fmt.Sprintf("%s: %v", val.Name(), err.Warning),
 		})
 	}
