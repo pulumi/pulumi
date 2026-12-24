@@ -47,10 +47,6 @@ func TestIgnoreSimple(t *testing.T) {
 func TestIgnoreNegate(t *testing.T) {
 	t.Parallel()
 
-	if runtime.GOOS == "windows" {
-		t.Skip("Skipped on Windows: TODO[pulumi/pulumi#8648] handle Windows paths in test logic")
-	}
-
 	doArchiveTest(t, ".",
 		fileContents{name: ".gitignore", contents: []byte("/*\n!/foo\n/foo/*\n!/foo/bar"), shouldRetain: false},
 		fileContents{name: "excluded.txt", shouldRetain: false},
