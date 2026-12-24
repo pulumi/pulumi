@@ -210,7 +210,7 @@ jobs:
         env:
           CACHE_KEY: "${{ fromJson(inputs.version-set).go }}-${{ runner.os }}-${{ runner.arch }}"
         run: echo "$CACHE_KEY" > .gocache.tmp
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         id: setup-go
         env:
           SEGMENT_DOWNLOAD_TIMEOUT_MINS: 2
@@ -240,29 +240,29 @@ jobs:
         run: |
           go install github.com/go-delve/delve/cmd/dlv@latest
       - name: Set up uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           enable-cache: true
           cache-dependency-glob: sdk/python/uv.lock
       - name: Set up Python ${{ fromJson(inputs.version-set).python }}
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ fromJson(inputs.version-set).python }}
       - name: Set up DotNet ${{ fromJson(inputs.version-set).dotnet }}
         uses: ./.github/actions/retry
         with:
-          action: actions/setup-dotnet@v5
+          action: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
           with: |
             dotnet-version: ${{ fromJson(inputs.version-set).dotnet }}
             dotnet-quality: ga
       - name: Set up Node ${{ fromJson(inputs.version-set).nodejs }}
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ fromJson(inputs.version-set).nodejs }}
           cache: npm
           cache-dependency-path: sdk/nodejs/package-lock.json
       - name: Set up JDK 11
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           java-version: '11'
           distribution: 'temurin'
@@ -281,7 +281,7 @@ jobs:
       - name: Install bun
         uses: ./.github/actions/retry
         with:
-          action: oven-sh/setup-bun@v2
+          action: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
           with: |
             bun-version: 1.4.3
       - name: Install Python deps
@@ -299,7 +299,7 @@ jobs:
       - name: Install gotestsum
         uses: ./.github/actions/retry
         with:
-          action: jaxxstorm/action-install-gh-release@v3.0.0
+          action: jaxxstorm/action-install-gh-release@25e24d2d23ae098373794ef1d6faecb48ee52da8 # v3.0.0
           with: |
             repo: gotestyourself/gotestsum
             tag: v1.13.0
@@ -309,7 +309,7 @@ jobs:
       - name: Install goteststats
         uses: ./.github/actions/retry
         with:
-          action: jaxxstorm/action-install-gh-release@v3.0.0
+          action: jaxxstorm/action-install-gh-release@25e24d2d23ae098373794ef1d6faecb48ee52da8 # v3.0.0
           with: |
             repo: pulumi/goteststats
             tag: v0.0.7
@@ -345,7 +345,7 @@ jobs:
         if: ${{ inputs.is-integration-test }}
         uses: ./.github/actions/retry
         with:
-          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
           with: |
             name: artifacts-cli-${{ steps.goenv.outputs.cli-target }}-integration
             path: artifacts/cli
@@ -353,7 +353,7 @@ jobs:
         if: ${{ inputs.is-performance-test }}
         uses: ./.github/actions/retry
         with:
-          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
           with: |
             name: artifacts-cli-${{ steps.goenv.outputs.cli-target }}-perf
             path: artifacts/cli
@@ -469,7 +469,7 @@ jobs:
         if: ${{ inputs.enable-coverage }}
         continue-on-error: true
         with:
-          action: actions/upload-artifact@v7
+          action: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
           with: |
             name: coverage-${{ env.TEST_HASH_ID }}
             overwrite: true
@@ -513,7 +513,7 @@ jobs:
         if: ${{ always() }}
         uses: ./.github/actions/retry
         with:
-          action: actions/upload-artifact@v7
+          action: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
           with: |
             name: gotestsum-test-results-${{ env.TEST_HASH_ID }}
             overwrite: true
