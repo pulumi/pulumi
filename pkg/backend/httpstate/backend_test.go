@@ -2461,3 +2461,94 @@ func TestOffersNeoLink(t *testing.T) {
 		})
 	}
 }
+
+// newRefreshGrantServer returns a fake Pulumi Cloud whose refresh grant returns token, and a function that
+// returns the refresh tokens it was called with.
+func newRefreshGrantServer(t *testing.T, token apitype.TokenExchangeGrantResponse) (*httptest.Server, func() []string) {
+	var mu sync.Mutex
+	var refreshTokens []string
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		require.Equal(t, "/api/oauth/token", req.URL.Path)
+		require.NoError(t, req.ParseForm())
+		require.Equal(t, "refresh_token", req.PostForm.Get("grant_type"))
+		mu.Lock()
+		refreshTokens = append(refreshTokens, req.PostForm.Get("refresh_token"))
+		mu.Unlock()
+		require.NoError(t, json.NewEncoder(rw).Encode(token))
+	}))
+	t.Cleanup(server.Close)
+	return server, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), refreshTokens...)
+	}
+}
+
+//nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
+func TestRefreshAccountPersistsRefreshedToken(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+	server, refreshTokens := newRefreshGrantServer(t,
+		apitype.TokenExchangeGrantResponse{AccessToken: "fresh", ExpiresIn: 3600})
+	require.NoError(t, workspace.StoreAccount(server.URL,
+		workspace.Account{AccessToken: "stale", RefreshToken: "refresh", Username: "alice"}, true))
+	account, err := workspace.GetAccount(server.URL)
+	require.NoError(t, err)
+
+	account, err = RefreshAccount(t.Context(), server.URL, account)
+	require.NoError(t, err)
+	assert.Equal(t, "fresh", account.AccessToken)
+	assert.Equal(t, "refresh", account.RefreshToken)
+	require.NotNil(t, account.TokenInformation)
+	require.NotNil(t, account.TokenInformation.ExpiresAt)
+	assert.WithinDuration(t, time.Now().Add(time.Hour), *account.TokenInformation.ExpiresAt, time.Minute)
+	assert.Equal(t, []string{"refresh"}, refreshTokens())
+
+	persisted, err := workspace.GetAccount(server.URL)
+	require.NoError(t, err)
+	assert.Equal(t, "fresh", persisted.AccessToken)
+	assert.Equal(t, "alice", persisted.Username)
+}
+
+func TestRefreshAccountInMemoryAccount(t *testing.T) {
+	t.Parallel()
+
+	server, _ := newRefreshGrantServer(t, apitype.TokenExchangeGrantResponse{AccessToken: "fresh", ExpiresIn: 3600})
+	account, err := RefreshAccount(t.Context(), server.URL, workspace.Account{AccessToken: "stale", RefreshToken: "rt"})
+	require.NoError(t, err)
+	assert.Equal(t, "fresh", account.AccessToken, "an account without a credentials file is refreshed in memory")
+}
+
+//nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
+func TestRefreshAccountRefreshesValidToken(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+	server, refreshTokens := newRefreshGrantServer(t, apitype.TokenExchangeGrantResponse{AccessToken: "fresh"})
+	later := time.Now().Add(time.Hour)
+	account := workspace.Account{
+		AccessToken: "valid", RefreshToken: "refresh", TokenInformation: &workspace.TokenInformation{ExpiresAt: &later},
+	}
+
+	refreshed, err := RefreshAccount(t.Context(), server.URL, account)
+	require.NoError(t, err)
+	assert.Equal(t, "fresh", refreshed.AccessToken)
+	assert.Equal(t, []string{"refresh"}, refreshTokens())
+
+	plain, err := RefreshAccount(t.Context(), server.URL, workspace.Account{AccessToken: "pul-personal"})
+	require.NoError(t, err)
+	assert.Equal(t, "pul-personal", plain.AccessToken)
+	assert.Equal(t, []string{"refresh"}, refreshTokens(), "an account without a refresh token is not refreshed")
+}
+
+func TestRefreshAccountRefreshFailure(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		rw.WriteHeader(http.StatusBadRequest)
+		_, err := rw.Write([]byte(`{"error":"invalid_grant"}`))
+		require.NoError(t, err)
+	}))
+	t.Cleanup(server.Close)
+
+	account, err := RefreshAccount(t.Context(), server.URL, workspace.Account{AccessToken: "stale", RefreshToken: "rt"})
+	require.ErrorContains(t, err, "invalid_grant")
+	assert.Equal(t, "stale", account.AccessToken)
+}
