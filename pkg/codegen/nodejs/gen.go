@@ -55,6 +55,9 @@ const (
 	MinimumValidParameterizationSDKVersion string = "^3.269.0"
 	MinimumTypescriptVersion               string = "^4.7.0"
 	MinimumNodeTypesVersion                string = "^20"
+	// LocalSDKTypescriptVersion is the typescript range of local SDKs. Local SDKs install into the user's workspace, so
+	// this accepts every version @pulumi/pulumi supports from the minimum up, to reuse the workspace's typescript.
+	LocalSDKTypescriptVersion string = ">=4.7.0 <7"
 )
 
 type typeDetails struct {
@@ -2597,7 +2600,11 @@ func genNPMPackageMetadata(
 
 	typescriptVersion := info.TypeScriptVersion
 	if typescriptVersion == "" {
-		typescriptVersion = MinimumTypescriptVersion
+		if localSDK {
+			typescriptVersion = LocalSDKTypescriptVersion
+		} else {
+			typescriptVersion = MinimumTypescriptVersion
+		}
 	}
 
 	dependencies := map[string]string{}
@@ -2768,9 +2775,13 @@ func genNPMPackageMetadata(
 	}
 
 	// Now write out the serialized form.
-	npmjson, err := json.MarshalIndent(npminfo, "", "    ")
+	var npmjson bytes.Buffer
+	encoder := json.NewEncoder(&npmjson)
+	encoder.SetEscapeHTML(false) // Keep version ranges such as ">=4.7.0 <7" readable.
+	encoder.SetIndent("", "    ")
+	err := encoder.Encode(npminfo)
 	contract.AssertNoErrorf(err, "error serializing package.json")
-	return string(npmjson) + "\n", nil
+	return npmjson.String(), nil
 }
 
 // genPostInstallScript generates the postinstall script for local SDKs. The
