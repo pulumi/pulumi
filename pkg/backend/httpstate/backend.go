@@ -53,7 +53,6 @@ import (
 	pkgLogging "github.com/pulumi/pulumi/pkg/v3/logging"
 	"github.com/pulumi/pulumi/pkg/v3/registry"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
-	"github.com/pulumi/pulumi/pkg/v3/resource/stack/snapshot"
 	"github.com/pulumi/pulumi/pkg/v3/secrets"
 	"github.com/pulumi/pulumi/pkg/v3/util/nosleep"
 	"github.com/pulumi/pulumi/pkg/v3/util/terminalstatus"
@@ -2235,18 +2234,8 @@ func (b *cloudBackend) runEngineAction(
 	}()
 
 	// We only need a snapshot manager if we're doing an update.
-	var combinedManager *engine.CombinedManager
+	var engineSnapshotManager engine.SnapshotManager
 	var snapshotManager *backend.SnapshotManager
-	var snapshotJournaler *backend.SnapshotJournaler
-	var validationErrs []error
-	journalPersister := &backend.ValidatingPersister{
-		ErrorFunc: func(err error) {
-			if err != nil {
-				validationErrs = append(validationErrs,
-					fmt.Errorf("journal snapshot validation error: %w", err))
-			}
-		},
-	}
 	journalingDisabled := env.DisableJournaling.Value()
 	if kind != apitype.PreviewUpdate && !dryRun {
 		if cloudPersistenceUsesJournal(journalVersion, journalingDisabled) {
@@ -2261,81 +2250,36 @@ func (b *cloudBackend) runEngineAction(
 			// persistence happens via the journaler; the sidecar only tracks state in memory.
 			snapshotManager = backend.NewSnapshotManager(
 				backend.DiscardPersister{}, op.SecretsManager, u.Target.Snapshot, nil)
-			combinedManager = &engine.CombinedManager{
+			engineSnapshotManager = &engine.CombinedManager{
 				Managers:          []engine.SnapshotManager{journalManager, snapshotManager},
 				CollectErrorsOnly: []bool{false, true},
 			}
 		} else {
 			persister := b.newSnapshotPersister(ctx, update, tokenSource)
-			snapshotJournaler, err = backend.NewSnapshotJournaler(
-				ctx, journalPersister, op.SecretsManager, op.SecretsProvider, u.Target.Snapshot)
-			if err != nil {
-				return nil, nil, nil, err
-			}
-			// The shadow journal is local-only (it validates snapshots against the legacy snapshot manager),
-			// so it always supports the latest journal version.
-			journalManager, err := engine.NewJournalSnapshotManagerWithVersion(
-				snapshotJournaler, u.Target.Snapshot, op.SecretsManager, apitype.LatestJournalVersion)
-			if err != nil {
-				return nil, nil, nil, err
-			}
 			snapshotManager = backend.NewSnapshotManager(persister, op.SecretsManager, u.Target.Snapshot, engineEvents)
-			combinedManager = &engine.CombinedManager{
-				Managers:          []engine.SnapshotManager{snapshotManager, journalManager},
-				CollectErrorsOnly: []bool{false, true},
-			}
+			engineSnapshotManager = snapshotManager
 		}
 	} else {
 		// For preview and dry-run (preview-only) operations we still want the engine to build an
 		// in-memory snapshot so callers (e.g. `pulumi import --preview-only`) can consume it. Wire
 		// up a plain SnapshotManager with a discarding persister: resources are mutated in memory
-		// as the engine executes steps, but nothing is persisted to the service or the shadow
-		// journal.
+		// as the engine executes steps, but nothing is persisted to the service.
 		snapshotManager = backend.NewSnapshotManager(
 			backend.DiscardPersister{}, op.SecretsManager, u.Target.Snapshot, engineEvents)
-		combinedManager = &engine.CombinedManager{
-			Managers: []engine.SnapshotManager{snapshotManager},
-		}
+		engineSnapshotManager = snapshotManager
 	}
 
 	// Depending on the action, kick off the relevant engine activity.  Note that we don't immediately check and
 	// return error conditions, because we will do so below after waiting for the display channels to close.
 	cancellationScope := op.Scopes.NewScope(ctx, engineEvents, dryRun)
-	snapshotManagerClosed := false
 	engineCtx := &engine.Context{
-		Cancel:        cancellationScope.Context(),
-		Events:        engineEvents,
-		BackendClient: httpstateBackendClient{backend: backend.NewBackendClient(b, op.SecretsProvider)},
+		Cancel:          cancellationScope.Context(),
+		Events:          engineEvents,
+		SnapshotManager: engineSnapshotManager,
+		BackendClient:   httpstateBackendClient{backend: backend.NewBackendClient(b, op.SecretsProvider)},
 		SnapshotManagerCapabilities: engine.SnapshotManagerCapabilities{
 			StateMigrations: cloudPersistenceSupportsStateMigrations(journalVersion, journalingDisabled),
 		},
-		FinalizeUpdateFunc: func() {
-			if snapshotManager == nil || snapshotJournaler == nil {
-				return
-			}
-			err := errors.Join(validationErrs...)
-			err = errors.Join(err, combinedManager.Close())
-			err = errors.Join(err, errors.Join(combinedManager.Errors()...))
-			snapshotManagerClosed = true
-			deployment, snapErr := snapshotManager.Deployment()
-			if snapErr != nil {
-				err = errors.Join(err, fmt.Errorf("retrieving deployment for final snapshot: %w", snapErr))
-			}
-			err = errors.Join(err, snapshot.AssertEqual(deployment.Deployment, journalPersister.Snap))
-			if snapshotJournaler != nil {
-				for _, e := range snapshotJournaler.Errors() {
-					err = errors.Join(err, e)
-				}
-			}
-			if err != nil {
-				engineEvents <- engine.NewEvent(engine.ErrorEventPayload{
-					Error: fmt.Sprintf("snapshot mismatch: %s", err),
-				})
-			}
-		},
-	}
-	if combinedManager != nil {
-		engineCtx.SnapshotManager = combinedManager
 	}
 	if parentSpan := opentracing.SpanFromContext(ctx); parentSpan != nil {
 		engineCtx.ParentSpan = parentSpan.Context()
@@ -2386,21 +2330,15 @@ func (b *cloudBackend) runEngineAction(
 	close(engineEvents)
 	// Capture the final in-memory snapshot before closing the manager; Snap() is safe to call now
 	// that the engine has returned.
-	var snap *deploy.Snapshot
-	if snapshotManager != nil {
-		snap = snapshotManager.Snap()
-	}
-	if combinedManager != nil && !snapshotManagerClosed {
-		err = combinedManager.Close()
-		// If the snapshot manager failed to close, we should return that error.
-		// Even though all the parts of the operation have potentially succeeded, a
-		// snapshotting failure is likely to rear its head on the next
-		// operation/invocation (e.g. an invalid snapshot that fails integrity
-		// checks, or a failure to write that means the snapshot is incomplete).
-		// Reporting now should make debugging and reporting easier.
-		if err != nil {
-			return plan, changes, snap, fmt.Errorf("writing snapshot: %w", err)
-		}
+	snap := snapshotManager.Snap()
+	// If the snapshot manager failed to close, we should return that error.
+	// Even though all the parts of the operation have potentially succeeded, a
+	// snapshotting failure is likely to rear its head on the next
+	// operation/invocation (e.g. an invalid snapshot that fails integrity
+	// checks, or a failure to write that means the snapshot is incomplete).
+	// Reporting now should make debugging and reporting easier.
+	if err = engineSnapshotManager.Close(); err != nil {
+		return plan, changes, snap, fmt.Errorf("writing snapshot: %w", err)
 	}
 
 	// Make sure that the goroutine writing to displayEvents and callerEventsOpt
