@@ -692,6 +692,49 @@ func accountLockedOAuthError(body []byte) error {
 	return backenderr.AccountLockedError{Message: oauthErr.ErrorDescription}
 }
 
+// RedeemAuthorizationCode exchanges an authorization code from the browser login flow, together with the PKCE
+// code verifier, for an access token and a refresh token via
+// /api/oauth/token (grant_type=authorization_code, RFC 6749 §4.1.3, RFC 7636 §4.5). It is never retried, because
+// the service revokes the tokens issued for a code that is presented twice.
+func (pc *Client) RedeemAuthorizationCode(
+	ctx context.Context,
+	code, codeVerifier, clientID string,
+) (*apitype.TokenExchangeGrantResponse, error) {
+	data := url.Values{
+		"grant_type":    {"authorization_code"},
+		"code":          {code},
+		"code_verifier": {codeVerifier},
+		"client_id":     {clientID},
+	}
+	req, err := http.NewRequestWithContext(
+		ctx, "POST", pc.apiURL+"/api/oauth/token", strings.NewReader(data.Encode()))
+	if err != nil {
+		return nil, fmt.Errorf("creating HTTP request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	resp, err := pc.restClient.HTTPClient().Do(req, retryNone)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("authorization_code grant failed: %s: %s", resp.Status, string(body))
+	}
+	var token apitype.TokenExchangeGrantResponse
+	if err := json.Unmarshal(body, &token); err != nil {
+		return nil, err
+	}
+	if token.AccessToken == "" {
+		return nil, errors.New("authorization_code grant returned empty access_token")
+	}
+	return &token, nil
+}
+
 // RefreshAccessToken exchanges a Pulumi-issued refresh token for a fresh access token via
 // /api/oauth/token (grant_type=refresh_token, RFC 6749 §6). Returns the parsed token response;
 // the response's RefreshToken is the value to use on subsequent calls (the server may or may

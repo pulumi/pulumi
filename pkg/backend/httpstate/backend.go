@@ -17,6 +17,8 @@ package httpstate
 import (
 	"context"
 	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -364,8 +366,9 @@ func loginWithBrowser(
 	// Locally, we generate a nonce and spin up a web server listening on a random port on localhost. We then open a
 	// browser to a special endpoint on the Pulumi.com console, passing the generated nonce as well as the port of the
 	// webserver we launched. This endpoint does the OAuth flow and when it completes, redirects to localhost passing
-	// the nonce and the pulumi access token we created as part of the OAuth flow. If the nonces match, we set the
-	// access token that was passed to us and the redirect to a special welcome page on Pulumi.com
+	// the nonce and either the pulumi access token we created as part of the OAuth flow, or an authorization code
+	// that we redeem, together with the PKCE verifier, for an access token and a refresh token. If the nonces match,
+	// we set the access token that was passed to us and the redirect to a special welcome page on Pulumi.com
 
 	loginURL := client.CloudConsoleURL(cloudURL, "cli-login")
 	finalWelcomeURL := client.CloudConsoleURL(cloudURL, "welcome", "cli")
@@ -375,7 +378,7 @@ func loginWithBrowser(
 	}
 
 	// Listen on localhost, have the kernel pick a random port for us
-	c := make(chan string)
+	c := make(chan browserLoginResult, 1)
 	l, err := net.Listen("tcp", "127.0.0.1:")
 	if err != nil {
 		return nil, fmt.Errorf("could not start listener: %w", err)
@@ -392,6 +395,7 @@ func loginWithBrowser(
 	_, err = cryptorand.Read(nonceBytes)
 	contract.AssertNoErrorf(err, "could not get random bytes")
 	nonce := hex.EncodeToString(nonceBytes)
+	verifier := newPKCEVerifier()
 
 	u, err := url.Parse(loginURL)
 	contract.AssertNoErrorf(err, "error parsing login url: %s", loginURL)
@@ -410,6 +414,7 @@ func loginWithBrowser(
 	q.Add("cliSessionPort", port)
 	q.Add("cliSessionNonce", nonce)
 	q.Add("cliSessionDescription", tokenDescription)
+	addCodeFlowParams(q, verifier)
 	// The invoked command path (e.g. "pulumi new"), independent of the "pulumi" literal
 	// above, so the login/signup destination can attribute the visit to the command
 	// that triggered it.
@@ -419,7 +424,8 @@ func loginWithBrowser(
 	u.RawQuery = q.Encode()
 
 	// Start the webserver to listen to handle the response
-	go serveBrowserLoginServer(l, nonce, finalWelcomeURL, c)
+	go serveBrowserLoginServer(l, browserLoginHandler(
+		nonce, finalWelcomeURL, redeemAuthorizationCode(ctx, cloudURL, insecure, verifier), c))
 
 	// Launch the web browser and navigate to the login URL.
 	if openErr := browser.OpenURL(u.String()); openErr != nil {
@@ -431,22 +437,12 @@ func loginWithBrowser(
 
 	fmt.Println("\nWaiting for login to complete...")
 
-	accessToken := <-c
-
-	username, organizations, tokenInfo, err := getAccountDetails(ctx, cloudURL, insecure, accessToken, "", nil)
+	result := <-c
+	if result.err != nil {
+		return nil, fmt.Errorf("completing login: %w", result.err)
+	}
+	account, err := storeTokenResponse(ctx, cloudURL, insecure, current, result.token)
 	if err != nil {
-		return nil, err
-	}
-
-	account := workspace.Account{
-		AccessToken:      accessToken,
-		Username:         username,
-		Organizations:    organizations,
-		LastValidatedAt:  time.Now(),
-		Insecure:         insecure,
-		TokenInformation: tokenInfo,
-	}
-	if err = workspace.StoreAccount(cloudURL, account, current); err != nil {
 		return nil, err
 	}
 
@@ -455,7 +451,7 @@ func loginWithBrowser(
 		welcome(opts)
 	}
 
-	return &account, nil
+	return account, nil
 }
 
 // revokeTimeout bounds best-effort refresh token revocation so it cannot hold up login or logout.
@@ -1330,23 +1326,123 @@ func (b *cloudBackend) CloudConsoleURL(paths ...string) string {
 }
 
 // serveBrowserLoginServer hosts the server that completes the browser based login flow.
-func serveBrowserLoginServer(l net.Listener, expectedNonce string, destinationURL string, c chan<- string) {
-	handler := func(res http.ResponseWriter, req *http.Request) {
-		tok := req.URL.Query().Get("accessToken")
-		nonce := req.URL.Query().Get("nonce")
-
-		if tok == "" || nonce != expectedNonce {
-			res.WriteHeader(400)
-			return
-		}
-
-		http.Redirect(res, req, destinationURL, http.StatusTemporaryRedirect)
-		c <- tok
-	}
-
+func serveBrowserLoginServer(l net.Listener, handler http.HandlerFunc) {
 	mux := &http.ServeMux{}
 	mux.HandleFunc("/", handler)
 	contract.IgnoreError(http.Serve(l, mux)) //nolint:gosec
+}
+
+// cliOAuthClientID is the OAuth client ID the CLI identifies itself with in the browser login flow.
+const cliOAuthClientID = "pulumi-cli"
+
+// newPKCEVerifier returns a PKCE code verifier: 32 random bytes, base64url-encoded without padding (RFC 7636 §4.1).
+func newPKCEVerifier() string {
+	b := make([]byte, 32)
+	_, err := cryptorand.Read(b)
+	contract.AssertNoErrorf(err, "could not get random bytes")
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// pkceS256Challenge returns the S256 code challenge for a code verifier (RFC 7636 §4.2).
+func pkceS256Challenge(verifier string) string {
+	sum := sha256.Sum256([]byte(verifier))
+	return base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+// addCodeFlowParams adds the parameters that ask /cli-login for an authorization code instead of an access token.
+func addCodeFlowParams(q url.Values, verifier string) {
+	q.Add("codeChallenge", pkceS256Challenge(verifier))
+	q.Add("codeChallengeMethod", "S256")
+	q.Add("clientId", cliOAuthClientID)
+}
+
+// browserLoginResult is the outcome of the browser login callback.
+type browserLoginResult struct {
+	// token holds the access token, either passed directly or obtained, together with a refresh token, by
+	// redeeming a code.
+	token *apitype.TokenExchangeGrantResponse
+	// err is set if redeeming the code failed.
+	err error
+}
+
+// redeemFunc exchanges an authorization code from the browser login callback for tokens.
+type redeemFunc func(code string) (*apitype.TokenExchangeGrantResponse, error)
+
+// browserLoginHandler handles the redirect back to the CLI at the end of the browser login flow. The service
+// passes either an authorization code, which is redeemed with redeem, or, in the legacy flow, the access token
+// itself. Only the first callback with a matching nonce is handled, because presenting a code twice makes the
+// service revoke the tokens issued for it. The browser is sent to destinationURL once the tokens are in hand.
+func browserLoginHandler(
+	expectedNonce, destinationURL string, redeem redeemFunc, c chan<- browserLoginResult,
+) http.HandlerFunc {
+	var once sync.Once
+	return func(res http.ResponseWriter, req *http.Request) {
+		query := req.URL.Query()
+		tok, code := query.Get("accessToken"), query.Get("code")
+		if (tok == "" && code == "") || query.Get("nonce") != expectedNonce {
+			res.WriteHeader(http.StatusBadRequest)
+			return
+		}
+
+		handled := false
+		once.Do(func() {
+			handled = true
+			result := browserLoginResult{token: &apitype.TokenExchangeGrantResponse{AccessToken: tok}}
+			if code != "" {
+				result.token, result.err = redeem(code)
+			}
+			if result.err != nil {
+				http.Error(res, "Pulumi login failed. Return to your terminal for details.", http.StatusInternalServerError)
+			} else {
+				http.Redirect(res, req, destinationURL, http.StatusTemporaryRedirect)
+			}
+			c <- result
+		})
+		if !handled {
+			http.Redirect(res, req, destinationURL, http.StatusTemporaryRedirect)
+		}
+	}
+}
+
+// redeemAuthorizationCode exchanges an authorization code and its PKCE verifier for tokens.
+func redeemAuthorizationCode(ctx context.Context, cloudURL string, insecure bool, verifier string) redeemFunc {
+	return func(code string) (*apitype.TokenExchangeGrantResponse, error) {
+		return client.NewClient(cloudURL, "", insecure, cmdutil.Diag()).
+			RedeemAuthorizationCode(ctx, code, verifier, cliOAuthClientID)
+	}
+}
+
+// tokenExpiresAt returns when the access token of a token response expires, or zero if the response does not say.
+func tokenExpiresAt(token *apitype.TokenExchangeGrantResponse) time.Time {
+	if token.ExpiresIn <= 0 {
+		return time.Time{}
+	}
+	return time.Now().Add(time.Duration(token.ExpiresIn) * time.Second)
+}
+
+// storeTokenResponse logs into cloudURL with a token endpoint response: it stores the access token, its expiry and
+// the refresh token, if any.
+func storeTokenResponse(
+	ctx context.Context, cloudURL string, insecure, current bool, token *apitype.TokenExchangeGrantResponse,
+) (*workspace.Account, error) {
+	expiresAt := tokenExpiresAt(token)
+	username, organizations, tokenInfo, err := getAccountDetails(ctx, cloudURL, insecure, token.AccessToken, "", nil)
+	if err != nil {
+		return nil, err
+	}
+
+	account := workspace.Account{
+		Username:         username,
+		Organizations:    organizations,
+		LastValidatedAt:  time.Now(),
+		Insecure:         insecure,
+		TokenInformation: tokenInfo,
+	}
+	account.SetCredentials(token.AccessToken, expiresAt, token.RefreshToken)
+	if err = workspace.StoreAccount(cloudURL, account, current); err != nil {
+		return nil, err
+	}
+	return &account, nil
 }
 
 // CloudConsoleStackPath returns the stack path components for getting to a stack in the cloud console.  This path
