@@ -24156,6 +24156,10 @@ func (a *API) StackHistoryEvents(
 		final = append(final, "--count", fmt.Sprint(o.Count))
 	}
 
+	if o.Diff {
+		final = append(final, "--diff")
+	}
+
 	if o.DisableIntegrityChecking {
 		final = append(final, "--disable-integrity-checking")
 	}
