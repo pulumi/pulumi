@@ -37,7 +37,9 @@ func IsExecutable(path string) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("unable to convert path to UTF16: %s\n", err)
 	}
-	r, _, err := getBinaryTypeW.Call(uintptr(unsafe.Pointer(pathp)))
+	// GetBinaryTypeW writes the binary type to its second argument, so it must be a valid pointer.
+	var binaryType uint32
+	r, _, err := getBinaryTypeW.Call(uintptr(unsafe.Pointer(pathp)), uintptr(unsafe.Pointer(&binaryType)))
 	// On success, err is syscall.Errno(0).
 	if !errors.Is(err, syscall.Errno(0)) {
 		return false, err
