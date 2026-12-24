@@ -121,7 +121,6 @@ func extractFile(r *tar.Reader, header *tar.Header, root *os.Root, dir string, r
 		}
 		defer contract.IgnoreClose(dst)
 
-		// We're not concerned with potential tarbombs, so disable gosec.
 		if _, err = io.Copy(dst, r); err != nil {
 			return fmt.Errorf("untarring file %s: %w", path, err)
 		}
@@ -181,11 +180,24 @@ func ExtractTGZ(r io.Reader, dir string) error {
 	return ExtractTGZWithRemap(r, dir, func(path string) string { return path })
 }
 
+const (
+	// maxExtractBytes bounds the total uncompressed size of an archive, well above the largest provider plugins.
+	maxExtractBytes = 4 << 30
+	// maxExtractEntries bounds the number of entries in an archive.
+	maxExtractEntries = 100_000
+)
+
 // ExtractTGZ uncompresses a .tar.gz/.tgz file into a specific directory.
 //
 // rename is called on each file header and can be used to rename files during
 // unpacking. If rename returns "", the file will be dropped.
+//
+// Extraction fails if the archive expands past 4 GiB or contains more than 100,000 entries.
 func ExtractTGZWithRemap(r io.Reader, dir string, rename func(path string) string) error {
+	return extractTGZ(r, dir, rename, maxExtractBytes, maxExtractEntries)
+}
+
+func extractTGZ(r io.Reader, dir string, rename func(path string) string, maxBytes int64, maxEntries int) error {
 	// Convert to absolute path so that path traversal checks in extractFile are reliable.
 	absDir, err := filepath.Abs(dir)
 	if err != nil {
@@ -208,6 +220,8 @@ func ExtractTGZWithRemap(r io.Reader, dir string, rename func(path string) strin
 	defer contract.IgnoreClose(root)
 
 	tr := tar.NewReader(gzr)
+	var entries int
+	var size int64
 	for {
 		header, err := tr.Next()
 		if err != nil {
@@ -216,6 +230,15 @@ func ExtractTGZWithRemap(r io.Reader, dir string, rename func(path string) strin
 			}
 			return fmt.Errorf("extracting: %w", err)
 		}
+
+		entries++
+		if entries > maxEntries {
+			return fmt.Errorf("archive has more than %d entries", maxEntries)
+		}
+		if header.Size > maxBytes-size {
+			return fmt.Errorf("archive expands to more than %d bytes", maxBytes)
+		}
+		size += header.Size
 
 		if err = extractFile(tr, header, root, absDir, rename); err != nil {
 			return err
