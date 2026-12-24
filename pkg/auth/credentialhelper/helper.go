@@ -124,6 +124,9 @@ func (s *Session) Configuration() (*workspace.CredentialHelper, string, error) {
 	return s.configuration()
 }
 
+// evalSymlinks is replaced in tests.
+var evalSymlinks = filepath.EvalSymlinks
+
 func (s *Session) configuration() (*workspace.CredentialHelper, string, error) {
 	if s.configured {
 		return s.config, s.source, nil
@@ -168,9 +171,13 @@ func (s *Session) configuration() (*workspace.CredentialHelper, string, error) {
 		if err != nil {
 			return nil, "", err
 		}
-		executable, err = filepath.EvalSymlinks(executable)
-		if err != nil {
-			return nil, "", err
+		// Resolving links finds a helper installed beside the real CLI binary. Some
+		// links can't be resolved, such as the NTFS junctions mise uses on Windows,
+		// so fall back to the path the CLI was started from.
+		if resolved, err := evalSymlinks(executable); err == nil {
+			executable = resolved
+		} else {
+			logging.V(7).Infof("Could not resolve CLI path %s, using it as is: %v", executable, err)
 		}
 		beside := filepath.Join(filepath.Dir(executable), name)
 		if _, err := os.Stat(beside); err == nil {
