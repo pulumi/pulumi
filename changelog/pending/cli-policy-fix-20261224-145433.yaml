@@ -1,0 +1,4 @@
+component: cli/policy
+kind: fix
+body: Stop writing stack configuration values to verbose logs when configuring policy packs
+time: 2026-12-24T14:54:33.587397+01:00

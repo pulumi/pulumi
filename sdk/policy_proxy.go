@@ -102,7 +102,8 @@ func (p *PolicyProxy) AwaitConfiguration(ctx context.Context) (*pulumirpc.Analyz
 	logging.V(9).Infof("Awaiting policy pack configuration on port %d", p.port)
 	fmt.Fprintf(p.stdout, "%d\n", p.port)
 	config, err := p.stackConfiguration.Promise().Result(ctx)
-	logging.V(9).Infof("Awaited policy pack configuration %v", config)
+	logging.V(9).Infof("Awaited policy pack configuration for stack %s/%s/%s (dry run: %v)",
+		config.GetOrganization(), config.GetProject(), config.GetStack(), config.GetDryRun())
 	return config, err
 }
 
