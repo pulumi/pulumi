@@ -1,0 +1,4 @@
+component: engine
+kind: fix
+body: Allow saved update plans to skip replacements that resolve to unchanged resources
+time: 2026-12-19T15:14:03.050590796-08:00

@@ -29,6 +29,7 @@ import (
 
 	mapset "github.com/deckarep/golang-set/v2"
 	slicesfx "github.com/pgavlin/fx/v2/slices"
+	"github.com/pulumi/pulumi/pkg/v3/display"
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 	resourceanalyzer "github.com/pulumi/pulumi/pkg/v3/resource/analyzer"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/providers"
@@ -500,10 +501,17 @@ func (sg *stepGenerator) validateSteps(steps []Step) ([]Step, error) {
 					return nil, fmt.Errorf("%v is not allowed by the plan: no more steps were expected for this resource", s.Op())
 				}
 				constraint := resourcePlan.Ops[0]
-				// We remove the Op from the list before doing the constraint check.
-				// This is because we look at Ops at the end to see if any expected operations didn't attempt to happen.
-				// This op has been attempted, it just might fail its constraint.
-				resourcePlan.Ops = resourcePlan.Ops[1:]
+				// Only an ordinary same step can satisfy a complete replacement.
+				// Untargeted and skipped-create steps do not establish that it is unnecessary.
+				same, isSame := s.(*SameStep)
+				if isSame && !same.IsUntargeted() && !same.IsSkippedCreate() &&
+					(slices.Equal(resourcePlan.Ops, []display.StepOp{OpCreateReplacement, OpReplace, OpDeleteReplaced}) ||
+						slices.Equal(resourcePlan.Ops, []display.StepOp{OpDeleteReplaced, OpReplace, OpCreateReplacement})) {
+					resourcePlan.Ops = nil
+				} else {
+					// Consume the attempted operation even if it fails the constraint check.
+					resourcePlan.Ops = resourcePlan.Ops[1:]
+				}
 				if !ConstrainedTo(s.Op(), constraint) {
 					return nil, fmt.Errorf("%v is not allowed by the plan: this resource is constrained to %v", s.Op(), constraint)
 				}

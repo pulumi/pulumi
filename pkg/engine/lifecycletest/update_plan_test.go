@@ -714,6 +714,108 @@ func TestExpectedUnneededDelete(t *testing.T) {
 	require.Len(t, snap.Resources, 0)
 }
 
+func TestPlanWithUnneededReplacement(t *testing.T) {
+	t.Parallel()
+
+	for _, tt := range []struct {
+		name                string
+		deleteBeforeReplace bool
+		changeOutput        bool
+		skipConsumer        bool
+	}{
+		{name: "create-before-delete"},
+		{name: "delete-before-create", deleteBeforeReplace: true},
+		{name: "replacement-still-required", changeOutput: true},
+		{name: "delete-before-create-still-required", deleteBeforeReplace: true, changeOutput: true},
+		{name: "create-before-delete-not-targeted", changeOutput: true, skipConsumer: true},
+		{name: "delete-before-create-not-targeted", deleteBeforeReplace: true, changeOutput: true, skipConsumer: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			generation := "1"
+			loader := deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
+				return &deploytest.Provider{
+					CreateF: func(_ context.Context, req plugin.CreateRequest) (plugin.CreateResponse, error) {
+						outputs := req.Properties
+						id := resource.ID(req.Name + "-" + generation)
+						if req.Name == "producer" {
+							value := property.New("stable")
+							if req.Preview {
+								value = property.New(property.Computed)
+							} else if tt.changeOutput && generation == "2" {
+								value = property.New("changed")
+							}
+							outputs = outputs.Set("value", value)
+						}
+						if req.Preview {
+							id = ""
+						}
+						return plugin.CreateResponse{ID: id, Properties: outputs, Status: resource.StatusOK}, nil
+					},
+				}, nil
+			})
+			programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
+				producer, err := monitor.RegisterResource("pkgA:m:typA", "producer", true, deploytest.ResourceOptions{
+					Inputs:           property.NewMap(map[string]property.Value{"generation": property.New(generation)}),
+					ReplaceOnChanges: []string{"generation"},
+				})
+				if err != nil {
+					return err
+				}
+				_, err = monitor.RegisterResource("pkgA:m:typA", "consumer", true, deploytest.ResourceOptions{
+					Inputs:              property.NewMap(map[string]property.Value{"value": producer.Outputs.Get("value")}),
+					PropertyDeps:        map[resource.PropertyKey][]resource.URN{"value": {producer.URN}},
+					ReplaceOnChanges:    []string{"value"},
+					DeleteBeforeReplace: &tt.deleteBeforeReplace,
+				})
+				return err
+			})
+			p := &lt.TestPlan{
+				Options: lt.TestUpdateOptions{
+					T:                t,
+					HostF:            deploytest.NewPluginHostF(nil, nil, programF, nil, nil, loader),
+					UpdateOptions:    UpdateOptions{GeneratePlan: true, Experimental: true},
+					SkipDisplayTests: true,
+				},
+			}
+			op := lt.TestOp(Update)
+			project := p.GetProject()
+			snap, err := op.Run(project, p.GetTarget(t, nil), p.Options, false, p.BackendClient, nil)
+			require.NoError(t, err)
+
+			generation = "2"
+			plan, err := op.Plan(project, p.GetTarget(t, snap), p.Options, p.BackendClient, nil)
+			require.NoError(t, err)
+			consumerURN := p.NewURN("pkgA:m:typA", "consumer", "")
+			require.Contains(t, plan.ResourcePlans, consumerURN)
+			assert.Contains(t, plan.ResourcePlans[consumerURN].Ops, deploy.OpReplace)
+
+			p.Options.Plan = plan.Clone()
+			if tt.skipConsumer {
+				producerURN := p.NewURN("pkgA:m:typA", "producer", "")
+				p.Options.Targets = deploy.NewUrnTargetsFromUrns([]resource.URN{producerURN})
+			}
+			snap, err = op.Run(project, p.GetTarget(t, snap), p.Options, false, p.BackendClient, nil)
+			if tt.skipConsumer {
+				require.ErrorContains(t, err, "expected resource operations for "+string(consumerURN)+" but none were seen")
+				return
+			}
+			require.NoError(t, err)
+			require.NoError(t, snap.VerifyIntegrity())
+			require.Len(t, snap.Resources, 3)
+			assert.Equal(t, resource.ID("producer-2"), snap.Resources[1].ID)
+
+			wantConsumerID := resource.ID("consumer-1")
+			if tt.changeOutput {
+				wantConsumerID = "consumer-2"
+			}
+			assert.Equal(t, consumerURN, snap.Resources[2].URN)
+			assert.Equal(t, wantConsumerID, snap.Resources[2].ID)
+		})
+	}
+}
+
 func TestResoucesWithSames(t *testing.T) {
 	t.Parallel()
 
