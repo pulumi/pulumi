@@ -1,0 +1,4 @@
+component: cli/env
+kind: improvement
+body: Warn in `pulumi env setup` when a reused role, service principal, or service account keeps write access after read-only access is requested
+time: 2026-12-18T14:30:00-08:00

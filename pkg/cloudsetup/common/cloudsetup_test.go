@@ -15,6 +15,7 @@
 package cloudsetup
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -45,4 +46,47 @@ func TestOIDCClaims(t *testing.T) {
 			assert.Equal(t, c.wantSubjectEnv, subjectEnv)
 		})
 	}
+}
+
+func TestReportExistingWriteAccess(t *testing.T) {
+	t.Parallel()
+
+	t.Run("nothing found leaves the result unchanged", func(t *testing.T) {
+		t.Parallel()
+		var result CloudSetupResult
+		result.ReportExistingWriteAccess("role a", nil, nil)
+		assert.Equal(t, CloudSetupResult{}, result)
+	})
+
+	t.Run("marks each grant and keeps its properties", func(t *testing.T) {
+		t.Parallel()
+		var result CloudSetupResult
+		original := map[string]string{"subscriptionID": "sub-1"}
+		result.ReportExistingWriteAccess("role a", []CloudSetupResource{
+			{Name: "Contributor", Properties: original},
+			{Name: "Owner"},
+		}, nil)
+
+		assert.Equal(t, []CloudSetupResource{
+			{
+				Name: "Contributor", Status: ResourceStatusExisting,
+				Properties: map[string]string{"subscriptionID": "sub-1", ResourcePropertyWriteAccess: "true"},
+			},
+			{
+				Name: "Owner", Status: ResourceStatusExisting,
+				Properties: map[string]string{ResourcePropertyWriteAccess: "true"},
+			},
+		}, result.Resources)
+		assert.Contains(t, result.Message, "role a already existed and still has write access (Contributor, Owner)")
+		assert.Equal(t, map[string]string{"subscriptionID": "sub-1"}, original)
+	})
+
+	t.Run("a failed check adds a message and no resource", func(t *testing.T) {
+		t.Parallel()
+		result := CloudSetupResult{Message: "First."}
+		result.ReportExistingWriteAccess("role a", nil, errors.New("access denied"))
+		assert.Empty(t, result.Resources)
+		assert.Contains(t, result.Message, "First. role a already existed, and checking it")
+		assert.Contains(t, result.Message, "access denied")
+	})
 }
