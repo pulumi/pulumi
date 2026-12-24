@@ -15,6 +15,7 @@
 package auth
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -64,7 +65,7 @@ func NewLogoutCmd(ws pkgWorkspace.Context) *cobra.Command {
 			"`--local` is a shortcut for `file://~`, matching `pulumi login --local`.\n",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			logOutOfEverything := func() error {
-				if err := deleteAllAccounts(false); err != nil {
+				if err := deleteAllAccounts(cmd.Context(), false); err != nil {
 					return err
 				}
 				fmt.Fprintln(cmd.OutOrStdout(),
@@ -93,7 +94,7 @@ func NewLogoutCmd(ws pkgWorkspace.Context) *cobra.Command {
 
 			var err error
 			if all {
-				err = deleteAllAccounts(deleteCredentialsKey)
+				err = deleteAllAccounts(cmd.Context(), deleteCredentialsKey)
 				fmt.Fprintln(cmd.OutOrStdout(), "Logged out of everything")
 			} else {
 				if cloudURL == "" {
@@ -125,7 +126,7 @@ func NewLogoutCmd(ws pkgWorkspace.Context) *cobra.Command {
 					cloudURL = httpstate.ValueOrDefaultURL(ws, cloudURL)
 				}
 
-				err = deleteAccount(cloudURL)
+				err = deleteAccount(cmd.Context(), cloudURL)
 				if workspace.IsUndecryptableCredentials(err) {
 					return logOutOfEverything()
 				}
@@ -157,15 +158,21 @@ func NewLogoutCmd(ws pkgWorkspace.Context) *cobra.Command {
 	return cmd
 }
 
-// deleteAllAccounts removes user credentials and, in agent mode, any shared
-// temporary agent credentials.
-func deleteAllAccounts(deleteCredentialsKey bool) error {
+// deleteAllAccounts revokes the refresh tokens of and then removes user credentials and, in agent mode,
+// any shared temporary agent credentials.
+func deleteAllAccounts(ctx context.Context, deleteCredentialsKey bool) error {
 	deleteUserAccounts := workspace.DeleteAllAccounts
 	if deleteCredentialsKey {
 		deleteUserAccounts = workspace.DeleteAllAccountsAndCredentialsKey
 	}
+	if creds, err := workspace.GetStoredCredentials(); err == nil {
+		revokeRefreshTokens(ctx, creds)
+	}
 	if !workspace.AgentCredentialsFallbackEnabled() {
 		return deleteUserAccounts()
+	}
+	if creds, err := workspace.GetAgentStoredCredentials(); err == nil {
+		revokeRefreshTokens(ctx, creds)
 	}
 	if err := deleteUserAccounts(); err != nil {
 		return workspace.DeleteAgentCredentials()
@@ -173,18 +180,28 @@ func deleteAllAccounts(deleteCredentialsKey bool) error {
 	return workspace.DeleteAgentCredentials()
 }
 
-// deleteAccount removes credentials for a cloud URL, falling back to shared
-// temporary agent credentials when default credentials are unavailable.
-func deleteAccount(cloudURL string) error {
-	if !workspace.AgentCredentialsFallbackEnabled() {
-		return workspace.DeleteAccount(cloudURL)
-	}
+// deleteAccount revokes the refresh token of and then removes credentials for a cloud URL, falling back to
+// shared temporary agent credentials when default credentials are unavailable.
+func deleteAccount(ctx context.Context, cloudURL string) error {
 	creds, err := workspace.GetStoredCredentials()
 	// Tokenless backends, such as DIY backends, still belong to the default credential store.
-	if err == nil && credentialsContainAccount(creds, cloudURL) {
+	if !workspace.AgentCredentialsFallbackEnabled() || (err == nil && credentialsContainAccount(creds, cloudURL)) {
+		if err == nil {
+			httpstate.RevokeRefreshToken(ctx, cloudURL, creds.Accounts[cloudURL])
+		}
 		return workspace.DeleteAccount(cloudURL)
 	}
+	if agentCreds, err := workspace.GetAgentStoredCredentials(); err == nil {
+		httpstate.RevokeRefreshToken(ctx, cloudURL, agentCreds.Accounts[cloudURL])
+	}
 	return workspace.DeleteAgentAccount(cloudURL)
+}
+
+// revokeRefreshTokens revokes the refresh tokens of all accounts in creds.
+func revokeRefreshTokens(ctx context.Context, creds workspace.Credentials) {
+	for cloudURL, account := range creds.Accounts {
+		httpstate.RevokeRefreshToken(ctx, cloudURL, account)
+	}
 }
 
 func credentialsContainAccount(creds workspace.Credentials, cloudURL string) bool {
