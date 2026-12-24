@@ -1,0 +1,4 @@
+component: cli/import
+kind: fix
+body: Create the file written by `pulumi import --generate-resources` with owner-only permissions
+time: 2026-12-24T14:33:43.46221+01:00

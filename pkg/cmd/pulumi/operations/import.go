@@ -293,7 +293,7 @@ func getImportFile(path string) (*os.File, error) {
 		return f, nil
 	}
 
-	return os.Create(path)
+	return os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 }
 
 func writeImportFile(v importFile, f io.Writer) error {
