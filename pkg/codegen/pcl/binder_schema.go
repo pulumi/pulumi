@@ -509,8 +509,10 @@ func (b *binder) schemaTypeToType(src schema.Type) model.Type {
 		// A resource reference is typed the way a bound resource is: its identity and every
 		// property as an output, so a resource converts to a reference to its own type.
 		properties := map[string]model.Type{
-			"id":  model.NewOutputType(model.IDType),
 			"urn": model.NewOutputType(model.StringType),
+		}
+		if !src.Resource.IsComponent {
+			properties["id"] = model.NewOutputType(model.IDType)
 		}
 		objType := model.NewObjectType(properties, src)
 		if b.options.skipResourceTypecheck || b.options.allowMissingProperties {

@@ -673,6 +673,71 @@ func (l *stubSchemaLoader) LoadPackageV2(
 	return l.Package, nil
 }
 
+func TestBindResourceIDAttribute(t *testing.T) {
+	t.Parallel()
+
+	pkgSpec := schema.PackageSpec{
+		Name:    "foo",
+		Version: "1.0.0",
+		Provider: &schema.ResourceSpec{
+			ObjectTypeSpec: schema.ObjectTypeSpec{Type: "object"},
+		},
+		Resources: map[string]schema.ResourceSpec{
+			"foo:index:Custom": {
+				ObjectTypeSpec: schema.ObjectTypeSpec{Type: "object"},
+			},
+			"foo:index:Component": {
+				IsComponent:    true,
+				ObjectTypeSpec: schema.ObjectTypeSpec{Type: "object"},
+			},
+			"foo:index:ComponentWithID": {
+				IsComponent: true,
+				ObjectTypeSpec: schema.ObjectTypeSpec{
+					Type: "object",
+					Properties: map[string]schema.PropertySpec{
+						"id": {TypeSpec: schema.TypeSpec{Type: "string"}},
+					},
+					Required: []string{"id"},
+				},
+			},
+		},
+	}
+	pkg, diags, err := schema.BindSpec(pkgSpec, schema.NewNullLoader(), schema.ValidationOptions{})
+	require.NoError(t, err)
+	require.False(t, diags.HasErrors())
+
+	bind := func(t *testing.T, token string) (*Program, hcl.Diagnostics, error) {
+		src := fmt.Sprintf(`resource r %q {}
+output out {
+	value = r.id
+}`, token)
+		parser := syntax.NewParser()
+		require.NoError(t, parser.ParseFile(strings.NewReader(src), "test.pcl"), "parse failed")
+		return BindProgram(parser.Files, &stubSchemaLoader{Package: pkg})
+	}
+
+	t.Run("custom resource has an implicit id", func(t *testing.T) {
+		t.Parallel()
+		_, diags, err := bind(t, "foo:index:Custom")
+		require.NoError(t, err)
+		require.False(t, diags.HasErrors(), "unexpected diagnostics: %v", diags)
+	})
+
+	t.Run("component that declares an id output has id", func(t *testing.T) {
+		t.Parallel()
+		_, diags, err := bind(t, "foo:index:ComponentWithID")
+		require.NoError(t, err)
+		require.False(t, diags.HasErrors(), "unexpected diagnostics: %v", diags)
+	})
+
+	t.Run("component without an id output has no id", func(t *testing.T) {
+		t.Parallel()
+		_, diags, err := bind(t, "foo:index:Component")
+		require.ErrorContains(t, err, "unknown property 'id' among [urn]")
+		require.True(t, diags.HasErrors(), "expected bind diagnostics")
+	})
+}
+
 func TestResolveUnionOfObjectsNonStringDiscriminator(t *testing.T) {
 	t.Parallel()
 
