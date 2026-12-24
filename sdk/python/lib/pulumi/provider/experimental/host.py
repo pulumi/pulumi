@@ -54,10 +54,10 @@ def component_provider_host(
     # to the plugin's installation directory. This is followed by the engine
     # address and other optional arguments flags, like `--logtostderr`.
     args = sys.argv[1:]
-    # Default the version to "0.0.0" for now, otherwise SDK codegen gets
+    # Default the version to "0.0.1" for now, otherwise SDK codegen gets
     # confused without a version.
     if version is None:
-        version = "0.0.0"
+        version = "0.0.1"
     main(ComponentProvider(components, name, namespace, version), args)
 
 
