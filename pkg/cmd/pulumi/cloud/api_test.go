@@ -232,7 +232,7 @@ func TestNegotiateAccept_DefaultFallsBackToJSON(t *testing.T) {
 	assert.Equal(t, "application/json", got)
 }
 
-// TestNegotiateAccept_JSONWithPlainJSON and the +json variant both pass.
+// TestNegotiateAccept_JSONMatchesSubtypes checks that "json" matches a media type with a +json suffix.
 func TestNegotiateAccept_JSONMatchesSubtypes(t *testing.T) {
 	t.Parallel()
 	op := &Operation{SuccessContentTypes: []string{"application/vnd.pulumi+json"}}
