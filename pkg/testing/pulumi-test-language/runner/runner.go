@@ -94,7 +94,7 @@ type LanguageTestServer interface {
 func NewLanguageTestServer(testdata fs.FS, languageTests map[string]tests.LanguageTest) LanguageTestServer {
 	return &languageTestServer{
 		providersLock:  gsync.Map[string, *sync.Mutex]{},
-		providersCache: make(map[string]bool),
+		providersCache: gsync.Map[string, bool]{},
 		sdkLocks:       gsync.Map[string, *sync.Mutex]{},
 		artifactMap:    gsync.Map[string, string]{},
 		testdata:       testdata,
@@ -193,7 +193,7 @@ func Start(
 		ctx:            ctx,
 		cancel:         make(chan bool),
 		providersLock:  gsync.Map[string, *sync.Mutex]{},
-		providersCache: make(map[string]bool),
+		providersCache: gsync.Map[string, bool]{},
 		sdkLocks:       gsync.Map[string, *sync.Mutex]{},
 		artifactMap:    gsync.Map[string, string]{},
 		cliVersion:     "3.200.0",
@@ -240,7 +240,7 @@ type languageTestServer struct {
 	sdkLocks gsync.Map[string, *sync.Mutex]
 
 	providersLock  gsync.Map[string, *sync.Mutex]
-	providersCache map[string]bool
+	providersCache gsync.Map[string, bool]
 
 	// Bounds concurrent RunLanguageTest executions to the hardware. Test
 	// suites run with more parallel subtests than CI runners have cores; that
@@ -854,7 +854,7 @@ func (eng *languageTestServer) RunLanguageTest(
 			lock.Lock()
 			defer lock.Unlock()
 			targetDirectory := filepath.Join(token.TemporaryDirectory, "providers", pkg)
-			if eng.providersCache[cacheKey] {
+			if _, ok := eng.providersCache.Load(cacheKey); ok {
 				host.providers[key] = func() (plugin.Provider, error) {
 					pluginProvider, err := host.ProviderFromPath(pctx, targetDirectory, env.Global())
 					if err != nil {
@@ -904,7 +904,7 @@ func (eng *languageTestServer) RunLanguageTest(
 					}
 					return pluginProvider, nil
 				}
-				eng.providersCache[cacheKey] = true
+				eng.providersCache.Store(cacheKey, true)
 			}
 		} else {
 			host.providers[key] = func() (plugin.Provider, error) {

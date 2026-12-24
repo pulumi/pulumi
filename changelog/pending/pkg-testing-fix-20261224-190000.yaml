@@ -1,0 +1,4 @@
+component: pkg/testing
+kind: fix
+body: Fix language conformance tests crashing with "concurrent map writes" when tests with language providers run in parallel
+time: 2026-12-24T19:00:00.000000-03:00
