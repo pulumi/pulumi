@@ -1,0 +1,4 @@
+component: sdk/nodejs
+kind: fix
+body: Write the pnpm build-script allowlist to the workspace root when linking local SDKs in a pnpm workspace
+time: 2026-12-24T17:49:10.175929976+05:30
