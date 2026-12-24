@@ -836,3 +836,47 @@ func FuzzExtractTGZ(f *testing.F) {
 		requireNoEscapingSymlinks(t, dest)
 	})
 }
+
+func TestExtractTGZStripsSpecialModeBits(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("Skipped on Windows: no setuid, setgid or sticky bits")
+	}
+
+	modes := map[string]int64{
+		"go-special":  0o755 | int64(os.ModeSetuid|os.ModeSetgid|os.ModeSticky),
+		"tar-special": 0o7755,
+		"file-type":   0o100755,
+	}
+	var buf bytes.Buffer
+	gw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gw)
+	for name, mode := range modes {
+		for suffix, content := range map[string]string{"empty": "", "full": "#!/bin/sh\n"} {
+			require.NoError(t, tw.WriteHeader(&tar.Header{
+				Name:     name + "-" + suffix,
+				Mode:     mode,
+				Size:     int64(len(content)),
+				Typeflag: tar.TypeReg,
+			}))
+			_, err := tw.Write([]byte(content))
+			require.NoError(t, err)
+		}
+	}
+	require.NoError(t, tw.Close())
+	require.NoError(t, gw.Close())
+
+	dest := t.TempDir()
+	require.NoError(t, ExtractTGZ(&buf, dest))
+
+	for name := range modes {
+		for _, suffix := range []string{"empty", "full"} {
+			fi, err := os.Stat(filepath.Join(dest, name+"-"+suffix))
+			require.NoError(t, err)
+			require.True(t, fi.Mode().IsRegular(), name)
+			require.Zero(t, fi.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky), name)
+			require.Equal(t, os.FileMode(0o100), fi.Mode().Perm()&0o100, name)
+		}
+	}
+}

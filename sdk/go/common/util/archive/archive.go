@@ -115,7 +115,7 @@ func extractFile(r *tar.Reader, header *tar.Header, root *os.Root, dir string, r
 		if header.Mode > math.MaxUint32 {
 			return fmt.Errorf("unexpected file mode %v for %s", header.Mode, header.Name)
 		}
-		dst, err := root.OpenFile(relName, os.O_CREATE|os.O_RDWR|os.O_TRUNC, os.FileMode(header.Mode))
+		dst, err := root.OpenFile(relName, os.O_CREATE|os.O_RDWR|os.O_TRUNC, os.FileMode(header.Mode).Perm())
 		if err != nil {
 			return fmt.Errorf("opening file %s for extraction: %w", path, err)
 		}
