@@ -1,0 +1,4 @@
+component: cli/do
+kind: fix
+body: Honor `--output json` in stateful `pulumi do` resource commands
+time: 2026-12-17T15:46:08.867559617+09:00
