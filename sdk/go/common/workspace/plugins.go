@@ -156,19 +156,8 @@ func init() {
 	}
 }
 
-// parsePluginHostOverrides parses an overrides string with the expected format
-// `host1=https://proxy1/base/path,host2=https://proxy2`.
-//
-// The key is the original hostname (optionally with port) as it appears in the request URL.
-// The value is the full base URL of the proxy. If the value has no scheme, "https" is assumed.
-// Any path in the proxy base URL is prepended to the original request path, which allows
-// reverse proxies that expose upstream hosts at a subpath (e.g. Artifactory generic remotes).
-//
-// Examples:
-//
-//	api.github.com=https://artifactory.example.com/artifactory/github-api-remote
-//	github.com=https://artifactory.example.com/artifactory/github-com-remote
-//	api.github.com=github-api.simpleproxy.example.com  (bare host, https assumed)
+// parsePluginHostOverrides parses `host1=https://proxy1/base/path,host2=proxy2`, keyed by
+// the original host. A value without a scheme gets https.
 func parsePluginHostOverrides(overrides string) (map[string]hostOverride, error) {
 	result := map[string]hostOverride{}
 	if overrides == "" {
@@ -185,7 +174,6 @@ func parsePluginHostOverrides(overrides string) (map[string]hostOverride, error)
 		}
 		from := parts[0]
 		rawTo := parts[1]
-		// Accept bare hostnames for convenience; assume https.
 		if !strings.Contains(rawTo, "://") {
 			rawTo = "https://" + rawTo
 		}
@@ -1691,15 +1679,7 @@ func buildHTTPRequest(ctx context.Context, pluginEndpoint string, authorization 
 		return nil, err
 	}
 
-	// Apply any host overrides from PULUMI_PLUGIN_HOST_OVERRIDES.  The rewrite happens here,
-	// at the single point where all plugin download requests are constructed, so it is
-	// transparently effective for every source type (GitHub, GitLab, get.pulumi.com, custom
-	// HTTP sources) without requiring any source-specific logic.
-	//
-	// Note: mutating req.URL.Host means that downstream error helpers which inspect the host
-	// (e.g. newDownloadError's private-repo hint for api.github.com 404s) will see the proxy
-	// hostname instead of the original one.  Those hints are best-effort and this is an
-	// acceptable trade-off for the simplicity of a single rewrite point.
+	// The one place all plugin download requests are built, so overrides reach every source.
 	if override, ok := pluginHostOverridesParsed[req.URL.Host]; ok {
 		original := req.URL.String()
 		req.URL.Scheme = override.scheme
