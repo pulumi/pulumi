@@ -1987,6 +1987,33 @@ func TestGetPluginPathUpdatesLastUsed(t *testing.T) {
 	assert.WithinDuration(t, time.Now(), info.LastUsedTime(), time.Minute)
 }
 
+//nolint:paralleltest // replaces the package-global resolveGitRef
+func TestNewPluginSpecGitRef(t *testing.T) {
+	hash := plumbing.NewHash("bf208f8a03ebb7ad1e6c0daf646a6780d0ad7aef")
+	var resolved []string
+	old := resolveGitRef
+	resolveGitRef = func(_ context.Context, url, ref string) (plumbing.Hash, error) {
+		resolved = append(resolved, url+"@"+ref)
+		if ref == "missing" {
+			return plumbing.ZeroHash, errors.New(`no branch or tag named "missing"`)
+		}
+		return hash, nil
+	}
+	t.Cleanup(func() { resolveGitRef = old })
+
+	spec, err := NewPluginDescriptor(t.Context(), "github.com/pulumi/pulumi-example@feature/x",
+		apitype.ResourcePlugin, nil, "", nil)
+	require.NoError(t, err)
+	assert.Equal(t, "0.0.0-x"+hash.String(), spec.Version.String())
+	assert.Equal(t, "git://github.com/pulumi/pulumi-example", spec.PluginDownloadURL)
+	assert.Equal(t, []string{"https://github.com/pulumi/pulumi-example.git@feature/x"}, resolved)
+
+	_, err = NewPluginDescriptor(t.Context(), "github.com/pulumi/pulumi-example@missing",
+		apitype.ResourcePlugin, nil, "", nil)
+	assert.EqualError(t, err,
+		`VERSION must be valid semver, git commit hash, branch or tag: missing: no branch or tag named "missing"`)
+}
+
 func TestNewPluginSpec(t *testing.T) {
 	t.Parallel()
 
@@ -2057,9 +2084,9 @@ func TestNewPluginSpec(t *testing.T) {
 		},
 		{
 			name:   "git plugin with invalid version hash",
-			source: "github.com/pulumi/pulumi-example@abcdxyz",
+			source: "github.com/pulumi/pulumi-example@abcd..xyz",
 			kind:   apitype.ResourcePlugin,
-			Error:  errors.New("VERSION must be valid semver or git commit hash: abcdxyz"),
+			Error:  errors.New("VERSION must be valid semver, git commit hash, branch or tag: abcd..xyz"),
 		},
 		{
 			name:   "https prefixed git plugin with version",
@@ -2087,9 +2114,9 @@ func TestNewPluginSpec(t *testing.T) {
 		},
 		{
 			name:   "https prefixed git plugin with invalid version hash",
-			source: "https://github.com/pulumi/pulumi-example@abcdxyz",
+			source: "https://github.com/pulumi/pulumi-example@abcd..xyz",
 			kind:   apitype.ResourcePlugin,
-			Error:  errors.New("VERSION must be valid semver or git commit hash: abcdxyz"),
+			Error:  errors.New("VERSION must be valid semver, git commit hash, branch or tag: abcd..xyz"),
 		},
 		{
 			name:   "https:// prefixed with no . in URL",
@@ -2164,9 +2191,9 @@ func TestNewPluginSpec(t *testing.T) {
 		},
 		{
 			name:   "invalid version with git plugin",
-			source: "github.com/pulumi/pulumi-example@v1.0.0.0",
+			source: "github.com/pulumi/pulumi-example@v1.0..0",
 			kind:   apitype.ResourcePlugin,
-			Error:  errors.New("VERSION must be valid semver or git commit hash: v1.0.0.0"),
+			Error:  errors.New("VERSION must be valid semver, git commit hash, branch or tag: v1.0..0"),
 		},
 		{
 			name:   "url with auth info",

@@ -1,0 +1,8 @@
+[core]
+	repositoryformatversion = 0
+	filemode = true
+	bare = true
+	ignorecase = true
+	precomposeunicode = true
+[remote "origin"]
+	url = /var/folders/h2/xtpy45nn7fz2qk4w02w9h4vh0000gn/T/tmp.sV6GNILQ2t/w
