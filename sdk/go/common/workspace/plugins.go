@@ -80,6 +80,25 @@ var pluginDownloadURLOverrides string
 // pluginDownloadURLOverridesParsed is the parsed array from `pluginDownloadURLOverrides`.
 var pluginDownloadURLOverridesParsed pluginDownloadOverrideArray
 
+// pluginHostOverrides is a variable instead of a constant so it can be set using the `-X`
+// ldflag at build time, if necessary. When non-empty, it is parsed into
+// `pluginHostOverridesParsed` in `init()`. The expected format is
+// `host1=https://proxy1/base/path,host2=https://proxy2`.
+var pluginHostOverrides string
+
+// hostOverride holds the parsed components of a single entry in pluginHostOverridesParsed.
+type hostOverride struct {
+	scheme string // replacement scheme, e.g. "https"
+	host   string // replacement host, e.g. "testartifactory.my.de"
+	// path is the base path prefix to prepend to every request path, e.g.
+	// "/artifactory/api-github-generic-remote". May be empty. Never has a trailing slash.
+	path string
+}
+
+// pluginHostOverridesParsed is the parsed map from `pluginHostOverrides`.
+// Keys are original hostnames (optionally with port), e.g. "api.github.com".
+var pluginHostOverridesParsed map[string]hostOverride
+
 // pluginDownloadURLOverride represents a plugin download URL override, parsed from `pluginDownloadURLOverrides`.
 type pluginDownloadURLOverride struct {
 	reg *regexp.Regexp // The regex used to match against the plugin's name.
@@ -125,6 +144,52 @@ func init() {
 	if pluginDownloadURLOverridesParsed, err = parsePluginDownloadURLOverrides(overrides); err != nil {
 		panic(fmt.Errorf("error parsing `pluginDownloadURLOverrides`: %w", err))
 	}
+
+	// Parse host overrides. Environment variable takes precedence over compile-time flags.
+	hostOverrides := pluginHostOverrides
+	if v := env.PluginHostOverrides.Value(); v != "" {
+		hostOverrides = v
+	}
+	if pluginHostOverridesParsed, err = parsePluginHostOverrides(hostOverrides); err != nil {
+		panic(fmt.Errorf("error parsing `pluginHostOverrides`: %w", err))
+	}
+}
+
+// parsePluginHostOverrides parses `host1=https://proxy1/base/path,host2=proxy2`, keyed by
+// the original host. A value without a scheme gets https.
+func parsePluginHostOverrides(overrides string) (map[string]hostOverride, error) {
+	result := map[string]hostOverride{}
+	if overrides == "" {
+		return result, nil
+	}
+	for _, pair := range strings.Split(overrides, ",") {
+		// SplitN with n=2 so that "://" and "=" inside the proxy URL are not treated as
+		// delimiters — only the first "=" separates the key from the value.
+		parts := strings.SplitN(pair, "=", 2)
+		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+			return nil, fmt.Errorf(
+				"expected format to be \"host1=https://proxy1/path,host2=https://proxy2\"; got %q",
+				overrides)
+		}
+		from := parts[0]
+		rawTo := parts[1]
+		if !strings.Contains(rawTo, "://") {
+			rawTo = "https://" + rawTo
+		}
+		toURL, err := url.Parse(rawTo)
+		if err != nil {
+			return nil, fmt.Errorf("invalid proxy base URL %q: %w", parts[1], err)
+		}
+		if toURL.Host == "" {
+			return nil, fmt.Errorf("proxy base URL %q has no host", parts[1])
+		}
+		result[from] = hostOverride{
+			scheme: toURL.Scheme,
+			host:   toURL.Host,
+			path:   strings.TrimSuffix(toURL.Path, "/"),
+		}
+	}
+	return result, nil
 }
 
 // parsePluginDownloadURLOverrides parses an overrides string with the expected format `regexp1=URL1,regexp2=URL2`.
@@ -1669,6 +1734,22 @@ func buildHTTPRequest(ctx context.Context, pluginEndpoint string, authorization 
 		return nil, err
 	}
 
+	// The one place all plugin download requests are built, so overrides reach every source.
+	if override, ok := pluginHostOverridesParsed[req.URL.Host]; ok {
+		original := req.URL.String()
+		req.URL.Scheme = override.scheme
+		req.URL.Host = override.host
+		req.Host = req.URL.Host
+		if override.path != "" {
+			req.URL.Path = override.path + req.URL.Path
+			// Keep RawPath in sync when the original URL had percent-encoded path segments.
+			if req.URL.RawPath != "" {
+				req.URL.RawPath = override.path + req.URL.RawPath
+			}
+		}
+		logging.V(9).Infof("plugin host override: %s -> %s", original, req.URL)
+	}
+
 	userAgent := fmt.Sprintf("pulumi-cli/1 (%s; %s)", version.Version, runtime.GOOS)
 	req.Header.Set("User-Agent", userAgent)
 
@@ -1749,6 +1830,9 @@ func newGithubPrivateRepoError(statusCode int, url *url.URL) error {
 }
 
 // Create a new downloadError.
+// Note: when PULUMI_PLUGIN_HOST_OVERRIDES is set the host in url will be the proxy hostname
+// rather than "api.github.com", so the private-repo hint below will not fire for proxied
+// requests. This is a known, accepted limitation of the host-rewrite approach.
 func newDownloadError(statusCode int, url *url.URL, header http.Header) error {
 	if url.Host == "api.github.com" && statusCode == 404 {
 		return newGithubPrivateRepoError(statusCode, url)

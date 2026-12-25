@@ -182,6 +182,15 @@ var RunProgram = env.Bool("RUN_PROGRAM",
 // will capture any GitHub-hosted plugin and redirect to its corresponding folder under https://foo.com/downloads
 var PluginDownloadURLOverrides = env.String("PLUGIN_DOWNLOAD_URL_OVERRIDES", "")
 
+// PluginHostOverrides rewrites hosts in all plugin download requests, for every plugin source.
+// The format is `host1=https://proxy1/base/path,host2=https://proxy2`. The key is the original
+// host (with optional port). The proxy path is prepended to the request path, and https is
+// assumed without a scheme.
+var PluginHostOverrides = env.String("PLUGIN_HOST_OVERRIDES",
+	"Rewrite hosts in plugin download requests. "+
+		"Format: originalHost1=https://proxy1/path,originalHost2=https://proxy2. "+
+		"Applies to all plugin sources regardless of type.")
+
 // By default `pulumi preview --json` emits a "PreviewDigest" JSON object to stdout. Setting this envvar changes
 // the behavior of `pulumi preview --json` to match the behavior of `pulumi up|destroy|refresh --json`, that is,
 // to stream JSON events to stdout.
