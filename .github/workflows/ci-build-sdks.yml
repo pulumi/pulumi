@@ -49,12 +49,31 @@ jobs:
           version: ${{ inputs.version }}
         run: |
           ./scripts/versions.sh | tee -a "${GITHUB_ENV}"
+      - name: Set up locked Python and uv
+        if: ${{ fromJson(inputs.version-set).name == 'current' }}
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.12.3
+          install_args: --locked python uv
+          add_shims_to_path: false
+      - name: Find uv cache
+        if: ${{ fromJson(inputs.version-set).name == 'current' }}
+        id: uv-cache
+        run: echo "path=$(uv cache dir)" >> "$GITHUB_OUTPUT"
+      - name: Cache uv downloads
+        if: ${{ fromJson(inputs.version-set).name == 'current' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ steps.uv-cache.outputs.path }}
+          key: uv-locked-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.lock', 'sdk/python/uv.lock') }}
       - name: Set up uv
+        if: ${{ fromJson(inputs.version-set).name != 'current' }}
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
           cache-dependency-glob: sdk/python/uv.lock
       - name: Set up Python ${{ fromJson(inputs.version-set).python }}
+        if: ${{ fromJson(inputs.version-set).name != 'current' }}
         uses: actions/setup-python@v6
         with:
           python-version: ${{ fromJson(inputs.version-set).python }}
@@ -86,10 +105,17 @@ jobs:
           version: ${{ inputs.version }}
         run: |
           ./scripts/versions.sh | tee -a "${GITHUB_ENV}"
-      - name: Set up Node ${{ fromJson(inputs.version-set).nodejs }}
+      - name: Set up locked Node
+        if: ${{ fromJson(inputs.version-set).name == 'current' }}
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.12.3
+          install_args: --locked node
+          add_shims_to_path: false
+      - name: ${{ fromJson(inputs.version-set).name == 'current' && 'Set up npm cache' || format('Set up Node {0} and npm cache', fromJson(inputs.version-set).nodejs) }}
         uses: actions/setup-node@v6
         with:
-          node-version: ${{ fromJson(inputs.version-set).nodejs }}
+          node-version: ${{ fromJson(inputs.version-set).name != 'current' && fromJson(inputs.version-set).nodejs || '' }}
           cache: npm
           cache-dependency-path: sdk/nodejs/package-lock.json
       # TODO something in `cd sdk/nodejs && make ensure` executes Go
@@ -136,7 +162,15 @@ jobs:
           version: ${{ inputs.version }}
         run: |
           ./scripts/versions.sh | tee -a "${GITHUB_ENV}"
+      - name: Set up locked Node
+        if: ${{ fromJson(inputs.version-set).name == 'current' }}
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+        with:
+          version: 2026.12.3
+          install_args: --locked node
+          add_shims_to_path: false
       - name: Set up Node ${{ fromJson(inputs.version-set).nodejs }}
+        if: ${{ fromJson(inputs.version-set).name != 'current' }}
         uses: actions/setup-node@v6
         with:
           node-version: ${{ fromJson(inputs.version-set).nodejs }}

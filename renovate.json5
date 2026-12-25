@@ -6,6 +6,9 @@
   // Let Renovate check all statuses before requesting a merge.
   platformAutomerge: false,
   enabledManagers: [
+    // Local toolchain
+    'mise',
+
     // Go
     'gomod',
 
@@ -24,6 +27,10 @@
 
     'custom.regex',
   ],
+  mise: {
+    // Refresh versions selected by ranges in mise.lock without changing the manifest.
+    updatePinnedDependencies: false,
+  },
   customManagers: [
     // Update the language provider versions in `scripts/get-language-providers.sh`.
     // Each entry in the LANGUAGES array is preceded by a `# renovate:` annotation

@@ -55,11 +55,9 @@ jobs:
 
   lint:
     name: Lint
-    needs: [version-set]
     uses: ./.github/workflows/ci-lint.yml
     with:
       ref: ${{ github.event.pull_request.head.sha }}
-      version-set: ${{ needs.version-set.outputs.version-set }}
 
   neo-unit-tests:
     name: Neo unit tests

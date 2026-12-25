@@ -20,6 +20,12 @@ runs:
         # Each manager takes the window in its own unit; all are relative to "now".
         pnpm_minutes=$(( COOLDOWN_DAYS * 1440 ))
         bun_seconds=$(( COOLDOWN_DAYS * 86400 ))
+        # The pip bundled with locked Python accepts a timestamp, not a duration.
+        if [[ "$RUNNER_OS" == "macOS" ]]; then
+          pip_cutoff=$(/bin/date -u -v "-${COOLDOWN_DAYS}d" '+%Y-%m-%dT%H:%M:%SZ')
+        else
+          pip_cutoff=$(date -u -d "${COOLDOWN_DAYS} days ago" '+%Y-%m-%dT%H:%M:%SZ')
+        fi
         python_first_party_packages="pulumi,pulumi-policy,pulumi-aws,pulumi-azure,pulumi-azure-native,pulumi-gcp,pulumi-random,pulumi-command,pulumi-kubernetes,pulumi-cloudinit,pulumi-tls"
 
         echo "Dependency cooldown: excluding package versions published in the last ${COOLDOWN_DAYS} days"
@@ -32,7 +38,7 @@ runs:
           echo 'PNPM_CONFIG_MINIMUM_RELEASE_AGE_EXCLUDE=["@pulumi/*"]' # pnpm (trusted scope)
           echo "POETRY_SOLVER_MIN_RELEASE_AGE=${COOLDOWN_DAYS}"        # poetry (days)
           echo "POETRY_SOLVER_MIN_RELEASE_AGE_EXCLUDE=${python_first_party_packages}"
-          echo "PIP_UPLOADED_PRIOR_TO=P${COOLDOWN_DAYS}D"              # pip >= 26.1 (ISO-8601 duration; older pip ignores it)
+          echo "PIP_UPLOADED_PRIOR_TO=${pip_cutoff}"                   # pip (UTC timestamp)
         } >> "$GITHUB_ENV"
 
         # uv supports per-package exceptions in its user-level configuration. PyPI does not have
