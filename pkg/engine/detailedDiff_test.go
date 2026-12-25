@@ -907,7 +907,6 @@ func TestTranslateDetailedDiffReplacePaths(t *testing.T) {
 			},
 		}, false)
 		require.Len(t, replacePaths, 2)
-		// Paths should be sorted
 		assert.Equal(t, "region", replacePaths[0].String())
 		assert.Equal(t, "size", replacePaths[1].String())
 	})

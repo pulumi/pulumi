@@ -456,7 +456,6 @@ func TestPrintObjectDiff_ForcesReplacementAnnotation(t *testing.T) {
 		diff := makeDiff("size",
 			resource.NewProperty("t2.micro"),
 			resource.NewProperty("t2.large"))
-		// replacePaths is nil — no replacement
 		var buf bytes.Buffer
 		PrintObjectDiff(&buf, diff, nil, false, 1, false, false, false, false, nil, nil)
 		assert.NotContains(t, buf.String(), "# forces replacement")
@@ -515,7 +514,6 @@ func TestPrintObjectDiff_ForcesReplacementAnnotation(t *testing.T) {
 		var buf bytes.Buffer
 		PrintObjectDiff(&buf, diff, nil, false, 1, false, false, false, false, nil, replacePaths)
 		output := buf.String()
-		// Both replacements should be annotated (count occurrences)
 		count := strings.Count(output, "# forces replacement")
 		assert.Equal(t, 2, count)
 	})
@@ -537,12 +535,10 @@ func TestPrintObjectDiff_ForcesReplacementAnnotation(t *testing.T) {
 				},
 			},
 		}
-		// Only region forces replacement, not size
 		replacePaths := []resource.PropertyPath{{"region"}}
 		var buf bytes.Buffer
 		PrintObjectDiff(&buf, diff, nil, false, 1, false, false, false, false, nil, replacePaths)
 		output := buf.String()
-		// Exactly one annotation for region
 		count := strings.Count(output, "# forces replacement")
 		assert.Equal(t, 1, count)
 	})
