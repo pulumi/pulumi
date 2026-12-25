@@ -128,7 +128,7 @@ jobs:
       - name: Fetch secrets from ESC
         id: esc-secrets
         if: env.PULUMI_CI_SECRETS_UNAVAILABLE != 'true'
-        uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
+        uses: pulumi/esc-action@4860d50a985a7a49af2e27b25ca42a4b8b85372f # v4
         with:
           pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
       # Create a coverage file to register a testing job was started.
