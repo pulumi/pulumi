@@ -36,8 +36,8 @@ require (
 	github.com/zclconf/go-cty v1.16.3
 	gocloud.dev v0.50.1-0.20261213183603-1f40c860d895
 	gocloud.dev/secrets/hashivault v0.50.1-0.20261213183603-1f40c860d895
-	golang.org/x/crypto v0.59.0
-	golang.org/x/net v0.62.0
+	golang.org/x/crypto v0.60.0
+	golang.org/x/net v0.64.0
 	golang.org/x/oauth2 v0.37.0
 	golang.org/x/sync v0.25.0
 	google.golang.org/api v0.308.0
