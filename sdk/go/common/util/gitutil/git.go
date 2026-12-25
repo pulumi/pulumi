@@ -1087,6 +1087,10 @@ func GetGitReferenceNameOrHashAndSubDirectory(url string, urlPath string) (
 }
 
 func gitListRefs(ctx context.Context, url string) ([]*plumbing.Reference, error) {
+	return listRefs(ctx, url, git.IgnorePeeled)
+}
+
+func listRefs(_ context.Context, url string, peeling git.PeelingOption) ([]*plumbing.Reference, error) {
 	// Resolve auth first: getAuthForURL also normalizes the URL (absolutizing
 	// local paths and stripping any embedded credentials), so use its returned
 	// endpoint as the remote URL.
@@ -1111,11 +1115,39 @@ func gitListRefs(ctx context.Context, url string) ([]*plumbing.Reference, error)
 
 	refs, err := remote.List(&git.ListOptions{
 		ClientOptions: gitClientOptions(auth),
+		PeelingOption: peeling,
 	})
 	if err != nil {
 		return nil, withCredentialsHint(endpoint, auth, err)
 	}
 	return refs, nil
+}
+
+// ResolveRef returns the commit that the branch or tag named ref points to in the remote
+// repository at url. As in git, a tag wins over a branch of the same name. An annotated
+// tag resolves to the commit it points to, not to the tag object.
+func ResolveRef(ctx context.Context, url string, ref string) (plumbing.Hash, error) {
+	refs, err := listRefs(ctx, url, git.AppendPeeled)
+	if err != nil {
+		return plumbing.ZeroHash, err
+	}
+	hashes := make(map[plumbing.ReferenceName]plumbing.Hash, len(refs))
+	for _, r := range refs {
+		if r.Type() == plumbing.HashReference {
+			hashes[r.Name()] = r.Hash()
+		}
+	}
+	for _, name := range []plumbing.ReferenceName{
+		plumbing.NewTagReferenceName(ref), plumbing.NewBranchReferenceName(ref),
+	} {
+		if hash, ok := hashes[name+"^{}"]; ok {
+			return hash, nil
+		}
+		if hash, ok := hashes[name]; ok {
+			return hash, nil
+		}
+	}
+	return plumbing.ZeroHash, fmt.Errorf("no branch or tag named %q", ref)
 }
 
 // GitListBranchesAndTags fetches a remote Git repository's branch and tag references

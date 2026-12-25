@@ -1,0 +1,7 @@
+0e93ca5624f48c1b4a4bd6d1ea7a2ff5d8124b1d	refs/heads/both
+bf208f8a03ebb7ad1e6c0daf646a6780d0ad7aef	refs/heads/feature/x
+0e93ca5624f48c1b4a4bd6d1ea7a2ff5d8124b1d	refs/heads/main
+bf208f8a03ebb7ad1e6c0daf646a6780d0ad7aef	refs/tags/both
+bf208f8a03ebb7ad1e6c0daf646a6780d0ad7aef	refs/tags/nightly
+3b017f9c974c5314300078c607032ba108cadb2d	refs/tags/rc
+0e93ca5624f48c1b4a4bd6d1ea7a2ff5d8124b1d	refs/tags/rc^{}

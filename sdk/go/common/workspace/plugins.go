@@ -1214,6 +1214,7 @@ func parsePluginSpecFromURL(
 ) (PluginDescriptor, parsePluginSpecInference, error) {
 	// Parse the version if available.  This can either be a simple semver version, or a git commit hash.
 	var version *semver.Version
+	var gitRef string
 	var inference parsePluginSpecInference
 	spec, err := inference.parseVersion(spec, func(versionStr string) error {
 		v, err := semver.ParseTolerant(versionStr)
@@ -1222,13 +1223,15 @@ func parsePluginSpecFromURL(
 			return nil
 		}
 		if gitCommitHashRegex().MatchString(versionStr) {
-			version = &semver.Version{
-				// VersionStr cannot start with a 0, so we prefix it with an 'x' to avoid this.
-				Pre: []semver.PRVersion{{VersionStr: "x" + versionStr}},
-			}
+			version = gitCommitVersion(versionStr)
 			return nil
 		}
-		return fmt.Errorf("VERSION must be valid semver or git commit hash: %s", versionStr)
+		// Anything else may be a branch or a tag, resolved once the repository URL is known.
+		if plumbing.NewBranchReferenceName(versionStr).Validate() == nil {
+			gitRef = versionStr
+			return nil
+		}
+		return fmt.Errorf("VERSION must be valid semver, git commit hash, branch or tag: %s", versionStr)
 	})
 	if err != nil {
 		return PluginDescriptor{}, inference, err
@@ -1273,6 +1276,20 @@ func parsePluginSpecFromURL(
 	// a consistent experience once the plugin is installed, and won't have any problems when the repo
 	// is updated.  The version will then be added to the plugins SDK, and will be reused when the NewPluginSpec
 	// is used, so the user gets a consistent experience.
+	if gitRef != "" {
+		gitURL, _, err := gitutil.ParseGitRepoURL(parsedURL.String())
+		if err != nil {
+			return PluginDescriptor{}, inference, err
+		}
+		// A branch moves, so pin the commit it points to now for later installs to be reproducible.
+		hash, err := resolveGitRef(ctx, gitURL, gitRef)
+		if err != nil {
+			return PluginDescriptor{}, inference, fmt.Errorf(
+				"VERSION must be valid semver, git commit hash, branch or tag: %s: %w", gitRef, err)
+		}
+		pluginSpec.Version = gitCommitVersion(hash.String())
+	}
+
 	if pluginSpec.Version == nil {
 		var err error
 		gitURL, _, err := gitutil.ParseGitRepoURL(parsedURL.String())
@@ -1286,6 +1303,15 @@ func parsePluginSpecFromURL(
 	}
 
 	return pluginSpec, inference, nil
+}
+
+// resolveGitRef resolves a branch or tag to a commit. A variable so tests need no network.
+var resolveGitRef = gitutil.ResolveRef
+
+// gitCommitVersion is the version a plugin installed from a git commit gets.
+func gitCommitVersion(hash string) *semver.Version {
+	// VersionStr cannot start with a 0, so we prefix it with an 'x' to avoid this.
+	return &semver.Version{Pre: []semver.PRVersion{{VersionStr: "x" + hash}}}
 }
 
 func parsePluginSpecFromName(
