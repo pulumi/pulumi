@@ -378,7 +378,7 @@ type UpdateOptions struct {
 	// HintRecorder, if non-nil, is called with each product hint that providers report for their failures.
 	HintRecorder func(plugin.Hint)
 
-	// true if the step generator should calculate diffs in parallel via DiffSteps.
+	// true if the step generator should run checks and diffs in parallel via CheckSteps and DiffSteps.
 	ParallelDiff bool
 
 	// LocalPolicyPacks contains an optional set of policy packs to run as part of this deployment.
