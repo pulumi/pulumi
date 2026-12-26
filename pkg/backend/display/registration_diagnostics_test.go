@@ -73,3 +73,51 @@ func TestDiagnosticSourceContextRendering(t *testing.T) {
 	assert.Contains(t, output, wantProgress)
 	assert.Equal(t, 1, strings.Count(output, "┌─ main.py:2"))
 }
+
+func TestDiagnosticANSIColors(t *testing.T) {
+	t.Parallel()
+
+	var jsonEvent apitype.EngineEvent
+	require.NoError(t, json.Unmarshal([]byte(`{
+        "diagnosticEvent": {
+            "urn": "urn:pulumi:stack::project::pulumi:pulumi:Stack::project-stack",
+            "severity": "error",
+            "color": "never",
+            "prefix": "\u001b[31merror: \u001b[0m",
+            "message": "Error: failure\n    at main (\u001b[4mindex.ts:3:7\u001b[24m)\n"
+        }
+    }`), &jsonEvent))
+	event, err := ConvertJSONEvent(jsonEvent)
+	require.NoError(t, err)
+	payload := event.Payload().(engine.DiagEventPayload)
+
+	for _, color := range []colors.Colorization{colors.Never, colors.Always, colors.Raw} {
+		t.Run(string(color), func(t *testing.T) {
+			t.Parallel()
+
+			opts := defaultOpts()
+			opts.Color = color
+			diff := renderDiffDiagEvent(payload, opts)
+
+			var stdout, stderr bytes.Buffer
+			opts.Stdout, opts.Stderr = &stdout, &stderr
+			events := sliceToBufferedChan([]engine.Event{event, engine.NewCancelEvent()})
+			done := make(chan bool)
+			go ShowProgressEvents("test", "update", tokens.MustParseStackName("stack"), "project", "",
+				events, done, opts, false)
+			<-done
+
+			for _, output := range []string{diff, stdout.String() + stderr.String()} {
+				assert.Contains(t, output, "Error: failure")
+				if color == colors.Never {
+					assert.Contains(t, output, "error: Error: failure")
+					assert.Contains(t, output, "at main (index.ts:3:7)")
+					assert.NotContains(t, output, "\x1b")
+				} else {
+					assert.Contains(t, output, payload.Prefix)
+					assert.Contains(t, output, "\x1b[4mindex.ts:3:7\x1b[24m")
+				}
+			}
+		})
+	}
+}

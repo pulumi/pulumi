@@ -1546,6 +1546,9 @@ func (display *ProgressDisplay) renderProgressDiagEvent(payload engine.DiagEvent
 	if includePrefix {
 		msg = payload.Prefix + msg
 	}
+	if display.opts.Color == colors.Never {
+		msg = matchAnsiControlCodes.ReplaceAllString(msg, "")
+	}
 
 	return strings.TrimRightFunc(msg, unicode.IsSpace)
 }
