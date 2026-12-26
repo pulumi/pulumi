@@ -204,7 +204,8 @@ func (d *postgresBucketDriver) Copy(ctx context.Context, dstKey, srcKey string, 
 func (d *postgresBucketDriver) ListPaged(ctx context.Context, opts *driver.ListOptions) (*driver.ListPage, error) {
 	// The SQL query to list blob keys
 	// SECURITY: tableName is from connection string config, not user input - safe from SQL injection
-	query := "SELECT key FROM " + d.bucket.tableName //nolint:gosec
+	// pg_column_size reads the stored size without detoasting or parsing the JSON.
+	query := "SELECT key, updated_at, pg_column_size(data) FROM " + d.bucket.tableName //nolint:gosec
 	args := []any{}
 
 	// Add conditions to filter by prefix
@@ -240,7 +241,9 @@ func (d *postgresBucketDriver) ListPaged(ctx context.Context, opts *driver.ListO
 	page := &driver.ListPage{}
 	for rows.Next() {
 		var key string
-		if err := rows.Scan(&key); err != nil {
+		var updatedAt time.Time
+		var size int64
+		if err := rows.Scan(&key, &updatedAt, &size); err != nil {
 			return nil, err
 		}
 
@@ -270,19 +273,6 @@ func (d *postgresBucketDriver) ListPaged(ctx context.Context, opts *driver.ListO
 				}
 				continue
 			}
-		}
-
-		// Get metadata for the object
-		var updatedAt time.Time
-		var size int64
-		// SECURITY: tableName is from connection string config, not user input - safe from SQL injection
-		metaQuery := fmt.Sprintf( //nolint:gosec
-			"SELECT updated_at, octet_length((data->>'data')::text) / 4 * 3 FROM %s WHERE key = $1",
-			d.bucket.tableName,
-		)
-		err := d.bucket.db.QueryRowContext(ctx, metaQuery, key).Scan(&updatedAt, &size)
-		if err != nil {
-			return nil, err
 		}
 
 		page.Objects = append(page.Objects, &driver.ListObject{

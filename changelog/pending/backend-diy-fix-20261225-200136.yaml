@@ -1,0 +1,4 @@
+component: backend/diy
+kind: fix
+body: Make listing the PostgreSQL backend fast by not reading every stored blob in full
+time: 2026-12-25T20:01:36.000000-08:00
