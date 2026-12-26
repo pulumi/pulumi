@@ -18,8 +18,10 @@
 package diy
 
 import (
+	"crypto/rand"
 	"database/sql"
 	"fmt"
+	"io"
 	"net/url"
 	"os"
 	"runtime"
@@ -29,6 +31,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"gocloud.dev/blob"
 
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/diy"
@@ -652,4 +655,43 @@ func TestPostgresBackendSchemaQualifiedTable(t *testing.T) {
 	err = db.QueryRowContext(ctx, "SELECT count(*) FROM "+tableName).Scan(&count)
 	require.NoError(t, err)
 	assert.Positive(t, count, "state should be written to the schema-qualified table")
+}
+
+func TestPostgresBucketList(t *testing.T) {
+	t.Parallel()
+
+	skipPostgresTestIfNeeded(t)
+
+	pg := pgtest.New(t)
+	ctx := t.Context()
+	bucket, err := blob.OpenBucket(ctx, pg.ConnectionString())
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, bucket.Close()) })
+
+	large := make([]byte, 1<<20)
+	_, err = rand.Read(large)
+	require.NoError(t, err)
+	require.NoError(t, bucket.WriteAll(ctx, "dir/a.json", []byte("{}"), nil))
+	require.NoError(t, bucket.WriteAll(ctx, "dir/b.json", large, nil))
+	require.NoError(t, bucket.WriteAll(ctx, "dir/sub/c.json", []byte("{}"), nil))
+
+	objects := map[string]*blob.ListObject{}
+	iter := bucket.List(&blob.ListOptions{Prefix: "dir/", Delimiter: "/"})
+	for {
+		obj, err := iter.Next(ctx)
+		if err == io.EOF {
+			break
+		}
+		require.NoError(t, err)
+		objects[obj.Key] = obj
+	}
+
+	require.Len(t, objects, 3)
+	assert.True(t, objects["dir/sub/"].IsDir)
+	for _, key := range []string{"dir/a.json", "dir/b.json"} {
+		assert.False(t, objects[key].IsDir, key)
+		assert.False(t, objects[key].ModTime.IsZero(), key)
+		assert.Positive(t, objects[key].Size, key)
+	}
+	assert.Greater(t, objects["dir/b.json"].Size, objects["dir/a.json"].Size)
 }

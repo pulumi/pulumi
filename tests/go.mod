@@ -289,7 +289,7 @@ require (
 	go.opentelemetry.io/proto/otlp v1.11.1 // indirect
 	go.uber.org/atomic v1.12.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
-	gocloud.dev v0.50.1-0.20261213183603-1f40c860d895 // indirect
+	gocloud.dev v0.50.1-0.20261213183603-1f40c860d895
 	gocloud.dev/secrets/hashivault v0.50.1-0.20261213183603-1f40c860d895 // indirect
 	golang.org/x/crypto v0.59.0 // indirect
 	golang.org/x/net v0.62.0
