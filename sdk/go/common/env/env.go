@@ -165,7 +165,7 @@ var DisableSecretCache = env.Bool("DISABLE_SECRET_CACHE",
 	"Disable caching encryption operations for unchanged stack secrets.")
 
 var ParallelDiff = env.Bool("PARALLEL_DIFF",
-	"Enable running diff calculations in parallel.")
+	"Enable running check and diff calculations in parallel.")
 
 var RunProgram = env.Bool("RUN_PROGRAM",
 	"Run the Pulumi program for refresh and destroy operations. This is the same as passing --run-program=true.")

@@ -105,6 +105,7 @@ func (d *Deployment) normalizeStateMigrationSourceEvent(event SourceEvent) (Sour
 	case ContinueResourceImportEvent,
 		ContinueResourceRefreshEvent,
 		ContinueExtensionEvent,
+		ContinueResourceCheckEvent,
 		ContinueResourceDiffEvent:
 		// Continuations contain engine-held state that was already normalized.
 		return event, nil
