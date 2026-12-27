@@ -1,0 +1,4 @@
+component: auto/nodejs
+kind: fix
+body: Create the temporary state file of `importStack` with owner-only permissions and remove it when the import fails
+time: 2026-12-27T23:35:56.324301862Z
