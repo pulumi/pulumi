@@ -235,10 +235,16 @@ func extractTGZ(r io.Reader, dir string, rename func(path string) string, maxByt
 		if entries > maxEntries {
 			return fmt.Errorf("archive has more than %d entries", maxEntries)
 		}
-		if header.Size > maxBytes-size {
-			return fmt.Errorf("archive expands to more than %d bytes", maxBytes)
+		// Only regular files carry a body, and for those archive/tar bounds the body to
+		// Size. It leaves Size as declared for the header-only types, so a directory or
+		// symlink entry can claim any size, a negative one included, which would raise
+		// the remaining budget instead of consuming it.
+		if header.Typeflag == tar.TypeReg {
+			if header.Size > maxBytes-size {
+				return fmt.Errorf("archive expands to more than %d bytes", maxBytes)
+			}
+			size += header.Size
 		}
-		size += header.Size
 
 		if err = extractFile(tr, header, root, absDir, rename); err != nil {
 			return err
