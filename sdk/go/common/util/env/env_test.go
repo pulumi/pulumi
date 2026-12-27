@@ -44,6 +44,16 @@ var (
 	SetString   = env.String("SET", "Should be set", env.Needs(SomeBool))
 	AnInt       = env.Int("MY_INT", "Should be 3")
 	Alternative = env.String("NOT_ALTERNATIVE", "Should be set with alt name", env.Alternative("ALTERNATIVE"))
+
+	GlobalTrueGatedString  = env.String("GLOBAL_TRUE_GATED_STRING", "Gated by SomeBool", env.Needs(SomeBool))
+	GlobalTrueGatedBool    = env.Bool("GLOBAL_TRUE_GATED_BOOL", "Gated by SomeBool", env.Needs(SomeBool))
+	GlobalTrueGatedInt     = env.Int("GLOBAL_TRUE_GATED_INT", "Gated by SomeBool", env.Needs(SomeBool))
+	GlobalFalseGatedString = env.String("GLOBAL_FALSE_GATED_STRING", "Gated by SomeFalse", env.Needs(SomeFalse))
+	GlobalFalseGatedBool   = env.Bool("GLOBAL_FALSE_GATED_BOOL", "Gated by SomeFalse", env.Needs(SomeFalse))
+	GlobalFalseGatedInt    = env.Int("GLOBAL_FALSE_GATED_INT", "Gated by SomeFalse", env.Needs(SomeFalse))
+
+	ChainedPrereq       = env.Bool("CHAINED_PREREQ", "Gated by SomeBool", env.Needs(SomeBool))
+	ChainedPrereqString = env.String("CHAINED_PREREQ_STRING", "Gated by ChainedPrereq", env.Needs(ChainedPrereq))
 )
 
 func TestInt(t *testing.T) {
@@ -75,6 +85,37 @@ func TestNeeds(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, "", UnsetString.Value())
 	assert.Equal(t, "SET", SetString.Value())
+}
+
+func TestNeedsUsesEnvStore(t *testing.T) {
+	t.Parallel()
+
+	falsePrereqStore := env.NewEnv(env.MapStore{
+		"PULUMI_FOO":                      "0",
+		"PULUMI_GLOBAL_TRUE_GATED_STRING": "SET",
+		"PULUMI_GLOBAL_TRUE_GATED_BOOL":   "true",
+		"PULUMI_GLOBAL_TRUE_GATED_INT":    "5",
+	})
+	assert.Equal(t, "", falsePrereqStore.GetString(GlobalTrueGatedString))
+	assert.False(t, falsePrereqStore.GetBool(GlobalTrueGatedBool))
+	assert.Equal(t, 0, falsePrereqStore.GetInt(GlobalTrueGatedInt))
+
+	truePrereqStore := env.NewEnv(env.MapStore{
+		"PULUMI_NOT_SET":                   "1",
+		"PULUMI_GLOBAL_FALSE_GATED_STRING": "SET",
+		"PULUMI_GLOBAL_FALSE_GATED_BOOL":   "true",
+		"PULUMI_GLOBAL_FALSE_GATED_INT":    "5",
+	})
+	assert.Equal(t, "SET", truePrereqStore.GetString(GlobalFalseGatedString))
+	assert.True(t, truePrereqStore.GetBool(GlobalFalseGatedBool))
+	assert.Equal(t, 5, truePrereqStore.GetInt(GlobalFalseGatedInt))
+
+	chainedStore := env.NewEnv(env.MapStore{
+		"PULUMI_FOO":                   "1",
+		"PULUMI_CHAINED_PREREQ":        "1",
+		"PULUMI_CHAINED_PREREQ_STRING": "SET",
+	})
+	assert.Equal(t, "SET", chainedStore.GetString(ChainedPrereqString))
 }
 
 func TestAlternative(t *testing.T) {

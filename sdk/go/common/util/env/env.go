@@ -278,7 +278,7 @@ func (v value) Underlying() (string, bool) {
 
 func (v value) missingPrerequs() string {
 	for _, p := range v.variable.options.prerequs {
-		if !p.Value() {
+		if !(BoolValue{p.withStore(v.store)}).Value() {
 			return p.Var().Name()
 		}
 	}
