@@ -1884,6 +1884,9 @@ func (s *languageRuntimeServer) Run(ctx context.Context, req *pulumirpc.RunReque
 	if err != nil {
 		return &pulumirpc.RunResponse{Error: err.Error()}, nil
 	}
+	if err := pulumi.SignalAndWaitForShutdown(pulumiCtx); err != nil {
+		return &pulumirpc.RunResponse{Error: err.Error()}, nil
+	}
 	return &pulumirpc.RunResponse{}, nil
 }
 

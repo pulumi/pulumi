@@ -1,0 +1,4 @@
+component: auto/go
+kind: fix
+body: Call SignalAndWaitForShutdown after inline Go automation API programs complete
+time: 2026-12-28T18:41:59.488544+05:45

@@ -130,24 +130,29 @@ func runErrInner(body RunFunc, logError func(*Context, error), opts ...RunOption
 	// Log the error message
 	if err != nil {
 		logError(pctx, err)
-	} else {
-		if _, signalErr := pctx.state.monitor.SignalAndWaitForShutdown(pctx.ctx, &pbempty.Empty{}); signalErr != nil {
-			status, ok := status.FromError(signalErr)
-			if ok && status.Code() != codes.Unimplemented {
-				// If we are running against an older version of the CLI,
-				// SignalAndWaitForShutdown might not be implemented. This is
-				// mostly fine, but means that delete hooks do not work. Since
-				// we check if the CLI supports the `resourceHook` feature when
-				// registering hooks, it's fine to ignore the `UNIMPLEMENTED`
-				// error here.
-				err := fmt.Errorf("error waiting for shutdown: %v", signalErr)
-				logError(pctx, err)
-				return err
-			}
-		}
+	} else if signalErr := SignalAndWaitForShutdown(pctx); signalErr != nil {
+		logError(pctx, signalErr)
+		return signalErr
 	}
 
 	return err
+}
+
+// SignalAndWaitForShutdown signals the engine that the program has finished
+// registering resources and waits for any pending operations (such as delete
+// hooks for resources removed from the program) to complete.
+//
+// If the engine does not implement this RPC (an older CLI), it is ignored:
+// delete hooks are unsupported there, and support is feature-checked when
+// hooks are registered.
+func SignalAndWaitForShutdown(ctx *Context) error {
+	if _, err := ctx.state.monitor.SignalAndWaitForShutdown(ctx.ctx, &pbempty.Empty{}); err != nil {
+		status, ok := status.FromError(err)
+		if ok && status.Code() != codes.Unimplemented {
+			return fmt.Errorf("error waiting for shutdown: %v", err)
+		}
+	}
+	return nil
 }
 
 // RunWithContext runs the body of a Pulumi program using the given Context for information about the target stack,
