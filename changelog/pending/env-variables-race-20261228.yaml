@@ -1,0 +1,4 @@
+component: sdk/go
+kind: fix
+body: Fix a data race and shared slice aliasing in `env.Variables` and `env.ConfiguredVariables`
+time: 2026-12-28T08:15:00.000000+00:00

@@ -30,6 +30,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 )
@@ -144,11 +145,16 @@ func (v Var) Alternative() string {
 // The list of variables that a must be truthy for `v` to be set.
 func (v Var) Requires() []BoolValue { return v.options.prerequs }
 
-var envVars []Var
+var (
+	envVarsMu sync.RWMutex
+	envVars   []Var
+)
 
 // Variables is a list of variables declared.
 func Variables() []Var {
-	vars := envVars
+	envVarsMu.RLock()
+	vars := append([]Var(nil), envVars...)
+	envVarsMu.RUnlock()
 	sort.SliceStable(vars, func(i, j int) bool {
 		return vars[i].Name() < vars[j].Name()
 	})
@@ -387,7 +393,9 @@ func (i IntValue) formattedValue() string {
 func setVar(val Value, variable Var) Value {
 	variable.Value = val
 	val.setVar(variable)
+	envVarsMu.Lock()
 	envVars = append(envVars, variable)
+	envVarsMu.Unlock()
 	return val
 }
 
