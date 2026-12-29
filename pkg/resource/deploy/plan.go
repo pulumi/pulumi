@@ -191,7 +191,7 @@ type GoalPlan struct {
 // may inject bookkeeping properties like "__defaults" during Check whose values are not stable across runs, so treating
 // them as plan constraints would produce spurious plan violations.
 func isInternalPlanKey(key string) bool {
-	return strings.HasPrefix(key, "_")
+	return strings.HasPrefix(key, "__")
 }
 
 func NewPlanDiff(inputDiff *property.ObjectDiff) PlanDiff {

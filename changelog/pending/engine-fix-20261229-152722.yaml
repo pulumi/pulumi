@@ -1,0 +1,4 @@
+component: engine
+kind: fix
+body: Fix update plans ignoring changes to properties whose names start with a single underscore
+time: 2026-12-29T15:27:22.089318+01:00
