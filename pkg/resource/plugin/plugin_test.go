@@ -19,10 +19,13 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 	"github.com/stretchr/testify/assert"
@@ -154,6 +157,65 @@ func TestPrematureExit(t *testing.T) {
 	msg := sink.Messages[diag.Error][0].Diag.Message
 	require.Contains(t, msg, "exited prematurely")
 	require.Contains(t, msg, "some plugin output")
+}
+
+// Regression test for https://github.com/pulumi/pulumi/issues/23665. A provider can exit because of the environment, so
+// the error must not claim that this is always a bug in the provider.
+func TestProviderExitDoesNotBlameProvider(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell script as the provider")
+	}
+
+	// run launches a provider that runs script and returns it with the error of newPlugin.
+	run := func(t *testing.T, script string) (*Plugin, *diag.MockSink, error) {
+		bin := filepath.Join(t.TempDir(), "pulumi-resource-test")
+		err := os.WriteFile(bin, []byte("#!/bin/sh\n"+script), 0o700) //nolint:gosec
+		require.NoError(t, err)
+
+		sink := &diag.MockSink{}
+		ctx, err := NewContextWithHost(t.Context(), sink, sink, &MockHost{}, "", "", nil, nil)
+		require.NoError(t, err)
+
+		plug, _, err := newPlugin(ctx, "", bin, "test", apitype.ResourcePlugin, nil, env.Global(), testConnection,
+			[]grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}, false)
+		return plug, sink, err
+	}
+
+	requireMessage := func(t *testing.T, sink *diag.MockSink, what string) {
+		require.Len(t, sink.Messages[diag.Error], 1)
+		msg := sink.Messages[diag.Error][0].Diag.Message
+		require.Contains(t, msg, what)
+		require.Contains(t, msg, "a problem with your environment")
+		require.Contains(t, msg, "npm error code E401")
+		require.NotContains(t, msg, "*always* a bug in the provider")
+	}
+
+	t.Run("before the connection", func(t *testing.T) {
+		t.Parallel()
+
+		_, sink, err := run(t, "echo 'npm error code E401' >&2\nexit 1\n")
+		require.ErrorContains(t, err, "exit status 1")
+		requireMessage(t, sink, "failed to start")
+	})
+
+	t.Run("after the connection", func(t *testing.T) {
+		t.Parallel()
+
+		// The script prints the port of this server, so the connection succeeds although the provider exits.
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		require.NoError(t, err)
+		server := grpc.NewServer()
+		go server.Serve(listener) //nolint:errcheck
+		t.Cleanup(server.Stop)
+
+		plug, sink, err := run(t, fmt.Sprintf("echo %d\necho 'npm error code E401' >&2\nexit 1\n",
+			listener.Addr().(*net.TCPAddr).Port))
+		require.NoError(t, err)
+		require.NoError(t, plug.Close())
+		requireMessage(t, sink, "exited prematurely")
+	})
 }
 
 func TestCheckVersionRange(t *testing.T) {

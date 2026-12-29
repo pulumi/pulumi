@@ -766,17 +766,25 @@ func (p *Plugin) Close() error {
 	// to the user - including any potential stack trace.
 	//
 	// To help debug (and to avoid attempting to detect the stack trace), we dump the captured stdout.
+	//
+	// The cause is not always a bug in the provider. The environment can also stop a plugin, both before it has a
+	// connection and after that (for example, when a component has no access to a private registry).
 	if !p.shutdownAcknowledged.Load() &&
 		p.unstructuredOutput != nil &&
 		p.unstructuredOutput.done.CompareAndSwap(false, true) {
 		id := atomic.AddInt32(&nextStreamID, 1)
 		d := p.unstructuredOutput.diag
+		what := "exited prematurely"
+		if p.Conn == nil {
+			what = "failed to start"
+		}
 		// This outputs an error block:
 		//
 		//	error:
 		//
 		//	        Detected that <bin> exited prematurely.
-		//	        This is *always* a bug in the provider. Please report the issue to the provider author as appropriate.
+		//	        This may indicate a bug in the provider, or a problem with your environment, such as missing
+		//	        credentials or dependencies. Please report the issue to the provider author as appropriate.
 		//
 		//	To assist with debugging we have dumped the STDOUT and STDERR streams of the plugin:
 		//
@@ -784,11 +792,12 @@ func (p *Plugin) Close() error {
 		p.unstructuredOutput.outputLock.Lock()
 		defer p.unstructuredOutput.outputLock.Unlock()
 		d.Errorf(diag.StreamMessage("",
-			fmt.Sprintf("Detected that %s exited prematurely. \n"+
-				"       This is *always* a bug in the provider. "+
+			fmt.Sprintf("Detected that %s %s. \n"+
+				"       This may indicate a bug in the provider, or a problem with your environment, "+
+				"such as missing credentials or dependencies. "+
 				"Please report the issue to the provider author as appropriate.\n"+
 				"       To assist with debugging we have dumped the STDOUT and STDERR streams of the plugin:%s\n",
-				p.Bin, p.unstructuredOutput.output.String()), id))
+				p.Bin, what, p.unstructuredOutput.output.String()), id))
 	}
 
 	return result
