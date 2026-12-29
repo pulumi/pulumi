@@ -20,6 +20,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/blang/semver"
@@ -953,6 +954,21 @@ func TestImportFileMarshal(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotContains(t, buffer.String(), "providerInputs")
 	})
+}
+
+func TestWriteImportFileToPermissions(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("Skipped on Windows: file modes do not map to POSIX permissions")
+	}
+
+	path, err := writeImportFileTo(importFile{}, filepath.Join(t.TempDir(), "import.json"))
+	require.NoError(t, err)
+
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
 
 // TestImportCmd_OutputFlagRegistered verifies that `pulumi import` exposes
