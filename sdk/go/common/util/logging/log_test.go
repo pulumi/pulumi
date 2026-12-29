@@ -15,7 +15,9 @@
 package logging
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -23,6 +25,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -562,4 +565,45 @@ func TestSerializedOutputValueSecretsRedacted(t *testing.T) {
 		sig.Key: sig.OutputValue,
 		"value": "public",
 	}))
+}
+
+type secretStringer struct{}
+
+func (secretStringer) String() string { return "token=supersecretvalue" }
+
+//nolint:paralleltest // mutates global logging and secret filter state
+func TestFormatArgsFilteredAfterRendering(t *testing.T) {
+	rwLock.Lock()
+	prevSeen, prevPairs, prevReplacer := secretsSeen, secretsPairs, secretsReplacer
+	secretsSeen, secretsPairs, secretsReplacer = nil, nil, nil
+	rwLock.Unlock()
+	prevV := Verbose
+	t.Cleanup(func() {
+		rwLock.Lock()
+		secretsSeen, secretsPairs, secretsReplacer = prevSeen, prevPairs, prevReplacer
+		rwLock.Unlock()
+		handlerMu.Lock()
+		primary = discardHandler{}
+		rebuildLogger()
+		handlerMu.Unlock()
+		Verbose = prevV
+	})
+
+	AddGlobalSecretFilter([]string{"supersecretvalue"}, "[secret]")
+
+	var buf bytes.Buffer
+	handlerMu.Lock()
+	primary = slog.NewJSONHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})
+	rebuildLogger()
+	handlerMu.Unlock()
+	Verbose = 1
+
+	Errorf("failed: %v", errors.New("token=supersecretvalue"))
+	Warningf("struct: %+v", struct{ Token string }{"supersecretvalue"})
+	Infof("stringer: %s", secretStringer{})
+	V(1).Infof("pointer: %v", &struct{ Token string }{"supersecretvalue"})
+
+	out := buf.String()
+	assert.NotContains(t, out, "supersecretvalue")
+	assert.Equal(t, 4, strings.Count(out, "[secret]"))
 }
