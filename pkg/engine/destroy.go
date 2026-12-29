@@ -150,8 +150,13 @@ func newDestroySource(
 	// Like Update, if we're missing plugins, attempt to download the missing plugins.
 	allPlugins := snapshotPackages.ToPluginSet().Deduplicate()
 
-	if err := EnsurePluginsAreInstalled(ctx, opts, plugctx.Diag, allPlugins,
-		plugctx.ProjectPlugins(), false /*reinstall*/, false /*explicitInstall*/); err != nil {
+	if err := EnsurePluginsAreInstalled(ctx, opts, plugctx, allPlugins,
+		false /*reinstall*/, false /*explicitInstall*/); err != nil {
+		// With a lockfile, surface pre-install failures immediately. Otherwise,
+		// installation is best effort and provider loading can retry on demand.
+		if plugctx.ProviderLock != nil {
+			return nil, err
+		}
 		logging.V(7).Infof("newDestroySource(): failed to install missing plugins: %v", err)
 	}
 

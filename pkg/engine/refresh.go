@@ -118,8 +118,13 @@ func newRefreshSource(
 	}
 
 	// Like Update, if we're missing plugins, attempt to download the missing plugins.
-	if err := EnsurePluginsAreInstalled(ctx, opts, plugctx.Diag, snapshotPackages.ToPluginSet().Deduplicate(),
-		plugctx.ProjectPlugins(), false /*reinstall*/, false /*explicitInstall*/); err != nil {
+	if err := EnsurePluginsAreInstalled(ctx, opts, plugctx, snapshotPackages.ToPluginSet().Deduplicate(),
+		false /*reinstall*/, false /*explicitInstall*/); err != nil {
+		// With a lockfile, surface pre-install failures immediately. Otherwise,
+		// installation is best effort and provider loading can retry on demand.
+		if plugctx.ProviderLock != nil {
+			return nil, err
+		}
 		logging.V(7).Infof("newRefreshSource(): failed to install missing plugins: %v", err)
 	}
 

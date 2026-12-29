@@ -396,10 +396,14 @@ func loadProvider(ctx context.Context, pkg tokens.Package, version *semver.Versi
 		PluginDownloadURL: downloadURL,
 		Checksums:         checksums,
 	}
+	descriptor, attach, err := pctx.ResolvePluginForExecution(descriptor)
+	if err != nil {
+		return nil, err
+	}
 
 	provider, err := pctx.Host.Provider(pctx, descriptor, e)
-	if err == nil {
-		return provider, nil
+	if err == nil || attach {
+		return provider, err
 	}
 
 	// host.Provider _might_ return MissingError,  this could be due to the fact that a transitive
@@ -415,6 +419,11 @@ func loadProvider(ctx context.Context, pkg tokens.Package, version *semver.Versi
 	// Try to install the plugin, unless auto plugin installs are turned off, we have all the specific information we
 	// need to do so here while once we call into `host.Provider` we no longer have the download URL or checksums.
 	if env.DisableAutomaticPluginAcquisition.Value() {
+		return nil, err
+	}
+
+	descriptor, err = pctx.ProviderLock.ForDownload(descriptor)
+	if err != nil {
 		return nil, err
 	}
 

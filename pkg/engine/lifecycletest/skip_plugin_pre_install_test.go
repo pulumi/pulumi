@@ -16,6 +16,7 @@ package lifecycletest
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -24,12 +25,16 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/pulumi/pulumi/pkg/v3/display"
 	. "github.com/pulumi/pulumi/pkg/v3/engine"
 	lt "github.com/pulumi/pulumi/pkg/v3/engine/lifecycletest/framework"
+	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/deploytest"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
+	"github.com/pulumi/pulumi/pkg/v3/workspace/lockfile"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/result"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
@@ -145,4 +150,75 @@ func TestSkipPluginPreInstallSkipsUnusedLanguagePackages(t *testing.T) {
 	assert.Empty(t, pm.Considered())
 	assert.EqualValues(t, 1, pkgALoads.Load(), "pkgA must still be loaded lazily")
 	assert.EqualValues(t, 0, pkgBLoads.Load(), "pkgB still unused")
+}
+
+func TestPreviewRejectsProviderMissingFromLockfile(t *testing.T) {
+	t.Parallel()
+
+	version := semver.Version{Major: 1}
+	provider := workspace.PackageDescriptor{PluginDescriptor: workspace.PluginDescriptor{
+		Name: "example", Kind: apitype.ResourcePlugin, Version: &version,
+	}}
+	for _, tt := range []struct {
+		name string
+		skip bool
+	}{
+		{name: "up-front"},
+		{name: "on demand", skip: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			root := t.TempDir()
+			require.NoError(t, lockfile.Write(root, nil))
+			program := deploytest.NewLanguageRuntimeF(
+				func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
+					_, err := monitor.RegisterResource("example:index:Thing", "thing", true)
+					return err
+				}, provider)
+			loader := deploytest.NewProviderLoader("example", version, func() (plugin.Provider, error) {
+				t.Error("unlocked provider was loaded")
+				return &deploytest.Provider{}, nil
+			})
+			manager := &countingPluginManager{}
+			plan := &lt.TestPlan{
+				Options: lt.TestUpdateOptions{
+					UpdateOptions:    UpdateOptions{SkipPluginPreInstall: tt.skip},
+					HostF:            deploytest.NewPluginHostF(nil, nil, program, nil, nil, loader),
+					PluginManager:    manager,
+					T:                t,
+					SkipDisplayTests: true,
+				},
+			}
+			preview := lt.TestOp(func(
+				info UpdateInfo, ctx *Context, opts UpdateOptions, dryRun bool,
+			) (*deploy.Plan, display.ResourceChanges, error) {
+				info.Root = root
+				return Update(info, ctx, opts, dryRun)
+			})
+
+			var diagnostic strings.Builder
+			validate := func(_ workspace.Project, _ deploy.Target, _ JournalEntries, events []Event, err error) error {
+				for _, event := range events {
+					if event.Type == DiagEvent {
+						diagnostic.WriteString(event.Payload().(DiagEventPayload).Message)
+					}
+				}
+				return err
+			}
+			_, err := preview.RunStep(plan.GetProject(), plan.GetTarget(t, nil), plan.Options, true,
+				plan.BackendClient, validate, "")
+			assert.Empty(t, manager.Considered())
+			const missing = "provider example@1.0.0 is missing from pulumi.lock"
+			const advice = "pulumi install --write-lockfile"
+			if tt.skip {
+				require.True(t, result.IsBail(err), "expected preview to stop: %v", err)
+				assert.Contains(t, diagnostic.String(), missing)
+				assert.Contains(t, diagnostic.String(), advice)
+			} else {
+				assert.ErrorContains(t, err, missing)
+				assert.ErrorContains(t, err, advice)
+			}
+		})
+	}
 }

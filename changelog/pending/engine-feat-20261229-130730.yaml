@@ -1,0 +1,4 @@
+component: engine
+kind: feat
+body: Enforce experimental provider lockfiles during deployments
+time: 2026-12-29T13:07:30.227219+01:00

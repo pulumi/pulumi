@@ -799,8 +799,9 @@ func installPlugins(
 	allPlugins := allPackages.ToPluginSet().Deduplicate()
 
 	var waitNeeded bool
+	requireInstallSuccess := returnInstallErrors || plugctx.ProviderLock != nil
 	if manager == nil {
-		manager = newInstallManager(returnInstallErrors)
+		manager = newInstallManager(requireInstallSuccess)
 		waitNeeded = true
 	}
 
@@ -813,9 +814,9 @@ func installPlugins(
 	// When SkipPluginPreInstall is set we skip this up-front install attempt — the provider registry will install
 	// plugins lazily when they are actually requested.
 	if opts == nil || !opts.SkipPluginPreInstall {
-		if err := ensurePluginsAreInstalled(ctx, opts, plugctx.Diag, allPlugins, plugctx.ProjectPlugins(),
+		if err := ensurePluginsAreInstalled(ctx, opts, plugctx, allPlugins,
 			false /*reinstall*/, false /*explicitInstall*/, manager); err != nil {
-			if returnInstallErrors {
+			if requireInstallSuccess {
 				return nil, nil, err
 			}
 			logging.V(7).Infof("newUpdateSource(): failed to install missing plugins: %v", err)
@@ -823,7 +824,9 @@ func installPlugins(
 	}
 
 	if waitNeeded {
-		contract.IgnoreError(manager.Wait())
+		if err := manager.Wait(); err != nil && requireInstallSuccess {
+			return nil, nil, err
+		}
 	}
 
 	// Collect the version information for default providers.
@@ -1154,7 +1157,7 @@ func newUpdateSource(ctx context.Context,
 	// Step 1: Install policy packs and plugins.
 	//
 
-	manager := newInstallManager(false /*returnPluginErrors*/)
+	manager := newInstallManager(plugctx.ProviderLock != nil)
 
 	ensurePoliciesAreInstalled(ctx, plugctx, opts, opts.RequiredPolicies, manager)
 
