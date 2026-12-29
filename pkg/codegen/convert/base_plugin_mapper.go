@@ -32,6 +32,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/pluginstorage"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
@@ -169,7 +170,7 @@ func newBasePluginMapper(
 	// Also enumerate providers attached via PULUMI_DEBUG_PROVIDERS so the
 	// mapper considers them alongside installed plugins. The host's Provider
 	// loader respects the same env var, so providerFactory will dial them.
-	for _, name := range parseDebugProviderNames(os.Getenv("PULUMI_DEBUG_PROVIDERS")) {
+	for _, name := range parseDebugProviderNames(env.DebugProviders.Value()) {
 		if seen[name] {
 			continue
 		}

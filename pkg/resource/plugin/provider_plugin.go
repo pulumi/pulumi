@@ -158,7 +158,7 @@ func (p *provider) getPluginConfig(ctx context.Context) (pluginProtocol, pluginC
 func GetProviderAttachPort(pkg tokens.Package) (*int, error) {
 	var optAttach string
 
-	if providersEnvVar, has := os.LookupEnv("PULUMI_DEBUG_PROVIDERS"); has {
+	if providersEnvVar := env.DebugProviders.Value(); providersEnvVar != "" {
 		for provider := range strings.SplitSeq(providersEnvVar, ",") {
 			parts := strings.SplitN(provider, ":", 2)
 
@@ -175,8 +175,8 @@ func GetProviderAttachPort(pkg tokens.Package) (*int, error) {
 
 	port, err := strconv.Atoi(optAttach)
 	if err != nil {
-		return nil, fmt.Errorf("Expected a numeric port, got %s in PULUMI_DEBUG_PROVIDERS: %w",
-			optAttach, err)
+		return nil, fmt.Errorf("expected a numeric port in %s, got %q: %w",
+			env.DebugProviders.Var().Name(), optAttach, err)
 	}
 	return &port, nil
 }
