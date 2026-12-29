@@ -30,6 +30,7 @@ from pulumi.automation import (
     CommandError,
     ConfigMap,
     ConfigValue,
+    Deployment,
     EngineEvent,
     InvalidVersionError,
     InlineSourceRuntimeError,
@@ -1874,3 +1875,22 @@ def test_no_logs(caplog):
     with stack_cleanup(stack, destroy=False):
         stack.preview()
         assert len(caplog.records) == 0, "Nothing should be logged"
+
+
+def test_import_stack_removes_temp_file_on_failure():
+    workspace = LocalWorkspace.__new__(LocalWorkspace)
+    paths = []
+
+    def fail(args):
+        path = args[args.index("--file") + 1]
+        assert os.path.exists(path)
+        paths.append(path)
+        raise RuntimeError("import failed")
+
+    workspace._run_pulumi_cmd_sync = fail
+
+    with pytest.raises(RuntimeError, match="import failed"):
+        workspace.import_stack("dev", Deployment(version=3, deployment={}))
+
+    assert len(paths) == 1
+    assert not os.path.exists(paths[0])
