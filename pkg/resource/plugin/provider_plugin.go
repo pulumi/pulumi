@@ -197,6 +197,9 @@ func NewProvider(host Host, ctx *Context, spec workspace.PluginDescriptor,
 	if err != nil {
 		return nil, err
 	}
+	if attachPort != nil && spec.RequireExactCacheMatch {
+		return nil, fmt.Errorf("cannot attach to provider %q when selecting an exact version from the plugin cache", pkg)
+	}
 
 	prefix := fmt.Sprintf("%v (resource)", pkg)
 	mapperAddr := mapperTarget(ctx)
