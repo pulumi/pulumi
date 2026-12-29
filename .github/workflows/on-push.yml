@@ -54,7 +54,7 @@ jobs:
       - name: Download the wheel
         uses: ./.github/actions/retry
         with:
-          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
           with: |
             name: artifacts-python-sdk
             path: dist
@@ -84,7 +84,7 @@ jobs:
         with:
           ref: ${{ github.ref }}
       - name: Install Pulumictl
-        uses: jaxxstorm/action-install-gh-release@v3.0.0
+        uses: jaxxstorm/action-install-gh-release@25e24d2d23ae098373794ef1d6faecb48ee52da8 # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -93,7 +93,7 @@ jobs:
           cache: enable
       - name: Git describe
         id: ghd
-        uses: proudust/gh-describe@v1
+        uses: proudust/gh-describe@3daa57135e204a7dd78a519cbe688d35ae85da19 # v1.6.0
       - name: Dispatch event to docs repo
         env:
           GITHUB_TOKEN: ${{ steps.esc-secrets.outputs.PULUMI_BOT_TOKEN }}
@@ -149,7 +149,7 @@ jobs:
       - name: Git describe
         if: steps.freeze.outputs.version != ''
         id: ghd
-        uses: proudust/gh-describe@v1
+        uses: proudust/gh-describe@3daa57135e204a7dd78a519cbe688d35ae85da19 # v1.6.0
       - name: Check the draft release
         if: steps.freeze.outputs.version != ''
         env:
@@ -213,7 +213,7 @@ jobs:
             --discussion-category Releases
       - name: Notify Slack
         if: always() && steps.freeze.outputs.version != '' && steps.esc-secrets.outcome == 'success'
-        uses: slackapi/slack-github-action@v2
+        uses: slackapi/slack-github-action@91efab103c0de0a537f72a35f6b8cda0ee76bf0a # v2
         with:
           method: chat.postMessage
           token: ${{ steps.esc-secrets.outputs.RELEASE_BOT_TOKEN }}

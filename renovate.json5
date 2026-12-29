@@ -61,6 +61,18 @@
         '// renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: extractVersion=(?<extractVersion>\\S+))?\\s+"[^"]+":\\s+semver\\.MustParse\\("(?<currentValue>[^"]+)"\\)',
       ],
     },
+    // Update actions run through `.github/actions/retry`. They are `action:`
+    // inputs rather than `uses:` steps, so the github-actions manager misses them.
+    {
+      customType: 'regex',
+      managerFilePatterns: [
+        '/^\\.github/workflows/[^/]+\\.ya?ml$/',
+      ],
+      matchStrings: [
+        'action: (?<depName>[^/@\\s]+/[^/@\\s]+)(?:/[^@\\s]+)?@(?<currentDigest>[0-9a-f]{40}) # (?<currentValue>\\S+)',
+      ],
+      datasourceTemplate: 'github-tags',
+    },
   ],
   // The preset's ignorePaths has `sdk/**` in it, we don't want that
   // https://github.com/pulumi/renovate-config/blob/main/default.json5#L70

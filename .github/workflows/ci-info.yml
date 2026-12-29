@@ -63,7 +63,7 @@ jobs:
           ./.github/scripts/set-output version "${PULUMI_VERSION}"
       - uses: ./.github/actions/retry
         with:
-          action: jdx/mise-action@v2
+          action: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
           with: |
             version: 2026.10.3
             experimental: true
