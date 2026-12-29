@@ -15,6 +15,7 @@
 package backend
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -31,7 +32,7 @@ func TestEphemeralRefusesDIYBackend(t *testing.T) {
 	ptesting.IsolateCredentials(t)
 	ctx := httpstate.ContextWithEphemeralAccount(t.Context())
 	lm := NewLoginManager(cmdutil.Diag(), nil)
-	url := "file://" + t.TempDir()
+	url := "file://" + filepath.ToSlash(t.TempDir())
 
 	_, err := lm.Login(ctx, pkgWorkspace.Instance, cmdutil.Diag(), url, nil, false, false, colors.Never)
 	assert.ErrorContains(t, err, "--ephemeral uses a temporary Pulumi Cloud account")
