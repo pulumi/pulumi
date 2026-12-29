@@ -217,6 +217,9 @@ type pkgContext struct {
 
 	// Determines if we should emit object defaults code
 	disableObjectDefaults bool
+
+	// Properties whose field name would clash with the Defaults method generated on their object type.
+	defaultsMethodFields mapset.Set[*schema.Property]
 }
 
 func (pkg *pkgContext) detailsForType(t schema.Type) *typeDetails {
@@ -1817,6 +1820,9 @@ func (pkg *pkgContext) assignProperty(
 func (pkg *pkgContext) fieldName(r *schema.Resource, field *schema.Property) string {
 	contract.Assertf(field != nil, "Field must not be nil")
 	s := Title(field.Name)
+	if pkg.defaultsMethodFields != nil && pkg.defaultsMethodFields.Contains(field) {
+		return s + "_"
+	}
 	var name string
 	if r != nil {
 		name = disambiguatedResourceName(r, pkg)
@@ -1920,16 +1926,21 @@ func (pkg *pkgContext) genGenericPlainType(w io.Writer, name, comment, deprecati
 	return nil
 }
 
-func (pkg *pkgContext) genObjectDefaultFunc(w io.Writer, name string,
-	properties []*schema.Property,
-	useGenericTypes bool,
-) error {
+func objectDefaultProperties(properties []*schema.Property) []*schema.Property {
 	defaults := []*schema.Property{}
 	for _, p := range properties {
 		if p.DefaultValue != nil || codegen.IsProvideDefaultsFuncRequired(p.Type) {
 			defaults = append(defaults, p)
 		}
 	}
+	return defaults
+}
+
+func (pkg *pkgContext) genObjectDefaultFunc(w io.Writer, name string,
+	properties []*schema.Property,
+	useGenericTypes bool,
+) error {
+	defaults := objectDefaultProperties(properties)
 
 	// There are no defaults, so we don't need to generate a defaults function.
 	if len(defaults) == 0 {
@@ -4580,6 +4591,7 @@ func (pkg *pkgContext) genResourceModule(w io.Writer) error {
 // generatePackageContextMap groups resources, types, and functions into Go packages.
 func generatePackageContextMap(tool string, pkg schema.PackageReference, goInfo GoPackageInfo, externalPkgs *Cache) (map[string]*pkgContext, error) {
 	packages := map[string]*pkgContext{}
+	defaultsMethodFields := mapset.NewSet[*schema.Property]()
 
 	// Share the cache
 	if externalPkgs == nil {
@@ -4620,6 +4632,7 @@ func generatePackageContextMap(tool string, pkg schema.PackageReference, goInfo 
 				disableObjectDefaults:         goInfo.DisableObjectDefaults,
 				internalModuleName:            internalModuleName,
 				externalPackages:              externalPkgs,
+				defaultsMethodFields:          defaultsMethodFields,
 			}
 			packages[mod] = pack
 		}
@@ -5037,6 +5050,41 @@ func generatePackageContextMap(tool string, pkg schema.PackageReference, goInfo 
 		if f.ReturnType != nil {
 			if objectType, ok := f.ReturnType.(*schema.ObjectType); ok && objectType != nil {
 				pkg.names.Add(name + "Result")
+			}
+		}
+	}
+
+	if !goInfo.DisableObjectDefaults {
+		markDefaultsMethodFields := func(obj *schema.ObjectType) {
+			if obj == nil || len(objectDefaultProperties(obj.Properties)) == 0 {
+				return
+			}
+			shapes := []*schema.ObjectType{obj}
+			if obj.InputShape != nil {
+				shapes = append(shapes, obj.InputShape)
+			}
+			for _, shape := range shapes {
+				for _, p := range shape.Properties {
+					if Title(p.Name) == ProvideDefaultsMethodName {
+						defaultsMethodFields.Add(p)
+					}
+				}
+			}
+		}
+		for _, t := range def.Types {
+			if obj, ok := t.(*schema.ObjectType); ok && !obj.IsInputShape() {
+				markDefaultsMethodFields(obj)
+			}
+		}
+		for _, f := range def.Functions {
+			if f.IsMethod {
+				continue
+			}
+			if f.Inputs != nil && codegen.IsProvideDefaultsFuncRequired(f.Inputs) {
+				markDefaultsMethodFields(f.Inputs)
+			}
+			if obj, ok := f.ReturnType.(*schema.ObjectType); ok && codegen.IsProvideDefaultsFuncRequired(obj) {
+				markDefaultsMethodFields(obj)
 			}
 		}
 	}

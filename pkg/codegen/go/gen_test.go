@@ -659,3 +659,104 @@ func TestRegressTypeDuplicatesInChunking(t *testing.T) {
 		assert.NotContains(t, typedefs1, typ)
 	}
 }
+
+func TestDefaultsPropertyDoesNotClashWithDefaultsMethod(t *testing.T) {
+	t.Parallel()
+
+	defaultsProperty := schema.PropertySpec{TypeSpec: schema.TypeSpec{Type: "string"}}
+	withDefault := schema.PropertySpec{TypeSpec: schema.TypeSpec{Type: "string"}, Default: "auto"}
+	pkgSpec := schema.PackageSpec{
+		Name:    "test",
+		Version: "0.0.1",
+		Types: map[string]schema.ComplexTypeSpec{
+			"test:index:WithDefaults": {
+				ObjectTypeSpec: schema.ObjectTypeSpec{
+					Type: "object",
+					Properties: map[string]schema.PropertySpec{
+						"defaults": defaultsProperty,
+						"mode":     withDefault,
+					},
+				},
+			},
+			"test:index:WithoutDefaults": {
+				ObjectTypeSpec: schema.ObjectTypeSpec{
+					Type: "object",
+					Properties: map[string]schema.PropertySpec{
+						"defaults": defaultsProperty,
+					},
+				},
+			},
+		},
+		Resources: map[string]schema.ResourceSpec{
+			"test:index:Res": {
+				ObjectTypeSpec: schema.ObjectTypeSpec{
+					Properties: map[string]schema.PropertySpec{"defaults": defaultsProperty},
+				},
+				InputProperties: map[string]schema.PropertySpec{
+					"defaults":        defaultsProperty,
+					"withDefaults":    {TypeSpec: schema.TypeSpec{Ref: "#/types/test:index:WithDefaults"}},
+					"withoutDefaults": {TypeSpec: schema.TypeSpec{Ref: "#/types/test:index:WithoutDefaults"}},
+				},
+			},
+		},
+		Functions: map[string]schema.FunctionSpec{
+			"test:index:getRes": {
+				Inputs: &schema.ObjectTypeSpec{
+					Properties: map[string]schema.PropertySpec{
+						"defaults": defaultsProperty,
+						"mode":     withDefault,
+					},
+				},
+				Outputs: &schema.ObjectTypeSpec{
+					Properties: map[string]schema.PropertySpec{
+						"defaults":     defaultsProperty,
+						"withDefaults": {TypeSpec: schema.TypeSpec{Ref: "#/types/test:index:WithDefaults"}},
+					},
+				},
+			},
+		},
+	}
+
+	loader := schema.NewPluginLoader(utils.NewContext(testdataPath))
+	pkg, diags, err := schema.BindSpec(pkgSpec, loader, schema.ValidationOptions{})
+	require.NoError(t, err)
+	require.False(t, diags.HasErrors(), diags.Error())
+
+	fs, err := GeneratePackage("tests", pkg, nil, nil)
+	require.NoError(t, err)
+
+	fieldsOf := func(file, typeName string) []string {
+		re := regexp.MustCompile(`(?s)\ntype ` + typeName + ` struct \{\n(.*?)\n\}`)
+		m := re.FindStringSubmatch(string(fs[file]))
+		require.NotNil(t, m, "struct %s not found in %s", typeName, file)
+		var fields []string
+		for line := range strings.SplitSeq(m[1], "\n") {
+			if f := strings.Fields(line); len(f) > 0 && !strings.HasPrefix(f[0], "//") {
+				fields = append(fields, f[0])
+			}
+		}
+		return fields
+	}
+
+	for _, c := range []struct{ file, typeName string }{
+		{"test/pulumiTypes.go", "WithDefaults"},
+		{"test/pulumiTypes.go", "WithDefaultsArgs"},
+		{"test/getRes.go", "LookupResArgs"},
+		{"test/getRes.go", "LookupResResult"},
+		{"test/getRes.go", "LookupResOutputArgs"},
+	} {
+		require.Contains(t, fieldsOf(c.file, c.typeName), "Defaults_", c.typeName)
+		require.NotContains(t, fieldsOf(c.file, c.typeName), "Defaults", c.typeName)
+	}
+
+	for _, c := range []struct{ file, typeName string }{
+		{"test/pulumiTypes.go", "WithoutDefaults"},
+		{"test/pulumiTypes.go", "WithoutDefaultsArgs"},
+		{"test/res.go", "Res"},
+		{"test/res.go", "ResArgs"},
+	} {
+		require.Contains(t, fieldsOf(c.file, c.typeName), "Defaults", c.typeName)
+	}
+
+	require.Contains(t, string(fs["test/pulumiTypes.go"]), "func (o WithDefaultsOutput) Defaults() pulumi.StringPtrOutput")
+}
