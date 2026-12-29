@@ -33,6 +33,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/asset"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/diagtest"
@@ -1394,14 +1395,16 @@ func TestOverrideVersion(t *testing.T) {
 
 //nolint:paralleltest // using t.Setenv which is incompatible with t.Parallel
 func TestGetProviderAttachPort(t *testing.T) {
+	envName := env.DebugProviders.Var().Name()
 	t.Run("no attach", func(t *testing.T) {
+		t.Setenv(envName, "")
 		aws := tokens.Package("aws")
 		port, err := GetProviderAttachPort(aws)
 		require.NoError(t, err)
 		require.Nil(t, port)
 	})
 	t.Run("aws:12345", func(t *testing.T) {
-		t.Setenv("PULUMI_DEBUG_PROVIDERS", "aws:12345")
+		t.Setenv(envName, "aws:12345")
 		aws := tokens.Package("aws")
 		port, err := GetProviderAttachPort(aws)
 		require.NoError(t, err)
@@ -1409,7 +1412,7 @@ func TestGetProviderAttachPort(t *testing.T) {
 		require.Equal(t, 12345, *port)
 	})
 	t.Run("gcp:999,aws:12345", func(t *testing.T) {
-		t.Setenv("PULUMI_DEBUG_PROVIDERS", "gcp:999,aws:12345")
+		t.Setenv(envName, "gcp:999,aws:12345")
 		aws := tokens.Package("aws")
 		port, err := GetProviderAttachPort(aws)
 		require.NoError(t, err)
@@ -1417,17 +1420,17 @@ func TestGetProviderAttachPort(t *testing.T) {
 		require.Equal(t, 12345, *port)
 	})
 	t.Run("gcp:999", func(t *testing.T) {
-		t.Setenv("PULUMI_DEBUG_PROVIDERS", "gcp:999")
+		t.Setenv(envName, "gcp:999")
 		aws := tokens.Package("aws")
 		port, err := GetProviderAttachPort(aws)
 		require.NoError(t, err)
 		require.Nil(t, port)
 	})
 	t.Run("invalid", func(t *testing.T) {
-		t.Setenv("PULUMI_DEBUG_PROVIDERS", "aws:port")
+		t.Setenv(envName, "aws:port")
 		aws := tokens.Package("aws")
 		port, err := GetProviderAttachPort(aws)
-		require.Error(t, err) //nolint:forbidigo // pre-existing
+		require.ErrorContains(t, err, envName)
 		require.Nil(t, port)
 	})
 }

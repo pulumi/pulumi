@@ -99,6 +99,9 @@ fail without a --force parameter.`)
 var DebugGRPC = env.String("DEBUG_GRPC", `Enables debug tracing of Pulumi gRPC internals.
 The variable should be set to the log file to which gRPC debug traces will be sent.`)
 
+var DebugProviders = env.String("DEBUG_PROVIDERS",
+	"A comma-separated list of provider name and port pairs to attach to, such as aws:12345,gcp:678.")
+
 var GitSSHPassphrase = env.String("GITSSH_PASSPHRASE",
 	"The passphrase to use with Git operations that use SSH.", env.Secret)
 
