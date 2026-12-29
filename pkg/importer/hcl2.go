@@ -922,6 +922,22 @@ func generateValue(
 	}
 
 	switch {
+	case value.IsSecret():
+		arg, err := generateValue(typ, value.WithSecret(false), importState, onReferenceFound)
+		if err != nil {
+			return nil, err
+		}
+		return &model.FunctionCallExpression{
+			Name: "secret",
+			Signature: model.StaticFunctionSignature{
+				Parameters: []model.Parameter{{
+					Name: "value",
+					Type: arg.Type(),
+				}},
+				ReturnType: model.NewOutputType(arg.Type()),
+			},
+			Args: []model.Expression{arg},
+		}, nil
 	case value.IsArchive():
 		return generateArchive(value.AsArchive())
 	case value.IsArray():
@@ -1006,22 +1022,6 @@ func generateValue(
 		return &model.ObjectConsExpression{
 			Tokens: syntax.NewObjectConsTokens(len(items)),
 			Items:  items,
-		}, nil
-	case value.IsSecret():
-		arg, err := generateValue(typ, value.WithSecret(false), importState, onReferenceFound)
-		if err != nil {
-			return nil, err
-		}
-		return &model.FunctionCallExpression{
-			Name: "secret",
-			Signature: model.StaticFunctionSignature{
-				Parameters: []model.Parameter{{
-					Name: "value",
-					Type: arg.Type(),
-				}},
-				ReturnType: model.NewOutputType(arg.Type()),
-			},
-			Args: []model.Expression{arg},
 		}, nil
 	case value.IsString():
 		x := &model.TemplateExpression{
