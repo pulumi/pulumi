@@ -15,7 +15,9 @@ spawn process & read TCP port from stdout
   -> DiffConfig                                [when updating an existing provider resource]
   -> Configure                                 [skipped if any non-"version" input is unknown]
   -> Resource / Function RPCs (Check, Diff, Create, Read, Update, Delete, ...;
-       CBD provider replacement may also call DiffConfig on the configured new provider)
+       switching a resource's provider reference may also call DiffConfig on the new
+       registered provider, both after Configure and when Configure was skipped due to
+       unknown inputs)
   -> Cancel
   -> Close (gRPC close + process termination)
 ```
@@ -25,7 +27,7 @@ spawn process & read TCP port from stdout
 ### Engine
 
 * In normal spawn mode, the engine launches the provider binary with `[--logtostderr] [-v=N] [--tracing ...] <engine_address>` and reads the first line written to `stdout` as the loopback TCP port number on which the provider's gRPC server is listening.
-* In debug-attach mode (`PULUMI_DEBUG_PROVIDERS`), the engine skips spawning, dials `127.0.0.1:<port>`, calls `Handshake` (populating `engine_address` while omitting `root_directory` and `program_directory`), and then unconditionally calls `Attach` with the engine address (retained for pre-`Handshake` providers). Providers implementing `Attach` SHOULD handle an already-initialized engine client cleanly (for example, reusing or replacing it without leaking the prior connection).
+* In debug-attach mode (`PULUMI_DEBUG_PROVIDERS`), the engine skips spawning, dials `127.0.0.1:<port>`, calls `Handshake` (populating `engine_address` while omitting `root_directory` and `program_directory`), and then calls `Attach` with the engine address (retained for pre-`Handshake` debug providers). Each provider instance has a single Configure-once client lifecycle; debug-attach mode requires a fresh endpoint per provider instance rather than multiplexing multiple client lifecycles onto one process. Providers implementing `Attach` SHOULD handle an already-initialized engine client cleanly (for example, reusing or replacing it without leaking the prior connection).
 * After dialing, the engine waits for gRPC readiness and calls `Handshake`, retrying on `codes.Unavailable`.
 
 ### Provider
@@ -55,7 +57,7 @@ spawn process & read TCP port from stdout
 ### Provider
 
 * A modern provider MUST implement `Handshake` and return its supported capabilities (`accept_secrets`, `accept_resources`, `accept_outputs`, `supports_autonaming_configuration`, `accepts_byte_string`, and any opted-in output flags). `Handshake` is authoritative on modern engines.
-* *(Compatibility with older engines)* Providers targeting pre-`Handshake` engines MUST return matching values for `acceptSecrets`, `acceptResources`, `acceptOutputs`, and `supportsPreview: true` in `ConfigureResponse`. Providers targeting only `Handshake`-capable engines MAY omit those fields (see [Legacy Compatibility](./legacy-compatibility.md#1-pre-handshake-capability-negotiation)).
+* *(Compatibility with older engines)* Providers targeting pre-`Handshake` engines MUST return matching values for `acceptSecrets`, `acceptResources`, `acceptOutputs`, `supports_autonaming_configuration`, and `supportsPreview: true` in `ConfigureResponse`. Providers targeting only `Handshake`-capable engines MAY omit those fields (see [Legacy Compatibility](./legacy-compatibility.md#1-pre-handshake-capability-negotiation)).
 
 > [!NOTE]
 > **Current proto divergence ([KD-14](./known-divergences.md#kd-14)):** `proto/pulumi/provider.proto` comments currently state unconditionally that `Handshake`-implementing providers *must* support and return `true` for `acceptSecrets` and `acceptResources`, and that `ConfigureResponse` flags *must* match `Handshake` (with `supportsPreview: true`), even though modern engines accept `false` in `Handshake` and ignore `ConfigureResponse` capability flags once `Handshake` succeeds.
@@ -155,12 +157,15 @@ func (p *Provider) GetSchema(
 * Before calling `CheckConfig2`/`CheckConfig`, the engine strips `__internal` metadata from provider inputs while retaining `"version"`.
 * The engine MUST call `CheckConfig2` first (`urn`, `name`, `type`, `old_inputs`, `new_inputs`). Only if `CheckConfig2` returns `codes.Unimplemented` MUST the engine fall back to `CheckConfig` (`urn`, `name`, `type`, `olds`, `news`). `CheckConfigRequest.old_outputs` and `random_seed` are optional fields reserved for future use and currently unpopulated by the engine; `CheckConfigFailure.hint` is recorded out-of-band via `HintRecorder` and `remediations` are consumed by direct callers such as `pulumi new` (neither flows through `Registry.Check`).
 * *(Legacy)* If `CheckConfig` also returns `codes.Unimplemented`, the engine treats configuration as valid and uses `news` unchanged.
-* The engine MUST filter `CheckConfig2`/`CheckConfig` inputs according to the provider's `Handshake`-negotiated `accept_secrets`, `accept_resources`, and `accepts_byte_string` capabilities (falling back to unwrapped secrets, downgraded resource references, and UTF-8-only strings when `Handshake` is unimplemented or returns `false`), and MUST allow `Unknown` values during `preview` while rejecting `Unknown` values in non-preview `CheckConfig2`/`CheckConfig` responses.
+* The engine MUST filter `CheckConfig2`/`CheckConfig` inputs according to the provider's `Handshake`-negotiated `accept_secrets`, `accept_resources`, and `accepts_byte_string` capabilities (falling back to unwrapped secrets, downgraded resource references, and UTF-8-only strings when `Handshake` is unimplemented or returns `false`), and MUST allow `Unknown` values during `preview` while rejecting unexpected `Unknown` values on both incoming inputs and returned `inputs` during non-preview `CheckConfig2`/`CheckConfig`.
 
 > [!NOTE]
-> **Current engine divergence ([KD-01](./known-divergences.md#kd-01)):** `provider_plugin.go` currently ignores `Handshake` capabilities on `CheckConfig`/`CheckConfig2` (always stripping secrets and resource references, re-annotating secrets onto returned `inputs` from `news`, and omitting `RejectNonUTF8Strings`), and `Registry.Check` currently hardcodes `AllowUnknowns: true` even during non-preview updates.
-* If the provider omits `"version"` from the returned `inputs`, the engine restores `"version"` from `news`. If the provider returns a different `"version"`, the engine fails the check. The engine also restores `__internal` metadata.
-* If `CheckConfig2`/`CheckConfig` returns an error or non-empty `failures`, the engine closes the unconfigured provider and fails provider registration.
+> **Current engine divergence ([KD-01](./known-divergences.md#kd-01), [KD-17](./known-divergences.md#kd-17)):** `provider_plugin.go` currently ignores `Handshake` capabilities on `CheckConfig`/`CheckConfig2` (always stripping secrets and resource references, re-annotating secrets onto returned `inputs` from `news`—which can also strip a provider-added outer `Secret` marker on a plain input object per `KD-17`—and omitting `RejectNonUTF8Strings`), and `Registry.Check` currently hardcodes `AllowUnknowns: true` even during non-preview updates.
+* Before publishing a candidate provider in the registry, the engine MUST validate `"version"` in returned `inputs`: if the provider omits `"version"`, the engine restores `"version"` from `news`; if the provider returns a non-string `"version"`, alters `"version"`, or adds an unsolicited `"version"` when `news` omitted it, the engine MUST fail the check without panicking. The engine also restores `__internal` metadata.
+* If `CheckConfig2`/`CheckConfig` fails validation or returns an error or non-empty `failures`, the engine MUST close and evict the unconfigured candidate provider from the registry and fail provider registration.
+
+> [!NOTE]
+> **Current engine divergence ([KD-19](./known-divergences.md#kd-19)):** `Registry.Check` currently registers the candidate provider in the registry map before validating `"version"`, leaking the candidate entry on rejection and panicking if returned `"version"` is not a string.
 
 ### Provider
 
@@ -232,19 +237,19 @@ func (p *Provider) CheckConfig2(
 
 ### Engine
 
-* The engine calls `DiffConfig` with `urn`, `name`, `type`, `old_inputs` (prior checked config), `olds` (prior provider outputs), `news` (new checked config), and `ignoreChanges`. `id` is empty. The engine MUST filter property maps according to the provider's `Handshake`-negotiated `accept_secrets`, `accept_resources`, and `accepts_byte_string` capabilities (falling back when `Handshake` is absent or returns `false`), and allow `Unknown` values when unknowns are permitted (such as during `preview`).
+* The engine calls `DiffConfig` with `urn`, `name`, `type`, `old_inputs` (prior checked config), `olds` (prior provider outputs), `news` (new checked config), and `ignoreChanges`. `id` is empty. The engine MUST filter property maps according to the provider's `Handshake`-negotiated `accept_secrets`, `accept_resources`, and `accepts_byte_string` capabilities (falling back when `Handshake` is absent or returns `false`), and allow `Unknown` values when unknowns are permitted (such as during `preview` and speculative dependent diffs during real updates).
 
 > [!NOTE]
 > **Current engine divergence ([KD-01](./known-divergences.md#kd-01)):** `provider_plugin.go` currently always strips secrets and resource references, omits `RejectNonUTF8Strings`, and ignores `req.AllowUnknowns` (always setting `KeepUnknowns: true`) on `DiffConfig`.
 * *(Legacy)* If `DiffConfig` returns `codes.Unimplemented` or `DiffChanges.DIFF_UNKNOWN` (with no replacement keys), the engine computes equality locally (`oldOutputs == filteredNewInputs`) and treats differences as in-place updates.
 * If `DiffConfig` indicates replacement (either via non-empty `replaces` or any `*_REPLACE` entry in `detailedDiff`), the engine schedules replacement of the provider resource:
-  * Under **delete-before-replace (DBR)**, the engine unconditionally replaces every managed custom resource referencing that provider.
-  * Under **create-before-delete (CBD)**, after creating and configuring the new provider instance, the engine evaluates each dependent resource whose provider reference changed (skipping aliased providers) by calling `DiffConfig` **on the already-configured new provider** with the old and new provider configurations, replacing that resource if `DiffConfig` indicates replacement. Providers MUST therefore handle `DiffConfig` both before and after `Configure`.
+  * Under **delete-before-replace (DBR)**, the engine unconditionally replaces every managed custom resource referencing that provider, keeping the borrowed live old provider usable until its own delete step completes (or cleanly evicting and reloading it from prior state; see [KD-06](./known-divergences.md#kd-06)).
+  * Under **create-before-delete (CBD)**—and whenever a resource switches between distinct non-aliased provider references—the engine evaluates each affected dependent resource by calling `DiffConfig` **on the new registered provider** with the old and new provider configurations, replacing that resource if `DiffConfig` indicates replacement. This per-dependent `DiffConfig` runs both after `Configure` and when the wire `Configure` call was skipped due to unknown inputs. Providers MUST therefore handle `DiffConfig` both before and after `Configure`.
 
 ### Provider
 
 * `DiffConfig` MUST satisfy the same `DiffResponse` invariants as `Diff` (see [Custom Resources](./custom-resources.md#2-diff)); in particular, providers MUST NOT return `DIFF_UNKNOWN` or combine `DIFF_NONE` with non-empty `diffs`, `replaces`, or `detailedDiff`.
-* `DiffConfig` MUST ONLY indicate replacement when the new configuration changes the provider's **management boundary** such that resource IDs from the old configuration no longer identify the same physical objects (for example, changing AWS region, Kubernetes cluster, or target database). Credential rotation (for example, changing an access key or OIDC token for the same account/region) MUST NOT trigger replacement. Whenever new configuration values require reconfiguring the live provider instance, `DiffConfig` MUST return `DIFF_SOME` (not `DIFF_NONE`).
+* `DiffConfig` MUST ONLY indicate replacement when the new configuration changes the provider's **management boundary** such that resource IDs from the old configuration no longer identify the same physical objects (for example, changing AWS region, Kubernetes cluster, or target database)—or, conservatively during `preview`, when such a management-boundary property becomes `Unknown` (so previews never understate a potential cascading replacement). Credential rotation (for example, changing an access key or OIDC token for the same account/region) MUST NOT trigger replacement. Whenever new configuration values require reconfiguring the live provider instance, `DiffConfig` MUST return `DIFF_SOME` (not `DIFF_NONE`).
 * *(Compatibility with older engines)* Providers targeting engines predating `Handshake`-governed config filtering ([KD-01](./known-divergences.md#kd-01)) MUST tolerate unwrapped secrets and downgraded resource references in `DiffConfig` requests.
 
 ### Example
@@ -332,7 +337,7 @@ func (p *Provider) DiffConfig(
 
 * Providers MUST read configuration from `ConfigureRequest.args` (not the deprecated `variables` map) and MUST handle `Secret` envelopes inside `args` even if they do not set `accept_secrets: true`.
 * If required configuration keys are missing, the provider SHOULD return a gRPC error with `ConfigureErrorMissingKeys` details using **Pulumi config key names** (`<pkg>:<key>`, e.g. `kv:apiToken`, matching `pulumi config set <name> <value>` — not upstream/internal names).
-* Providers MAY assume at most one `Configure` call per provider process instance.
+* Providers MAY assume at most one `Configure` call per provider client instance (in normal spawn mode, one instance per process; in `PULUMI_DEBUG_PROVIDERS` attach mode, one dedicated endpoint per provider instance).
 
 ### Example
 

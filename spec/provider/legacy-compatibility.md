@@ -8,7 +8,7 @@ This document consolidates the backward-compatibility fallback paths retained by
 
 * If `Handshake` returns `codes.Unimplemented`, the engine proceeds and derives `accept_secrets`, `accept_resources`, `supportsPreview`, `accept_outputs`, and `supports_autonaming_configuration` from `ConfigureResponse` instead.
 * Handshake-only capabilities (`accepts_byte_string`, `accepts_outputs_in_invoke`, `accepts_outputs_in_call`, `accepts_outputs_in_check`) default to `false` when `Handshake` is unimplemented.
-* Providers targeting pre-`Handshake` engines MUST return matching values for `acceptSecrets`, `acceptResources`, `acceptOutputs`, and `supportsPreview: true` in `ConfigureResponse`; otherwise older engines will treat secrets, resources, and preview as unsupported. Providers targeting only `Handshake`-capable engines MAY omit those fields.
+* Providers targeting pre-`Handshake` engines MUST return matching values for `acceptSecrets`, `acceptResources`, `acceptOutputs`, `supports_autonaming_configuration`, and `supportsPreview: true` in `ConfigureResponse`; otherwise older engines will treat secrets, resources, autonaming, and preview as unsupported (note that `pkg/resource/plugin/provider_server.go` currently diverges by hardcoding `acceptOutputs: true` and omitting `supports_autonaming_configuration`; see [KD-14](./known-divergences.md#kd-14)). Providers targeting only `Handshake`-capable engines MAY omit those fields.
 
 ## 2. `CheckConfig` Fallback
 
@@ -32,7 +32,7 @@ This document consolidates the backward-compatibility fallback paths retained by
 
 ## 6. `accept_secrets: false` Re-Annotation
 
-* When a provider negotiates `accept_secrets: false` (or prior to `Configure` on a pre-`Handshake` provider), the engine unwraps `Secret` envelopes before sending `CheckConfig2`/`CheckConfig`, `DiffConfig`, and custom resource RPCs, and re-annotates matching output keys on `CheckConfig2`/`CheckConfig`, `Check`, `Create`, and `Update` responses from the request's inputs. On `Read` responses, returned outputs are re-annotated from `ReadRequest.properties` (`State`) and returned inputs are re-annotated separately from `ReadRequest.inputs`.
+* When a provider negotiates `accept_secrets: false` (or prior to `Configure` on a pre-`Handshake` provider), the engine unwraps `Secret` envelopes before sending `CheckConfig2`/`CheckConfig`, `DiffConfig`, and custom resource RPCs, and re-annotates matching output keys on `CheckConfig2`/`CheckConfig`, `Check`, `Create`, and `Update` responses from the request's inputs—strictly unioning input secret annotations so explicit provider-returned `Secret` markers are never stripped (see [KD-17](./known-divergences.md#kd-17)). On `Read` responses, returned outputs are re-annotated from `ReadRequest.properties` (`State`) and returned inputs are re-annotated separately from `ReadRequest.inputs`.
 * Providers targeting engines predating `Handshake`-governed config filtering ([KD-01](./known-divergences.md#kd-01)) MUST tolerate unwrapped secrets on `CheckConfig2`/`CheckConfig` and `DiffConfig`.
 
 ## 7. `accept_resources: false` Downgrade
