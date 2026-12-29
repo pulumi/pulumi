@@ -253,6 +253,7 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 	var metricsInitialized bool
 	var verbose int
 	var color string
+	var ephemeral bool
 	var memProfileRate int
 	var rootSpan oteltrace.Span
 	var autoLogger *backendlogging.Logger
@@ -442,6 +443,9 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 			ctx = cmdutil.ContextWithProcessStartTime(ctx, processStartTime)
 			ctx = httpstate.ContextWithAgentCredentialUse(ctx)
 			ctx = httpstate.ContextWithCommandName(ctx, cmd.CommandPath())
+			if ephemeral {
+				ctx = httpstate.ContextWithEphemeralAccount(ctx)
+			}
 			ctx = cmdCmd.ContextWithInvokedCommand(ctx, cmd.CommandPath(), changedFlagNames(cmd))
 			cmd.SetContext(ctx)
 
@@ -556,6 +560,9 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 		"Log to stderr instead of to files")
 	cmd.PersistentFlags().BoolVar(&cmdutil.DisableInteractive, "non-interactive", false,
 		"Disable interactive mode for all commands")
+	cmd.PersistentFlags().BoolVar(&ephemeral, "ephemeral", false,
+		"For coding agents: if not logged in, use a temporary Pulumi Cloud account, "+
+			"which the user can claim to keep its stacks and environments")
 	cmd.PersistentFlags().StringVar(&tracingFlag, "tracing", "",
 		"Emit tracing to the specified endpoint. Use the `file:` scheme to write tracing data to a local file")
 	cmd.PersistentFlags().StringVar(&otelTracesFlag, "otel-traces", "",

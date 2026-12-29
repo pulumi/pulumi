@@ -128,6 +128,42 @@ func skipNewAgentAccount(ctx context.Context) bool {
 	return skip
 }
 
+type ephemeralAccountContextKey struct{}
+
+// ContextWithEphemeralAccount returns a context in which a coding agent that isn't logged in gets a temporary
+// Pulumi Cloud account, for commands run with `--ephemeral`.
+func ContextWithEphemeralAccount(ctx context.Context) context.Context {
+	return context.WithValue(ctx, ephemeralAccountContextKey{}, true)
+}
+
+// EphemeralAccountRequested reports whether the command was run with `--ephemeral`.
+func EphemeralAccountRequested(ctx context.Context) bool {
+	requested, _ := ctx.Value(ephemeralAccountContextKey{}).(bool)
+	return requested
+}
+
+// LoginRequired returns the error for a command that needs a login. It mentions temporary accounts if this process
+// could use one and nobody has logged in to cloudURL before.
+func LoginRequired(cloudURL string) backenderr.LoginRequiredError {
+	account, err := workspace.GetAccount(cloudURL)
+	return backenderr.LoginRequiredError{
+		SuggestEphemeral: err == nil && !account.HasCredential() && checkEphemeralAccountUsable() == nil,
+	}
+}
+
+// checkEphemeralAccountUsable returns an error if this process could not use a temporary account after creating it.
+func checkEphemeralAccountUsable() error {
+	if agentdetect.Detect(os.Getenv) == "" {
+		return errors.New("--ephemeral only works when a coding agent runs the command; " +
+			"run `pulumi login` to log in or create an account")
+	}
+	if !workspace.AgentCredentialsFallbackEnabled() {
+		return fmt.Errorf("--ephemeral can't be used when %s or %s is set",
+			env.Home.Var().Name(), workspace.PulumiCredentialsPathEnvVar)
+	}
+	return nil
+}
+
 type commandNameContextKey struct{}
 
 // ContextWithCommandName returns a context carrying the full invoked CLI command path
@@ -630,8 +666,8 @@ func (m defaultLoginManager) Current(
 		}
 		logging.V(7).Infof("Could not read default credentials for %q: %v", cloudURL, err)
 	}
-	if err == nil && existingAccount.HasCredential() &&
-		(accessToken == "" || existingAccount.AccessToken == accessToken) {
+	hasStoredLogin := err == nil && existingAccount.HasCredential()
+	if hasStoredLogin && (accessToken == "" || existingAccount.AccessToken == accessToken) {
 		var valid bool
 		logging.V(7).Infof("Validating stored credentials for %q", cloudURL)
 		existingAccount, valid, err = validateStoredAccount(ctx, cloudURL, insecure, existingAccount)
@@ -654,6 +690,16 @@ func (m defaultLoginManager) Current(
 	// doesn't match what we have saved.  Prefer the new
 	// PULUMI_ACCESS_TOKEN.
 	if accessToken == "" {
+		if EphemeralAccountRequested(ctx) {
+			// The user has an account whose login stopped working, so they need to log in again. The backend would
+			// also keep opening with the stored login, not the temporary account.
+			if hasStoredLogin {
+				return nil, backenderr.LoginRequiredError{}
+			}
+			if err := checkEphemeralAccountUsable(); err != nil {
+				return nil, err
+			}
+		}
 		agent := agentdetect.Detect(os.Getenv)
 		if agent != "" {
 			if err != nil && !workspace.AgentCredentialsFallbackEnabled() {
@@ -694,8 +740,8 @@ func (m defaultLoginManager) Current(
 
 // currentOrSignupAgentAccount returns valid credentials from the shared agent
 // cache, reports active claim state when cached credentials cannot
-// authenticate, or, when automatic agent signup is enabled, creates a new
-// agent account when no usable state remains.
+// authenticate, or, when the command asked for a temporary account or automatic
+// agent signup is enabled, creates a new agent account when no usable state remains.
 func (m defaultLoginManager) currentOrSignupAgentAccount(
 	ctx context.Context,
 	cloudURL string,
@@ -783,8 +829,8 @@ func (m defaultLoginManager) currentOrSignupAgentAccount(
 		return nil, nil
 	}
 
-	if !env.EnableAutomaticAgentSignup.Value() {
-		logging.V(7).Infof("Automatic agent signup is disabled; not creating an agent account for %q", cloudURL)
+	if !EphemeralAccountRequested(ctx) && !env.EnableAutomaticAgentSignup.Value() {
+		logging.V(7).Infof("No temporary account requested; not creating an agent account for %q", cloudURL)
 		return nil, nil
 	}
 
@@ -795,6 +841,10 @@ func (m defaultLoginManager) currentOrSignupAgentAccount(
 			Name:  agentName,
 			Model: agentdetect.DetectModel(agentName, os.Getenv),
 		})
+	if forbidden, ok := errors.AsType[backenderr.ForbiddenError](err); ok {
+		logging.V(7).Infof("Temporary account refused by %q: %v", cloudURL, forbidden.Err)
+		return nil, backenderr.EphemeralAccountUnavailableError{CloudURL: cloudURL}
+	}
 	if err != nil {
 		return nil, fmt.Errorf("creating agent Pulumi account: %w", err)
 	}
@@ -864,7 +914,7 @@ func (m defaultLoginManager) Login(
 
 	// Point agents at `pulumi login`, which they can ask the user to run, rather than at an access token.
 	if !cmdutil.Interactive() && agentdetect.Detect(os.Getenv) != "" {
-		return nil, backenderr.LoginRequiredError{}
+		return nil, LoginRequired(cloudURL)
 	}
 
 	if !cmdutil.Interactive() {

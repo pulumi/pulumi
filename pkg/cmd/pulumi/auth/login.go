@@ -123,6 +123,10 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 			}
 			session := lm.CredentialHelperSession()
 
+			if httpstate.EphemeralAccountRequested(ctx) {
+				return errors.New("`pulumi login` logs in to an existing or new Pulumi account; to use a temporary account, " +
+					"add --ephemeral to the command that needs it, such as `pulumi up`")
+			}
 			if cmd.Flags().Changed("credential-helper-arg") && helperPath == "" {
 				return errors.New("--credential-helper-arg requires --credential-helper")
 			}

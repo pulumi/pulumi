@@ -220,13 +220,30 @@ func (ForbiddenError) Is(other error) bool {
 type LoginRequiredError struct {
 	// ReauthURL, if set, is the URL the user should visit to re-authenticate.
 	ReauthURL string
+	// SuggestEphemeral adds that a coding agent can use a temporary account if its user has none.
+	SuggestEphemeral bool
 }
 
 func (err LoginRequiredError) Error() string {
 	if err.ReauthURL != "" {
 		return fmt.Sprintf("SAML SSO authentication is required. Log in at:\n\n    %s\n", err.ReauthURL)
 	}
-	return "this command requires logging in; try running `pulumi login` first"
+	msg := "this command requires logging in; try running `pulumi login` first"
+	if err.SuggestEphemeral {
+		msg += "\nIf your user has no Pulumi account, ask them. They can create one with `pulumi login`, or you can add " +
+			"`--ephemeral`\nto a command such as `pulumi up` to use a temporary account, and give them the claim link it prints."
+	}
+	return msg
+}
+
+// EphemeralAccountUnavailableError is returned when Pulumi Cloud refuses to create a temporary account.
+type EphemeralAccountUnavailableError struct {
+	CloudURL string
+}
+
+func (err EphemeralAccountUnavailableError) Error() string {
+	return fmt.Sprintf("temporary accounts are not available on %s right now; ask your user to run `pulumi login`, "+
+		"then run this command again without `--ephemeral`", err.CloudURL)
 }
 
 // AccountLockedError is returned when Pulumi Cloud rejects a request because the user's account is locked.
@@ -279,12 +296,13 @@ func (LoginRequiredError) Is(other error) bool {
 }
 
 // IsAuthError reports whether err represents an authentication or
-// authorization failure (login required, forbidden, a locked account, or a
-// missing env var required for non-interactive auth).
+// authorization failure (login required, forbidden, a locked account, a refused
+// temporary account, or a missing env var required for non-interactive auth).
 func IsAuthError(err error) bool {
 	_, isLoginRequired := errors.AsType[LoginRequiredError](err)
 	_, isForbidden := errors.AsType[ForbiddenError](err)
 	_, isMissingEnvVar := errors.AsType[MissingEnvVarForNonInteractiveError](err)
 	_, isAccountLocked := errors.AsType[AccountLockedError](err)
-	return isLoginRequired || isForbidden || isMissingEnvVar || isAccountLocked
+	_, isEphemeralUnavailable := errors.AsType[EphemeralAccountUnavailableError](err)
+	return isLoginRequired || isForbidden || isMissingEnvVar || isAccountLocked || isEphemeralUnavailable
 }
