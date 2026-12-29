@@ -369,11 +369,11 @@ func hashPluginSpec(spec workspace.PluginDescriptor) pluginHash {
 		write([]byte(spec.Version.String()))
 		write([]byte{'v', 'e'}) // end version
 	}
-	for k, v := range spec.Checksums {
+	for _, k := range slices.Sorted(maps.Keys(spec.Checksums)) {
 		write([]byte{'k', 's'}) // start key
 		write([]byte(k))
 		write([]byte{'k', 'e'}) // end key
-		write(v)
+		write(spec.Checksums[k])
 	}
 	return pluginHash(h.Sum64())
 }
