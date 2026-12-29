@@ -944,6 +944,37 @@ func TestGetLatestTagOrHash(t *testing.T) {
 	}
 }
 
+func TestResolveRef(t *testing.T) {
+	t.Parallel()
+
+	const (
+		mainCommit    = "0e93ca5624f48c1b4a4bd6d1ea7a2ff5d8124b1d"
+		featureCommit = "bf208f8a03ebb7ad1e6c0daf646a6780d0ad7aef"
+	)
+	cases := []struct {
+		ref, expected string
+	}{
+		{"main", mainCommit},
+		{"feature/x", featureCommit},
+		{"nightly", featureCommit},
+		// An annotated tag resolves to its commit.
+		{"rc", mainCommit},
+		// The tag wins over the branch of the same name.
+		{"both", featureCommit},
+	}
+	for _, c := range cases {
+		t.Run(c.ref, func(t *testing.T) {
+			t.Parallel()
+			hash, err := ResolveRef(t.Context(), "testdata/refs.git", c.ref)
+			require.NoError(t, err)
+			assert.Equal(t, c.expected, hash.String())
+		})
+	}
+
+	_, err := ResolveRef(t.Context(), "testdata/refs.git", "missing")
+	assert.ErrorContains(t, err, `no branch or tag named "missing"`)
+}
+
 func TestWithCredentialsHint(t *testing.T) {
 	t.Parallel()
 

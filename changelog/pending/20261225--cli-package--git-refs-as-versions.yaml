@@ -1,0 +1,4 @@
+component: cli/package
+kind: feat
+body: Accept branch names and other Git refs after `@` in Git package sources, pinned to the commit they point to
+time: 2026-12-25T20:41:37.000000000+00:00
