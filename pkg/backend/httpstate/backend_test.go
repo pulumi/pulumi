@@ -25,6 +25,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -74,6 +75,41 @@ func TestCommandNameContext(t *testing.T) {
 	name, ok := commandNameFromContext(ctx)
 	assert.True(t, ok)
 	assert.Equal(t, "pulumi new", name)
+}
+
+func TestBrowserLoginURL(t *testing.T) {
+	t.Parallel()
+
+	envFrom := func(env map[string]string) func(string) string {
+		return func(k string) string { return env[k] }
+	}
+	ctx := ContextWithCommandName(t.Context(), "pulumi up")
+	const loginURL = "https://app.pulumi.com/cli-login"
+
+	t.Run("no agent", func(t *testing.T) {
+		t.Parallel()
+		u := browserLoginURL(ctx, loginURL, "1234", "n", "laptop", envFrom(nil))
+		assert.Equal(t, loginURL, u.Scheme+"://"+u.Host+u.Path)
+		assert.Equal(t, url.Values{
+			"cliSessionPort":        {"1234"},
+			"cliSessionNonce":       {"n"},
+			"cliSessionDescription": {"laptop"},
+			"cliCommand":            {"pulumi up"},
+		}, u.Query())
+	})
+
+	t.Run("an AI_AGENT value is sent as detected", func(t *testing.T) {
+		t.Parallel()
+		u := browserLoginURL(ctx, loginURL, "1234", "n", "laptop",
+			envFrom(map[string]string{"AI_AGENT": "claude-code_2-1-321_agent", "CLAUDECODE": "1"}))
+		assert.Equal(t, "claude-code_2-1-321_agent", u.Query().Get("cliAgent"))
+	})
+
+	t.Run("an agent found by its environment variables", func(t *testing.T) {
+		t.Parallel()
+		u := browserLoginURL(ctx, loginURL, "1234", "n", "laptop", envFrom(map[string]string{"CURSOR_AGENT": "1"}))
+		assert.Equal(t, "cursor-cli", u.Query().Get("cliAgent"))
+	})
 }
 
 func TestWelcomeUserNewProjectHint(t *testing.T) {
