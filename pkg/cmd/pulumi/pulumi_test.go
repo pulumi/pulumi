@@ -220,6 +220,45 @@ func TestGetCLIVersionInfo_SendsMetadataToPulumiCloud(t *testing.T) {
 	require.Equal(t, metadata["Flags"], flagsHeader)
 }
 
+func TestGetCLIVersionInfo_RefreshesExpiredAccessToken(t *testing.T) {
+	t.Setenv("PULUMI_HOME", t.TempDir())
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/oauth/token":
+			require.NoError(t, r.ParseForm())
+			assert.Equal(t, "stored-refresh", r.PostForm.Get("refresh_token"))
+			_, err := w.Write([]byte(`{"access_token": "fresh-access", "expires_in": 3600}`))
+			require.NoError(t, err)
+		case "/api/cli/version":
+			if r.Header.Get("Authorization") != "token fresh-access" {
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_, err := w.Write([]byte(`{"latestVersion": "v1.2.3", "oldestWithoutWarning": "v1.2.0"}`))
+			require.NoError(t, err)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	require.NoError(t, workspace.StoreCredentials(workspace.Credentials{
+		Current: srv.URL,
+		Accounts: map[string]workspace.Account{
+			srv.URL: {AccessToken: "expired-access", RefreshToken: "stored-refresh"},
+		},
+	}))
+
+	latest, _, _, err := getCLIVersionInfo(t.Context(), srv.URL, nil)
+	require.NoError(t, err)
+	assert.Equal(t, "1.2.3", latest.String())
+
+	account, err := workspace.GetAccount(srv.URL)
+	require.NoError(t, err)
+	assert.Equal(t, "fresh-access", account.AccessToken, "the refreshed token is saved")
+}
+
 func TestGetCLIVersionInfo_DoesNotSendMetadataToOtherBackends(t *testing.T) {
 	// Arrange.
 	pulumiHome := t.TempDir()

@@ -600,6 +600,28 @@ func validateStoredAccount(
 	return account, valid, nil
 }
 
+// RefreshAccount returns the account with a newly refreshed access token, if it has a refresh token. The refreshed
+// account is saved back to the credentials file it was loaded from, if any.
+func RefreshAccount(ctx context.Context, cloudURL string, account workspace.Account) (workspace.Account, error) {
+	if account.RefreshToken == "" {
+		return account, nil
+	}
+	token, err := client.NewClient(cloudURL, "", account.Insecure, cmdutil.Diag()).
+		RefreshAccessToken(ctx, account.RefreshToken)
+	if err != nil {
+		return account, err
+	}
+	var expiresAt time.Time
+	if token.ExpiresIn > 0 {
+		expiresAt = time.Now().Add(time.Duration(token.ExpiresIn) * time.Second)
+	}
+	account.SetCredentials(token.AccessToken, expiresAt, token.RefreshToken)
+	if err := account.Save(cloudURL, false); err != nil {
+		slog.InfoContext(ctx, "Could not store the refreshed access token", "cloudURL", cloudURL, "err", err)
+	}
+	return account, nil
+}
+
 // Current returns the current cloud backend if one is already logged in.
 func (m defaultLoginManager) Current(
 	ctx context.Context,
