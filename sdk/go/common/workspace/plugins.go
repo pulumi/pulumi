@@ -34,6 +34,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1114,6 +1115,11 @@ type PluginDescriptor struct {
 
 	// if set will be used to validate the plugin downloaded matches. This is keyed by "$os-$arch", e.g. "linux-x64".
 	Checksums map[string][]byte
+
+	// RequireExactCacheMatch requires Version and matches its full version string
+	// in the Pulumi plugin cache. It skips project overrides, PATH, bundled plugins,
+	// and all version fallbacks.
+	RequireExactCacheMatch bool
 }
 
 type PluginVersionNotFoundError error
@@ -2114,10 +2120,28 @@ func IsPluginBundled(kind apitype.PluginKind, name string) bool {
 		(kind == apitype.ResourcePlugin && name == "pulumi-python")
 }
 
-// GetPluginPath finds a plugin's path by its kind, name, and optional version.  It will match the latest version that
-// is >= the version specified.  If no version is supplied, the latest plugin for that given kind/name pair is loaded,
-// using standard semver sorting rules.  A plugin may be overridden entirely by placing it on your $PATH, though it is
-// possible to opt out of this behavior by setting PULUMI_IGNORE_AMBIENT_PLUGINS to any non-empty value.
+// GetPluginPath returns the path to a plugin executable.
+//
+// With spec.RequireExactCacheMatch, spec.Version is required. The lookup searches
+// only the plugin cache for the same version string.
+//
+// Otherwise, lookup checks project overrides, PATH, bundled plugins, and the
+// cache, in that order. Set PULUMI_IGNORE_AMBIENT_PLUGINS=true to skip PATH.
+//
+// # Default cache lookup
+//
+// A versioned request looks for a semver match. With no requested version, the
+// lookup picks the newest cached version, preferring stable releases.
+// An unversioned cache entry is a fallback in either case. Requests for 0.0.0
+// prereleases, including Git pins such as 0.0.0-x<commit>, require a version
+// match and do not fall back to an unversioned cache entry.
+//
+// # Legacy cache lookup
+//
+// When PULUMI_ENABLE_LEGACY_PLUGIN_SEARCH is non-empty, the lookup picks the
+// newest cached version at or above the requested version, preferring stable
+// releases. With no requested version, all versions are eligible. An unversioned
+// entry is a fallback if no version qualifies.
 func GetPluginPath(ctx context.Context, d diag.Sink, spec PluginDescriptor, projectPlugins []ProjectPlugin,
 ) (string, error) {
 	info, path, err := getPluginInfoAndPath(ctx, d, spec, projectPlugins, true /*markUsed*/)
@@ -2174,6 +2198,13 @@ func getPluginInfoAndPath(
 	markUsed bool,
 ) (*PluginInfo, string, error) {
 	logging.AddGlobalSecretFilter(httputil.URLSecrets(spec.PluginDownloadURL), "[credential]")
+	if spec.RequireExactCacheMatch {
+		if spec.Version == nil {
+			return nil, "", fmt.Errorf("an exact version is required to look up plugin %q", spec.Name)
+		}
+		return getCachedPluginInfoAndPath(spec, markUsed, false)
+	}
+
 	filename := spec.File()
 
 	for i, p1 := range projectPlugins {
@@ -2293,14 +2324,26 @@ func getPluginInfoAndPath(
 		return info, pluginPath, nil
 	}
 
-	// Wasn't ambient, and wasn't bundled, so now check the plugin cache.
+	return getCachedPluginInfoAndPath(spec, markUsed, includeAmbient)
+}
+
+func getCachedPluginInfoAndPath(spec PluginDescriptor, markUsed, includeAmbient bool) (*PluginInfo, string, error) {
 	plugins, err := GetPlugins()
 	if err != nil {
 		return nil, "", fmt.Errorf("loading plugin list: %w", err)
 	}
 
 	var match *PluginInfo
-	if !enableLegacyPluginBehavior &&
+	if spec.RequireExactCacheMatch {
+		name, _ := spec.LocalName()
+		index := slices.IndexFunc(plugins, func(candidate PluginInfo) bool {
+			return candidate.Kind == spec.Kind && candidate.Name == name &&
+				candidate.Version != nil && candidate.Version.String() == spec.Version.String()
+		})
+		if index >= 0 {
+			match = &plugins[index]
+		}
+	} else if !enableLegacyPluginBehavior &&
 		spec.Version != nil &&
 		isPreReleaseVersion(*spec.Version) {
 		// We're looking for a plugin matching an exact hash, so we can't use the semver range logic.

@@ -1987,6 +1987,34 @@ func TestGetPluginPathUpdatesLastUsed(t *testing.T) {
 	assert.WithinDuration(t, time.Now(), info.LastUsedTime(), time.Minute)
 }
 
+func TestGetPluginPathRequiresExactCachedVersion(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("PULUMI_HOME", home)
+	t.Setenv("PULUMI_IGNORE_AMBIENT_PLUGINS", "")
+	ambient := t.TempDir()
+	t.Setenv("PATH", ambient+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	version := semver.MustParse("1.0.0")
+	spec := PluginDescriptor{
+		Name: "mock", Kind: apitype.ResourcePlugin, Version: &version, RequireExactCacheMatch: true,
+	}
+	executable := spec.File() + getCandidateExtensions()[0]
+	require.NoError(t, os.WriteFile(filepath.Join(ambient, executable), nil, 0o700)) //nolint:gosec
+	other := filepath.Join(home, "plugins", "resource-mock-v2.0.0")
+	require.NoError(t, os.MkdirAll(other, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(other, executable), nil, 0o700)) //nolint:gosec
+
+	_, err := GetPluginPath(t.Context(), diagtest.LogSink(t), spec, nil)
+	require.ErrorAs(t, err, new(*MissingError))
+
+	exact := filepath.Join(home, "plugins", "resource-mock-v1.0.0")
+	require.NoError(t, os.MkdirAll(exact, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(exact, executable), nil, 0o700)) //nolint:gosec
+	path, err := GetPluginPath(t.Context(), diagtest.LogSink(t), spec, nil)
+	require.NoError(t, err)
+	assert.Equal(t, filepath.Join(exact, executable), path)
+}
+
 func TestNewPluginSpec(t *testing.T) {
 	t.Parallel()
 
