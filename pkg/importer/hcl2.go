@@ -922,8 +922,6 @@ func generateValue(
 	}
 
 	switch {
-	case value.IsComputed():
-		return nil, errors.New("cannot define computed values")
 	case value.IsSecret():
 		arg, err := generateValue(typ, value.WithSecret(false), importState, onReferenceFound)
 		if err != nil {
@@ -940,8 +938,6 @@ func generateValue(
 			},
 			Args: []model.Expression{arg},
 		}, nil
-	case value.IsNull():
-		return model.VariableReference(Null), nil
 	case value.IsArchive():
 		return generateArchive(value.AsArchive())
 	case value.IsArray():
@@ -969,6 +965,10 @@ func generateValue(
 		return &model.LiteralValueExpression{
 			Value: cty.BoolVal(value.AsBool()),
 		}, nil
+	case value.IsComputed():
+		return nil, errors.New("cannot define computed values")
+	case value.IsNull():
+		return model.VariableReference(Null), nil
 	case value.IsNumber():
 		return &model.LiteralValueExpression{
 			Value: cty.NumberFloatVal(value.AsNumber()),
