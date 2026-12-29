@@ -173,7 +173,8 @@ operation, please include them in your report as well.
 	}
 
 	fmt.Fprintf(&message, `
-Please provide all of the text below in your report.
+Please provide all of the text below in your report. The commands below are
+shown with all of their arguments, so redact any secret values before sharing.
 ================================================================================
 Go Version:        %s
 Go Compiler:       %s
