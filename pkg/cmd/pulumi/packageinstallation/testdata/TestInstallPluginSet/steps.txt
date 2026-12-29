@@ -8,6 +8,7 @@ HasPluginGTE{PluginDescriptor{Name:"plugin-spec", Kind:"resource", PluginDownloa
 HasPlugin{PluginDescriptor{Name:"plugin-spec", Kind:"resource", PluginDownloadURL:"https://example.com/plugin-spec.tar.gz"}} -> {pluginstorage.PluginNotInstalled}
 HasPluginGTE{PluginDescriptor{Name:"plugin-spec", Kind:"resource", PluginDownloadURL:"https://example.com/plugin-spec.tar.gz"}} -> {false, nil, nil}
 GetLatestVersion{ctx, PluginDescriptor{Name:"plugin-spec", Kind:"resource", PluginDownloadURL:"https://example.com/plugin-spec.tar.gz"}} -> {nil, nil}
+GetLatestVersion{ctx, PluginDescriptor{Name:"plugin-spec", Kind:"resource", PluginDownloadURL:"https://example.com/plugin-spec.tar.gz"}} -> {nil, nil}
 DownloadPlugin{ctx, PluginDescriptor{Name:"plugin-spec", Kind:"resource", PluginDownloadURL:"https://example.com/plugin-spec.tar.gz"}} -> {"$HOME/.pulumi/plugins/resource-plugin-spec", <func(bool) error>, nil}
 LoadPluginProjectAt{ctx, "$HOME/.pulumi/plugins/resource-plugin-spec"} -> {nil, "", wrapErrors{msg:"no project file found and no plugin file found", errs:[2]{errorString{s:"no project file found"}, errorString{s:"no plugin file found"}}}}
 IsExecutable{ctx, "$HOME/.pulumi/plugins/resource-plugin-spec/pulumi-resource-plugin-spec"} -> {true, nil}
