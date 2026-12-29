@@ -1393,7 +1393,6 @@ func TestOverrideVersion(t *testing.T) {
 	require.Equal(t, "1.2.3", unmarshalledSchema["version"])
 }
 
-//nolint:paralleltest // using t.Setenv which is incompatible with t.Parallel
 func TestGetProviderAttachPort(t *testing.T) {
 	envName := env.DebugProviders.Var().Name()
 	t.Run("no attach", func(t *testing.T) {
