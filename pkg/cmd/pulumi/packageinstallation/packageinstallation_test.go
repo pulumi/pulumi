@@ -751,7 +751,7 @@ func TestInstallInProjectWithRelativePaths(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// TestInstallInProjectWithBinaryPaths tests
+// TestInstallPluginWithBinaryPaths checks that InstallPlugin preserves absolute and relative binary paths.
 func TestInstallPluginWithBinaryPaths(t *testing.T) {
 	t.Parallel()
 
