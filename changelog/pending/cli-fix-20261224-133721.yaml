@@ -1,0 +1,4 @@
+component: cli
+kind: fix
+body: Fix root-anchored .gitignore patterns being ignored on Windows when publishing policy packs and templates
+time: 2026-12-24T13:37:21.565523+01:00

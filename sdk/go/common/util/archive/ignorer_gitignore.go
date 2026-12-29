@@ -15,7 +15,7 @@
 package archive
 
 import (
-	"path"
+	"path/filepath"
 	"strings"
 
 	ignore "github.com/sabhiram/go-gitignore"
@@ -28,7 +28,7 @@ func newGitIgnoreIgnorer(pathToPulumiIgnore string) (ignorer, error) {
 		return nil, err
 	}
 
-	return &gitIngoreIgnorer{root: path.Dir(pathToPulumiIgnore), ignorer: gitIgnorer}, nil
+	return &gitIngoreIgnorer{root: filepath.Dir(pathToPulumiIgnore), ignorer: gitIgnorer}, nil
 }
 
 type gitIngoreIgnorer struct {
