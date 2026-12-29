@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -455,6 +456,27 @@ func loginWithBrowser(
 	}
 
 	return &account, nil
+}
+
+// revokeTimeout bounds best-effort refresh token revocation so it cannot hold up login or logout.
+const revokeTimeout = 2 * time.Second
+
+// RevokeRefreshToken revokes the refresh token of a stored account, if it has one. It is best effort: failures are
+// logged, not returned. Plain access tokens are never revoked, since they may be personal access tokens that are
+// also used elsewhere.
+func RevokeRefreshToken(ctx context.Context, cloudURL string, account workspace.Account) {
+	if account.RefreshToken == "" ||
+		(!strings.HasPrefix(cloudURL, "https://") && !strings.HasPrefix(cloudURL, "http://")) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, revokeTimeout)
+	defer cancel()
+	err := client.NewClient(cloudURL, "", account.Insecure, cmdutil.Diag()).RevokeRefreshToken(ctx, account.RefreshToken)
+	if err != nil {
+		slog.Info("Could not revoke the refresh token", "cloudURL", cloudURL, "err", err)
+		return
+	}
+	slog.Info("Revoked the refresh token", "cloudURL", cloudURL)
 }
 
 // LoginManager provides a slim wrapper around functions related to backend logins.
