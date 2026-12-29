@@ -533,7 +533,9 @@ jobs:
       - name: Set codecov PR base
         if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork
         run: |
-          curl -Os https://cli.codecov.io/latest/linux/codecov
+          curl -Os https://cli.codecov.io/v10.0.1/linux/codecov
+          # From the GPG-signed https://cli.codecov.io/v10.0.1/linux/codecov.SHA256SUM
+          echo "6173049febd47f2acfe2eedf7702d38b50111a6359614deab158979cd723babe  codecov" | sha256sum -c -
           sudo chmod +x codecov
           ./codecov pr-base-picking --base-sha "$(git merge-base origin/master HEAD)" --pr ${{ github.event.number }} --slug pulumi/pulumi --token ${{ steps.esc-secrets.outputs.CODECOV_TOKEN }} --service github
       - name: Upload code coverage
