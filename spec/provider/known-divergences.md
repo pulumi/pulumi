@@ -2,7 +2,7 @@
 
 The core specification chapters define the target contract for building a new Pulumi resource provider. This page tracks places where the current `pulumi/pulumi` engine, CLI, or `proto/pulumi/provider.proto` comments diverge from that contract.
 
-Entries are ordered numerically and tagged by layer (`Engine`, `CLI`, `Go adapter`, or `Proto`). Additional divergences specific to engine operations are added in the operations PR.
+Entries are ordered numerically and tagged by layer (`Engine`, `CLI`, `Go adapter`, or `Proto`).
 
 ### <a id="kd-01"></a>KD-01 (Engine): Config RPCs ignore `Handshake` capabilities and unknown policy
 
@@ -27,7 +27,7 @@ Two regressions affect CLI `pulumi import`:
 2. `pkg/resource/deploy/import.go` discards normalized `plugin.CheckResponse.Properties` returned by `Registry.Check` when registering imported providers (PR 16302, commit `78c48204e0`, and PR 21671).
 
 * **Target fix.** Build the filtered `imp.Properties` subset into a fresh map keyed by `(type, id)` in `step.go`. Persist and `Configure` imported providers with `plugin.CheckResponse.Properties` in `import.go`.
-* **Spec.** [provider-lifecycle.md](./provider-lifecycle.md#6-configure).
+* **Spec.** [provider-lifecycle.md](./provider-lifecycle.md#6-configure), [operations.md](./operations.md#5-import).
 
 ### <a id="kd-04"></a>KD-04 (Go adapter): `provider_server.go` mishandles `DetailedDiff`, `DiffDeleteReplace`, and `diffs`
 
@@ -135,7 +135,7 @@ When `Create` returns `ErrorResourceInitFailed` with a non-empty `id` and an `On
 2. If retries hit the 100-failure cap, `CreateStep.Apply` leaves a pending `creating` operation with an empty ID even when earlier attempts returned a valid `id`.
 
 * **Target fix.** Once a partial `Create` returns a non-empty `id`, fail the step on terminal recovery failure or retry-cap exhaustion while checkpointing the last usable managed partial state (`id` and `initErrors`), or a pending operation carrying `id` if the retry failed ambiguously.
-* **Spec.** [custom-resources.md](./custom-resources.md#3-create).
+* **Spec.** [custom-resources.md](./custom-resources.md#3-create), [operations.md](./operations.md#2-up).
 
 ### <a id="kd-19"></a>KD-19 (Engine): `Registry.Check` publishes candidate provider before validating returned `"version"`
 
@@ -149,21 +149,35 @@ When `Create` returns `ErrorResourceInitFailed` with a non-empty `id` and an `On
 When `Update` returns `ErrorResourceInitFailed` and an `OnError` hook retries in the same step and succeeds, `UpdateStep.Apply` in `pkg/resource/deploy/step.go` clears its local error without clearing `InitErrors` on the persisted resource. The next unchanged `pulumi up` then schedules an unnecessary `Update`.
 
 * **Target fix.** Clear superseded `InitErrors` when a retried `Update` succeeds in `UpdateStep.Apply`, keeping prior attempt errors in hook and diagnostic logs.
-* **Spec.** [custom-resources.md](./custom-resources.md#4-update).
+* **Spec.** [custom-resources.md](./custom-resources.md#4-update), [operations.md](./operations.md#2-up).
+
+### <a id="kd-21"></a>KD-21 (Engine): `pulumi up --run-program` without `--refresh` suppresses `refresh_before_update`
+
+Passing `--run-program` without `--refresh` skips the checkpoint refresh pre-pass for resources flagged `refresh_before_update` while leaving inline program-driven refresh off, so provider-requested refreshes never run.
+
+* **Target fix.** Run `refresh_before_update` for flagged resources even when `--run-program` is passed without `--refresh`, either inline during registration or in a pre-pass.
+* **Spec.** [operations.md](./operations.md#4-refresh).
 
 ### <a id="kd-22"></a>KD-22 (Engine): `replaceOnChanges: ["*"]` skips replacement on pathless `DIFF_SOME`
 
 `pkg/resource/deploy/step_generator.go` evaluates `replaceOnChanges` only against reported `diffs` keys, `detailedDiff` paths, and `#initerror`. A `DIFF_SOME` response with empty `diffs` and empty `detailedDiff` therefore falls back to an in-place `Update` even when `replaceOnChanges: ["*"]` is set.
 
 * **Target fix.** Promote any `DIFF_SOME` to a replacement when `replaceOnChanges` includes `"*"`, even if `diffs` and `detailedDiff` are empty.
-* **Spec.** [custom-resources.md](./custom-resources.md#2-diff).
+* **Spec.** [custom-resources.md](./custom-resources.md#2-diff), [operations.md](./operations.md#2-up).
+
+### <a id="kd-23"></a>KD-23 (Engine): Delete-before-replace dependent ordering does not wait for unrelated in-flight steps
+
+Delete-before-replace deletes unvisited transitive dependents in reverse dependency order within the scheduled delete chain, but does not wait globally for unrelated in-flight updates or pending deletes on already-processed dependents.
+
+* **Target fix.** Track a global dependency-availability invariant as an engine scheduling improvement. The operations chapter scopes the current guarantee to the scheduled delete chain.
+* **Spec.** [operations.md](./operations.md#3-replacement).
 
 ### <a id="kd-24"></a>KD-24 (Engine): Deterministic autonaming forces `deleteBeforeReplace` before checking explicit user `false` or provider support
 
 `pkg/resource/deploy/step_generator.go` overwrites `goal.DeleteBeforeReplace = &dbr` whenever a deterministic autonaming strategy (`verbatim`, `disabled`, or a non-random `pattern`) sets `dbr = true`. It does this before checking an explicit user `deleteBeforeReplace: false` option or provider support for autonaming configuration.
 
 * **Target fix.** Gate the deterministic autonaming `deleteBeforeReplace` default on `supports_autonaming_configuration: true` and apply it only when `goal.DeleteBeforeReplace` is unset.
-* **Spec.** [custom-resources.md](./custom-resources.md#autonaming-checkrequestautonaming).
+* **Spec.** [custom-resources.md](./custom-resources.md#autonaming-checkrequestautonaming), [operations.md](./operations.md#8-resource-options-affecting-provider-rpcs).
 
 ### <a id="kd-25"></a>KD-25 (CLI): `pulumi do resource list --count` decrements `ListRequest.limit` across continuation pages
 
