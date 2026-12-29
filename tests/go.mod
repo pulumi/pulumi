@@ -291,8 +291,8 @@ require (
 	go.uber.org/multierr v1.11.0 // indirect
 	gocloud.dev v0.50.1-0.20261213183603-1f40c860d895 // indirect
 	gocloud.dev/secrets/hashivault v0.50.1-0.20261213183603-1f40c860d895 // indirect
-	golang.org/x/crypto v0.59.0 // indirect
-	golang.org/x/net v0.62.0
+	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/net v0.64.0
 	golang.org/x/oauth2 v0.37.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
