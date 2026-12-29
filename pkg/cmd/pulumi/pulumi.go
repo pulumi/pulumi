@@ -441,7 +441,6 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 				cmdutil.SetAppDashTraceParent(sc.TraceID(), sc.SpanID())
 			}
 			ctx = cmdutil.ContextWithProcessStartTime(ctx, processStartTime)
-			ctx = httpstate.ContextWithAgentCredentialUse(ctx)
 			ctx = httpstate.ContextWithCommandName(ctx, cmd.CommandPath())
 			if ephemeral {
 				ctx = httpstate.ContextWithEphemeralAccount(ctx)
@@ -543,6 +542,10 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 			}
 		},
 	}
+
+	// Set on the root command so that main, which reports errors with the root command's context, sees which
+	// credentials the subcommand used.
+	cmd.SetContext(httpstate.ContextWithAgentCredentialUse(context.Background()))
 
 	cmd.SetVersionTemplate("{{.Version}}\n")
 
