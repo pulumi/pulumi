@@ -16,6 +16,7 @@ package env_test
 
 import (
 	"maps"
+	"sync"
 	"testing"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/env"
@@ -218,6 +219,51 @@ func TestJoinStoreValues(t *testing.T) {
 			assert.Equal(t, tt.wantCollected, maps.Collect(joined.Values()))
 		})
 	}
+}
+
+func TestJoinStoreValuesReuse(t *testing.T) {
+	t.Parallel()
+
+	joined := env.JoinStore(
+		env.MapStore{"KEY1": "value1", "KEY2": "value2"},
+		env.MapStore{"KEY2": "ignored_due_to_key_exists", "KEY3": "value3"},
+	)
+
+	seq := joined.Values()
+	first := maps.Collect(seq)
+	second := maps.Collect(seq)
+
+	assert.Equal(t, map[string]string{
+		"KEY1": "value1",
+		"KEY2": "value2",
+		"KEY3": "value3",
+	}, first)
+	assert.Equal(t, first, second, "second iteration over the same sequence should yield identical entries")
+}
+
+func TestJoinStoreValuesConcurrent(t *testing.T) {
+	t.Parallel()
+
+	joined := env.JoinStore(
+		env.MapStore{"KEY1": "value1", "KEY2": "value2"},
+		env.MapStore{"KEY2": "ignored_due_to_key_exists", "KEY3": "value3"},
+	)
+	want := map[string]string{
+		"KEY1": "value1",
+		"KEY2": "value2",
+		"KEY3": "value3",
+	}
+
+	seq := joined.Values()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 50 {
+				assert.Equal(t, want, maps.Collect(seq))
+			}
+		})
+	}
+	wg.Wait()
 }
 
 func TestJoinStoreRaw(t *testing.T) {
