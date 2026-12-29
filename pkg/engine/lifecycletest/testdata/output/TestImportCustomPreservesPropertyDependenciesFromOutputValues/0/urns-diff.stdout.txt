@@ -1,0 +1,11 @@
+<{%fg 2%}>+ urn:pulumi:test::test::pkgA:m:A::a: (create)
+<{%reset%}><{%fg 2%}>+ urn:pulumi:test::test::pkgA:m:Comp::c: (create)
+<{%fg 2%}>    in: <{%reset%}><{%fg 2%}>"v"<{%reset%}><{%fg 2%}>
+<{%reset%}><{%reset%}><{%fg 2%}>= urn:pulumi:test::test::pkgA:m:B::b: (import)
+<{%reset%}>    [id=4]
+<{%reset%}><{%reset%}><{%fg 13%}><{%bold%}>Resources:<{%reset%}>
+    <{%fg 2%}>+ 2 created<{%reset%}>
+    <{%fg 2%}>= 1 imported<{%reset%}>
+    <{%bold%}>3 changes<{%reset%}>
+
+<{%fg 13%}><{%bold%}>Duration:<{%reset%}> 1s
