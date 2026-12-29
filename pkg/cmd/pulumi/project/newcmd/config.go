@@ -348,7 +348,7 @@ func encryptTemplateConfig(
 	c := make(config.Map, len(values)+len(commandLineConfig))
 	maps.Copy(c, commandLineConfig)
 	for _, v := range values {
-		if _, ok := c[v.key]; ok {
+		if existing, ok := c[v.key]; ok && (!v.secret || existing.Secure() || existing.Object()) {
 			continue
 		}
 		if v.value == "" {
