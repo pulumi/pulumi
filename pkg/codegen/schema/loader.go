@@ -506,7 +506,8 @@ func (l *pluginLoader) loadSchemaBytes(
 			l.pctx.Host.Log(sev, "", msg, 0)
 		}
 
-		_, err = pkgWorkspace.InstallPlugin(ctx, providerDescriptor, log, NewLoaderServerFromContext, l.pctx.CloudCredentialEnv)
+		_, err = pkgWorkspace.InstallPlugin(
+			ctx, providerDescriptor, log, NewLoaderServerFromContext, l.pctx.CloudCredentialEnv)
 		if err != nil {
 			return nil, nil, err
 		}
