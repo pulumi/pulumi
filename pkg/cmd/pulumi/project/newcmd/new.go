@@ -421,7 +421,8 @@ func runNew(ctx context.Context, args newArgs) (err error) {
 			ctx, cmdBackend.DefaultLoginManager, pkgWorkspace.Instance, proj, cmdutil.Diag(), env.Global(),
 		)
 		continuation, err := InstallPackagesFromProject(ctx, proj, root,
-			registry, -1, false, args.stderr, args.stderr, env.Global(), pluginCtx.CloudCredentialEnv, nil)
+			registry, -1, false, args.stderr, args.stderr, env.Global(), pluginCtx.CloudCredentialEnv,
+			nil, nil /* resolveChecksums */)
 		if err != nil {
 			return err
 		}
@@ -429,7 +430,7 @@ func runNew(ctx context.Context, args newArgs) (err error) {
 			return err
 		}
 		packages, _, err = InstallRequiredPackages(ctx, pluginCtx, proj, root, entryPoint,
-			continuation, -1, false, registry, args.stderr, args.stderr)
+			continuation, -1, false, registry, args.stderr, args.stderr, nil /* resolveChecksums */)
 		if err != nil {
 			return err
 		}

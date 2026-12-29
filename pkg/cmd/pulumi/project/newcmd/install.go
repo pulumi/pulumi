@@ -74,7 +74,7 @@ func InstallDependencies(ctx *plugin.Context, runtime *workspace.ProjectRuntimeI
 func InstallRequiredPackages(
 	ctx context.Context, pctx *plugin.Context, proj *workspace.Project, root, main string,
 	prior packageinstallation.State, parallelism int, useLanguageVersionTools bool,
-	reg registry.Registry, stdout, stderr io.Writer,
+	reg registry.Registry, stdout, stderr io.Writer, resolveChecksums packageinstallation.ResolveChecksums,
 ) ([]workspace.PackageDescriptor, packageinstallation.State, error) {
 	lang, err := pctx.Host.LanguageRuntime(pctx, proj.Runtime.Name())
 	if err != nil {
@@ -99,8 +99,9 @@ func InstallRequiredPackages(
 
 	state, err := packageinstallation.InstallPluginSet(ctx, packages, specs, proj, filepath.Dir(projPath),
 		packageinstallation.Options{
-			Concurrency: parallelism,
-			PriorState:  prior,
+			Concurrency:      parallelism,
+			PriorState:       prior,
+			ResolveChecksums: resolveChecksums,
 			Options: packageresolution.Options{
 				ProviderLock:                               pctx.ProviderLock,
 				ResolveVersionWithLocalWorkspace:           true,
@@ -121,6 +122,7 @@ func InstallPackagesFromProject(
 	parallelism int, useLanguageVersionTools bool,
 	stdout, stderr io.Writer, e env.Env,
 	cloudCredentialEnv map[string]string, providerLock *lockfile.Lock,
+	resolveChecksums packageinstallation.ResolveChecksums,
 ) (packageinstallation.State, error) {
 	d := diag.DefaultSink(stdout, stderr, diag.FormatOptions{
 		Color: utilCmdutil.GetGlobalColorization(),
@@ -147,7 +149,8 @@ func InstallPackagesFromProject(
 			ResolveVersionWithLocalWorkspace:           true,
 			AllowNonInvertableLocalWorkspaceResolution: true,
 		},
-		Concurrency: parallelism,
+		Concurrency:      parallelism,
+		ResolveChecksums: resolveChecksums,
 	}
 	continuation, err := packageinstallation.InstallProjectPlugins(ctx, proj, root, opts, registry, ws)
 	if e, ok := errors.AsType[packageinstallation.ErrorCyclicDependencies](err); ok {

@@ -818,6 +818,36 @@ func TestPluginDownload(t *testing.T) {
 	})
 }
 
+func TestPluginGetReleaseChecksums(t *testing.T) {
+	t.Parallel()
+
+	version := semver.MustParse("1.2.3")
+	darwin := sha256.Sum256([]byte("darwin archive"))
+	linux := sha256.Sum256([]byte("linux archive"))
+	spec := PluginDescriptor{Name: "example", Kind: apitype.ResourcePlugin, Version: &version}
+	checksums, err := spec.getReleaseChecksums(t.Context(), func(req *http.Request) (io.ReadCloser, int64, error) {
+		assert.Equal(t, "https://api.github.com/repos/pulumi/pulumi-example/releases/tags/v1.2.3", req.URL.String())
+		assert.Equal(t, "application/json", req.Header.Get("Accept"))
+		return newMockReadCloserString(fmt.Sprintf(`{"assets":[
+			{"name":"pulumi-resource-example-v1.2.3-darwin-arm64.tar.gz","digest":"sha256:%x"},
+			{"name":"pulumi-resource-example-v1.2.3-linux-amd64.tar.gz","digest":"sha256:%x"},
+			{"name":"pulumi-resource-example-v1.2.3-windows-amd64.tar.gz","digest":null},
+			{"name":"pulumi-resource-example-v1.2.2-linux-arm64.tar.gz","digest":"sha256:ignore"},
+			{"name":"pulumi-example_1.2.3_checksums.txt","digest":"sha256:ignore"}
+		]}`, darwin, linux))
+	})
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]byte{"darwin-arm64": darwin[:], "linux-amd64": linux[:]}, checksums)
+
+	spec.PluginDownloadURL = "github://api.github.example/publisher/repository"
+	checksums, err = spec.getReleaseChecksums(t.Context(), func(req *http.Request) (io.ReadCloser, int64, error) {
+		assert.Equal(t, "https://api.github.example/repos/publisher/repository/releases/tags/v1.2.3", req.URL.String())
+		return nil, -1, &downloadError{code: http.StatusNotFound}
+	})
+	require.NoError(t, err)
+	assert.Empty(t, checksums)
+}
+
 //nolint:paralleltest // mutates environment variables
 func TestPluginGetLatestVersion(t *testing.T) {
 	token := "RaNd0m70K3n_"

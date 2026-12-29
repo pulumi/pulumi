@@ -20,16 +20,21 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/opentracing/opentracing-go"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	cmdCmd "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/packageinstallation"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/packageworkspace"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/policy"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/project/newcmd"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
+	"github.com/pulumi/pulumi/pkg/v3/util"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 
@@ -125,7 +130,7 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 					}
 					if _, err := newcmd.InstallPackagesFromProject(cmd.Context(), proj, cwd, reg, parallel,
 						useLanguageVersionTools, cmd.OutOrStdout(), cmd.ErrOrStderr(), env.Global(),
-						cloudCredentialEnv, nil); err != nil {
+						cloudCredentialEnv, nil, nil); err != nil {
 						return fmt.Errorf("installing `packages` from PulumiPlugin.yaml: %w", err)
 					}
 
@@ -180,6 +185,12 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 
 			defer pctx.Close()
 			pctx.ProviderLock = providerLock
+			var resolveChecksums packageinstallation.ResolveChecksums
+			if writeLockfile {
+				resolveChecksums = func(ctx context.Context, spec workspace.PluginDescriptor) (workspace.PluginDescriptor, error) {
+					return resolveLockfileChecksums(ctx, pctx.Diag, spec)
+				}
+			}
 
 			// Process packages section from Pulumi.yaml. Do so before installing language-specific dependencies,
 			// so that the SDKs folder is present and references to it from package.json etc are valid.
@@ -188,7 +199,7 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 			continuation, err := newcmd.InstallPackagesFromProject(cmd.Context(), proj, root,
 				registry, parallel, useLanguageVersionTools, cmd.OutOrStdout(), cmd.ErrOrStderr(), env.Global(),
 				pctx.CloudCredentialEnv,
-				providerLock,
+				providerLock, resolveChecksums,
 			)
 			if err != nil {
 				return fmt.Errorf("installing `packages` from Pulumi.yaml: %w", err)
@@ -224,7 +235,7 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 				// already installed and linked are not reinstalled or regenerated here.
 				_, continuation, err = newcmd.InstallRequiredPackages(ctx, pctx, proj, root, main,
 					continuation, parallel, useLanguageVersionTools, registry,
-					cmd.OutOrStderr(), cmd.ErrOrStderr())
+					cmd.OutOrStderr(), cmd.ErrOrStderr(), resolveChecksums)
 				if err != nil {
 					return err
 				}
@@ -253,6 +264,35 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 		"use-language-version-tools", false, "Use language version tools to set up and install the language runtime")
 
 	return cmd
+}
+
+func resolveLockfileChecksums(
+	ctx context.Context, d diag.Sink, spec workspace.PluginDescriptor,
+) (workspace.PluginDescriptor, error) {
+	if spec.Kind != apitype.ResourcePlugin || spec.Version == nil || spec.Name == "pulumi" ||
+		workspace.IsPluginBundled(spec.Kind, spec.Name) {
+		return spec, nil
+	}
+	util.SetKnownPluginDownloadURL(&spec)
+	if len(spec.Checksums) == 0 {
+		checksums, err := spec.GetReleaseChecksums(ctx)
+		if err != nil {
+			return workspace.PluginDescriptor{}, fmt.Errorf("looking up release checksums for %s@%s: %w",
+				spec.Name, spec.Version, err)
+		}
+		spec.Checksums = checksums
+		if len(checksums) > 0 {
+			d.Infof(diag.Message("", "Using GitHub release checksums for %s@%s (%d platforms)."),
+				spec.Name, spec.Version, len(checksums))
+		}
+	}
+	platform := runtime.GOOS + "-" + runtime.GOARCH
+	if _, ok := spec.Checksums[platform]; !ok {
+		d.Warningf(diag.Message("", "No archive checksum for %s@%s on %s. "+
+			"A fresh install on this platform will require a checksum in pulumi.lock."),
+			spec.Name, spec.Version, platform)
+	}
+	return spec, nil
 }
 
 func shouldInstallPolicyPackDependencies() (bool, error) {
