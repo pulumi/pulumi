@@ -1409,6 +1409,7 @@ func TestGenerateValueWrapsSecretNonStrings(t *testing.T) {
 		"array":  property.New([]property.Value{property.New("a")}),
 		"map":    property.New(map[string]property.Value{"k": property.New("v")}),
 		"string": property.New("s"),
+		"null":   property.New(property.Null),
 	}
 	for name, value := range values {
 		t.Run(name, func(t *testing.T) {
