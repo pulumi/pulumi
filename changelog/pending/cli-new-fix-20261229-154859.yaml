@@ -1,0 +1,4 @@
+component: cli/new
+kind: fix
+body: Encrypt secret template config values passed to `pulumi new` with `--config`
+time: 2026-12-29T15:48:59.175736+01:00

@@ -344,6 +344,35 @@ func TestTemplateConfigResolvesWithoutPrompting(t *testing.T) {
 	assert.Equal(t, 2, prompts, "only the two no-default keys prompt")
 }
 
+func TestEncryptTemplateConfigEncryptsSecretFlagValues(t *testing.T) {
+	t.Parallel()
+
+	token := config.MustMakeKey("auth0", "token")
+	zone := config.MustMakeKey("gcp", "zone")
+	commandLineConfig := config.Map{
+		token: config.NewValue("hunter2"),
+		zone:  config.NewValue("z"),
+	}
+	values, err := resolveTemplateConfig(
+		"proj",
+		map[string]workspace.ProjectTemplateConfigValue{
+			"auth0:token": {Secret: true},
+			"gcp:zone":    {},
+		},
+		commandLineConfig, nil, nil,
+	)
+	require.NoError(t, err)
+
+	c, err := encryptTemplateConfig(t.Context(), config.Base64Crypter, values, commandLineConfig)
+	require.NoError(t, err)
+
+	assert.True(t, c[token].Secure())
+	plain, err := c[token].Value(config.Base64Crypter)
+	require.NoError(t, err)
+	assert.Equal(t, "hunter2", plain)
+	assert.Equal(t, config.NewValue("z"), c[zone])
+}
+
 func TestTemplateConfigAsksForEveryKey(t *testing.T) {
 	t.Parallel()
 
