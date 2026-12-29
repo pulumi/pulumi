@@ -53,6 +53,10 @@ type InstallPluginError struct {
 }
 
 func (err *InstallPluginError) Error() string {
+	if err.Spec.RequireExactCacheMatch {
+		return err.Err.Error()
+	}
+
 	var server string
 	if err.Spec.PluginDownloadURL != "" {
 		server = " --server " + err.Spec.PluginDownloadURL
@@ -74,6 +78,13 @@ func (err *InstallPluginError) Unwrap() error {
 	return err.Err
 }
 
+func lockedPluginError(operation string, spec workspace.PluginDescriptor, err error) *InstallPluginError {
+	return &InstallPluginError{
+		Spec: spec,
+		Err:  fmt.Errorf("%s locked %s %s@%s: %w", operation, pluginNoun(spec.Kind), spec.Name, spec.Version, err),
+	}
+}
+
 func InstallPlugin(ctx context.Context, pluginSpec workspace.PluginDescriptor,
 	log func(sev diag.Severity, msg string),
 	newLoader plugin.NewLoaderFunc,
@@ -88,6 +99,9 @@ func InstallPlugin(ctx context.Context, pluginSpec workspace.PluginDescriptor,
 	err = InstallPluginContent(
 		ctx, pluginSpec, pluginstorage.TarPlugin(downloadedFile), false, nil, newLoader, cloudCredentialEnv)
 	if err != nil {
+		if pluginSpec.RequireExactCacheMatch {
+			return nil, lockedPluginError("installing", pluginSpec, err)
+		}
 		return nil, &InstallPluginError{
 			Spec: pluginSpec,
 			Err:  fmt.Errorf("error installing provider %s: %w", pluginSpec.Name, err),
@@ -126,6 +140,9 @@ func downloadPlugin(
 	logging.V(1).Infof("Automatically downloading %s %s", noun, pluginSpec.Name)
 	downloadedFile, err := workspace.DownloadToFile(ctx, *pluginSpec, wrapper, retry)
 	if err != nil {
+		if pluginSpec.RequireExactCacheMatch {
+			return nil, lockedPluginError("downloading", *pluginSpec, err)
+		}
 		return nil, &InstallPluginError{
 			Spec: *pluginSpec,
 			Err:  fmt.Errorf("error downloading %s %s to file: %w", noun, pluginSpec.Name, err),

@@ -218,6 +218,11 @@ func InstallPluginSet(
 				continue
 			}
 
+			descriptor, err := options.ProviderLock.Resolve(resolved.PluginDescriptor)
+			if err != nil {
+				return err
+			}
+			resolved.PluginDescriptor = descriptor
 			installState, version, err := packageresolution.GetInstallState(ctx,
 				resolved.PluginDescriptor, ws, options.Options)
 			if err != nil {
@@ -669,6 +674,15 @@ func enqueueResolvedProjectDescriptor(
 	descriptor workspace.PluginDescriptor, runBundleOut *runBundle, parent pdag.Node,
 	installState pluginstorage.InstallState,
 ) error {
+	if p.resolutionOptions.ProviderLock != nil {
+		resolved, err := p.resolutionOptions.ProviderLock.Resolve(descriptor)
+		if err != nil {
+			return err
+		}
+		descriptor = resolved
+		installState = p.ws.HasPlugin(ctx, descriptor)
+	}
+
 	specFinished, specReady, isDuplicate, err := newSpecNode(
 		hashPluginSpec(descriptor), descriptor, runBundleOut, p, parent)
 	if err != nil {
@@ -1016,7 +1030,11 @@ func (step downloadStep) run(ctx context.Context, p state) error {
 	if err != nil {
 		return err
 	}
-	pluginDir, doneF, err := p.ws.DownloadPlugin(ctx, resolved)
+	downloadSpec, err := p.resolutionOptions.ProviderLock.ForDownload(resolved)
+	if err != nil {
+		return err
+	}
+	pluginDir, doneF, err := p.ws.DownloadPlugin(ctx, downloadSpec)
 	if err != nil {
 		return err
 	}
@@ -1085,9 +1103,13 @@ func (step gatherPackageDependenciesStep) run(ctx context.Context, p state) erro
 			continue
 		}
 
+		descriptor, err := p.resolutionOptions.ProviderLock.Resolve(pkg.PluginDescriptor)
+		if err != nil {
+			return err
+		}
 		var rb runBundle
-		hash := hashPluginSpec(pkg.PluginDescriptor)
-		spec, ready, isDuplicate, err := newSpecNode(hash, pkg.PluginDescriptor, &rb, p, gatheredDependenciesDone)
+		hash := hashPluginSpec(descriptor)
+		spec, ready, isDuplicate, err := newSpecNode(hash, descriptor, &rb, p, gatheredDependenciesDone)
 		if err != nil {
 			return err
 		}
@@ -1096,12 +1118,12 @@ func (step gatherPackageDependenciesStep) run(ctx context.Context, p state) erro
 		}
 		defer ready()
 
-		if p.ws.HasPlugin(ctx, pkg.PluginDescriptor).Available() {
+		if p.ws.HasPlugin(ctx, descriptor).Available() {
 			continue
 		}
 
 		download, downloadReady := p.dag.NewNode(downloadStep{
-			spec:            pkg.PluginDescriptor,
+			spec:            descriptor,
 			parent:          spec,
 			done:            ready,
 			runBundleOut:    &rb,

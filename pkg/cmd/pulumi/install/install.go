@@ -41,6 +41,7 @@ import (
 	pkghost "github.com/pulumi/pulumi/pkg/v3/host"
 	pkgCmdUtil "github.com/pulumi/pulumi/pkg/v3/util/cmdutil"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
+	"github.com/pulumi/pulumi/pkg/v3/workspace/lockfile"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 )
@@ -48,6 +49,7 @@ import (
 func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 	var reinstall bool
 	var noPlugins, noDependencies bool
+	var writeLockfile bool
 	var useLanguageVersionTools bool
 	var parallel int
 
@@ -61,6 +63,9 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 			"SDKs for all packages declared in that section, similar to the 'pulumi package add' command.",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
+			if writeLockfile && noPlugins {
+				return errors.New("--write-lockfile cannot be used with --no-plugins")
+			}
 
 			installPolicyPackDeps, err := shouldInstallPolicyPackDependencies()
 			if err != nil {
@@ -75,6 +80,9 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 				}
 				policyPackPath, err := workspace.DetectPolicyPackPathFrom(cwd)
 				if err == nil && policyPackPath != "" {
+					if writeLockfile {
+						return errors.New("--write-lockfile requires a Pulumi program project")
+					}
 					proj, _, root, err := policy.ReadPolicyProject(policyPackPath)
 					if err != nil {
 						return err
@@ -95,6 +103,9 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 				}
 				pluginPath, err := workspace.DetectPluginPathFrom(cwd)
 				if err == nil {
+					if writeLockfile {
+						return errors.New("--write-lockfile requires a Pulumi program project")
+					}
 					// We're in a plugin. First install the packages specified
 					// in the plugin project file, and then install the plugin's
 					// dependencies.
@@ -114,7 +125,7 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 					}
 					if _, err := newcmd.InstallPackagesFromProject(cmd.Context(), proj, cwd, reg, parallel,
 						useLanguageVersionTools, cmd.OutOrStdout(), cmd.ErrOrStderr(), env.Global(),
-						cloudCredentialEnv); err != nil {
+						cloudCredentialEnv, nil); err != nil {
 						return fmt.Errorf("installing `packages` from PulumiPlugin.yaml: %w", err)
 					}
 
@@ -127,6 +138,13 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 			proj, root, err := ws.ReadProject("")
 			if err != nil {
 				return err
+			}
+			var providerLock *lockfile.Lock
+			if !writeLockfile {
+				providerLock, err = lockfile.Load(root)
+				if err != nil {
+					return err
+				}
 			}
 
 			span := opentracing.SpanFromContext(ctx)
@@ -161,6 +179,7 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 			}
 
 			defer pctx.Close()
+			pctx.ProviderLock = providerLock
 
 			// Process packages section from Pulumi.yaml. Do so before installing language-specific dependencies,
 			// so that the SDKs folder is present and references to it from package.json etc are valid.
@@ -169,6 +188,7 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 			continuation, err := newcmd.InstallPackagesFromProject(cmd.Context(), proj, root,
 				registry, parallel, useLanguageVersionTools, cmd.OutOrStdout(), cmd.ErrOrStderr(), env.Global(),
 				pctx.CloudCredentialEnv,
+				providerLock,
 			)
 			if err != nil {
 				return fmt.Errorf("installing `packages` from Pulumi.yaml: %w", err)
@@ -202,7 +222,7 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 			if !noPlugins {
 				// Pass the continuation from InstallPackagesFromProject so the packages it
 				// already installed and linked are not reinstalled or regenerated here.
-				_, _, err := newcmd.InstallRequiredPackages(ctx, pctx, proj, root, main,
+				_, continuation, err = newcmd.InstallRequiredPackages(ctx, pctx, proj, root, main,
 					continuation, parallel, useLanguageVersionTools, registry,
 					cmd.OutOrStderr(), cmd.ErrOrStderr())
 				if err != nil {
@@ -210,6 +230,9 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 				}
 			}
 
+			if writeLockfile {
+				return lockfile.Write(root, continuation.PluginDescriptors())
+			}
 			return nil
 		},
 	}
@@ -224,6 +247,8 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 		"no-plugins", false, "Skip installing plugins")
 	cmd.PersistentFlags().BoolVar(&noDependencies,
 		"no-dependencies", false, "Skip installing dependencies")
+	cmd.Flags().BoolVar(&writeLockfile,
+		"write-lockfile", false, "[EXPERIMENTAL] Write pulumi.lock with resolved providers and known archive checksums")
 	cmd.PersistentFlags().BoolVar(&useLanguageVersionTools,
 		"use-language-version-tools", false, "Use language version tools to set up and install the language runtime")
 

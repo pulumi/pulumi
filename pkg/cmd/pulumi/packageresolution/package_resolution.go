@@ -36,6 +36,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/registry"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/pkg/v3/util"
+	"github.com/pulumi/pulumi/pkg/v3/workspace/lockfile"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/gitutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
@@ -72,6 +73,9 @@ func (e PackageNotFoundError) Suggestions() []apitype.PackageMetadata {
 }
 
 type Options struct {
+	// ProviderLock constrains provider releases resolved for this installation.
+	ProviderLock *lockfile.Lock
+
 	// If [Resolve] should use the passed in registry to resolve packages.
 	ResolveWithRegistry bool
 
@@ -308,6 +312,9 @@ func Resolve(
 ) (Resolution, error) {
 	slog.InfoContext(ctx, "Resolving package", "spec", spec)
 	if plugin.IsLocalPluginPath(ctx, spec.Source) {
+		if options.ProviderLock != nil {
+			return nil, fmt.Errorf("pulumi.lock can't pin a provider from a local path. This project requests %q.", spec.Source)
+		}
 		return PathResolution{
 			Path:                 spec.Source,
 			ParameterizationArgs: parameterizeArgs(spec),
@@ -320,7 +327,7 @@ func Resolve(
 		return nil, fmt.Errorf("unable to parse spec: %w%s", err, vcsURLHint(spec.Source))
 	}
 
-	if options.AllowNonInvertableLocalWorkspaceResolution {
+	if options.AllowNonInvertableLocalWorkspaceResolution && options.ProviderLock == nil {
 		installState, atVersion, err := GetInstallState(ctx, naivePackageDescriptor.PluginDescriptor, ws, options)
 		if err != nil {
 			return nil, err
@@ -335,6 +342,14 @@ func Resolve(
 	}
 
 	remoteResolution := func() (Resolution, error) {
+		resolved, err := options.ProviderLock.Resolve(naivePackageDescriptor.PluginDescriptor)
+		if err != nil {
+			return nil, err
+		}
+		naivePackageDescriptor.PluginDescriptor = resolved
+		if options.ProviderLock != nil && resolved.Version != nil {
+			spec.Version = resolved.Version.String()
+		}
 		slog.InfoContext(ctx, "Resolved package to an external source",
 			"spec", spec, "descriptor", naivePackageDescriptor)
 		installState, atVersion, err := GetInstallState(ctx, naivePackageDescriptor.PluginDescriptor, ws, options)
@@ -381,8 +396,16 @@ func Resolve(
 	var registryQueryErr error
 
 	if options.ResolveWithRegistry {
+		if options.ProviderLock != nil && naivePackageDescriptor.Version == nil {
+			return nil, fmt.Errorf(
+				"registry package %q requires an exact version in Pulumi.yaml to use pulumi.lock.", spec.Source)
+		}
 		metadata, err := registry.ResolvePackageFromName(ctx, reg, spec.Source, naivePackageDescriptor.Version)
 		if err == nil {
+			if options.ProviderLock != nil {
+				// The installer checks the lock against the base plugin, which can differ from the registry package.
+				return registryResolution(spec, metadata, pluginstorage.PluginNotInstalled)
+			}
 			pluginDescriptor := workspace.PluginDescriptor{
 				Name:              metadata.Name,
 				Kind:              apitype.ResourcePlugin,

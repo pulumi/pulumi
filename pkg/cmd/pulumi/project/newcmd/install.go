@@ -34,6 +34,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/pkg/v3/util/cmdutil"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
+	"github.com/pulumi/pulumi/pkg/v3/workspace/lockfile"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	utilCmdutil "github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
@@ -101,6 +102,7 @@ func InstallRequiredPackages(
 			Concurrency: parallelism,
 			PriorState:  prior,
 			Options: packageresolution.Options{
+				ProviderLock:                               pctx.ProviderLock,
 				ResolveVersionWithLocalWorkspace:           true,
 				ResolveWithRegistry:                        !env.DisableRegistryResolve.Value(),
 				AllowNonInvertableLocalWorkspaceResolution: true,
@@ -118,7 +120,7 @@ func InstallPackagesFromProject(
 	ctx context.Context, proj workspace.BaseProject, root string, registry registry.Registry,
 	parallelism int, useLanguageVersionTools bool,
 	stdout, stderr io.Writer, e env.Env,
-	cloudCredentialEnv map[string]string,
+	cloudCredentialEnv map[string]string, providerLock *lockfile.Lock,
 ) (packageinstallation.State, error) {
 	d := diag.DefaultSink(stdout, stderr, diag.FormatOptions{
 		Color: utilCmdutil.GetGlobalColorization(),
@@ -133,12 +135,14 @@ func InstallPackagesFromProject(
 	if err != nil {
 		return packageinstallation.State{}, errors.Join(err, pluginHost.Close())
 	}
+	pctx.ProviderLock = providerLock
 	ws := packageworkspace.New(pluginstorage.Instance, pkgWorkspace.Instance, pctx, stdout, stderr, nil,
 		packageworkspace.Options{
 			UseLanguageVersionTools: useLanguageVersionTools,
 		})
 	opts := packageinstallation.Options{
 		Options: packageresolution.Options{
+			ProviderLock:                               providerLock,
 			ResolveWithRegistry:                        !env.DisableRegistryResolve.Value(),
 			ResolveVersionWithLocalWorkspace:           true,
 			AllowNonInvertableLocalWorkspaceResolution: true,
