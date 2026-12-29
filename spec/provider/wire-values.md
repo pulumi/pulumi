@@ -272,6 +272,8 @@ In the table, "Negotiated" means the engine preserves the envelope when the prov
 | `Update` | Send `news` | Keep on preview, strip otherwise | Negotiated | Negotiated | Full | Negotiated |
 | `Update` | Receive `properties` | Keep on preview, reject otherwise | Keep | Keep | Full | Keep |
 | `Delete` | Send `old_inputs`, `properties` | Strip | Negotiated | Negotiated | Elide contents | Negotiated |
+| `List` | Send `query` | Keep<sup>3</sup> | Negotiated | Negotiated | Full | Negotiated |
 
 <sup>1</sup> Today, the engine strips secrets and resource references on `CheckConfig2`, `CheckConfig`, and `DiffConfig`, allows unknowns on non-preview `CheckConfig2` and `CheckConfig`, and omits non-UTF-8 rejection on config RPCs. See [KD-01](./known-divergences.md#kd-01).
 <sup>2</sup> Unknowns are allowed during `preview` and during delete-before-replace dependent probes in real updates, where inputs depending on a replacing resource are substituted with `Unknown`.
+<sup>3</sup> Current engine behavior strips unknown values from `ListRequest.query`. See [KD-26](./known-divergences.md#kd-26).
