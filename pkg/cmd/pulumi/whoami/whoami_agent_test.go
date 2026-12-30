@@ -192,7 +192,7 @@ func TestWhoAmICmd_agentTemporaryAccount(t *testing.T) {
 	require.NoError(t, res.err)
 	assert.Equal(t, "agent-0123\n", res.stdout)
 	assert.Equal(t,
-		"This is a temporary account. To keep its stacks, claim it within 3 days, before its access expires: "+
+		"This is a temporary account. To keep its stacks, claim it within 2d23h59m, before its access expires: "+
 			claimURL+"\n",
 		res.stderr)
 	assert.Empty(t, res.claimBlock)
@@ -204,8 +204,8 @@ func TestWhoAmICmd_agentTemporaryAccount(t *testing.T) {
 	assert.Contains(t, res.stdout, "Access token source: shared agent credentials\n")
 	assert.Contains(t, res.stdout, "Temporary account: yes, not yet claimed\n"+
 		"Claim URL: "+claimURL+"\n"+
-		"Access expires: in 3 days\n"+
-		"Claim URL expires: in 6 days\n"+
+		"Access expires: in 2d23h59m\n"+
+		"Claim URL expires: in 5d23h59m\n"+
 		"Claiming locks the account's organization while its stacks move, so finish running work first.\n")
 	assert.Empty(t, res.stderr)
 	assert.Empty(t, res.claimBlock)
@@ -234,7 +234,7 @@ func TestWhoAmICmd_agentTemporaryAccountClaimExpiresFirst(t *testing.T) {
 	res := runAgentWhoAmI(t)
 	require.NoError(t, res.err)
 	assert.Equal(t,
-		"This is a temporary account. To keep its stacks, claim it within 47 hours, before the link expires: "+
+		"This is a temporary account. To keep its stacks, claim it within 1d22h59m, before the link expires: "+
 			claimURL+"\n",
 		res.stderr)
 }
@@ -321,6 +321,27 @@ func TestWhoAmICmd_agentClaimAvailableAgain(t *testing.T) {
 	claim, err := workspace.GetAgentClaim()
 	require.NoError(t, err)
 	assert.Nil(t, claim.ClaimUnavailableAt)
+}
+
+// The stored login is trusted for an hour, so without its own check whoami would go on offering a used link.
+func TestWhoAmICmd_agentAccountClaimedSinceLastCommand(t *testing.T) {
+	server := setupAgentWhoAmI(t)
+	t.Setenv("PULUMI_TEST_ALLOW_AGENT_FALLBACK", "true")
+	storeAgentAccount(t, server.URL)
+	require.NoError(t, workspace.StoreAgentClaim(workspace.AgentClaim{
+		ClaimURL: claimURL, ClaimToken: claimToken, ValidUntil: time.Now().Add(time.Hour), CloudURL: server.URL,
+	}))
+
+	server.claimStatus.Store(http.StatusBadRequest)
+	res := runAgentWhoAmI(t)
+	require.NoError(t, res.err)
+	assert.Contains(t, res.stderr, claimURL, "a failed check says nothing about the claim")
+
+	server.claimStatus.Store(http.StatusNotFound)
+	res = runAgentWhoAmI(t)
+	require.NoError(t, res.err)
+	assert.NotContains(t, res.stderr, claimURL)
+	assert.Contains(t, res.stderr, "To use your own account, run `pulumi login`.")
 }
 
 func TestWhoAmICmd_agentDoesNotRewriteUnchangedCredentials(t *testing.T) {

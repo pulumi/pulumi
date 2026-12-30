@@ -236,9 +236,9 @@ func (t *temporaryAccount) notice() string {
 	msg := "This is a temporary account. To keep its stacks, claim it"
 	switch {
 	case t.AccessExpiresAt != nil && (t.ClaimExpiresAt == nil || t.AccessExpiresAt.Before(*t.ClaimExpiresAt)):
-		msg += fmt.Sprintf(" within %s, before its access expires", approximateDuration(t.AccessExpiresAt.Sub(t.now)))
+		msg += fmt.Sprintf(" within %s, before its access expires", agentauth.FormatValidFor(*t.AccessExpiresAt, t.now))
 	case t.ClaimExpiresAt != nil:
-		msg += fmt.Sprintf(" within %s, before the link expires", approximateDuration(t.ClaimExpiresAt.Sub(t.now)))
+		msg += fmt.Sprintf(" within %s, before the link expires", agentauth.FormatValidFor(*t.ClaimExpiresAt, t.now))
 	}
 	return msg + ": " + t.ClaimURL
 }
@@ -252,34 +252,12 @@ func (t *temporaryAccount) renderVerbose(w io.Writer) {
 	fmt.Fprintln(w, "Temporary account: yes, not yet claimed")
 	fmt.Fprintf(w, "Claim URL: %s\n", t.ClaimURL)
 	if t.AccessExpiresAt != nil {
-		fmt.Fprintf(w, "Access expires: in %s\n", approximateDuration(t.AccessExpiresAt.Sub(t.now)))
+		fmt.Fprintf(w, "Access expires: in %s\n", agentauth.FormatValidFor(*t.AccessExpiresAt, t.now))
 	}
 	if t.ClaimExpiresAt != nil {
-		fmt.Fprintf(w, "Claim URL expires: in %s\n", approximateDuration(t.ClaimExpiresAt.Sub(t.now)))
+		fmt.Fprintf(w, "Claim URL expires: in %s\n", agentauth.FormatValidFor(*t.ClaimExpiresAt, t.now))
 	}
 	fmt.Fprintln(w, "Claiming locks the account's organization while its stacks move, so finish running work first.")
-}
-
-// approximateDuration rounds d to days or hours, or down to minutes under two hours.
-func approximateDuration(d time.Duration) string {
-	plural := func(n time.Duration, unit string) string {
-		if n == 1 {
-			return "1 " + unit
-		}
-		return fmt.Sprintf("%d %ss", n, unit)
-	}
-	switch {
-	case d >= 48*time.Hour:
-		return plural(d.Round(24*time.Hour)/(24*time.Hour), "day")
-	case d >= 2*time.Hour:
-		return plural(d.Round(time.Hour)/time.Hour, "hour")
-	case d >= time.Minute:
-		return plural(d/time.Minute, "minute")
-	case d > 0:
-		return "less than a minute"
-	default:
-		return "no time"
-	}
 }
 
 func renderWhoAmIText(

@@ -36,7 +36,7 @@ func formatAgentClaimInstruction(
 	var expirationLine string
 	var instruction string
 	if accessTokenExpiresAt != nil && accessTokenExpiresAt.After(now) {
-		validFor := formatAgentClaimValidFor(*accessTokenExpiresAt, now)
+		validFor := FormatValidFor(*accessTokenExpiresAt, now)
 		expirationLine = fmt.Sprintf("EPHEMERAL_ACCOUNT_ACCESS_EXPIRES_IN=%s\n", validFor)
 		instruction = fmt.Sprintf(
 			"Tell the user Pulumi created an ephemeral agent account. "+
@@ -46,7 +46,7 @@ func formatAgentClaimInstruction(
 				"so they should let the agent finish its work before claiming it.\n",
 			validFor)
 	} else if !claimValidUntil.IsZero() && claimValidUntil.After(now) {
-		validFor := formatAgentClaimValidFor(claimValidUntil, now)
+		validFor := FormatValidFor(claimValidUntil, now)
 		expirationLine = fmt.Sprintf("CLAIM_URL_VALID_FOR=%s\n", validFor)
 		instruction = fmt.Sprintf(
 			"Tell the user this ephemeral agent account can no longer authenticate, "+
@@ -91,7 +91,7 @@ func formatAgentLoginRequiredInstruction(
 	if accessTokenExpiresAt != nil {
 		fmt.Fprintf(&message,
 			"EPHEMERAL_ACCOUNT_ACCESS_EXPIRES_IN=%s\n",
-			formatAgentClaimValidFor(*accessTokenExpiresAt, now))
+			FormatValidFor(*accessTokenExpiresAt, now))
 	}
 	message.WriteString(
 		"ACTION_REQUIRED=Tell the user to run pulumi login.\n" +
@@ -111,9 +111,9 @@ func formatAgentLoginRequiredInstruction(
 	return message.String()
 }
 
-// formatAgentClaimValidFor returns a compact, approximate duration until an
+// FormatValidFor returns a compact, approximate duration until an
 // agent account or claim URL expires.
-func formatAgentClaimValidFor(validUntil, now time.Time) string {
+func FormatValidFor(validUntil, now time.Time) string {
 	validFor := validUntil.Sub(now)
 	if validFor <= 0 {
 		return "expired"
