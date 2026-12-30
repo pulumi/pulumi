@@ -1,0 +1,4 @@
+component: cli
+kind: fix
+body: Create the files written by `pulumi stack export --file` and `pulumi preview --save-plan` with owner-only permissions
+time: 2026-12-29T03:10:42.210845582Z
