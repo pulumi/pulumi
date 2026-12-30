@@ -64,6 +64,9 @@ type ComponentProgramBinderArgs struct {
 	ComponentSource              string
 	ComponentNodeRange           hcl.Range
 	PackageCache                 *PackageCache
+
+	// See bindOptions.activeDirs.
+	activeDirs []string
 }
 
 type ComponentProgramBinder = func(ComponentProgramBinderArgs) (*Program, hcl.Diagnostics, error)
@@ -82,6 +85,9 @@ type bindOptions struct {
 	// which refer to a component resource in a relative directory
 	dirPath                string
 	componentProgramBinder ComponentProgramBinder
+	// activeDirs is the chain of resolved program directories whose binding led to this program, outermost first and
+	// excluding dirPath. It is maintained by ComponentProgramBinderFromFileSystem to reject cyclic component sources.
+	activeDirs []string
 	// extraScopeVariables, if non-empty, are additional variables to define in the binder's root scope before
 	// binding the input file. Used by snippet bindings to inject references to resources owned by another source.
 	extraScopeVariables map[string]*model.Variable

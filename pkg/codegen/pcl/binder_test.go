@@ -657,6 +657,113 @@ func TestBindingComponentFailsWhenReferencingParentAsSource(t *testing.T) {
 	require.Contains(t, diags.Error(), "cannot bind component example from the same directory as the parent program")
 }
 
+func TestBindDirectoryComponentSources(t *testing.T) {
+	t.Parallel()
+
+	const cycle = "component source forms a cycle: "
+
+	tests := []struct {
+		name     string
+		files    map[string]string
+		symlinks map[string]string // link path to target, both relative to the program directory
+		// The directories in the expected cycle, relative to the program directory. Empty if binding succeeds.
+		cycle []string
+	}{
+		{
+			name: "two directory cycle",
+			files: map[string]string{
+				"main.pp":     `component x "./sub" {}`,
+				"sub/main.pp": `component y ".." {}`,
+			},
+			cycle: []string{".", "sub", "."},
+		},
+		{
+			name: "reference to a component in a cycle",
+			files: map[string]string{
+				"main.pp": `component x "./sub" {}`,
+				"sub/main.pp": `component y ".." {}
+output o { value = y.missing }`,
+			},
+			cycle: []string{".", "sub", "."},
+		},
+		{
+			name: "cycle that excludes the root",
+			files: map[string]string{
+				"main.pp":   `component x "./a" {}`,
+				"a/main.pp": `component y "../b" {}`,
+				"b/main.pp": `component z "../a" {}`,
+			},
+			cycle: []string{"a", "b", "a"},
+		},
+		{
+			name:     "cycle through a symlink",
+			files:    map[string]string{"main.pp": `component x "./loop" {}`},
+			symlinks: map[string]string{"loop": "."},
+			cycle:    []string{".", "."},
+		},
+		{
+			name: "diamond",
+			files: map[string]string{
+				"main.pp": `component x "./a" {}
+component y "./b" {}`,
+				"a/main.pp":      `component s "../shared" {}`,
+				"b/main.pp":      `component s "../shared" {}`,
+				"shared/main.pp": `output o { value = "hi" }`,
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			dir, err := filepath.EvalSymlinks(t.TempDir())
+			require.NoError(t, err)
+			for name, content := range tt.files {
+				path := filepath.Join(dir, name)
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+				require.NoError(t, os.WriteFile(path, []byte(content), 0o600))
+			}
+			for link, target := range tt.symlinks {
+				require.NoError(t, os.Symlink(filepath.Join(dir, target), filepath.Join(dir, link)))
+			}
+
+			program, diags, err := pcl.BindDirectory(dir, schema.NewPluginLoader(utils.NewContext(testdataPath)))
+			require.NoError(t, err)
+
+			if len(tt.cycle) == 0 {
+				require.Empty(t, diags)
+				require.NotNil(t, program)
+				return
+			}
+			require.Nil(t, program)
+			dirs := make([]string, len(tt.cycle))
+			for i, d := range tt.cycle {
+				dirs[i] = filepath.Join(dir, d)
+			}
+			require.ErrorContains(t, diags, cycle+strings.Join(dirs, " -> "))
+		})
+	}
+}
+
+// A ComponentProgramBinder does not have to read from disk, so the binder must not require that directories exist.
+func TestBindComponentInMemory(t *testing.T) {
+	t.Parallel()
+
+	component, diags, err := ParseAndBindProgram(t, `output o { value = "hi" }`, "main.pp")
+	require.NoError(t, err)
+	require.Empty(t, diags)
+
+	program, diags, err := ParseAndBindProgram(t, `component x "./does-not-exist" {}`, "main.pp",
+		pcl.DirPath("/also-does-not-exist"),
+		pcl.ComponentBinder(func(pcl.ComponentProgramBinderArgs) (*pcl.Program, hcl.Diagnostics, error) {
+			return component, nil, nil
+		}))
+	require.NoError(t, err)
+	require.Empty(t, diags)
+	require.NotNil(t, program)
+}
+
 func TestParsingPackageDescriptorsWorks(t *testing.T) {
 	t.Parallel()
 	source := `
