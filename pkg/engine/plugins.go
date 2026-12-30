@@ -483,7 +483,7 @@ func ensurePluginsAreInstalled(ctx context.Context, opts *deploymentOptions, plu
 
 	// Resolve the full set before starting downloads so a missing lock entry fails early.
 	requested := plugins.Values()
-	required := requested[:0]
+	required := make([]workspace.PluginDescriptor, 0, len(requested))
 	for _, plug := range requested {
 		resolved, attach, err := plugctx.ResolvePluginForExecution(plug)
 		if err != nil {
