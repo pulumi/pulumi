@@ -1,4 +1,0 @@
-component: sdk/go
-kind: fix
-body: Fix prerequisites for environment variables using a custom store
-time: 2026-12-27T15:25:13.846783077+05:30
