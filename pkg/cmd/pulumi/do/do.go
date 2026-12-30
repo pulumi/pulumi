@@ -31,6 +31,7 @@ import (
 	"github.com/spf13/pflag"
 	"github.com/texttheater/golang-levenshtein/levenshtein"
 
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	cmdCmd "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
 	cmdConvert "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/convert"
@@ -173,7 +174,8 @@ func NewDoCmd(
 			}
 		}
 
-		ctx := cmd.Context()
+		// Loading the provider never creates a temporary account, because its schema decides what --ephemeral means.
+		ctx := httpstate.ContextWithEphemeralAccount(cmd.Context(), false)
 		tracer := otel.Tracer("pulumi-cli")
 
 		loading := startSpinner(fmt.Sprintf("Loading provider '%s'", pkgargs[0]))
@@ -393,6 +395,15 @@ func NewDoCmd(
 			current = nextParent
 			parent = parent.Parent()
 		}
+
+		// Some resources have an input named `ephemeral`, and --ephemeral then sets that instead of the global flag.
+		if leaf, _, err := current.Find(fullArgs); err == nil {
+			flag := leaf.Flags().Lookup("ephemeral")
+			if flag != nil && flag != cmd.Root().PersistentFlags().Lookup("ephemeral") {
+				leaf.SetContext(httpstate.ContextWithEphemeralAccount(cmd.Context(), false))
+			}
+		}
+
 		current.SilenceErrors = true
 		current.SilenceUsage = true
 		current.SetArgs(fullArgs)

@@ -30,7 +30,7 @@ import (
 //nolint:paralleltest // isolates credentials with t.Setenv
 func TestEphemeralRefusesDIYBackend(t *testing.T) {
 	ptesting.IsolateCredentials(t)
-	ctx := httpstate.ContextWithEphemeralAccount(t.Context())
+	ctx := httpstate.ContextWithEphemeralAccount(t.Context(), true)
 	lm := NewLoginManager(cmdutil.Diag(), nil)
 	url := "file://" + filepath.ToSlash(t.TempDir())
 

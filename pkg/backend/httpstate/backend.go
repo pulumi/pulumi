@@ -130,10 +130,10 @@ func skipNewAgentAccount(ctx context.Context) bool {
 
 type ephemeralAccountContextKey struct{}
 
-// ContextWithEphemeralAccount returns a context in which a coding agent that isn't logged in gets a temporary
-// Pulumi Cloud account, for commands run with `--ephemeral`.
-func ContextWithEphemeralAccount(ctx context.Context) context.Context {
-	return context.WithValue(ctx, ephemeralAccountContextKey{}, true)
+// ContextWithEphemeralAccount returns a context that sets whether a coding agent that isn't logged in gets a
+// temporary Pulumi Cloud account, for commands run with `--ephemeral`.
+func ContextWithEphemeralAccount(ctx context.Context, requested bool) context.Context {
+	return context.WithValue(ctx, ephemeralAccountContextKey{}, requested)
 }
 
 // EphemeralAccountRequested reports whether the command was run with `--ephemeral`.
@@ -834,6 +834,26 @@ func (m defaultLoginManager) currentOrSignupAgentAccount(
 		return nil, nil
 	}
 
+	// Commands run in parallel must share one account: there is only room to store one, so the others' work would be
+	// in accounts nobody has the claim link for.
+	unlock, err := workspace.LockAgentSignup()
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	latest, err := workspace.GetAgentAccount(cloudURL)
+	if err != nil {
+		return nil, err
+	}
+	if latest.HasCredential() && latest.AccessToken != agentAccount.AccessToken {
+		logging.V(7).Infof("Another command just created an agent account for %q; using it", cloudURL)
+		if err := latest.Save(cloudURL, setCurrent); err != nil {
+			return nil, err
+		}
+		MarkAgentCredentialsUsed(ctx, cloudURL)
+		return &latest, nil
+	}
+
 	logging.V(7).Infof("Calling agent signup endpoint for %q", cloudURL)
 	signup, err := client.NewClient(cloudURL, "", insecure, cmdutil.Diag()).SignupAgent(
 		ctx,
@@ -841,8 +861,11 @@ func (m defaultLoginManager) currentOrSignupAgentAccount(
 			Name:  agentName,
 			Model: agentdetect.DetectModel(agentName, os.Getenv),
 		})
-	if forbidden, ok := errors.AsType[backenderr.ForbiddenError](err); ok {
-		logging.V(7).Infof("Temporary account refused by %q: %v", cloudURL, forbidden.Err)
+	// Self-hosted versions from before temporary accounts existed answer 404.
+	_, forbidden := errors.AsType[backenderr.ForbiddenError](err)
+	apiErr, ok := errors.AsType[*apitype.ErrorResponse](err)
+	if forbidden || ok && apiErr.Code == http.StatusNotFound {
+		logging.V(7).Infof("Temporary account refused by %q: %v", cloudURL, err)
 		return nil, backenderr.EphemeralAccountUnavailableError{CloudURL: cloudURL}
 	}
 	if err != nil {

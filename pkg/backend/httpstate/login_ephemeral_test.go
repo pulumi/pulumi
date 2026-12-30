@@ -17,8 +17,11 @@ package httpstate
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,20 +37,21 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
-// ephemeralServer fakes signup and /api/user, which accepts "agent-token" and "user-token". It counts signup calls.
-func ephemeralServer(t *testing.T, signupRefused bool) (string, *int) {
+// ephemeralServer fakes signup and /api/user, which accepts "agent-token" and "user-token". It counts signup calls,
+// and refuses them with refuseStatus if that isn't 0.
+func ephemeralServer(t *testing.T, refuseStatus int) (string, *atomic.Int32) {
 	t.Helper()
-	signupCalls := 0
+	var signupCalls atomic.Int32
 	validUntil := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
 	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
 		var body any
 		switch req.URL.Path {
 		case "/api/agents/signup":
-			signupCalls++
+			signupCalls.Add(1)
 			switch {
-			case signupRefused:
-				rw.WriteHeader(http.StatusForbidden)
-				body = apitype.ErrorResponse{Code: http.StatusForbidden, Message: "unavailable"}
+			case refuseStatus != 0:
+				rw.WriteHeader(refuseStatus)
+				body = apitype.ErrorResponse{Code: refuseStatus, Message: "unavailable"}
 			case req.Method == http.MethodGet:
 				body = client.AgentSignupChallenge{ChallengeID: "challenge-1", ChallengeData: "v1:abcdef:8"}
 			default:
@@ -95,37 +99,58 @@ func loginForCommand(ctx context.Context, cloudURL string) (*workspace.Account, 
 //nolint:paralleltest // isolates credentials with t.Setenv
 func TestEphemeralCreatesAccountOnceAndLaterCommandsReuseIt(t *testing.T) {
 	setupEphemeral(t)
-	cloudURL, signupCalls := ephemeralServer(t, false)
+	cloudURL, signupCalls := ephemeralServer(t, 0)
 
-	account, err := loginForCommand(ContextWithEphemeralAccount(t.Context()), cloudURL)
+	account, err := loginForCommand(ContextWithEphemeralAccount(t.Context(), true), cloudURL)
 	require.NoError(t, err)
 	assert.Equal(t, "agent-user", account.Username)
-	assert.Equal(t, 2, *signupCalls, "one challenge and one signup")
+	assert.EqualValues(t, 2, signupCalls.Load(), "one challenge and one signup")
 
 	claim, err := workspace.GetAgentClaim()
 	require.NoError(t, err)
 	assert.Equal(t, "http://app.example.com/claim/claim-token", claim.ClaimURL)
 
-	for _, ctx := range []context.Context{t.Context(), ContextWithEphemeralAccount(t.Context())} {
+	for _, ctx := range []context.Context{t.Context(), ContextWithEphemeralAccount(t.Context(), true)} {
 		account, err = loginForCommand(ctx, cloudURL)
 		require.NoError(t, err)
 		assert.Equal(t, "agent-user", account.Username)
 	}
-	assert.Equal(t, 2, *signupCalls)
+	assert.EqualValues(t, 2, signupCalls.Load())
+}
+
+//nolint:paralleltest // isolates credentials with t.Setenv
+func TestEphemeralParallelCommandsShareOneAccount(t *testing.T) {
+	setupEphemeral(t)
+	cloudURL, signupCalls := ephemeralServer(t, 0)
+	ctx := ContextWithEphemeralAccount(t.Context(), true)
+
+	var commands sync.WaitGroup
+	var errs [5]error
+	for i := range errs {
+		commands.Go(func() {
+			_, errs[i] = loginForCommand(ctx, cloudURL)
+		})
+	}
+	commands.Wait()
+	require.NoError(t, errors.Join(errs[:]...))
+	assert.EqualValues(t, 2, signupCalls.Load(), "one challenge and one signup")
 }
 
 //nolint:paralleltest // isolates credentials with t.Setenv
 func TestEphemeralRefusedByService(t *testing.T) {
-	setupEphemeral(t)
-	cloudURL, _ := ephemeralServer(t, true)
+	// Self-hosted versions from before temporary accounts existed answer 404.
+	for _, status := range []int{http.StatusForbidden, http.StatusNotFound} {
+		setupEphemeral(t)
+		cloudURL, _ := ephemeralServer(t, status)
 
-	_, err := loginForCommand(ContextWithEphemeralAccount(t.Context()), cloudURL)
-	assert.Equal(t, backenderr.EphemeralAccountUnavailableError{CloudURL: cloudURL}, err)
-	assert.True(t, backenderr.IsAuthError(err))
+		_, err := loginForCommand(ContextWithEphemeralAccount(t.Context(), true), cloudURL)
+		assert.Equal(t, backenderr.EphemeralAccountUnavailableError{CloudURL: cloudURL}, err)
+		assert.True(t, backenderr.IsAuthError(err))
 
-	account, err := workspace.GetAgentAccount(cloudURL)
-	require.NoError(t, err)
-	assert.False(t, account.HasCredential())
+		account, err := workspace.GetAgentAccount(cloudURL)
+		require.NoError(t, err)
+		assert.False(t, account.HasCredential())
+	}
 }
 
 func TestEphemeralNeedsCodingAgentAndDefaultCredentialsPath(t *testing.T) {
@@ -136,11 +161,11 @@ func TestEphemeralNeedsCodingAgentAndDefaultCredentialsPath(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			setupEphemeral(t)
 			t.Setenv(tc.envVar, "")
-			cloudURL, signupCalls := ephemeralServer(t, false)
+			cloudURL, signupCalls := ephemeralServer(t, 0)
 
-			_, err := loginForCommand(ContextWithEphemeralAccount(t.Context()), cloudURL)
+			_, err := loginForCommand(ContextWithEphemeralAccount(t.Context(), true), cloudURL)
 			assert.ErrorContains(t, err, tc.wantErr)
-			assert.Zero(t, *signupCalls)
+			assert.Zero(t, signupCalls.Load())
 		})
 	}
 }
@@ -148,8 +173,8 @@ func TestEphemeralNeedsCodingAgentAndDefaultCredentialsPath(t *testing.T) {
 //nolint:paralleltest // isolates credentials with t.Setenv
 func TestEphemeralWithStoredUserLogin(t *testing.T) {
 	setupEphemeral(t)
-	cloudURL, signupCalls := ephemeralServer(t, false)
-	ctx := ContextWithEphemeralAccount(t.Context())
+	cloudURL, signupCalls := ephemeralServer(t, 0)
+	ctx := ContextWithEphemeralAccount(t.Context(), true)
 
 	require.NoError(t, workspace.StoreAccount(cloudURL, workspace.Account{AccessToken: "user-token"}, true))
 	account, err := loginForCommand(ctx, cloudURL)
@@ -160,7 +185,7 @@ func TestEphemeralWithStoredUserLogin(t *testing.T) {
 	_, err = loginForCommand(ctx, cloudURL)
 	assert.Equal(t, backenderr.LoginRequiredError{}, err)
 
-	assert.Zero(t, *signupCalls)
+	assert.Zero(t, signupCalls.Load())
 }
 
 func TestLoginRequiredSuggestsEphemeralOnlyWhenUsable(t *testing.T) {

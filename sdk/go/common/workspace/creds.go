@@ -945,6 +945,15 @@ func DeleteAgentCredentials() error {
 	return result
 }
 
+// LockAgentSignup makes other processes wait to create a shared agent account until the returned function is called.
+func LockAgentSignup() (func(), error) {
+	dir, err := getAgentPulumiDir()
+	if err != nil {
+		return nil, err
+	}
+	return lockedfile.MutexAt(filepath.Join(dir, "signup.lock")).Lock()
+}
+
 // GetAgentClaim returns claim metadata for an automatically created agent
 // account, if one has been stored.
 func GetAgentClaim() (AgentClaim, error) {

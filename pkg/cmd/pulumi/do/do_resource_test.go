@@ -30,6 +30,7 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
@@ -97,6 +98,7 @@ func newDoResourceCommand(
 	mws := newTestWorkspace(t)
 	loader := func(ctx context.Context, pctx *plugin.Context, wd, source string) (plugin.Provider, error) {
 		assert.Equal(t, provider.spec.Name, source)
+		assert.False(t, httpstate.EphemeralAccountRequested(ctx))
 		return provider, nil
 	}
 
@@ -1307,4 +1309,49 @@ func TestDoCmdResourceProviderErrorTidied(t *testing.T) {
 	assert.True(t, result.IsBail(err))
 	assert.ErrorContains(t, err, `deleting azure:index:myResource "res-1": cluster busy`)
 	assert.Contains(t, stderr.String(), `deleting azure:index:myResource "res-1": cluster busy`)
+}
+
+// Some resources have an input named `ephemeral`. Setting it must not also ask for a temporary Pulumi Cloud account.
+func TestDoCmdEphemeralInputIsNotTheGlobalFlag(t *testing.T) {
+	t.Parallel()
+
+	for name, hasInput := range map[string]bool{"resource input": true, "global flag": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			spec := doResourceSpec(false)
+			if hasInput {
+				spec.Resources["azure:index:myResource"].InputProperties["ephemeral"] = schema.PropertySpec{
+					TypeSpec: schema.TypeSpec{Type: "boolean"},
+				}
+			}
+			var created bool
+			cmd, _, _ := newDoResourceCommand(t, &testProvider{
+				spec: spec,
+				MockProvider: plugin.MockProvider{
+					ConfigureF: func(ctx context.Context, _ plugin.ConfigureRequest) (plugin.ConfigureResponse, error) {
+						assert.Equal(t, !hasInput, httpstate.EphemeralAccountRequested(ctx))
+						return plugin.ConfigureResponse{}, nil
+					},
+					CheckF: func(_ context.Context, req plugin.CheckRequest) (plugin.CheckResponse, error) {
+						return plugin.CheckResponse{Properties: req.NewInputs}, nil
+					},
+					CreateF: func(_ context.Context, req plugin.CreateRequest) (plugin.CreateResponse, error) {
+						created = true
+						_, set := req.Properties.GetOk("ephemeral")
+						assert.Equal(t, hasInput, set)
+						return plugin.CreateResponse{ID: "id", Properties: req.Properties}, nil
+					},
+				},
+			})
+			root := &cobra.Command{Use: "pulumi"}
+			root.PersistentFlags().Bool("ephemeral", false, "")
+			root.AddCommand(cmd)
+			root.SetArgs([]string{
+				"do", "--stateless", "azure:index:myResource", "create", "--name", "n", "--ephemeral", "--yes",
+			})
+			require.NoError(t, root.ExecuteContext(httpstate.ContextWithEphemeralAccount(t.Context(), true)))
+			assert.True(t, created)
+		})
+	}
 }

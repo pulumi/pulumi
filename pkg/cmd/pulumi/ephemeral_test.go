@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -66,4 +67,22 @@ func TestFailedCommandShowsClaimLink(t *testing.T) {
 	require.ErrorContains(t, err, "no stack named")
 	cmd.DisplayErrorMessage(pulumiCmd.Context(), err, &stderr)
 	assert.Contains(t, stderr.String(), "CLAIM_URL="+claimURL)
+}
+
+// Cobra only runs the nearest PersistentPreRun, so a command with its own would silently ignore --ephemeral and the
+// other global flags.
+func TestOnlyRootCommandHasPersistentPreRun(t *testing.T) {
+	t.Parallel()
+	pulumiCmd, cleanup := NewPulumiCmd(nil)
+	defer cleanup()
+
+	var check func(*cobra.Command)
+	check = func(c *cobra.Command) {
+		for _, sub := range c.Commands() {
+			assert.Nil(t, sub.PersistentPreRun, sub.CommandPath())
+			assert.Nil(t, sub.PersistentPreRunE, sub.CommandPath())
+			check(sub)
+		}
+	}
+	check(pulumiCmd)
 }

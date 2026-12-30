@@ -442,9 +442,7 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 			}
 			ctx = cmdutil.ContextWithProcessStartTime(ctx, processStartTime)
 			ctx = httpstate.ContextWithCommandName(ctx, cmd.CommandPath())
-			if ephemeral {
-				ctx = httpstate.ContextWithEphemeralAccount(ctx)
-			}
+			ctx = httpstate.ContextWithEphemeralAccount(ctx, ephemeral)
 			ctx = cmdCmd.ContextWithInvokedCommand(ctx, cmd.CommandPath(), changedFlagNames(cmd))
 			cmd.SetContext(ctx)
 
