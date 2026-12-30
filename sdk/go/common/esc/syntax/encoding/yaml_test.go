@@ -223,3 +223,18 @@ func TestYAMLDeleteAllValuesThenAdd(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, expectedFinal, string(newYAML))
 }
+
+func TestYAMLMaxDepth(t *testing.T) {
+	t.Parallel()
+
+	nested := func(depth int) []byte {
+		return []byte(strings.Repeat("{a: [", depth/2) + strings.Repeat("]}", depth/2))
+	}
+
+	_, diags := DecodeYAMLBytes("yaml", nested(maxYAMLDepth), nil)
+	assert.Empty(t, diags)
+
+	_, diags = DecodeYAMLBytes("yaml", nested(maxYAMLDepth+2), nil)
+	require.Len(t, diags, 1)
+	assert.Equal(t, "exceeded the maximum nesting depth of 500", diags[0].Summary)
+}
