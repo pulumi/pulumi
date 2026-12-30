@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"testing"
 
@@ -407,4 +408,21 @@ func TestPolicyGroupEdit_RuleFlagsParse(t *testing.T) {
 		{"stackMatchRule": `+tagEqualsJSON(stackCtxJSON, "env", "prod")+`},
 		{"removeAccountMatchRule": true}
 	]`, string(body))
+}
+
+func TestPolicyGroupEdit_ModeCannotChange(t *testing.T) {
+	t.Parallel()
+
+	c := &mockPolicyGroupEditClient{}
+	cmd := newPolicyGroupEditCmdWith(stubPolicyGroupEditFactory(c, "acme"))
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{"prod", "--mode", "audit", "--name", "production"})
+	err := cmd.ExecuteContext(t.Context())
+
+	require.ErrorAs(t, err, &cmdCmd.ConfigurationError{})
+	assert.ErrorContains(t, err, "mode is set when it's created and can't be changed")
+	assert.ErrorContains(t, err, "pulumi policy group new")
+	assert.ErrorContains(t, err, "pulumi policy group remove prod")
+	assert.Empty(t, c.updates, "the group must not be updated")
 }

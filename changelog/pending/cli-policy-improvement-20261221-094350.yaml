@@ -1,0 +1,4 @@
+component: cli/policy
+kind: improvement
+body: Explain in `pulumi policy group` commands that a group's mode can't be changed and that removing a group deletes its policy issues
+time: 2026-12-21T09:43:50.79949-07:00

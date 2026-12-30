@@ -100,6 +100,10 @@ func newPolicyGroupEditCmdWith(factory policyGroupEditClientFactory) *cobra.Comm
 			"Policy Packs, adds or removes Insights accounts, and sets or removes\n" +
 			"match rules. At least one mutation flag must be provided.\n" +
 			"\n" +
+			"A Policy Group's mode is set when it's created and can't be changed. To use\n" +
+			"another mode, create a new group with `pulumi policy group new`, add the stacks\n" +
+			"and Policy Packs to it, and then remove the old group.\n" +
+			"\n" +
 			"Default output is a human-readable summary; pass --output=json for the\n" +
 			"full response as JSON.\n" +
 			"\n" +
@@ -116,6 +120,9 @@ func newPolicyGroupEditCmdWith(factory policyGroupEditClientFactory) *cobra.Comm
 			"  # Remove the stack rule\n" +
 			"  pulumi policy group edit prod-policies --stack-rule ''",
 		RunE: func(cmd *cobra.Command, posArgs []string) error {
+			if cmd.Flags().Changed("mode") {
+				return errPolicyGroupModeFixed(posArgs[0])
+			}
 			args.changed = changedFlagSet(cmd, mutationFlagNames)
 			return runPolicyGroupEdit(cmd.Context(), cmd.OutOrStdout(), factory, posArgs[0], args)
 		},
@@ -149,8 +156,18 @@ func newPolicyGroupEditCmdWith(factory policyGroupEditClientFactory) *cobra.Comm
 	cmd.Flags().StringVar(&args.accountRule, "account-rule", "",
 		"Replace the Insights account match rule, in the same syntax as --stack-rule. "+
 			"Audit groups only. '' removes the rule")
+	cmd.Flags().String("mode", "", "Not supported: a Policy Group's mode can't be changed")
+	contract.AssertNoErrorf(cmd.Flags().MarkHidden("mode"), `Could not mark "mode" as hidden`)
 
 	return cmd
+}
+
+func errPolicyGroupModeFixed(name string) error {
+	return cmdCmd.ConfigurationError{Message: fmt.Sprintf(
+		"a Policy Group's mode is set when it's created and can't be changed. To use another mode:\n"+
+			"  1. create a new group: pulumi policy group new <new-name> --mode <audit|preventative>\n"+
+			"  2. add the stacks, accounts and Policy Packs of %[1]s to it: pulumi policy group edit <new-name>\n"+
+			"  3. remove the old group: pulumi policy group remove %[1]s", name)}
 }
 
 // mutationFlagNames are the flags whose presence triggers a PATCH. --org and

@@ -93,6 +93,8 @@ func newPolicyGroupNewCmdWith(factory policyGroupNewClientFactory) *cobra.Comman
 			"define which Policy Packs are enforced on which stacks or cloud\n" +
 			"accounts, with configurable enforcement levels per pack.\n" +
 			"\n" +
+			"The mode is set when the group is created and can't be changed later.\n" +
+			"\n" +
 			"When run interactively, prompts for required values that aren't\n" +
 			"provided via flags. Pass --yes to skip prompts; --mode is then required.\n" +
 			"\n" +
@@ -133,7 +135,7 @@ func newPolicyGroupNewCmdWith(factory policyGroupNewClientFactory) *cobra.Comman
 		"The type of entities: stacks or accounts")
 	_ = cmd.Flags().MarkDeprecated("entity-type", "use --mode instead")
 	cmd.Flags().StringVar(&args.mode, "mode", "",
-		"The enforcement mode: audit or preventative")
+		"The enforcement mode: audit or preventative. Can't be changed later")
 	cmd.Flags().StringVar(&args.agentPoolID, "agent-pool-id", "",
 		"Agent pool ID for policy evaluation (optional)")
 	cmd.Flags().StringVar(&args.stackRule, "stack-rule", "",
