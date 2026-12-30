@@ -16,8 +16,11 @@ package auth
 
 import (
 	"bytes"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,7 +48,7 @@ func TestDeleteAccountFallsBackToAgentCredentials(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	err = deleteAccount(cloudURL)
+	err = deleteAccount(t.Context(), cloudURL)
 	require.NoError(t, err)
 
 	account, err := workspace.GetAgentAccount(cloudURL)
@@ -86,7 +89,7 @@ func TestDeleteAccountSkipsAgentFallbackWhenExplicitPathSet(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	err = deleteAccount(cloudURL)
+	err = deleteAccount(t.Context(), cloudURL)
 	require.NoError(t, err)
 
 	creds, err := workspace.GetStoredCredentials()
@@ -94,7 +97,7 @@ func TestDeleteAccountSkipsAgentFallbackWhenExplicitPathSet(t *testing.T) {
 	assert.NotContains(t, creds.Accounts, cloudURL)
 
 	// Logging out again must leave the agent account alone
-	require.NoError(t, deleteAccount(cloudURL))
+	require.NoError(t, deleteAccount(t.Context(), cloudURL))
 	agentAccount, err := workspace.GetAgentAccount(cloudURL)
 	require.NoError(t, err)
 	assert.Equal(t, "agent-token", agentAccount.AccessToken)
@@ -115,7 +118,7 @@ func TestDeleteAllAccountsSkipsAgentFallbackOutsideAgentMode(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	err = deleteAllAccounts(false)
+	err = deleteAllAccounts(t.Context(), false)
 	require.NoError(t, err)
 
 	_, err = os.Stat(credsPath)
@@ -218,4 +221,112 @@ func TestLogoutCommandFallsBackToAgentCurrentCloud(t *testing.T) {
 		assert.NotContains(t, string(contents), cloudURL)
 		assert.NotContains(t, string(contents), "agent-token")
 	}
+}
+
+// revokeServer records the refresh tokens revoked through /api/oauth/revoke.
+func revokeServer(t *testing.T) (*httptest.Server, func() []string) {
+	var mu sync.Mutex
+	var revoked []string
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		require.Equal(t, "/api/oauth/revoke", req.URL.Path)
+		require.NoError(t, req.ParseForm())
+		assert.Equal(t, "refresh_token", req.PostForm.Get("token_type_hint"))
+		mu.Lock()
+		defer mu.Unlock()
+		revoked = append(revoked, req.PostForm.Get("token"))
+	}))
+	t.Cleanup(server.Close)
+	return server, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]string(nil), revoked...)
+	}
+}
+
+//nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
+func TestLogoutCommandRevokesRefreshToken(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+	server, revoked := revokeServer(t)
+	require.NoError(t, workspace.StoreAccount(server.URL, workspace.Account{
+		AccessToken: "access", RefreshToken: "refresh",
+	}, true))
+
+	cmd := NewLogoutCmd(&pkgWorkspace.MockContext{})
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetArgs([]string{server.URL})
+	require.NoError(t, cmd.Execute())
+
+	assert.Equal(t, []string{"refresh"}, revoked())
+	account, err := workspace.GetAccount(server.URL)
+	require.NoError(t, err)
+	assert.False(t, account.HasCredential())
+}
+
+//nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
+func TestLogoutCommandNeverRevokesAccessToken(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+	server, revoked := revokeServer(t)
+	require.NoError(t, workspace.StoreAccount(server.URL, workspace.Account{AccessToken: "pul-personal"}, true))
+
+	cmd := NewLogoutCmd(&pkgWorkspace.MockContext{})
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetArgs([]string{server.URL})
+	require.NoError(t, cmd.Execute())
+
+	assert.Empty(t, revoked())
+}
+
+//nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
+func TestLogoutCommandStillLogsOutWhenRevokeFails(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		rw.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(server.Close)
+	require.NoError(t, workspace.StoreAccount(server.URL, workspace.Account{RefreshToken: "refresh"}, true))
+
+	cmd := NewLogoutCmd(&pkgWorkspace.MockContext{})
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetArgs([]string{server.URL})
+	require.NoError(t, cmd.Execute())
+
+	account, err := workspace.GetAccount(server.URL)
+	require.NoError(t, err)
+	assert.False(t, account.HasCredential())
+}
+
+//nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
+func TestLogoutCommandAllRevokesRefreshTokens(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+	server, revoked := revokeServer(t)
+	other, otherRevoked := revokeServer(t)
+	require.NoError(t, workspace.StoreCredentials(workspace.Credentials{
+		Accounts: map[string]workspace.Account{
+			server.URL: {AccessToken: "access", RefreshToken: "refresh"},
+			other.URL:  {AccessToken: "pul-personal"},
+			"file://~": {},
+		},
+	}))
+
+	cmd := NewLogoutCmd(&pkgWorkspace.MockContext{})
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetArgs([]string{"--all"})
+	require.NoError(t, cmd.Execute())
+
+	assert.Equal(t, []string{"refresh"}, revoked())
+	assert.Empty(t, otherRevoked())
+}
+
+func TestDeleteAccountRevokesAgentRefreshToken(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+	t.Setenv("PULUMI_TEST_ALLOW_AGENT_FALLBACK", "true")
+	t.Setenv("CODEX_SANDBOX", "1")
+	server, revoked := revokeServer(t)
+	require.NoError(t, workspace.StoreAgentAccount(server.URL, workspace.Account{
+		AccessToken: "agent-access", RefreshToken: "agent-refresh",
+	}, true))
+
+	require.NoError(t, deleteAccount(t.Context(), server.URL))
+
+	assert.Equal(t, []string{"agent-refresh"}, revoked())
 }

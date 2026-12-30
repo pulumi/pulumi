@@ -19,6 +19,9 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -462,4 +465,54 @@ func TestGetAccountDetailsInstallsRefreshWrapperWhenRefreshTokenSupplied(t *test
 		"onRefresh receives the new access token's ExpiresAt derived from the grant's ExpiresIn")
 	assert.True(t, gotExpiresAt.After(time.Now().Add(50*time.Minute)),
 		"ExpiresAt is roughly now+ExpiresIn (3600s in this fixture)")
+}
+
+// newRevokeServer returns a fake Pulumi Cloud that records the forms posted to /api/oauth/revoke.
+func newRevokeServer(t *testing.T) (*httptest.Server, func() []url.Values) {
+	var mu sync.Mutex
+	var forms []url.Values
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		require.Equal(t, "/api/oauth/revoke", req.URL.Path)
+		require.Equal(t, http.MethodPost, req.Method)
+		require.NoError(t, req.ParseForm())
+		mu.Lock()
+		defer mu.Unlock()
+		forms = append(forms, req.PostForm)
+	}))
+	t.Cleanup(server.Close)
+	return server, func() []url.Values {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]url.Values(nil), forms...)
+	}
+}
+
+func TestRevokeRefreshToken(t *testing.T) {
+	t.Parallel()
+
+	server, forms := newRevokeServer(t)
+	RevokeRefreshToken(t.Context(), server.URL, workspace.Account{AccessToken: "access", RefreshToken: "refresh"})
+	assert.Equal(t, []url.Values{{"token": {"refresh"}, "token_type_hint": {"refresh_token"}}}, forms())
+}
+
+func TestRevokeRefreshTokenNeverRevokesAccessTokens(t *testing.T) {
+	t.Parallel()
+
+	server, forms := newRevokeServer(t)
+	RevokeRefreshToken(t.Context(), server.URL, workspace.Account{AccessToken: "pul-personal-token"})
+	RevokeRefreshToken(t.Context(), "file://~", workspace.Account{RefreshToken: "refresh"})
+	assert.Empty(t, forms())
+}
+
+func TestRevokeRefreshTokenIgnoresFailures(t *testing.T) {
+	t.Parallel()
+
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		rw.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(server.Close)
+	RevokeRefreshToken(t.Context(), server.URL, workspace.Account{RefreshToken: "refresh"})
+	assert.Equal(t, int32(1), calls.Load(), "a best-effort revoke is not retried")
 }
