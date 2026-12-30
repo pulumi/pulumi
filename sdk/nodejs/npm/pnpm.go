@@ -119,6 +119,10 @@ func (pnpm *pnpmManager) Link(ctx context.Context, dir, packageName, path string
 func (pnpm *pnpmManager) allowBuildScripts(
 	ctx context.Context, version semver.Version, dir, packageName, path string,
 ) error {
+	dir, path, err := pnpmWorkspaceLocation(dir, path)
+	if err != nil {
+		return err
+	}
 	depPath := packageName + "@file:" + filepath.ToSlash(path)
 
 	if version.GTE(semver.MustParse("11.0.0")) {
@@ -229,4 +233,42 @@ func (pnpm *pnpmManager) Pack(ctx context.Context, dir string, stderr io.Writer)
 func checkPnpmLock(pwd string) bool {
 	_, err := fsutil.Searchup(pwd, "pnpm-lock.yaml")
 	return err == nil
+}
+
+// pnpmWorkspaceLocation returns the directory whose pnpm configuration should hold the build-script allowlist for a
+// project in dir, and the linked SDK path relative to that directory.
+//
+// pnpm reads allowBuilds/onlyBuiltDependencies from the workspace root's pnpm-workspace.yaml, and keys local
+// directory dependencies relative to the workspace root. When the project is a package inside a pnpm workspace,
+// writing the setting with the project directory as the working directory creates a nested pnpm-workspace.yaml that
+// pnpm ignores (on pnpm 11), and the project-relative path never matches the key pnpm checks. Use the workspace root
+// and a root-relative path in that case; otherwise keep dir and path unchanged.
+func pnpmWorkspaceLocation(dir, path string) (string, string, error) {
+	root, err := FindWorkspaceRoot(dir)
+	if err != nil {
+		if errors.Is(err, ErrNotInWorkspace) {
+			return dir, path, nil
+		}
+		return "", "", fmt.Errorf("finding pnpm workspace root for %s: %w", dir, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "pnpm-workspace.yaml")); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			// An npm/yarn workspace, not a pnpm workspace.
+			return dir, path, nil
+		}
+		return "", "", err
+	}
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return "", "", err
+	}
+	absSDK, err := filepath.Abs(filepath.Join(dir, path))
+	if err != nil {
+		return "", "", err
+	}
+	rel, err := filepath.Rel(absRoot, absSDK)
+	if err != nil {
+		return "", "", err
+	}
+	return root, rel, nil
 }
