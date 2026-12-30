@@ -16,6 +16,7 @@ package state
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -59,6 +60,28 @@ type stateRepairCmd struct {
 	Workspace pkgWorkspace.Context
 	// The login manager to use for authenticating with and loading backends.
 	LoginManager cmdBackend.LoginManager
+
+	// Prompt asks the user to choose how to resolve problems that can't be repaired automatically. If nil, the user is
+	// prompted on the command's standard input and output.
+	Prompt stateRepairPrompter
+}
+
+// prompt asks the user to pick one of the given options, returning the index of the chosen option.
+func (cmd *stateRepairCmd) prompt(msg string, options []string) (int, error) {
+	if cmd.Prompt != nil {
+		return cmd.Prompt(msg, options)
+	}
+	// Add the console hint as a footer on the state repair prompts (the base template tweaks are applied in
+	// run, so the confirmation prompt gets them too).
+	originalTemplate := survey.SelectQuestionTemplate
+	withFooter := strings.Replace(originalTemplate,
+		"  {{- end}}\n{{- end}}",
+		"  {{- end}}\n  Not sure? Check which of these IDs exists in your cloud console.\n{{- end}}", 1)
+	survey.SelectQuestionTemplate = withFooter
+	defer func() { survey.SelectQuestionTemplate = originalTemplate }()
+
+	return ui.PromptUserIndexErr(msg, options, cmd.Args.Colorizer,
+		survey.WithStdio(cmd.Stdin, cmd.Stdout, cmd.Stderr))
 }
 
 // A set of arguments for the `state repair` command.
@@ -93,6 +116,9 @@ are no longer present in the state. If the state is already valid, this command
 will not attempt to make or write any changes. If the state is not already
 valid, and remains invalid after repair has been attempted, this command will
 not write any changes.
+
+Some problems need user input and can't be automatically repaired. For these
+issues the command will prompt interactively, unless --yes is passed.
 `,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cmd.Flags().Visit(func(f *pflag.Flag) {
@@ -117,6 +143,21 @@ not write any changes.
 }
 
 func (cmd *stateRepairCmd) run(ctx context.Context) error {
+	// Survey's select template hardcodes a "[Use arrows to move, type to filter]" hint; the state repair options
+	// are long and self-explanatory, so use a template without it, and render the chosen answer on its own
+	// indented line instead of appending it to the question. If the template ever changes upstream, the no-op
+	// replacements leave the default behavior intact.
+	originalTemplate := survey.SelectQuestionTemplate
+	selectTemplate := originalTemplate
+	hint := `{{- color "cyan"}}[Use arrows to move, type to filter` +
+		`{{- if and .Help (not .ShowHelp)}}, {{ .Config.HelpInput }} for more help{{end}}]{{color "reset"}}`
+	selectTemplate = strings.Replace(selectTemplate, hint, "", 1)
+	selectTemplate = strings.Replace(selectTemplate,
+		`{{- if .ShowAnswer}}{{color "cyan"}} {{.Answer}}{{color "reset"}}{{"\n"}}`,
+		`{{- if .ShowAnswer}}{{"\n"}}{{color "cyan"}}{{.Answer}}{{color "reset"}}{{"\n"}}`, 1)
+	survey.SelectQuestionTemplate = selectTemplate
+	defer func() { survey.SelectQuestionTemplate = originalTemplate }()
+
 	// We need to disable integrity checking since this command exists solely to repair invalid states and enabling
 	// integrity checking would prevent us from even loading them in the first place. Currently integrity checking is
 	// controlled by a hacky global variable, so this is the best we can do, but hopefully it and consequently this code
@@ -181,6 +222,29 @@ func (cmd *stateRepairCmd) run(ctx context.Context) error {
 	// file a report we can hopefully diagnose both what caused the invalid snapshot but also why we failed to repair
 	// it (assuming a repair was possible).
 	err = snap.VerifyIntegrity()
+
+	var interactiveResult *interactiveRepairResult
+	if err != nil && !cmd.Args.Yes {
+		if cmdutil.DisableInteractive {
+			sink.Errorf(diag.RawMessage("" /*urn*/, "The snapshot has problems that can only be resolved "+
+				"interactively (duplicate resources and/or references to missing providers), but interactive "+
+				"prompting is disabled. Re-run without --non-interactive to resolve them."))
+			return result.BailError(err)
+		}
+
+		interactive, interactiveErr := repairInteractively(snap, cmd.prompt, cmd.Args.Colorizer)
+		switch {
+		case errors.Is(interactiveErr, errStateRepairCancelled), errors.Is(interactiveErr, terminal.InterruptErr):
+			sink.Infof(diag.RawMessage("" /*urn*/, "State repair cancelled, not proceeding"))
+			return nil
+		case interactiveErr != nil:
+			err = interactiveErr
+		default:
+			interactiveResult = interactive
+			err = snap.VerifyIntegrity()
+		}
+	}
+
 	if err != nil {
 		sink.Errorf(diag.RawMessage("" /*urn*/, cmd.manualRepairError(initialErr, err)))
 
@@ -194,7 +258,7 @@ func (cmd *stateRepairCmd) run(ctx context.Context) error {
 	if !cmd.Args.Yes {
 		sink.Infof(diag.RawMessage(
 			"", /*urn*/
-			renderStateRepairOperations(cmd.Args.Colorizer, reorderings, pruneResults),
+			"\n"+renderStateRepairOperations(cmd.Args.Colorizer, reorderings, pruneResults, interactiveResult),
 		))
 
 		yes := "yes"
