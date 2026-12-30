@@ -1628,7 +1628,7 @@ func TestConfirmTemplateLocalPlugins_NoPlugins(t *testing.T) {
 	t.Parallel()
 	dir := writeTemplateYAML(t, "name: tmpl\nruntime: nodejs\n")
 	args := newArgs{stdout: &bytes.Buffer{}, interactive: true}
-	require.NoError(t, confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir))
+	require.NoError(t, confirmTemplateLocalPlugins(t.Context(), args, display.Options{Color: colors.Never}, dir))
 }
 
 const localPluginTemplate = `name: tmpl
@@ -1647,14 +1647,14 @@ func TestConfirmTemplateLocalPlugins_TrustFlagSkipsPrompt(t *testing.T) {
 		stdout: &bytes.Buffer{}, interactive: true, trustTemplatePlugins: true,
 		selectOne: selectOne,
 	}
-	require.NoError(t, confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir))
+	require.NoError(t, confirmTemplateLocalPlugins(t.Context(), args, display.Options{Color: colors.Never}, dir))
 }
 
 func TestConfirmTemplateLocalPlugins_NonInteractiveWithoutFlagErrors(t *testing.T) {
 	t.Parallel()
 	dir := writeTemplateYAML(t, localPluginTemplate)
 	args := newArgs{stdout: &bytes.Buffer{}, yes: true}
-	err := confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir)
+	err := confirmTemplateLocalPlugins(t.Context(), args, display.Options{Color: colors.Never}, dir)
 	require.ErrorContains(t, err, "--trust-template-plugins")
 }
 
@@ -1665,7 +1665,7 @@ func TestConfirmTemplateLocalPlugins_InteractiveAccept(t *testing.T) {
 	args := newArgs{
 		stdout: &bytes.Buffer{}, interactive: true, selectOne: selectOne,
 	}
-	require.NoError(t, confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir))
+	require.NoError(t, confirmTemplateLocalPlugins(t.Context(), args, display.Options{Color: colors.Never}, dir))
 }
 
 func TestConfirmTemplateLocalPlugins_InteractiveDecline(t *testing.T) {
@@ -1675,6 +1675,23 @@ func TestConfirmTemplateLocalPlugins_InteractiveDecline(t *testing.T) {
 	args := newArgs{
 		stdout: &bytes.Buffer{}, interactive: true, selectOne: selectOne,
 	}
-	err := confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir)
+	err := confirmTemplateLocalPlugins(t.Context(), args, display.Options{Color: colors.Never}, dir)
 	require.ErrorIs(t, err, errNoProjectCreated)
+}
+
+func TestConfirmTemplateLocalPlugins_LocalPackageErrorsWithoutFlag(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, "name: tmpl\nruntime: yaml\npackages:\n  x: ./bin/pulumi-resource-x\n")
+	stdout := &bytes.Buffer{}
+	args := newArgs{stdout: stdout, yes: true}
+	err := confirmTemplateLocalPlugins(t.Context(), args, display.Options{Color: colors.Never}, dir)
+	require.ErrorContains(t, err, "--trust-template-plugins")
+	require.Contains(t, stdout.String(), "./bin/pulumi-resource-x")
+}
+
+func TestConfirmTemplateLocalPlugins_RegistryPackageSkipsPrompt(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, "name: tmpl\nruntime: yaml\npackages:\n  random: random@4.16.0\n")
+	args := newArgs{stdout: &bytes.Buffer{}, yes: true}
+	require.NoError(t, confirmTemplateLocalPlugins(t.Context(), args, display.Options{Color: colors.Never}, dir))
 }
