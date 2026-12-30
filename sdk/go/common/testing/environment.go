@@ -27,6 +27,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
 	"github.com/stretchr/testify/require"
 )
@@ -61,6 +62,9 @@ type Environment struct {
 	Stdin io.Reader
 }
 
+// ForceStackRemovalEnvVar removes stacks even if the test or destroy failed, which can orphan real resources.
+const ForceStackRemovalEnvVar = "PULUMI_TEST_FORCE_STACK_REMOVAL"
+
 // WriteYarnRCForTest writes a .yarnrc file which sets global configuration for every yarn inovcation. We use this
 // to work around some test issues we see in Travis.
 func WriteYarnRCForTest(root string) error {
@@ -92,6 +96,42 @@ func NewEnvironment(t *testing.T) *Environment {
 		HomePath: home,
 		RootPath: root,
 		CWD:      root,
+	}
+}
+
+// StackRemover returns a function that destroys and removes a stack. Defer it after the environment's deletion, so
+// that it runs first. A failed test keeps its stack, unless ForceStackRemovalEnvVar is set. Errors are only logged.
+func (e *Environment) StackRemover(stackName string) func() {
+	dir, backend := e.CWD, e.Backend
+	return func() {
+		e.Helper()
+		force := cmdutil.IsTruthy(os.Getenv(ForceStackRemovalEnvVar))
+		if e.Failed() && !force {
+			e.Logf("test failed, keeping stack %q", stackName)
+			return
+		}
+
+		currentBackend := e.Backend
+		e.Backend = backend
+		defer func() { e.Backend = currentBackend }()
+
+		rm := []string{"stack", "rm", "--yes", "--preserve-config", "--stack", stackName}
+		_, stderr, err := e.GetCommandResultsIn(dir, "pulumi",
+			"destroy", "--yes", "--skip-preview", "--non-interactive", "--stack", stackName)
+		if err != nil {
+			// Expected when the test removes or renames the stack itself.
+			if strings.Contains(stderr, "no stack named") {
+				return
+			}
+			e.Logf("error destroying stack %q: %v: %s", stackName, err, stderr)
+			if !force {
+				return
+			}
+			rm = append(rm, "--force")
+		}
+		if _, stderr, err := e.GetCommandResultsIn(dir, "pulumi", rm...); err != nil {
+			e.Logf("error removing stack %q, it has leaked: %v: %s", stackName, err, stderr)
+		}
 	}
 }
 

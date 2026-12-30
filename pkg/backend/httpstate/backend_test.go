@@ -25,6 +25,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -52,6 +54,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/promise"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
@@ -1828,6 +1831,89 @@ func TestCreateAndStartUpdateSendsManagedEnvironment(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCreateAndStartUpdateSendsConfiguredStackTags(t *testing.T) {
+	t.Parallel()
+
+	projectFile := filepath.Join(t.TempDir(), "Pulumi.yaml")
+	require.NoError(t, os.WriteFile(projectFile, []byte(`name: project
+runtime: go
+config:
+  pulumi:tags:
+    value:
+      tagS: hello
+      tagB: "true"
+      tagN: "42"
+`), 0o600))
+
+	for _, tc := range []struct {
+		name        string
+		beginUpdate bool
+		path        string
+	}{
+		{"legacy start", false, "/api/stacks/owner/project/stack/update/update-id"},
+		{"begin-update", true, "/api/stacks/owner/project/stack/begin-update"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fx := newRunEngineActionFixture(t, &deploy.Snapshot{}, nil, b64.NewBase64SecretsManager())
+
+			tags := make(chan map[string]string, 1)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/stacks/owner/project/stack/update":
+					_, err := w.Write([]byte(`{"updateID": "update-id"}`))
+					require.NoError(t, err)
+				case tc.path:
+					var body struct {
+						Tags map[string]string `json:"tags"`
+					}
+					require.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+					tags <- body.Tags
+					http.Error(w, "stop", http.StatusBadRequest)
+				default:
+					http.Error(w, "unexpected path "+r.URL.Path, http.StatusNotFound)
+				}
+			}))
+			t.Cleanup(server.Close)
+
+			sink := diag.DefaultSink(io.Discard, io.Discard, diag.FormatOptions{Color: colors.Never})
+			fx.backend.client = client.NewClient(server.URL, "token", false, sink).WithHTTPClient(server.Client())
+			fx.backend.capabilities = promise.Run(func() (apitype.Capabilities, error) {
+				return apitype.Capabilities{BeginUpdate: tc.beginUpdate}, nil
+			})
+			fx.op.M = &backend.UpdateMetadata{}
+			proj, err := workspace.LoadProject(projectFile)
+			require.NoError(t, err)
+			fx.op.Proj = proj
+			require.NoError(t, pkgWorkspace.ApplyProjectConfig(t.Context(), "stack", proj, esc.Value{},
+				fx.op.StackConfiguration.Config, config.NopEncrypter, config.NopDecrypter))
+
+			stk := &cloudStack{
+				ref: fx.stackRef, b: fx.backend,
+				tags: map[apitype.StackTagName]string{"tagB": "valueB", "tagC": "valueC"},
+			}
+			_, _, err = fx.backend.createAndStartUpdate(t.Context(), apitype.UpdateUpdate, stk, &fx.op, false)
+			require.ErrorContains(t, err, "stop")
+			assert.Equal(t, map[string]string{
+				"tagS": "hello", "tagB": "true", "tagN": "42", "tagC": "valueC",
+				"pulumi:project": "project", "pulumi:runtime": "go",
+			}, <-tags)
+		})
+	}
+}
+
+func TestRenameStackRejectsAnotherOwner(t *testing.T) {
+	t.Parallel()
+	fx := newRunEngineActionFixture(t, &deploy.Snapshot{}, nil, b64.NewBase64SecretsManager())
+	defaultOrg := &promise.CompletionSource[string]{}
+	defaultOrg.MustFulfill("owner")
+	fx.backend.defaultOrg = defaultOrg.Promise()
+
+	stk := &cloudStack{ref: fx.stackRef, b: fx.backend}
+	_, err := fx.backend.RenameStack(t.Context(), stk, "other/project/renamed")
+	require.ErrorContains(t, err, "does not match existing owner")
 }
 
 type runEngineActionFixture struct {
