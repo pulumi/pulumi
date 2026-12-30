@@ -1040,12 +1040,16 @@ export class LocalWorkspace implements Workspace {
      *  The stack state to import.
      */
     async importStack(stackName: string, state: Deployment): Promise<void> {
-        const randomSuffix = Math.floor(100000 + Math.random() * 900000);
-        const filepath = upath.joinSafe(os.tmpdir(), `automation-${randomSuffix}`);
         const contents = JSON.stringify(state, null, 4);
-        fs.writeFileSync(filepath, contents);
-        await this.runPulumiCmd(["stack", "import", "--file", filepath, "--stack", stackName]);
-        fs.unlinkSync(filepath);
+        // The state can hold plaintext secrets, so only the current user may read it.
+        const tempDir = fs.mkdtempSync(upath.joinSafe(os.tmpdir(), "automation-"));
+        try {
+            const filepath = upath.joinSafe(tempDir, "state.json");
+            fs.writeFileSync(filepath, contents, { mode: 0o600 });
+            await this.runPulumiCmd(["stack", "import", "--file", filepath, "--stack", stackName]);
+        } finally {
+            fs.rmSync(tempDir, { recursive: true, force: true });
+        }
     }
 
     /**

@@ -105,6 +105,32 @@ describe("LocalWorkspace - PulumiCommand", () => {
         assert.ok(update.slice(0, -4).includes("--remote"));
     });
 
+    it(`keeps the imported state private and removes it when the import fails`, async () => {
+        let file = "";
+        let mode = 0;
+        const pulumiCommand = {
+            command: "pulumi",
+            version: semver.parse("3.200.0"),
+            run: async (args: string[]) => {
+                if (args[1] === "import") {
+                    file = args[args.indexOf("--file") + 1];
+                    mode = fs.statSync(file).mode & 0o777;
+                    throw new Error("import failed");
+                }
+                return new CommandResult("", "", 0);
+            },
+        };
+        const ws = await LocalWorkspace.create(withTestBackend({ pulumiCommand }));
+
+        await assert.rejects(ws.importStack("dev", { version: 3, deployment: {} }), /import failed/);
+
+        assert.strictEqual(fs.existsSync(path.dirname(file)), false, "the state file is left behind");
+        // Windows has no owner-only mode bits.
+        if (process.platform !== "win32") {
+            assert.strictEqual(mode, 0o600);
+        }
+    });
+
     it(`sets pulumi version`, async () => {
         const ws = await LocalWorkspace.create(withTestBackend({}));
         assert(ws.pulumiVersion);
