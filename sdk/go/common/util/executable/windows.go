@@ -17,30 +17,27 @@
 package executable
 
 import (
-	"errors"
+	"debug/pe"
 	"fmt"
-	"syscall"
-	"unsafe"
-
-	"golang.org/x/sys/windows"
+	"os"
 )
 
-var (
-	kernel32       = windows.NewLazySystemDLL("kernel32.dll")
-	getBinaryTypeW = kernel32.NewProc("GetBinaryTypeW")
-)
-
+// IsExecutable reports whether path is a Windows program: a PE file whose
+// header marks it as an executable image and not as a DLL. A file that isn't a
+// PE file at all, such as the archive `go build` writes for a package that
+// isn't `main`, is not executable.
 func IsExecutable(path string) (bool, error) {
-	// Use GetBinaryTypeW to determine if the file is an executable.
-	// https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getbinarytypew
-	pathp, err := windows.UTF16PtrFromString(path)
+	f, err := os.Open(path)
 	if err != nil {
-		return false, fmt.Errorf("unable to convert path to UTF16: %s\n", err)
+		return false, fmt.Errorf("unable to open %s: %w", path, err)
 	}
-	r, _, err := getBinaryTypeW.Call(uintptr(unsafe.Pointer(pathp)))
-	// On success, err is syscall.Errno(0).
-	if !errors.Is(err, syscall.Errno(0)) {
-		return false, err
+	defer f.Close()
+
+	file, err := pe.NewFile(f)
+	if err != nil {
+		return false, nil
 	}
-	return r > 0, nil
+	characteristics := file.Characteristics
+	return characteristics&pe.IMAGE_FILE_EXECUTABLE_IMAGE != 0 &&
+		characteristics&pe.IMAGE_FILE_DLL == 0, nil
 }

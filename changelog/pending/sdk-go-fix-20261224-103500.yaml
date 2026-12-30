@@ -1,0 +1,4 @@
+component: sdk/go
+kind: fix
+body: Fix a crash in Go programs on Windows arm64 when checking whether the compiled program is executable
+time: 2026-12-24T10:35:00.000000+00:00
