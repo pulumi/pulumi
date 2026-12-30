@@ -1,4 +1,0 @@
-component: sdk/go
-kind: fix
-body: Fix `env.JoinStore` values iterator yielding nothing on reuse and racing under concurrent iteration
-time: 2026-12-28T20:15:55.000000+08:00
