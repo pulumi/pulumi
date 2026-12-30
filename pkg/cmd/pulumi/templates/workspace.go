@@ -19,7 +19,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"strings"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
@@ -68,6 +70,15 @@ func retrievePrivatePulumiCloudTemplate(templateURL string) (TemplateRepository,
 	if err != nil {
 		return TemplateRepository{}, fmt.Errorf("parsing template URL: %w", err)
 	}
+	// The account is looked up under https://<host> below, but the retry is sent to templateURL
+	// exactly as given, so a plaintext URL puts the account's bearer token on the wire. Loopback
+	// is exempt because that traffic never reaches the network.
+	if u.Scheme != "https" && !isLoopbackHost(u.Hostname()) {
+		return TemplateRepository{}, fmt.Errorf(
+			"refusing to send Pulumi Cloud credentials to %s over %q: private templates require https",
+			u.Host, u.Scheme,
+		)
+	}
 	// Docs convention is to store the cloud URL with the protocol.
 	// e.g. `pulumi login https://api.pulumi.com` or `pulumi login https://api.acme.org`
 	templatePulumiCloudHost := "https://" + u.Host
@@ -98,6 +109,15 @@ func retrievePrivatePulumiCloudTemplate(templateURL string) (TemplateRepository,
 
 	// Caller can handle other errors
 	return templateRepository, err
+}
+
+// isLoopbackHost reports whether host names the local machine.
+func isLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	addr, err := netip.ParseAddr(host)
+	return err == nil && addr.IsLoopback()
 }
 
 func (f *fetch) addDownloadedTemplates(src []ProjectTemplate) {
