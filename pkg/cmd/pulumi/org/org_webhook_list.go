@@ -32,6 +32,7 @@ import (
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	cmdCmd "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
@@ -247,8 +248,8 @@ func (c *orgWebhookListCmd) renderTable(webhooks []apitype.Webhook) error {
 		}
 		rows[i] = orgWebhookTableRow{
 			id:     wh.Name,
-			name:   wh.DisplayName,
-			url:    wh.PayloadURL,
+			name:   ui.SanitizeTerminalText(wh.DisplayName),
+			url:    ui.SanitizeTerminalText(wh.PayloadURL),
 			format: format,
 			groups: groups,
 			events: events,
