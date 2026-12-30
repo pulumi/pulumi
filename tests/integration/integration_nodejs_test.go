@@ -16,6 +16,7 @@ package ints
 
 import (
 	"archive/tar"
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
@@ -2355,6 +2356,28 @@ func TestNodeOOM(t *testing.T) {
 	})
 }
 
+func newNodeJSTestProviderEnvironment(t *testing.T) *ptesting.Environment {
+	t.Helper()
+	coreSDK, err := filepath.Abs(filepath.Join("..", "..", "sdk", "nodejs", "bin"))
+	require.NoError(t, err)
+
+	e := ptesting.NewEnvironment(t)
+	t.Cleanup(e.DeleteIfNotFailed)
+	e.SetBackend(e.LocalURL())
+	e.SetEnvVars(
+		"PULUMI_IGNORE_AMBIENT_PLUGINS=true",
+		"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false",
+		"PULUMI_LANGUAGE_NODEJS_RUN_PATH="+filepath.ToSlash(filepath.Join(coreSDK, "cmd", "run")),
+	)
+	e.WriteTestFile("Pulumi.yaml", "name: plugin-checksums\nruntime: nodejs\n")
+	e.WriteTestFile("package.json", `{"private":true}`)
+	e.WriteTestFile("index.js", fmt.Sprintf(`
+const pulumi = require(%q);
+new pulumi.CustomResource("testprovider:index:Random", "example", { length: 5 });
+`, filepath.ToSlash(coreSDK)))
+	return e
+}
+
 func TestNodeJSProviderPluginChecksums(t *testing.T) {
 	t.Parallel()
 
@@ -2376,8 +2399,6 @@ func TestNodeJSProviderPluginChecksums(t *testing.T) {
 
 	const version = "0.0.1"
 	platform := runtime.GOOS + "-" + runtime.GOARCH
-	coreSDK, err := filepath.Abs(filepath.Join("..", "..", "sdk", "nodejs", "bin"))
-	require.NoError(t, err)
 	asset := "/pulumi-resource-testprovider-v" + version + "-" + platform + ".tar.gz"
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != asset {
@@ -2400,20 +2421,7 @@ func TestNodeJSProviderPluginChecksums(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			e := ptesting.NewEnvironment(t)
-			t.Cleanup(e.DeleteIfNotFailed)
-			e.SetBackend(e.LocalURL())
-			e.SetEnvVars(
-				"PULUMI_IGNORE_AMBIENT_PLUGINS=true",
-				"PULUMI_DISABLE_AUTOMATIC_PLUGIN_ACQUISITION=false",
-				"PULUMI_LANGUAGE_NODEJS_RUN_PATH="+filepath.ToSlash(filepath.Join(coreSDK, "cmd", "run")),
-			)
-			e.WriteTestFile("Pulumi.yaml", "name: plugin-checksums\nruntime: nodejs\n")
-			e.WriteTestFile("package.json", `{"private":true}`)
-			e.WriteTestFile("index.js", fmt.Sprintf(`
-const pulumi = require(%q);
-new pulumi.CustomResource("testprovider:index:Random", "example", { length: 5 });
-`, filepath.ToSlash(coreSDK)))
+			e := newNodeJSTestProviderEnvironment(t)
 			schemaJSON, err := json.Marshal(schema.PackageSpec{
 				Name: "testprovider", Version: version, PluginDownloadURL: server.URL,
 			})
@@ -2464,18 +2472,64 @@ new pulumi.CustomResource("testprovider:index:Random", "example", { length: 5 })
 			originalHome := e.HomePath
 			e.HomePath = t.TempDir()
 			t.Cleanup(func() { e.HomePath = originalHome })
+			_, _ = e.RunCommand("pulumi", "stack", "init", "dev")
+
 			_, stderr := e.RunCommandExpectError("pulumi", "install", "--no-dependencies")
 			require.Contains(t, stderr, "invalid checksum")
+			stdout, stderr := e.RunCommandExpectError("pulumi", "preview", "--skip-plugin-pre-install")
+			require.Contains(t, stdout+stderr, "invalid checksum")
 			after, err := os.ReadFile(lockPath)
 			require.NoError(t, err)
 			assert.Equal(t, badLock, string(after))
 
 			e.WriteTestFile("pulumi.lock", string(lock))
-			_, _ = e.RunCommand("pulumi", "install", "--no-dependencies")
+			_, _ = e.RunCommand("pulumi", "preview", "--skip-plugin-pre-install")
 			require.FileExists(t,
 				filepath.Join(e.HomePath, "plugins", "resource-testprovider-v"+version, filepath.Base(binaryPath)))
 		})
 	}
+}
+
+func TestNodeJSProviderLockfileDebugAttachment(t *testing.T) {
+	t.Parallel()
+
+	e := newNodeJSTestProviderEnvironment(t)
+	e.WriteTestFile("node_modules/@pulumi/testprovider/package.json",
+		`{"name":"@pulumi/testprovider","version":"0.0.1","pulumi":{"resource":true}}`)
+	_, _ = e.RunCommand("pulumi", "stack", "init", "dev")
+
+	// A developer can attach to a running provider even if the lock has no entry for it.
+	provider := exec.CommandContext(t.Context(), testutil.TestProvider(t))
+	portOutput, err := provider.StdoutPipe()
+	require.NoError(t, err)
+	require.NoError(t, provider.Start())
+	t.Cleanup(func() {
+		_ = provider.Process.Kill()
+		_ = provider.Wait()
+	})
+	var port int
+	_, err = fmt.Fscan(bufio.NewReader(portOutput), &port)
+	require.NoError(t, err)
+	e.SetEnvVars(fmt.Sprintf("PULUMI_DEBUG_PROVIDERS=testprovider:%d", port))
+	const emptyLock = "version = 0\n"
+	e.WriteTestFile("pulumi.lock", emptyLock)
+	const override = `PULUMI_DEBUG_PROVIDERS overrides pulumi.lock for provider "testprovider"`
+	stdout, stderr := e.RunCommand("pulumi", "preview")
+	assert.Contains(t, stdout+stderr, override)
+	stdout, stderr = e.RunCommand("pulumi", "preview", "--skip-plugin-pre-install")
+	assert.Contains(t, stdout+stderr, override)
+
+	// The same run still requires a lock entry for every other provider.
+	program, err := os.ReadFile(filepath.Join(e.CWD, "index.js"))
+	require.NoError(t, err)
+	e.WriteTestFile("index.js", string(program)+`
+new pulumi.CustomResource("other:index:Thing", "other", {}, { version: "1.0.0" });
+`)
+	stdout, stderr = e.RunCommandExpectError("pulumi", "preview", "--skip-plugin-pre-install")
+	assert.Contains(t, stdout+stderr, "provider other@1.0.0 is missing from pulumi.lock")
+	after, err := os.ReadFile(filepath.Join(e.CWD, "pulumi.lock"))
+	require.NoError(t, err)
+	assert.Equal(t, emptyLock, string(after))
 }
 
 // Test a parameterized provider with nodejs.

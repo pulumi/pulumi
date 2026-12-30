@@ -34,7 +34,6 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
@@ -471,18 +470,14 @@ func pluginSpecFromPackageDescriptor(descriptor *PackageDescriptor) workspace.Pl
 func (l *pluginLoader) loadSchemaBytes(
 	ctx context.Context, descriptor *PackageDescriptor,
 ) ([]byte, *semver.Version, error) {
-	providerDescriptor, err := l.pctx.ProviderLock.Resolve(pluginSpecFromPackageDescriptor(descriptor))
-	if err != nil {
-		return nil, nil, err
-	}
-	attachPort, err := plugin.GetProviderAttachPort(tokens.Package(descriptor.Name))
+	providerDescriptor, attach, err := l.pctx.ResolvePluginForExecution(pluginSpecFromPackageDescriptor(descriptor))
 	if err != nil {
 		return nil, nil, err
 	}
 
 	// If PULUMI_DEBUG_PROVIDERS requested an attach port, skip caching and workspace
 	// interaction and load the schema directly from the given port.
-	if attachPort != nil && !providerDescriptor.RequireExactCacheMatch {
+	if attach {
 		schemaBytes, provider, err := l.loadPluginSchemaBytes(ctx, descriptor, providerDescriptor)
 		if err != nil {
 			return nil, nil, fmt.Errorf("Error loading schema from plugin: %w", err)

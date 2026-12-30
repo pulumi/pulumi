@@ -160,10 +160,10 @@ func GetProviderAttachPort(pkg tokens.Package) (*int, error) {
 
 	if providersEnvVar := env.DebugProviders.Value(); providersEnvVar != "" {
 		for provider := range strings.SplitSeq(providersEnvVar, ",") {
-			parts := strings.SplitN(provider, ":", 2)
+			name, port, _ := strings.Cut(provider, ":")
 
-			if parts[0] == pkg.String() {
-				optAttach = parts[1]
+			if name == pkg.String() {
+				optAttach = port
 				break
 			}
 		}
@@ -208,6 +208,11 @@ func NewProvider(host Host, ctx *Context, spec workspace.PluginDescriptor,
 
 	if attachPort != nil {
 		port := *attachPort
+		if ctx.ProviderLock != nil {
+			ctx.Diag.Warningf(diag.Message("",
+				"%s overrides pulumi.lock for provider %q. Attaching to port %d."),
+				env.DebugProviders.Var().Name(), pkg, port)
+		}
 
 		handshake := func(
 			ctx context.Context, bin string, prefix string, conn *grpc.ClientConn,

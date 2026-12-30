@@ -38,7 +38,7 @@ func ProviderFactoryFromHost(ctx context.Context, pctx *plugin.Context) Provider
 			return nil, fmt.Errorf("provider factory must be a resource plugin package, was %v", descriptor.Kind)
 		}
 
-		spec, err := pctx.ProviderLock.Resolve(descriptor.PluginDescriptor)
+		spec, _, err := pctx.ResolvePluginForExecution(descriptor.PluginDescriptor)
 		if err != nil {
 			return nil, err
 		}

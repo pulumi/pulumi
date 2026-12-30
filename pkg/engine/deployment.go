@@ -31,6 +31,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/pkg/v3/resource/stack"
+	"github.com/pulumi/pulumi/pkg/v3/workspace/lockfile"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/providers"
@@ -249,6 +250,10 @@ func newDeployment(
 	contract.Assertf(proj != nil, "update project cannot be nil")
 	contract.Assertf(target != nil, "update target cannot be nil")
 	projinfo := &Projinfo{Proj: proj, Root: info.Update.Root}
+	providerLock, err := lockfile.Load(projinfo.Root)
+	if err != nil {
+		return nil, err
+	}
 
 	// Decrypt the configuration.
 	decryptedConfig, err := target.Config.Decrypt(target.Decrypter)
@@ -265,6 +270,7 @@ func newDeployment(
 	if err != nil {
 		return nil, err
 	}
+	plugctx.ProviderLock = providerLock
 	plugctx.HintRecorder = opts.HintRecorder
 
 	// Keep the plugin context open until the context is terminated, to allow for graceful provider cancellation.

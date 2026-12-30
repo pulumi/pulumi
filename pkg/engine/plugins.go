@@ -440,8 +440,8 @@ func gatherPackagesFromSnapshot(plugctx *plugin.Context, target *deploy.Target) 
 // EnsurePluginsAreInstalled inspects all plugins in the plugin set and, if any plugins are not currently installed,
 // uses the given backend client to install them. Installations are processed in parallel, though
 // ensurePluginsAreInstalled does not return until all installations are completed.
-func EnsurePluginsAreInstalled(ctx context.Context, opts *deploymentOptions, d diag.Sink, plugins PluginSet,
-	projectPlugins []workspace.ProjectPlugin, reinstall, explicitInstall bool,
+func EnsurePluginsAreInstalled(ctx context.Context, opts *deploymentOptions, plugctx *plugin.Context, plugins PluginSet,
+	reinstall, explicitInstall bool,
 ) error {
 	tracer := otel.Tracer("pulumi-cli")
 	ctx, span := cmdutil.StartSpan(ctx, tracer, "EnsurePluginsAreInstalled")
@@ -454,7 +454,7 @@ func EnsurePluginsAreInstalled(ctx context.Context, opts *deploymentOptions, d d
 	}
 
 	manager := newInstallManager(true /*returnPluginErrors*/)
-	err := ensurePluginsAreInstalled(ctx, opts, d, plugins, projectPlugins, reinstall, explicitInstall, manager)
+	err := ensurePluginsAreInstalled(ctx, opts, plugctx, plugins, reinstall, explicitInstall, manager)
 	if err != nil {
 		span.RecordError(err)
 		return err
@@ -466,8 +466,8 @@ func EnsurePluginsAreInstalled(ctx context.Context, opts *deploymentOptions, d d
 	return err
 }
 
-func ensurePluginsAreInstalled(ctx context.Context, opts *deploymentOptions, d diag.Sink, plugins PluginSet,
-	projectPlugins []workspace.ProjectPlugin, reinstall, explicitInstall bool, manager *installManager,
+func ensurePluginsAreInstalled(ctx context.Context, opts *deploymentOptions, plugctx *plugin.Context, plugins PluginSet,
+	reinstall, explicitInstall bool, manager *installManager,
 ) error {
 	var pluginManager PluginManager
 	if opts != nil {
@@ -481,14 +481,27 @@ func ensurePluginsAreInstalled(ctx context.Context, opts *deploymentOptions, d d
 		pluginManager = defaultPluginManager{Context: pluginstorage.Instance, cloudCredentialEnv: cloudCredentialEnv}
 	}
 
+	// Resolve the full set before starting downloads so a missing lock entry fails early.
+	requested := plugins.Values()
+	required := make([]workspace.PluginDescriptor, 0, len(requested))
+	for _, plug := range requested {
+		resolved, attach, err := plugctx.ResolvePluginForExecution(plug)
+		if err != nil {
+			return err
+		}
+		if !attach {
+			required = append(required, resolved)
+		}
+	}
+
 	logging.V(preparePluginLog).Infof("ensurePluginsAreInstalled(): beginning")
-	for _, plug := range plugins.Values() {
+	for _, plug := range required {
 		if plug.Name == "pulumi" && plug.Kind == apitype.ResourcePlugin {
 			logging.V(preparePluginLog).Infof("ensurePluginsAreInstalled(): pulumi is a builtin plugin")
 			continue
 		}
 
-		path, err := pluginManager.GetPluginPath(ctx, d, plug, projectPlugins)
+		path, err := pluginManager.GetPluginPath(ctx, plugctx.Diag, plug, plugctx.ProjectPlugins())
 		if err == nil && path != "" {
 			logging.V(preparePluginLog).Infof(
 				"ensurePluginsAreInstalled(): plugin %s %s already installed", plug.Name, plug.Version,
@@ -539,7 +552,11 @@ func ensurePluginsAreInstalled(ctx context.Context, opts *deploymentOptions, d d
 			logging.V(preparePluginLog).Infof(
 				"EnsurePluginsAreInstalled(): plugin %s %s not installed, doing install", info.Name, info.Version,
 			)
-			return installPlugin(ctx, opts, pluginManager, info)
+			spec, err := plugctx.ProviderLock.ForDownload(info)
+			if err != nil {
+				return err
+			}
+			return installPlugin(ctx, opts, pluginManager, spec)
 		})
 	}
 

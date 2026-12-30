@@ -24,6 +24,7 @@ import (
 	"google.golang.org/grpc"
 
 	"github.com/pulumi/pulumi/pkg/v3/workspace/lockfile"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
@@ -93,6 +94,24 @@ type Context struct {
 	// Like the loader and mapper, the resolver is a workspace service: which packages resolve
 	// depends on the workspace. It dies with the context.
 	resolverServer *GrpcServer
+}
+
+// ResolvePluginForExecution applies the provider lock unless the request attaches to a running provider.
+// The second result reports whether the caller should skip looking up or installing an executable.
+func (ctx *Context) ResolvePluginForExecution(
+	spec workspace.PluginDescriptor,
+) (workspace.PluginDescriptor, bool, error) {
+	if spec.Kind == apitype.ResourcePlugin && !spec.RequireExactCacheMatch {
+		port, err := GetProviderAttachPort(tokens.Package(spec.Name))
+		if err != nil {
+			return workspace.PluginDescriptor{}, false, err
+		}
+		if port != nil {
+			return spec, true, nil
+		}
+	}
+	resolved, err := ctx.ProviderLock.Resolve(spec)
+	return resolved, false, err
 }
 
 // LoaderAddr returns the address of the schema loader service bound to this context, or the
