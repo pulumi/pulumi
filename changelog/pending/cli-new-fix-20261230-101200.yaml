@@ -1,0 +1,4 @@
+component: cli/new
+kind: fix
+body: Require https before sending Pulumi Cloud credentials to a private template URL
+time: 2026-12-30T10:12:00.000000+00:00

@@ -56,3 +56,12 @@ func TestRetrievePrivatePulumiCloudTemplateFallsBackToAgentCredentials(t *testin
 	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Equal(t, "token agent-token", gotAuth)
 }
+
+func TestRetrievePrivatePulumiCloudTemplateRefusesPlaintextTransport(t *testing.T) {
+	t.Setenv(workspace.PulumiCredentialsPathEnvVar, t.TempDir())
+	require.NoError(t, workspace.StoreAccount(
+		"https://templates.invalid", workspace.Account{AccessToken: "cloud-token"}, true))
+
+	_, err := retrievePrivatePulumiCloudTemplate("http://templates.invalid/templates/private.zip")
+	require.ErrorContains(t, err, "private templates require https")
+}
