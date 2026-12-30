@@ -15,7 +15,7 @@ else:
 from .. import _utilities
 from .. import _enums as _root_enums
 
-aEnum: Optional[str]
+a_enum: Optional[str]
 
-aString: Optional[str]
+a_string: Optional[str]
 

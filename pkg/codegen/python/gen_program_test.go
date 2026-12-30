@@ -171,3 +171,32 @@ func TestFunctionInvokeBindsArgumentObjectType(t *testing.T) {
 		}
 	}
 }
+
+func TestInvokeLiftsListArgumentsWithOutputs(t *testing.T) {
+	t.Parallel()
+
+	const source = `resource vpc "infra:index:Vpc" {}
+
+ami = invoke("infra:index:getAmi", {
+	"filters" = [{ name = "vpc", values = [vpc.id] }]
+	owners = ["self"]
+})`
+
+	program, diags := parseAndBindProgram(t, source, "invoke_list_outputs.pp")
+	require.Empty(t, diags)
+
+	files, diags, err := GenerateProgram(program)
+	require.NoError(t, err)
+	require.Empty(t, diags)
+
+	assert.Equal(t, `import pulumi
+import pulumi_infra as infra
+
+vpc = infra.Vpc("vpc")
+ami = infra.get_ami_output(filters=vpc.id.apply(lambda id: [infra.GetAmiFilter(
+        name="vpc",
+        values=[id],
+    )]),
+    owners=["self"])
+`, string(files["__main__.py"]))
+}

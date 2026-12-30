@@ -27,7 +27,6 @@ import (
 	"github.com/hashicorp/hcl/v2/hclsyntax"
 	"github.com/zclconf/go-cty/cty"
 
-	"github.com/pulumi/pulumi/pkg/v3/codegen/cgstrings"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/model"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/pcl"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
@@ -44,6 +43,7 @@ func (g *generator) lowerExpression(expr model.Expression, typ model.Type) (mode
 	// TODO(pdg): diagnostics
 
 	expr = pcl.RewritePropertyReferences(expr)
+	expr, liftDiags := liftInvokeArguments(expr)
 	skipToJSONWhenRewritingApplies := true
 	expr, diags := pcl.RewriteAppliesWithSkipToJSON(expr, nameInfo(0), false, skipToJSONWhenRewritingApplies)
 	expr, lowerProxyDiags := g.lowerProxyApplies(expr)
@@ -54,6 +54,7 @@ func (g *generator) lowerExpression(expr model.Expression, typ model.Type) (mode
 	expr = pcl.RewriteOptionalResourceGuards(expr)
 	expr, quotes, quoteDiags := g.rewriteQuotes(expr)
 
+	diags = diags.Extend(liftDiags)
 	diags = diags.Extend(lowerProxyDiags)
 	diags = diags.Extend(convertDiags)
 	diags = diags.Extend(quoteDiags)
@@ -61,6 +62,59 @@ func (g *generator) lowerExpression(expr model.Expression, typ model.Type) (mode
 	g.diagnostics = g.diagnostics.Extend(diags)
 
 	return expr, quotes
+}
+
+// liftInvokeArguments marks each object or list argument of an output invoke that holds outputs, so that the apply
+// rewriter lifts the argument as a whole. The output form of a function accepts an output of the plain argument type,
+// but not a plain argument with nested outputs.
+func liftInvokeArguments(expr model.Expression) (model.Expression, hcl.Diagnostics) {
+	return model.VisitExpression(expr, nil, func(x model.Expression) (model.Expression, hcl.Diagnostics) {
+		call, ok := x.(*model.FunctionCallExpression)
+		if !ok || !pcl.IsOutputVersionInvokeCall(call) || len(call.Args) < 2 {
+			return x, nil
+		}
+		args, ok := call.Args[1].(*model.ObjectConsExpression)
+		if !ok {
+			return x, nil
+		}
+		argsType, ok := pcl.UnwrapOption(call.Signature.Parameters[1].Type).(*model.ObjectType)
+		if !ok {
+			return x, nil
+		}
+
+		var diagnostics hcl.Diagnostics
+		for i, item := range args.Items {
+			switch item.Value.(type) {
+			case *model.ObjectConsExpression, *model.TupleConsExpression:
+			default:
+				continue
+			}
+			plainType, ok := outputElementType(argsType.Properties[pcl.LiteralValueString(item.Key)])
+			if !ok || !model.ContainsOutputs(item.Value.Type()) {
+				continue
+			}
+			lifted := pcl.NewConvertCall(item.Value, plainType)
+			lifted.Signature.Parameters[0].Type = plainType
+			diagnostics = diagnostics.Extend(lifted.Typecheck(false))
+			args.Items[i].Value = lifted
+		}
+		diagnostics = diagnostics.Extend(args.Typecheck(false))
+		return x, diagnostics
+	})
+}
+
+// outputElementType returns the element type of the output member of an input type.
+func outputElementType(t model.Type) (model.Type, bool) {
+	union, ok := t.(*model.UnionType)
+	if !ok {
+		return nil, false
+	}
+	for _, t := range union.ElementTypes {
+		if output, ok := t.(*model.OutputType); ok {
+			return output.ElementType, true
+		}
+	}
+	return nil, false
 }
 
 func (g *generator) lowerHookCommandExpression(expr model.Expression) (model.Expression, []*quoteTemp) {
@@ -330,7 +384,7 @@ func functionName(tokenArg model.Expression) (string, string, string, hcl.Diagno
 		module = ""
 	}
 	module = moduleToPythonModule(module, nil)
-	return makeValidIdentifier(pkg), strings.ReplaceAll(module, "/", "."), cgstrings.UppercaseFirst(member), diagnostics
+	return makeValidIdentifier(pkg), strings.ReplaceAll(module, "/", "."), memberToName(member), diagnostics
 }
 
 var functionImports = map[string][]string{
@@ -524,6 +578,9 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 			panic(err)
 		}
 
+		defer func(prev bool) { g.insideInvokeArgs = prev }(g.insideInvokeArgs)
+		g.insideInvokeArgs = false
+
 		validMethod := PyName(method)
 		g.Fgenf(w, "%v.%s(", self, validMethod)
 
@@ -533,28 +590,7 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 		} else {
 			args = expr.Args[2].(*model.ObjectConsExpression)
 		}
-		if len(args.Items) > 0 {
-			indenter := func(f func()) { f() }
-			if len(args.Items) > 1 {
-				indenter = g.Indented
-			}
-			indenter(func() {
-				for i, item := range args.Items {
-					// Ignore non-literal keys
-					key, ok := item.Key.(*model.LiteralValueExpression)
-					if !ok || !key.Value.Type().Equals(cty.String) {
-						continue
-					}
-					keyVal := PyName(key.Value.AsString())
-					if i == 0 {
-						g.Fgenf(w, "%s=%.v", keyVal, item.Value)
-					} else {
-						g.Fgenf(w, ",\n%s%s=%.v", g.Indent, keyVal, item.Value)
-					}
-				}
-			})
-		}
-
+		g.genKeywordArguments(w, args)
 		g.Fprint(w, ")")
 	case pcl.Invoke:
 		pkg, module, fn, diags := functionName(expr.Args[0])
@@ -604,27 +640,10 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 
 		g.Fgenf(w, "%s(", name)
 
-		genFuncArgs := func(objectExpr *model.ObjectConsExpression) {
-			indenter := func(f func()) { f() }
-			if len(objectExpr.Items) > 1 {
-				indenter = g.Indented
-			}
-			indenter(func() {
-				for i, item := range objectExpr.Items {
-					// Ignore non-literal keys
-					key, ok := item.Key.(*model.LiteralValueExpression)
-					if !ok || !key.Value.Type().Equals(cty.String) {
-						continue
-					}
-					keyVal := PyName(key.Value.AsString())
-					if i == 0 {
-						g.Fgenf(w, "%s=%.v", keyVal, item.Value)
-					} else {
-						g.Fgenf(w, ",\n%s%s=%.v", g.Indent, keyVal, item.Value)
-					}
-				}
-			})
-		}
+		defer func(invoke, apply bool) {
+			g.insideInvokeArgs, g.insideApplyLambda = invoke, apply
+		}(g.insideInvokeArgs, g.insideApplyLambda)
+		g.insideInvokeArgs, g.insideApplyLambda = true, false
 
 		if expr.Signature.MultiArgumentInputs {
 			// A multi-argument invoke spreads its inputs into positional arguments, ordered by the
@@ -640,11 +659,11 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 			switch arg := expr.Args[1].(type) {
 			case *model.FunctionCallExpression:
 				if argsObject, ok := arg.Args[0].(*model.ObjectConsExpression); ok {
-					genFuncArgs(argsObject)
+					g.genKeywordArguments(w, argsObject)
 				}
 
 			case *model.ObjectConsExpression:
-				genFuncArgs(arg)
+				g.genKeywordArguments(w, arg)
 			}
 		}
 
@@ -761,6 +780,27 @@ func (g *generator) GenFunctionCallExpression(w io.Writer, expr *model.FunctionC
 		}
 		g.genNYI(w, "FunctionCallExpression: %v (%v)", expr.Name, rng)
 	}
+}
+
+// genKeywordArguments generates the properties of an object as keyword arguments of a function or method call.
+func (g *generator) genKeywordArguments(w io.Writer, args *model.ObjectConsExpression) {
+	indenter := func(f func()) { f() }
+	if len(args.Items) > 1 {
+		indenter = g.Indented
+	}
+	indenter(func() {
+		for i, item := range args.Items {
+			// Ignore non-literal keys
+			key := pcl.LiteralValueString(item.Key)
+			if key == "" {
+				continue
+			}
+			if i > 0 {
+				g.Fgenf(w, ",\n%s", g.Indent)
+			}
+			g.Fgenf(w, "%s=%.v", PyName(key), item.Value)
+		}
+	})
 }
 
 // genTry generates code for a `try` expression. Each argument is transformed into a closure to prevent its evaluation
@@ -933,8 +973,8 @@ func (g *generator) genObjectConsExpression(w io.Writer, expr *model.ObjectConsE
 	// When the resource input's destination type has typed dicts enabled, resolve
 	// the type name from that destination type so we generate Args class form
 	// instead.
-	useArgsInApply := false
-	if g.insideApplyLambda && g.applyLambdaType != nil {
+	useArgsInApply := g.insideApplyLambda && g.insideInvokeArgs
+	if !g.insideInvokeArgs && g.insideApplyLambda && g.applyLambdaType != nil {
 		if elemType := listElementType(g.applyLambdaType); elemType != nil {
 			elemTargetType := pcl.LowerConversion(expr, elemType)
 			if g.typedDictEnabled(expr, elemTargetType) {

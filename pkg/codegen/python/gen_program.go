@@ -80,6 +80,8 @@ type generator struct {
 
 	// insideApplyLambda is set while generating the body of an __apply callback.
 	insideApplyLambda bool
+	// insideInvokeArgs is set while generating the arguments of an invoke.
+	insideInvokeArgs bool
 	// applyLambdaType holds the destination type for the current resource input.
 	// It is set at the resource input level (outside apply) and read inside
 	// genObjectConsExpression when insideApplyLambda is true, allowing it to
@@ -902,7 +904,7 @@ func tokenToQualifiedName(pkgAlias, module, member string) string {
 		module = "." + module
 	}
 
-	return fmt.Sprintf("%s%s.%s", pkgAlias, module, cgstrings.UppercaseFirst(cgstrings.Unhyphenate(member)))
+	return fmt.Sprintf("%s%s.%s", pkgAlias, module, memberToName(member))
 }
 
 // resourceTypeName computes the qualified name of a python resource.
@@ -1034,9 +1036,10 @@ func (g *generator) argumentTypeName(expr model.Expression, destType model.Type)
 	// Match sdk-gen's naming: input-shape object types (and everything under the tfbridge20 and
 	// kubernetes20 compatibility modes) get an "Args" suffix. A plain-shape object type is named
 	// "<Name>Args" only when the SDK also exports that input class, which it does for types
-	// reachable from resource inputs; types used only by function inputs keep their plain name.
-	if objType.IsInputShape() || compatibility == tfbridge20 || compatibility == kubernetes20 ||
-		g.usedByResourceInputs(objType, pkg) {
+	// reachable from resource inputs; types used only by function inputs keep their plain name. An
+	// invoke takes the plain class, even if resource inputs use the same type.
+	if compatibility == tfbridge20 || compatibility == kubernetes20 ||
+		!g.insideInvokeArgs && (objType.IsInputShape() || g.usedByResourceInputs(objType, pkg)) {
 		name += "Args"
 	}
 	return name
