@@ -1,0 +1,4 @@
+component: sdkgen/nodejs
+kind: fix
+body: Widen the typescript range of local Node.js SDKs so they reuse the typescript and @pulumi/pulumi already installed in a workspace
+time: 2026-11-12T00:00:00Z
