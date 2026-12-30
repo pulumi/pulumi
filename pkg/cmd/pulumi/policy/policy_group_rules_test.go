@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	cmdCmd "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 )
 
 const (
@@ -319,5 +320,27 @@ func TestFormatMatchRule_FallsBackToJSON(t *testing.T) {
 			require.NoError(t, cloudapitype.UnmarshalJSONPermissionBooleanExpression([]byte(tt.expr), &rule))
 			assert.JSONEq(t, tt.expr, formatMatchRule(tt.kind, rule))
 		})
+	}
+}
+
+func TestFormatMatchRule_EscapedRuleReadsBack(t *testing.T) {
+	t.Parallel()
+
+	for _, s := range []string{"👩\u200d💻", "a\tb", "a<{%b", "a\U000e0020b", "a\u202eb", "a\x1b[2Kb"} {
+		for kind, ctx := range map[*matchRuleKind]string{&stackMatchRule: stackCtxJSON, &accountMatchRule: accountCtxJSON} {
+			quoted, err := json.Marshal(s)
+			require.NoError(t, err)
+			for _, expr := range []string{
+				tagEqualsJSON(ctx, "env", string(quoted[1:len(quoted)-1])),
+				hasTagJSON(ctx, string(quoted[1:len(quoted)-1])),
+			} {
+				rule, err := parseMatchRuleJSON(*kind, []byte(expr))
+				require.NoError(t, err)
+				printed := ui.SanitizeLine(formatMatchRule(*kind, rule))
+				back, err := parseMatchRule(*kind, printed)
+				require.NoError(t, err, printed)
+				assert.Equal(t, formatMatchRuleJSON(rule), formatMatchRuleJSON(back), printed)
+			}
+		}
 	}
 }

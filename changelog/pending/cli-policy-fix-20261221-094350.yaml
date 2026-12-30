@@ -1,0 +1,4 @@
+component: cli/policy
+kind: fix
+body: Escape control characters in the text output of `pulumi policy issue` and `pulumi policy group` commands
+time: 2026-12-21T09:43:50.737442-07:00

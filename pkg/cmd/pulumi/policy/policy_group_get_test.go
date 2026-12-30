@@ -793,3 +793,42 @@ func TestPolicyGroupGet_ShowConfigMutuallyExclusive(t *testing.T) {
 		require.ErrorContains(t, cmd.Execute(), "none of the others can be")
 	}
 }
+
+func TestPolicyGroupGet_TextEscapesControlCharacters(t *testing.T) {
+	t.Parallel()
+
+	value, err := json.Marshal(evil)
+	require.NoError(t, err)
+	var rules apitype.GetPolicyGroupResponse
+	require.NoError(t, json.Unmarshal(
+		[]byte(`{"stackMatchRule": `+hasTagJSON(stackCtxJSON, strings.Trim(string(value), `"`))+`}`), &rules))
+	var buf bytes.Buffer
+	require.NoError(t, writePolicyGroupText(&buf, apitype.GetPolicyGroupResponse{
+		Name:        evil,
+		Mode:        evil,
+		AgentPoolID: new(evil),
+		AppliedPolicyPacks: []apitype.PolicyPackMetadata{{
+			Name:       evil,
+			VersionTag: evil,
+			Config: map[string]*json.RawMessage{
+				evil:  raw(string(value)),
+				"obj": raw(`{"enforcementLevel": ` + string(value) + `, "k` + "\u009b" + `": "` + "\u009b" + `"}`),
+			},
+		}},
+		Stacks:         []apitype.PulumiStackReference{{RoutingProject: evil, Name: evil}, {Name: evil}},
+		Accounts:       []string{evil},
+		StackMatchRule: rules.StackMatchRule,
+	}, true))
+	assertNoControlCharacters(t, buf.String())
+	assert.NotContains(t, buf.String(), "\nFAKE")
+
+	buf.Reset()
+	tags := map[string]string{evil: evil}
+	require.NoError(t, renderPolicyGroupStacksTable(&buf, []cloudapitype.PolicyGroupStack{
+		{RoutingProject: evil, Name: evil, Source: evil, Tags: tags},
+	}, false))
+	require.NoError(t, renderPolicyGroupAccountsTable(&buf, []cloudapitype.PolicyGroupAccount{
+		{Name: evil, Source: evil, Tags: tags},
+	}, false))
+	assertNoControlCharacters(t, buf.String())
+}

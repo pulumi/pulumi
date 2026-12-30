@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -642,4 +643,24 @@ func TestPolicyIssueList_ServerRejectsFilter(t *testing.T) {
 			outputFormat: defaultPolicyIssueListOutputFormat(),
 		})
 	require.ErrorContains(t, err, "unknown field")
+}
+
+func TestPolicyIssueList_TableEscapesControlCharacters(t *testing.T) {
+	t.Parallel()
+
+	issue := apitype.PolicyIssue{
+		ID: evil, PolicyPack: evil, PolicyPackTag: evil, PolicyName: evil, Level: evil,
+		Status: cloudapitype.PolicyIssueStatus(evil), EntityProject: evil, EntityID: evil, Message: evil,
+	}
+	long := apitype.PolicyIssue{ID: "long", Message: strings.Repeat("\x1b", policyIssueMessageMax)}
+	var buf bytes.Buffer
+	require.NoError(t, renderPolicyIssueListTable(&buf, apitype.ListPolicyIssuesResponse{
+		PolicyIssues: []apitype.PolicyIssue{issue, long},
+	}, false))
+	out := buf.String()
+	assertNoControlCharacters(t, out)
+	assert.NotContains(t, out, "\n│ FAKE")
+	// The message is shortened after escaping, so the escapes count towards its length.
+	escaped := strings.Repeat(`\u001b`, policyIssueMessageMax)
+	assert.Contains(t, out, "│ "+escaped[:policyIssueMessageMax-3]+"... │")
 }

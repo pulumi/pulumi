@@ -23,9 +23,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/esc/eval"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/esc/syntax"
@@ -141,7 +141,7 @@ func WriteDefinitionDiff(
 		case ChangeUpdate:
 			spec, text = colors.SpecUpdate, fmt.Sprintf("~ %s: %s -> %s", c.Path, c.Old, c.New)
 		}
-		fmt.Fprintf(w, "    %s\n", color.Colorize(spec+terminalSafe(text)+colors.Reset))
+		fmt.Fprintf(w, "    %s\n", color.Colorize(spec+ui.TerminalSafe(text)+colors.Reset))
 	}
 }
 
@@ -327,23 +327,4 @@ func quote(s string) string {
 	enc.SetEscapeHTML(false)
 	_ = enc.Encode(s)
 	return strings.TrimSuffix(b.String(), "\n")
-}
-
-// Colorize reads <{% as the start of a directive, and a non-graphic rune anywhere in the line can forge, hide or
-// reorder lines.
-func terminalSafe(s string) string {
-	var b strings.Builder
-	for i, r := range s {
-		switch {
-		case strings.HasPrefix(s[i:], "<{%"):
-			b.WriteString(`\u003c`)
-		case unicode.IsGraphic(r):
-			b.WriteRune(r)
-		case r > 0xFFFF:
-			fmt.Fprintf(&b, `\U%08x`, r)
-		default:
-			fmt.Fprintf(&b, `\u%04x`, r)
-		}
-	}
-	return b.String()
 }

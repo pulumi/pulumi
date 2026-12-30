@@ -29,6 +29,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
@@ -313,13 +314,13 @@ func renderPolicyIssueListTable(
 			status = "-"
 		}
 		t.AppendRow(table.Row{
-			issue.ID,
-			status,
-			pack,
-			issue.PolicyName,
-			enforcement,
-			stack,
-			truncateMessage(issue.Message, policyIssueMessageMax),
+			ui.SanitizeLine(issue.ID),
+			ui.SanitizeLine(status),
+			ui.SanitizeLine(pack),
+			ui.SanitizeLine(issue.PolicyName),
+			ui.SanitizeLine(enforcement),
+			ui.SanitizeLine(stack),
+			truncateMessage(ui.SanitizeLine(issue.Message), policyIssueMessageMax),
 		})
 	}
 	t.Render()
