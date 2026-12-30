@@ -1,6 +1,6 @@
 # Pulumi engine and provider contract
 
-Status: Foundation and custom-resource chapters. Engine operations and optional capabilities follow in stacked PRs.
+Status: Core custom-resource contract complete. Optional capabilities follow in separate PRs.
 
 This specification defines the gRPC contract between the Pulumi deployment engine and a Pulumi resource provider (`pulumirpc.ResourceProvider` in [provider.proto](../../proto/pulumi/provider.proto)). It is the intended successor to [implementers-guide.md](../../docs/architecture/providers/implementers-guide.md).
 
@@ -36,7 +36,7 @@ Read these chapters in sequence to build a custom-resource provider.
 1. [Wire values and property encoding](./wire-values.md) covers protobuf `Struct` encodings (`null`, `Unknown`, `Secret`, `OutputValue`, `Asset` and `Archive` elision, `ResourceReference`, `ByteString`), URNs, property paths, and wire filtering rules.
 2. [Provider lifecycle and configuration](./provider-lifecycle.md) covers process startup, `Handshake`, `GetPluginInfo`, `GetSchema`, `CheckConfig2`, `DiffConfig`, `Configure`, and `Cancel`.
 3. [Custom resources](./custom-resources.md) covers `Check` (including autonaming), `Diff`, `Create`, `Update`, `Read`, `Delete`, `List`, and `ErrorResourceInitFailed`.
-4. Engine operations and resource options *(upcoming)* covers end-to-end RPC sequences for `preview`, `up`, `replace`, `refresh`, `import`, `destroy`, external `read`, and resource options.
+4. [Engine operations and resource options](./operations.md) covers end-to-end RPC sequences for `preview`, `up`, `replace`, `refresh`, `import`, `destroy`, external `read`, and resource options.
 
 ### Optional capabilities *(upcoming)*
 
@@ -48,7 +48,7 @@ Read these chapters in sequence to build a custom-resource provider.
 ### Reference and compatibility
 
 * [Legacy engine and provider compatibility](./legacy-compatibility.md) covers fallbacks for pre-`Handshake` engines, `ConfigureRequest.variables`, `CheckConfig`, `DIFF_UNKNOWN`, and disabled secret or resource-reference capabilities.
-* [Known engine and proto divergences](./known-divergences.md) tracks current engine bugs and proto comment mismatches against the target contract.
+* [Known engine and proto divergences](./known-divergences.md) tracks current engine bugs and proto comment mismatches against the target contract (`KD-01` through `KD-28`).
 * [provider.proto](../../proto/pulumi/provider.proto) defines the wire messages.
 
 ## `ResourceProvider` RPC matrix

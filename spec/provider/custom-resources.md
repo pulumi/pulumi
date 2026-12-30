@@ -2,7 +2,7 @@
 
 A custom resource has two identifiers: a [URN](./wire-values.md#urn-grammar) inside the Pulumi stack, and a provider-assigned string **ID** in the external platform. The engine treats the ID as opaque. An empty ID (`""`) means the resource has not been created yet.
 
-This chapter specifies the per-RPC contract for custom resources: `Check`, `Diff`, `Create`, `Update`, `Read`, `Delete`, and `List`.
+This chapter specifies the per-RPC contract for custom resources: `Check`, `Diff`, `Create`, `Update`, `Read`, `Delete`, and `List`. For end-to-end CLI flows (`preview`, `up`, `replace`, `refresh`, `import`, `destroy`) and resource options, see [Engine operations and resource options](./operations.md).
 
 The Go examples in this chapter come from the reference provider (`kv:index:Item`) in [refprovider/item.go](../../pkg/engine/lifecycletest/providerspec/refprovider/item.go) and are tested against the deployment engine in [resource_lifecycle_test.go](../../pkg/engine/lifecycletest/providerspec/resource_lifecycle_test.go).
 
@@ -27,7 +27,7 @@ Proto field names evolved over time and vary across messages. This chapter uses 
 * On an update, same, or post-import check of an existing resource, the engine preprocesses `news` by resetting each resolvable `ignoreChanges` path to its value from prior checked inputs. The engine ignores invalid paths, and emits an informational diagnostic when a path cannot be reset because intermediate elements changed. It then sends `olds` (prior checked inputs), `old_outputs` (prior outputs), and the preprocessed `news`.
 * If a non-targeted `Diff` requires replacement, the engine calls `Check` a second time with an empty `Struct` for `olds`, omitted `old_outputs`, and raw `news` without `ignoreChanges`. This lets the provider recompute fresh defaults and names for the replacement.
 * During `preview`, the engine may send and receive `Unknown` values. During non-preview operations, the engine rejects any `Unknown` value in `CheckResponse.inputs`.
-* If `CheckResponse.failures` is non-empty, resource registration fails and the engine does not call `Diff`, `Create`, or `Update`. During CLI `pulumi import`, `Check` failures emit warnings instead.
+* If `CheckResponse.failures` is non-empty, resource registration fails and the engine does not call `Diff`, `Create`, or `Update`. During CLI `pulumi import`, `Check` failures emit warnings instead (see [Engine operations: `import`](./operations.md#5-import)).
 * When rendering `CheckFailure` diagnostics, the engine MUST parse `CheckFailure.property` as a property path first, inherit secrecy from any secret ancestor (rendering `[secret]`), and fall back gracefully on unparseable legacy labels.
 * Under `--continue-on-error`, if a resource depends on a failed or skipped resource, the engine skips `Check` and calls `Create` or `Update` with `preview: true` using raw goal inputs.
 
@@ -53,7 +53,7 @@ Users can configure automatic physical naming strategies at resource-type, provi
 
 * The engine MUST populate `CheckRequest.autonaming` if and only if the provider negotiated `supports_autonaming_configuration: true`.
 * When a provider does not advertise `supports_autonaming_configuration: true`, the engine MUST omit `CheckRequest.autonaming`. It MUST also emit a warning whenever a provider-scoped, resource-scoped, or enforced autonaming rule applies to that resource.
-* Deterministic naming strategies (`verbatim`, `disabled`, or a `pattern` with no random token) select `deleteBeforeReplace: true` as the default replacement ordering only when the provider supports autonaming configuration and the user did not set `deleteBeforeReplace` on the resource. An explicit `deleteBeforeReplace: false` overrides the autonaming default.
+* Deterministic naming strategies (`verbatim`, `disabled`, or a `pattern` with no random token) select `deleteBeforeReplace: true` as the default replacement ordering only when the provider supports autonaming configuration and the user did not set `deleteBeforeReplace` on the resource. An explicit `deleteBeforeReplace: false` overrides the autonaming default (see [Engine operations: Replacement](./operations.md#3-replacement)).
 * When a provider does not advertise `supports_autonaming_configuration: true`, the engine MUST NOT change `deleteBeforeReplace` based on autonaming configuration.
 * On non-targeted replacement re-checks, the engine passes the same `randomSeed` and `autonaming` configuration alongside an empty `olds` map and raw `news`.
 
