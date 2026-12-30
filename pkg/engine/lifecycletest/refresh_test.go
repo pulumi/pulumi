@@ -3081,9 +3081,6 @@ func TestRefreshPreservesInputsWhenReadReturnsNoInputs(t *testing.T) {
 func TestRefreshV2TargetedWithPropertyDependencies(t *testing.T) {
 	t.Parallel()
 
-	// TODO[pulumi/pulumi#21431]: Remove this once the underlying issue is fixed.
-	t.Skip("Skipping test, repro for snapshot integrity issue")
-
 	p := &lt.TestPlan{
 		Project: "test-project",
 		Stack:   "test-stack",
