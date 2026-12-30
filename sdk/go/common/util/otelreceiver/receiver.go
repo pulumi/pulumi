@@ -50,8 +50,9 @@ type traceService struct {
 
 // Start creates and starts a new OTLP receiver with the given span
 // and log exporters.  Either exporter may be nil if that signal is
-// not needed.
-func Start(exporter SpanExporter, logExporter otellog.LogExporter) (*Receiver, error) {
+// not needed.  The given server options are applied to the receiver's
+// gRPC server.
+func Start(exporter SpanExporter, logExporter otellog.LogExporter, opts ...grpc.ServerOption) (*Receiver, error) {
 	addr := "127.0.0.1:0"
 	listener, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -67,7 +68,7 @@ func Start(exporter SpanExporter, logExporter otellog.LogExporter) (*Receiver, e
 		done:     make(chan struct{}),
 	}
 
-	r.server = grpc.NewServer()
+	r.server = grpc.NewServer(opts...)
 
 	coltracepb.RegisterTraceServiceServer(r.server, &traceService{r: r})
 	if logExporter != nil {

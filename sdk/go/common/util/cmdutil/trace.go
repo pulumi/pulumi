@@ -32,6 +32,7 @@ import (
 	opentracing "github.com/opentracing/opentracing-go"
 	"github.com/pulumi/appdash"
 	appdash_opentracing "github.com/pulumi/appdash/opentracing"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
@@ -236,8 +237,9 @@ func LogReceiverEndpoint() string {
 }
 
 // InitOtelReceiver starts the OTLP receiver with the given endpoint and
-// optional log exporter.
-func InitOtelReceiver(endpoint string, logExporter otellog.LogExporter) error {
+// optional log exporter.  The given server options are applied to the
+// receiver's gRPC server.
+func InitOtelReceiver(endpoint string, logExporter otellog.LogExporter, opts ...grpc.ServerOption) error {
 	if endpoint == "" && logExporter == nil {
 		return nil
 	}
@@ -251,7 +253,7 @@ func InitOtelReceiver(endpoint string, logExporter otellog.LogExporter) error {
 		}
 	}
 
-	receiver, err := otelreceiver.Start(spanExporter, logExporter)
+	receiver, err := otelreceiver.Start(spanExporter, logExporter, opts...)
 	if err != nil {
 		if spanExporter != nil {
 			_ = spanExporter.Shutdown(context.Background())
@@ -307,6 +309,14 @@ func InitOtelReceiver(endpoint string, logExporter otellog.LogExporter) error {
 	return nil
 }
 
+func runTokenHeaders() map[string]string {
+	token := env.RPCToken.Value()
+	if token == "" {
+		return nil
+	}
+	return map[string]string{"authorization": "Bearer " + token}
+}
+
 // InitOTelTracing initializes OTel tracing for a service connecting to the given OTLP endpoint.
 func InitOtelTracing(serviceName, endpoint string) error {
 	if endpoint == "" {
@@ -321,7 +331,10 @@ func InitOtelTracing(serviceName, endpoint string) error {
 		return fmt.Errorf("failed to create gRPC connection: %w", err)
 	}
 
-	traceExporter, err := otlptracegrpc.New(ctx, otlptracegrpc.WithGRPCConn(conn))
+	traceExporter, err := otlptracegrpc.New(ctx,
+		otlptracegrpc.WithGRPCConn(conn),
+		otlptracegrpc.WithHeaders(runTokenHeaders()),
+	)
 	if err != nil {
 		return fmt.Errorf("failed to create trace exporter: %w", err)
 	}

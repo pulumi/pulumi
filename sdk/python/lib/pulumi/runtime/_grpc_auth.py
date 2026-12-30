@@ -108,6 +108,17 @@ def auth_channel(channel: grpc.Channel) -> grpc.Channel:
     return grpc.intercept_channel(channel, _RunTokenClientInterceptor(token))
 
 
+def run_token_metadata() -> dict[str, str]:
+    """
+    Returns gRPC metadata that carries the run token in PULUMI_RPC_TOKEN as a bearer token, for clients that take
+    metadata instead of interceptors.
+    """
+    token = _run_token()
+    if not token:
+        return {}
+    return {_AUTH_METADATA_KEY: _BEARER_PREFIX + token}
+
+
 class _Authenticator:
     def __init__(self, expected: str, mode: str):
         self._expected = expected.encode()

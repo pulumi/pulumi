@@ -103,6 +103,7 @@ import (
 	declared "github.com/pulumi/pulumi/sdk/v3/go/common/util/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/httputil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/version"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 	"go.opentelemetry.io/otel"
@@ -392,7 +393,12 @@ func NewPulumiCmd(hm *hints.Manager) (*cobra.Command, func()) {
 
 			cmdutil.InitTracing("pulumi-cli", "pulumi", tracingFlag)
 
-			if err := cmdutil.InitOtelReceiver(otelTracesFlag, &backendlogging.SlogLogExporter{}); err != nil {
+			authMode, err := rpcutil.AuthModeFromEnv()
+			if err != nil {
+				return err
+			}
+			if err := cmdutil.InitOtelReceiver(otelTracesFlag, &backendlogging.SlogLogExporter{},
+				rpcutil.AuthServerInterceptors(rpcutil.ProcessRunToken(), authMode)...); err != nil {
 				slog.Info("failed to initialize OTLP receiver", "err", err)
 			}
 

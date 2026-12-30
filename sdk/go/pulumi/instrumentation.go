@@ -18,8 +18,10 @@ import (
 	"context"
 	"os"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	"go.opentelemetry.io/otel/propagation"
@@ -46,9 +48,9 @@ func initTracing(ctx context.Context) context.Context {
 		return ctx
 	}
 
-	conn, err := grpc.NewClient(otlpEndpoint,
+	conn, err := grpc.NewClient(otlpEndpoint, append(rpcutil.AuthDialOptions(env.RPCToken.Value()),
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	)...)
 	if err != nil {
 		logging.V(3).Infof("pulumi-sdk-go: failed to create gRPC connection for tracing: %v", err)
 		return ctx
