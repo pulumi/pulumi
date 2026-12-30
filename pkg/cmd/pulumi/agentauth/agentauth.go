@@ -54,6 +54,40 @@ func revalidatedClaim(ctx context.Context, claim workspace.AgentClaim) workspace
 	return claim
 }
 
+// ActiveClaim returns the stored claim for the shared agent account at cloudURL,
+// and whether a person can still claim that account.
+func ActiveClaim(ctx context.Context, cloudURL string, now time.Time) (workspace.AgentClaim, bool) {
+	claim, err := workspace.GetAgentClaim()
+	if err != nil {
+		slog.InfoContext(ctx, "Could not read agent claim", "err", err)
+		return workspace.AgentClaim{}, false
+	}
+	if claim.CloudURL != cloudURL {
+		return workspace.AgentClaim{}, false
+	}
+	recheckCtx, cancel := context.WithTimeout(ctx, claimRecheckTimeout)
+	defer cancel()
+	if claim.ClaimToken == "" || claim.ClaimUnavailableAt != nil {
+		claim = revalidatedClaim(recheckCtx, claim)
+		return claim, claim.Active(now)
+	}
+	// Someone may have claimed the account since this machine last used it.
+	claimable, err := validateAgentClaim(recheckCtx, cloudURL, claim.ClaimToken)
+	if err != nil {
+		slog.InfoContext(ctx, "Could not validate agent claim token", "cloud-url", cloudURL, "err", err)
+	} else if !claimable {
+		if err := workspace.MarkAgentClaimUnavailable(now); err != nil {
+			slog.InfoContext(ctx, "Could not mark agent claim unavailable", "cloud-url", cloudURL, "err", err)
+		}
+		claim.ClaimUnavailableAt = &now
+	}
+	return claim, claim.Active(now)
+}
+
+// claimRecheckTimeout bounds ActiveClaim's check with the service, so an unreachable service can't hold up
+// a command that only reports the claim.
+var claimRecheckTimeout = 5 * time.Second
+
 // MaybePrintClaimWarning reminds detected coding agents to tell the user about
 // a claim URL for shared agent credentials used by this CLI process.
 func MaybePrintClaimWarning(ctx context.Context, stderr io.Writer) {
@@ -113,6 +147,10 @@ func AuthRequiredMessage(ctx context.Context, now time.Time) string {
 
 	claim, err := workspace.GetAgentClaim()
 	if err != nil || claim.CloudURL == "" {
+		return ""
+	}
+	// Agent credentials are only used without a login of the user's own, so if there is one, it is what failed.
+	if user, err := workspace.GetAccount(claim.CloudURL); err == nil && user.HasCredential() {
 		return ""
 	}
 	account, err := workspace.GetAgentAccount(claim.CloudURL)

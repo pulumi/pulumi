@@ -15,15 +15,18 @@
 package whoami
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/agentauth"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
@@ -40,18 +43,26 @@ func NewWhoAmICmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) *cobra.Co
 	output := outputflag.OutputFlag[whoAmIRenderFunc]{
 		RenderForTerminal: func(
 			w io.Writer, b backend.Backend, name string, orgs []string, tokenInfo *workspace.TokenInformation,
+			temporary *temporaryAccount,
 		) error {
-			return renderWhoAmIText(w, b, name, orgs, tokenInfo, verbose)
+			return renderWhoAmIText(w, b, name, orgs, tokenInfo, temporary, verbose)
 		},
 		RenderJSON: func(
 			w io.Writer, b backend.Backend, name string, orgs []string, tokenInfo *workspace.TokenInformation,
+			temporary *temporaryAccount,
 		) error {
-			return ui.FprintJSON(w, whoAmIJSON{
+			out := whoAmIJSON{
 				User:             name,
 				Organizations:    orgs,
 				URL:              b.URL(),
 				TokenInformation: tokenInfo,
-			})
+			}
+			if temporary != nil {
+				out.Temporary = true
+				out.ClaimURL = temporary.ClaimURL
+				out.ClaimExpiresAt = temporary.ClaimExpiresAt
+			}
+			return ui.FprintJSON(w, out)
 		},
 	}
 
@@ -67,9 +78,12 @@ func NewWhoAmICmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) *cobra.Co
 			"When it is a team token, the command returns the login of the team's service principal, " +
 			"in the form team-account:<team-id>. " +
 			"When it is a service principal token, the command returns the login of the service principal, " +
-			"in the form service-principal:<id>. Use --verbose to show the token type and its organization.",
+			"in the form service-principal:<id>. Use --verbose to show the token type and its organization.\n" +
+			"\n" +
+			"When a coding agent is using a temporary agent account, the command says so " +
+			"and shows the link to claim the account.",
 
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (err error) {
 			ctx := cmd.Context()
 			stdout := cmd.OutOrStdout()
 
@@ -84,13 +98,31 @@ func NewWhoAmICmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) *cobra.Co
 				return err
 			}
 
-			b, err := cmdBackend.NonInteractiveCurrentBackend(
-				httpstate.ContextWithoutAgentSignup(ctx), ws, lm, project)
+			// whoami reports the claim link itself, so its use of shared agent credentials is tracked apart
+			// from the command's, which would otherwise print the claim block as well.
+			backendCtx := httpstate.ContextWithAgentCredentialUse(httpstate.ContextWithoutNewAgentAccount(ctx))
+			b, err := cmdBackend.NonInteractiveCurrentBackend(backendCtx, ws, lm, project)
 			if err != nil {
 				return err
 			}
 			if b == nil {
 				return backenderr.LoginRequiredError{}
+			}
+			cloudURL := ""
+			if cloud, ok := b.(interface{ CloudURL() string }); ok {
+				cloudURL = cloud.CloudURL()
+			}
+			if httpstate.AgentCredentialsUsed(backendCtx, cloudURL) {
+				// When whoami fails, it can't show the claim link, so leave that to the command's claim block.
+				defer func() {
+					if err != nil {
+						httpstate.MarkAgentCredentialsUsed(ctx, cloudURL)
+					}
+				}()
+			}
+			temporary, err := currentTemporaryAccount(backendCtx, cloudURL, time.Now())
+			if err != nil {
+				return err
 			}
 
 			name, orgs, tokenInfo, err := b.CurrentUser()
@@ -124,7 +156,14 @@ func NewWhoAmICmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) *cobra.Co
 				}
 				fmt.Fprintf(stdout, "Access token source: %s\n", source)
 			}
-			return output.Get()(stdout, b, name, orgs, tokenInfo)
+
+			if err := output.Get()(stdout, b, name, orgs, tokenInfo, temporary); err != nil {
+				return err
+			}
+			if temporary != nil && !verbose && output.String() == "default" {
+				fmt.Fprintln(cmd.ErrOrStderr(), temporary.notice())
+			}
+			return nil
 		},
 	}
 
@@ -142,11 +181,84 @@ func NewWhoAmICmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) *cobra.Co
 
 type whoAmIRenderFunc func(
 	w io.Writer, b backend.Backend, name string, orgs []string, tokenInfo *workspace.TokenInformation,
+	temporary *temporaryAccount,
 ) error
+
+// temporaryAccount describes a temporary agent account that this command is using.
+type temporaryAccount struct {
+	// ClaimURL is empty when the account can no longer be claimed or its claim is unknown.
+	ClaimURL        string
+	ClaimExpiresAt  *time.Time
+	AccessExpiresAt *time.Time
+	now             time.Time
+}
+
+// currentTemporaryAccount returns the temporary agent account that the backend for cloudURL was opened
+// with, if any.
+func currentTemporaryAccount(ctx context.Context, cloudURL string, now time.Time) (*temporaryAccount, error) {
+	if !httpstate.AgentCredentialsUsed(ctx, cloudURL) {
+		return nil, nil
+	}
+	// The lookup fell back to agent credentials, but the backend opens with the stored account when there
+	// is one, even one the service rejected. Report that as not logged in, not as the temporary account.
+	account, fromAgent, err := workspace.GetAccountWithAgentFallback(cloudURL)
+	if err != nil {
+		return nil, err
+	}
+	if !fromAgent {
+		return nil, backenderr.LoginRequiredError{}
+	}
+	temporary := &temporaryAccount{now: now}
+	if info := account.TokenInformation; info != nil && info.ExpiresAt != nil && info.ExpiresAt.After(now) {
+		temporary.AccessExpiresAt = info.ExpiresAt
+	}
+	if claim, active := agentauth.ActiveClaim(ctx, cloudURL, now); active {
+		temporary.ClaimURL = claim.ClaimURL
+		if !claim.ValidUntil.IsZero() {
+			temporary.ClaimExpiresAt = &claim.ValidUntil
+		}
+	}
+	return temporary, nil
+}
+
+const noClaimLinkNotice = "This is a temporary account, and no claim link is available for it. " +
+	"To use your own account, run `pulumi login`."
+
+// notice returns the short note that whoami prints about a temporary account.
+func (t *temporaryAccount) notice() string {
+	if t.ClaimURL == "" {
+		return noClaimLinkNotice
+	}
+	msg := "This is a temporary account. To keep its stacks, claim it"
+	switch {
+	case t.AccessExpiresAt != nil && (t.ClaimExpiresAt == nil || t.AccessExpiresAt.Before(*t.ClaimExpiresAt)):
+		msg += fmt.Sprintf(" within %s, before its access expires", agentauth.FormatValidFor(*t.AccessExpiresAt, t.now))
+	case t.ClaimExpiresAt != nil:
+		msg += fmt.Sprintf(" within %s, before the link expires", agentauth.FormatValidFor(*t.ClaimExpiresAt, t.now))
+	}
+	return msg + ": " + t.ClaimURL
+}
+
+func (t *temporaryAccount) renderVerbose(w io.Writer) {
+	if t.ClaimURL == "" {
+		fmt.Fprintln(w, "Temporary account: yes, no claim link available")
+		fmt.Fprintln(w, noClaimLinkNotice)
+		return
+	}
+	fmt.Fprintln(w, "Temporary account: yes, not yet claimed")
+	fmt.Fprintf(w, "Claim URL: %s\n", t.ClaimURL)
+	if t.AccessExpiresAt != nil {
+		fmt.Fprintf(w, "Access expires: in %s\n", agentauth.FormatValidFor(*t.AccessExpiresAt, t.now))
+	}
+	if t.ClaimExpiresAt != nil {
+		fmt.Fprintf(w, "Claim URL expires: in %s\n", agentauth.FormatValidFor(*t.ClaimExpiresAt, t.now))
+	}
+	fmt.Fprintln(w, "Claiming locks the account's organization while its stacks move, so finish running work first.")
+}
 
 func renderWhoAmIText(
 	w io.Writer, b backend.Backend, name string, orgs []string,
-	tokenInfo *workspace.TokenInformation, verbose bool,
+	tokenInfo *workspace.TokenInformation, temporary *temporaryAccount, verbose bool,
 ) error {
 	if !verbose {
 		fmt.Fprintf(w, "%s\n", name)
@@ -157,10 +269,12 @@ func renderWhoAmIText(
 	fmt.Fprintf(w, "Organizations: %s\n", strings.Join(orgs, ", "))
 	fmt.Fprintf(w, "Backend URL: %s\n", b.URL())
 	fmt.Fprintf(w, "Token type: %s\n", tokenInfo.TypeDescription())
-	if tokenInfo == nil {
-		return nil
+	if tokenInfo != nil {
+		fmt.Fprintf(w, "Token name: %s\n", tokenInfo.Name)
 	}
-	fmt.Fprintf(w, "Token name: %s\n", tokenInfo.Name)
+	if temporary != nil {
+		temporary.renderVerbose(w)
+	}
 	return nil
 }
 
@@ -170,4 +284,7 @@ type whoAmIJSON struct {
 	Organizations    []string                    `json:"organizations,omitempty"`
 	URL              string                      `json:"url"`
 	TokenInformation *workspace.TokenInformation `json:"tokenInformation,omitempty"`
+	Temporary        bool                        `json:"temporary,omitempty"`
+	ClaimURL         string                      `json:"claimUrl,omitempty"`
+	ClaimExpiresAt   *time.Time                  `json:"claimExpiresAt,omitempty"`
 }

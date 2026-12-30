@@ -26,6 +26,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -130,6 +131,19 @@ func ContextWithoutAgentSignup(ctx context.Context) context.Context {
 
 func skipAgentSignup(ctx context.Context) bool {
 	skip, _ := ctx.Value(skipAgentSignupContextKey{}).(bool)
+	return skip
+}
+
+type skipNewAgentAccountContextKey struct{}
+
+// ContextWithoutNewAgentAccount returns a context in which agent mode uses valid shared agent credentials
+// but never creates a new agent account, for use by `pulumi whoami`.
+func ContextWithoutNewAgentAccount(ctx context.Context) context.Context {
+	return context.WithValue(ctx, skipNewAgentAccountContextKey{}, true)
+}
+
+func skipNewAgentAccount(ctx context.Context) bool {
+	skip, _ := ctx.Value(skipNewAgentAccountContextKey{}).(bool)
 	return skip
 }
 
@@ -722,8 +736,9 @@ func (m defaultLoginManager) currentOrSignupAgentAccount(
 	}
 
 	// `pulumi login` logs the user in as themselves, so it neither reuses nor creates agent credentials.
-	// An existing agent account stays reachable through its claim URL.
-	if skipAgentSignup(ctx) {
+	// An existing agent account stays reachable through its claim URL. Without the agent fallback, the
+	// backend can't open with agent credentials, so commands that only reuse them have nothing to use.
+	if skipAgentSignup(ctx) || skipNewAgentAccount(ctx) && !workspace.AgentCredentialsFallbackEnabled() {
 		if workspace.IsUndecryptableCredentials(defaultCredsErr) {
 			return nil, defaultCredsErr
 		}
@@ -738,14 +753,18 @@ func (m defaultLoginManager) currentOrSignupAgentAccount(
 	if agentAccount.HasCredential() {
 		var valid bool
 		logging.V(7).Infof("Found shared agent credentials for %q; validating", cloudURL)
+		stored := agentAccount
 		agentAccount, valid, err = validateStoredAccount(ctx, cloudURL, insecure, agentAccount)
 		if err != nil {
 			return nil, err
 		}
 		if valid {
 			logging.V(7).Infof("Using valid shared agent credentials for %q", cloudURL)
-			if err = agentAccount.Save(cloudURL, setCurrent); err != nil {
-				return nil, err
+			// The shared file is used by every agent process on the machine, so leave it alone when nothing changed.
+			if setCurrent || !reflect.DeepEqual(stored, agentAccount) {
+				if err = agentAccount.Save(cloudURL, setCurrent); err != nil {
+					return nil, err
+				}
 			}
 			MarkAgentCredentialsUsed(ctx, cloudURL)
 			return &agentAccount, nil
@@ -781,6 +800,11 @@ func (m defaultLoginManager) currentOrSignupAgentAccount(
 	// not be papered over with a fresh ephemeral agent identity.
 	if workspace.IsUndecryptableCredentials(defaultCredsErr) {
 		return nil, defaultCredsErr
+	}
+
+	if skipNewAgentAccount(ctx) {
+		logging.V(7).Infof("Agent account creation disabled for this command; not creating one for %q", cloudURL)
+		return nil, nil
 	}
 
 	if !env.EnableAutomaticAgentSignup.Value() {
