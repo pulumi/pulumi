@@ -30,6 +30,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/constrictor"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	"github.com/pulumi/pulumi/pkg/v3/util/outputflag"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
@@ -130,26 +131,26 @@ func (c *orgWebhookPingCmd) renderJSON(d apitype.WebhookDelivery) error {
 func (c *orgWebhookPingCmd) renderText(d apitype.WebhookDelivery) error {
 	ts := time.Unix(d.Timestamp, 0).UTC().Format(time.RFC3339)
 
-	fmt.Fprintf(c.w, "ID:                %s\n", d.ID)
-	fmt.Fprintf(c.w, "Kind:              %s\n", d.Kind)
-	fmt.Fprintf(c.w, "URL:               %s\n", d.RequestURL)
+	fmt.Fprintf(c.w, "ID:                %s\n", ui.SanitizeTerminalText(d.ID))
+	fmt.Fprintf(c.w, "Kind:              %s\n", ui.SanitizeTerminalText(d.Kind))
+	fmt.Fprintf(c.w, "URL:               %s\n", ui.SanitizeTerminalText(d.RequestURL))
 	fmt.Fprintf(c.w, "Timestamp:         %s\n", ts)
 	fmt.Fprintf(c.w, "Duration:          %dms\n", d.Duration)
 	if d.RequestHeaders != "" {
 		fmt.Fprintln(c.w, "Request headers:")
-		for line := range strings.SplitSeq(d.RequestHeaders, "\n") {
+		for line := range strings.SplitSeq(ui.SanitizeTerminalText(d.RequestHeaders), "\n") {
 			if line = strings.TrimSpace(line); line != "" {
 				fmt.Fprintf(c.w, "  %s\n", line)
 			}
 		}
 	}
 	if d.Payload != "" {
-		fmt.Fprintf(c.w, "Payload:           %s\n", d.Payload)
+		fmt.Fprintf(c.w, "Payload:           %s\n", ui.SanitizeTerminalText(d.Payload))
 	}
 	fmt.Fprintf(c.w, "Response code:     %d\n", d.ResponseCode)
 	if d.ResponseBody != "" {
 		fmt.Fprintln(c.w, "Response body:")
-		for line := range strings.SplitSeq(d.ResponseBody, "\n") {
+		for line := range strings.SplitSeq(ui.SanitizeTerminalText(d.ResponseBody), "\n") {
 			if line = strings.TrimSpace(line); line != "" {
 				fmt.Fprintf(c.w, "  %s\n", line)
 			}
