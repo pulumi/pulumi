@@ -15,6 +15,7 @@
 package env_test
 
 import (
+	"fmt"
 	"maps"
 	"sync"
 	"testing"
@@ -333,6 +334,36 @@ func TestJoinStoreRaw(t *testing.T) {
 			assert.Equal(t, tt.wantValue, val)
 		})
 	}
+}
+
+func TestVariablesReturnsCopy(t *testing.T) {
+	vars := env.Variables()
+	assert.NotEmpty(t, vars)
+	original := env.Variables()
+	originalDescription := original[0].Description
+
+	vars[0].Description = "CORRUPTED_BY_CALLER"
+
+	after := env.Variables()
+	assert.Equal(t, originalDescription, after[0].Description,
+		"mutating the slice returned by Variables must not corrupt the global registry")
+}
+
+func TestVariablesConcurrentAccess(t *testing.T) {
+	const workers = 16
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for i := range workers {
+		go func() {
+			defer wg.Done()
+			_ = env.String(fmt.Sprintf("CONCURRENT_REGISTRATION_%d", i), "registered concurrently in test")
+			for range 25 {
+				_ = env.Variables()
+				_ = env.ConfiguredVariables()
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 func TestEnvStoreValues(t *testing.T) {
