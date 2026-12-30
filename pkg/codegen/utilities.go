@@ -15,6 +15,7 @@
 package codegen
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -168,6 +169,30 @@ func (fs Fs) Add(path string, contents []byte) {
 	_, has := fs[path]
 	contract.Assertf(!has, "duplicate file: %s", path)
 	fs[path] = contents
+}
+
+// WriteFiles writes files to dir, creating any parent directories as needed. Paths in files must be relative to dir,
+// and writes that would escape dir, either through ".." components or symlinks, are rejected.
+func WriteFiles(dir string, files map[string][]byte) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("could not create output directory %s: %w", dir, err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return fmt.Errorf("could not open output directory %s: %w", dir, err)
+	}
+	defer root.Close()
+
+	for filename, data := range files {
+		outPath := filepath.FromSlash(filename)
+		if err := root.MkdirAll(filepath.Dir(outPath), 0o700); err != nil {
+			return fmt.Errorf("could not create output directory %s: %w", filepath.Dir(filename), err)
+		}
+		if err := root.WriteFile(outPath, data, 0o600); err != nil {
+			return fmt.Errorf("could not write output file %s: %w", filename, err)
+		}
+	}
+	return nil
 }
 
 // Check if two packages are the same.

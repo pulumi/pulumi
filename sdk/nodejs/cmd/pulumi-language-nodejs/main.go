@@ -83,6 +83,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/nodejs/npm"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 
+	pcodegen "github.com/pulumi/pulumi/pkg/v3/codegen"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/cgstrings"
 	hclsyntax "github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/syntax"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/nodejs"
@@ -1983,18 +1984,8 @@ func (host *nodeLanguageHost) GeneratePackage(
 		return nil, err
 	}
 
-	for filename, data := range files {
-		outPath := filepath.Join(req.Directory, filename)
-
-		err := os.MkdirAll(filepath.Dir(outPath), 0o700)
-		if err != nil {
-			return nil, fmt.Errorf("could not create output directory %s: %w", filepath.Dir(filename), err)
-		}
-
-		err = os.WriteFile(outPath, data, 0o600)
-		if err != nil {
-			return nil, fmt.Errorf("could not write output file %s: %w", filename, err)
-		}
+	if err := pcodegen.WriteFiles(req.Directory, files); err != nil {
+		return nil, err
 	}
 
 	return &pulumirpc.GeneratePackageResponse{
