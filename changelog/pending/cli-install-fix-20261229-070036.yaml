@@ -1,0 +1,4 @@
+component: cli/install
+kind: fix
+body: Stop always blaming the provider when a provider plugin exits early
+time: 2026-12-29T07:00:36.978171Z
