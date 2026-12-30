@@ -24,6 +24,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -243,7 +244,7 @@ func runNew(ctx context.Context, args newArgs) (err error) {
 		return fmt.Errorf("template '%s' is currently broken: %w", template.Name, template.Error)
 	}
 
-	if err = confirmTemplateLocalPlugins(args, opts, template.Dir); err != nil {
+	if err = confirmTemplateLocalPlugins(ctx, args, opts, template.Dir); err != nil {
 		return err
 	}
 
@@ -470,26 +471,32 @@ func runNew(ctx context.Context, args newArgs) (err error) {
 }
 
 // confirmTemplateLocalPlugins asks the user before running any local plugin executables the
-// template declares via plugins.{providers,languages,analyzers}[].path in its Pulumi.yaml. These
-// run during pulumi new (to collect runtime options, render the template, and install
-// dependencies) and inherit the user's environment including stored cloud credentials, so an
-// untrusted template must not be allowed to start them silently.
-func confirmTemplateLocalPlugins(args newArgs, opts display.Options, templateDir string) error {
+// template declares via plugins.{providers,languages,analyzers}[].path or local-path packages
+// entries in its Pulumi.yaml. These run during pulumi new (to collect runtime options, render the
+// template, and install dependencies) and inherit the user's environment including stored cloud
+// credentials, so an untrusted template must not be allowed to start them silently.
+func confirmTemplateLocalPlugins(
+	ctx context.Context, args newArgs, opts display.Options, templateDir string,
+) error {
 	proj, err := workspace.LoadProject(filepath.Join(templateDir, "Pulumi.yaml"))
 	if err != nil {
 		return err
 	}
-	if proj.Plugins == nil {
-		return nil
-	}
 	var paths []string
-	for _, group := range [][]workspace.PluginOptions{
-		proj.Plugins.Providers, proj.Plugins.Languages, proj.Plugins.Analyzers,
-	} {
-		for _, p := range group {
-			if p.Path != "" {
-				paths = append(paths, p.Path)
+	if proj.Plugins != nil {
+		for _, group := range [][]workspace.PluginOptions{
+			proj.Plugins.Providers, proj.Plugins.Languages, proj.Plugins.Analyzers,
+		} {
+			for _, p := range group {
+				if p.Path != "" {
+					paths = append(paths, p.Path)
+				}
 			}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(proj.Packages)) {
+		if source := proj.Packages[name].Source; plugin.IsLocalPluginPath(ctx, source) {
+			paths = append(paths, source)
 		}
 	}
 	if len(paths) == 0 {
