@@ -160,3 +160,18 @@ func TestPrintChangeRequestEventSanitizesOutput(t *testing.T) {
 	assert.NotContains(t, out.String(), "\x1b")
 	assert.NotContains(t, out.String(), "\r")
 }
+
+func TestSanitizeDefinitionShowsYAMLLineBreaks(t *testing.T) {
+	t.Parallel()
+
+	for in, want := range map[string]string{
+		"\n":     "\n",
+		"\r\n":   "\n",
+		"\r":     `\r`,
+		"\u0085": `\u0085`,
+		"\u2028": `\u2028`,
+		"\u2029": `\u2029`,
+	} {
+		assert.Equal(t, "a: 1 # harmless"+want+"  evil: x", sanitizeDefinition("a: 1 # harmless"+in+"  evil: x"))
+	}
+}

@@ -168,9 +168,16 @@ func indentText(s, indent string) string {
 }
 
 // sanitizeDefinition returns environment definition text that is safe to print to a terminal. Escape characters
-// and lone carriage returns are shown as `\x1b` and `\r`. YAML reads a lone carriage return as a line break.
+// and every character that YAML reads as a line break, other than a newline, are shown as escapes like `\r`.
 func sanitizeDefinition(s string) string {
-	s = strings.NewReplacer("\r\n", "\n", "\r", `\r`, "\x1b", `\x1b`).Replace(s)
+	s = strings.NewReplacer(
+		"\r\n", "\n",
+		"\r", `\r`,
+		"\u0085", `\u0085`,
+		"\u2028", `\u2028`,
+		"\u2029", `\u2029`,
+		"\x1b", `\x1b`,
+	).Replace(s)
 	return ui.SanitizeTerminalText(s)
 }
 
