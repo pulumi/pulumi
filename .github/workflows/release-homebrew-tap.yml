@@ -97,4 +97,4 @@ jobs:
         run: |
           set -euo pipefail
 
-          git push origin HEAD:main
+          git push origin HEAD:main HEAD:master
