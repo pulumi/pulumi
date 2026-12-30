@@ -1,0 +1,4 @@
+component: cli/env
+kind: fix
+body: Remove or escape terminal control characters in `pulumi env approval` output
+time: 2026-12-30T16:00:00.000000Z
