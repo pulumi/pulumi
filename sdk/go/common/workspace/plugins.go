@@ -20,6 +20,7 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -213,9 +214,19 @@ type PluginSource interface {
 	URL() string
 }
 
+// releaseChecksumSource is implemented by plugin sources that can look up published archive digests.
+type releaseChecksumSource interface {
+	releaseChecksums(ctx context.Context, version semver.Version,
+		getHTTPResponse func(*http.Request) (io.ReadCloser, int64, error)) (map[string][]byte, error)
+}
+
 // standardAssetName returns the standard name for the asset that contains the given plugin.
 func standardAssetName(name string, kind apitype.PluginKind, version semver.Version, opSy, arch string) string {
-	return fmt.Sprintf("pulumi-%s-%s-v%s-%s-%s.tar.gz", kind, name, version, opSy, arch)
+	return standardAssetPrefix(name, kind, version) + opSy + "-" + arch + ".tar.gz"
+}
+
+func standardAssetPrefix(name string, kind apitype.PluginKind, version semver.Version) string {
+	return fmt.Sprintf("pulumi-%s-%s-v%s-", kind, name, version)
 }
 
 // getPulumiSource can download a plugin from get.pulumi.com
@@ -685,40 +696,92 @@ func (source *githubSource) downloadViaAPI(
 	getHTTPResponse func(*http.Request) (io.ReadCloser, int64, error),
 	assetName string,
 ) (io.ReadCloser, int64, error) {
+	assets, err := source.releaseAssets(ctx, version, getHTTPResponse)
+	if err != nil {
+		return nil, -1, err
+	}
+
+	assetURL := ""
+	for _, asset := range assets {
+		if asset.Name == assetName {
+			assetURL = asset.URL
+		}
+	}
+	if assetURL == "" {
+		slog.InfoContext(ctx, "GitHub release assets", "assets", assets, "v", 9)
+		return nil, -1, fmt.Errorf("plugin asset '%s' not found", assetName)
+	}
+
+	slog.InfoContext(ctx, "downloading plugin from GitHub", "plugin", source.name, "url", assetURL)
+	return source.getHTTPResponse(ctx, getHTTPResponse, assetURL, "application/octet-stream")
+}
+
+type githubReleaseAsset struct {
+	Name   string `json:"name"`
+	URL    string `json:"url"`
+	Digest string `json:"digest"`
+}
+
+func (source *githubSource) releaseAssets(
+	ctx context.Context,
+	version semver.Version,
+	getHTTPResponse func(*http.Request) (io.ReadCloser, int64, error),
+) ([]githubReleaseAsset, error) {
 	releaseURL := fmt.Sprintf(
 		"https://%s/repos/%s/%s/releases/tags/v%s",
 		source.host, source.organization, source.repository, version)
 	logging.V(9).Infof("plugin GitHub releases url: %s", releaseURL)
 	resp, length, err := source.getHTTPResponse(ctx, getHTTPResponse, releaseURL, "application/json")
 	if err != nil {
-		return nil, -1, err
+		return nil, err
 	}
 	defer contract.IgnoreClose(resp)
 
 	var release struct {
-		Assets []struct {
-			Name string `json:"name"`
-			URL  string `json:"url"`
-		} `json:"assets"`
+		Assets []githubReleaseAsset `json:"assets"`
 	}
 	if err = json.NewDecoder(resp).Decode(&release); err != nil {
-		return nil, -1, fmt.Errorf("cannot decode github response len(%d): %w", length, err)
+		return nil, fmt.Errorf("cannot decode github response len(%d): %w", length, err)
 	}
+	return release.Assets, nil
+}
 
-	assetURL := ""
-	for _, asset := range release.Assets {
-		if asset.Name == assetName {
-			assetURL = asset.URL
+var pluginArchivePlatform = regexp.MustCompile(`^[a-z0-9]+-[a-z0-9]+$`)
+
+func (source *githubSource) releaseChecksums(
+	ctx context.Context,
+	version semver.Version,
+	getHTTPResponse func(*http.Request) (io.ReadCloser, int64, error),
+) (map[string][]byte, error) {
+	assets, err := source.releaseAssets(ctx, version, getHTTPResponse)
+	if err != nil {
+		if httpErr, ok := errors.AsType[*downloadError](err); ok && httpErr.code == http.StatusNotFound {
+			return nil, nil
 		}
+		return nil, err
 	}
-	if assetURL == "" {
-		logging.V(9).Infof("github response: %v", release)
-		logging.V(9).Infof("plugin asset '%s' not found", assetName)
-		return nil, -1, fmt.Errorf("plugin asset '%s' not found", assetName)
+	prefix := standardAssetPrefix(source.name, source.kind, version)
+	checksums := make(map[string][]byte)
+	for _, asset := range assets {
+		platform, hasPrefix := strings.CutPrefix(asset.Name, prefix)
+		platform, hasSuffix := strings.CutSuffix(platform, ".tar.gz")
+		if !hasPrefix || !hasSuffix || !pluginArchivePlatform.MatchString(platform) {
+			continue
+		}
+		digest, ok := strings.CutPrefix(asset.Digest, "sha256:")
+		if !ok {
+			continue
+		}
+		checksum, err := hex.DecodeString(digest)
+		if err != nil || len(checksum) != sha256.Size {
+			return nil, fmt.Errorf("invalid SHA-256 digest for GitHub release asset %q", asset.Name)
+		}
+		if previous, ok := checksums[platform]; ok && !bytes.Equal(previous, checksum) {
+			return nil, fmt.Errorf("conflicting digests for GitHub release asset %q", asset.Name)
+		}
+		checksums[platform] = checksum
 	}
-
-	logging.V(1).Infof("%s downloading from %s", source.name, assetURL)
-	return source.getHTTPResponse(ctx, getHTTPResponse, assetURL, "application/octet-stream")
+	return checksums, nil
 }
 
 func (source *githubSource) URL() string {
@@ -855,6 +918,19 @@ func (source *fallbackSource) Download(
 	}
 
 	return pulumi.Download(ctx, version, opSy, arch, getHTTPResponse)
+}
+
+func (source *fallbackSource) releaseChecksums(
+	ctx context.Context,
+	version semver.Version,
+	getHTTPResponse func(*http.Request) (io.ReadCloser, int64, error),
+) (map[string][]byte, error) {
+	// Use GitHub release digests until we can read SHA-256 manifests from get.pulumi.com.
+	github, err := newGithubSource(urlMustParse("github://api.github.com/pulumi"), source.name, source.kind)
+	if err != nil {
+		return nil, err
+	}
+	return github.releaseChecksums(ctx, version, getHTTPResponse)
 }
 
 func (source *fallbackSource) URL() string {
@@ -1598,18 +1674,9 @@ func newPluginSource(name string, kind apitype.PluginKind, pluginDownloadURL str
 }
 
 func (spec PluginDescriptor) GetSource() (PluginSource, error) {
-	var source PluginSource
-	var err error
-
-	// The plugin has a set URL use that.
-	if spec.PluginDownloadURL != "" {
-		source, err = newPluginSource(spec.Name, spec.Kind, spec.PluginDownloadURL)
-		if err != nil {
-			return nil, err
-		}
-	} else {
-		// Use our default fallback behaviour of github then get.pulumi.com
-		source = newFallbackSource(spec.Name, spec.Kind)
+	source, err := spec.originSource()
+	if err != nil {
+		return nil, err
 	}
 
 	// If the plugin URL matches an override, download the plugin from the override URL.
@@ -1626,6 +1693,39 @@ func (spec PluginDescriptor) GetSource() (PluginSource, error) {
 	}
 
 	return source, nil
+}
+
+func (spec PluginDescriptor) originSource() (PluginSource, error) {
+	if spec.PluginDownloadURL != "" {
+		// Use the plugin's configured download URL.
+		return newPluginSource(spec.Name, spec.Kind, spec.PluginDownloadURL)
+	}
+	// By default, try GitHub first and fall back to get.pulumi.com for downloads.
+	return newFallbackSource(spec.Name, spec.Kind), nil
+}
+
+// GetReleaseChecksums reads SHA-256 archive digests keyed by platform from the plugin's original source,
+// before applying download URL overrides. The default source currently reads digests from GitHub Releases.
+// A source without release digests returns no checksums.
+func (spec PluginDescriptor) GetReleaseChecksums(ctx context.Context) (map[string][]byte, error) {
+	return spec.getReleaseChecksums(ctx, getHTTPResponseWithRetry)
+}
+
+func (spec PluginDescriptor) getReleaseChecksums(
+	ctx context.Context, getResponse func(*http.Request) (io.ReadCloser, int64, error),
+) (map[string][]byte, error) {
+	if spec.Version == nil {
+		return nil, fmt.Errorf("unknown version for plugin %s", spec.Name)
+	}
+	source, err := spec.originSource()
+	if err != nil {
+		return nil, err
+	}
+	checksumLookup, ok := source.(releaseChecksumSource)
+	if !ok {
+		return nil, nil
+	}
+	return checksumLookup.releaseChecksums(ctx, *spec.Version, getResponse)
 }
 
 // GetLatestVersion tries to find the latest version for this plugin. This is currently only supported for

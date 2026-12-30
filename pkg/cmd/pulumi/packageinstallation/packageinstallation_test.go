@@ -16,6 +16,7 @@ package packageinstallation_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"iter"
 	"strings"
@@ -1922,6 +1923,72 @@ func TestInstallPluginSet(t *testing.T) {
 			PluginDownloadURL: "https://example.com/plugin-spec.tar.gz",
 		},
 	}, state.PluginDescriptors())
+}
+
+func TestInstallPluginSetResolvesChecksums(t *testing.T) {
+	t.Parallel()
+
+	version := semver.MustParse("1.2.3")
+	spec := workspace.PluginDescriptor{Name: "example", Kind: apitype.ResourcePlugin, Version: &version}
+	digest := sha256.Sum256([]byte("provider archive"))
+	want := spec
+	want.Checksums = map[string][]byte{"linux-amd64": digest[:]}
+
+	for _, tt := range []struct {
+		name   string
+		cached bool
+	}{
+		{name: "download"},
+		{name: "cached", cached: true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			installed := pluginstorage.PluginNotInstalled
+			if tt.cached {
+				installed = pluginstorage.PluginInstalled
+			}
+			ws := newInvariantWorkspace(t, nil, nil, []invariantPlugin{{
+				d: spec, hasBinary: true, state: installed, downloaded: tt.cached,
+			}})
+			downloadCalls := 0
+			w := checksumDownloadWorkspace{Context: ws, download: func(
+				ctx context.Context, descriptor workspace.PluginDescriptor,
+			) (string, packageinstallation.MarkInstallationDone, error) {
+				downloadCalls++
+				assert.Equal(t, want, descriptor)
+				return ws.DownloadPlugin(ctx, descriptor)
+			}}
+			state, err := packageinstallation.InstallPluginSet(t.Context(),
+				[]workspace.PackageDescriptor{{PluginDescriptor: spec}}, nil,
+				&workspace.Project{}, "", packageinstallation.Options{
+					Concurrency: 1,
+					ResolveChecksums: func(
+						_ context.Context, descriptor workspace.PluginDescriptor,
+					) (workspace.PluginDescriptor, error) {
+						assert.Equal(t, spec, descriptor)
+						return want, nil
+					},
+				}, nil, w)
+			require.NoError(t, err)
+			assert.Equal(t, []workspace.PluginDescriptor{want}, state.PluginDescriptors())
+			if tt.cached {
+				assert.Zero(t, downloadCalls)
+			} else {
+				assert.Equal(t, 1, downloadCalls)
+			}
+		})
+	}
+}
+
+type checksumDownloadWorkspace struct {
+	packageinstallation.Context
+	download func(context.Context, workspace.PluginDescriptor) (string, packageinstallation.MarkInstallationDone, error)
+}
+
+func (w checksumDownloadWorkspace) DownloadPlugin(
+	ctx context.Context, spec workspace.PluginDescriptor,
+) (string, packageinstallation.MarkInstallationDone, error) {
+	return w.download(ctx, spec)
 }
 
 // A provider that is attached with PULUMI_DEBUG_PROVIDERS already runs. It has no

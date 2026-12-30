@@ -127,6 +127,9 @@ func (s State) PluginDescriptors() []workspace.PluginDescriptor {
 	return descriptors
 }
 
+// ResolveChecksums fills in expected archive digests for a resolved plugin descriptor.
+type ResolveChecksums func(context.Context, workspace.PluginDescriptor) (workspace.PluginDescriptor, error)
+
 type Options struct {
 	packageresolution.Options
 	// The maximum number of concurrent operations.
@@ -136,6 +139,9 @@ type Options struct {
 
 	// A [PriorState] representing existing work done that won't be repeated.
 	PriorState State
+
+	// ResolveChecksums can enrich descriptors for a lockfile before any archive download.
+	ResolveChecksums ResolveChecksums
 }
 
 // A function to run the installed plugin.
@@ -282,6 +288,7 @@ func runInstall(
 		ws:                ws,
 		registry:          registry,
 		resolutionOptions: options.Options,
+		resolveChecksums:  options.ResolveChecksums,
 		dag:               dag,
 
 		// Most Installs will install exactly one binary plugin, so pre-allocate for that.
@@ -448,6 +455,7 @@ type state struct {
 	ws                Context
 	registry          registry.Registry
 	resolutionOptions packageresolution.Options
+	resolveChecksums  ResolveChecksums
 	dag               *pdag.DAG[step]
 
 	// A mapping of plugins already managed by dag.
@@ -690,6 +698,15 @@ func enqueueResolvedProjectDescriptor(
 	}
 	if isDuplicate {
 		return nil
+	}
+
+	if installState.Available() && p.resolveChecksums != nil {
+		resolved, err := p.resolveChecksums(ctx, descriptor)
+		if err != nil {
+			specReady()
+			return err
+		}
+		runBundleOut.info.descriptor = resolved
 	}
 
 	// An attached plugin already runs, so it has nothing to download and no directory in
@@ -1030,6 +1047,12 @@ func (step downloadStep) run(ctx context.Context, p state) error {
 	if err != nil {
 		return err
 	}
+	if p.resolveChecksums != nil {
+		resolved, err = p.resolveChecksums(ctx, resolved)
+		if err != nil {
+			return err
+		}
+	}
 	downloadSpec, err := p.resolutionOptions.ProviderLock.ForDownload(resolved)
 	if err != nil {
 		return err
@@ -1119,6 +1142,12 @@ func (step gatherPackageDependenciesStep) run(ctx context.Context, p state) erro
 		defer ready()
 
 		if p.ws.HasPlugin(ctx, descriptor).Available() {
+			if p.resolveChecksums != nil {
+				rb.info.descriptor, err = p.resolveChecksums(ctx, descriptor)
+				if err != nil {
+					return err
+				}
+			}
 			continue
 		}
 
