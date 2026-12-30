@@ -228,7 +228,7 @@ define lint_golang_pkg
 			--config $(GOLANGCI_LINT_CONFIG) \
 			--max-same-issues 0 \
 			--max-issues-per-linter 0 \
-			--timeout 5m)
+			--timeout 15m)
 
 endef
 
