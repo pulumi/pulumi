@@ -1,0 +1,4 @@
+component: cli/install
+kind: improvement
+body: Fall back to GitHub release checksums when writing a provider lockfile for SDKs without embedded checksums
+time: 2026-12-30T16:05:15.776728+01:00
