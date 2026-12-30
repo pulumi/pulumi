@@ -1316,10 +1316,6 @@ func update(
 		}
 	}
 
-	if ctx.FinalizeUpdateFunc != nil {
-		ctx.FinalizeUpdateFunc()
-	}
-
 	return plan, changes, err
 }
 
