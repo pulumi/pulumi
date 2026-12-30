@@ -261,22 +261,25 @@ type linePosition struct {
 	line   []byte
 }
 
+// maxYAMLDepth is the maximum number of sequences and mappings that can be nested inside each other.
+const maxYAMLDepth = 500
+
 type positionIndex struct {
 	lines []linePosition
-	path  []any
+	path  string
+	depth int
 }
 
-func (p positionIndex) pathString() string {
-	var pathString string
-	for _, s := range p.path {
-		switch s := s.(type) {
-		case int:
-			pathString = fmt.Sprintf("%s[%d]", pathString, s)
-		case string:
-			pathString = util.JoinKey(pathString, s)
-		}
-	}
-	return pathString
+// index returns the position of the i'th element of the sequence at p.
+func (p positionIndex) index(i int) positionIndex {
+	p.path, p.depth = fmt.Sprintf("%s[%d]", p.path, i), p.depth+1
+	return p
+}
+
+// key returns the position of the property named k of the mapping at p.
+func (p positionIndex) key(k string) positionIndex {
+	p.path, p.depth = util.JoinKey(p.path, k), p.depth+1
+	return p
 }
 
 // isASCII returns true if s only contains ASCII bytes. ASCII bytes are in the range [0x00,0x7f]. Any byte outside this
@@ -291,13 +294,13 @@ func isASCII(s []byte) bool {
 }
 
 func newPositionIndex(yaml []byte) positionIndex {
-	offset, lines, path := 0, []linePosition(nil), []any(nil)
+	offset, lines := 0, []linePosition(nil)
 	for {
 		line, rest, found := bytes.Cut(yaml, []byte{'\n'})
 
 		lines = append(lines, linePosition{offset: offset, ascii: isASCII(line), line: line})
 		if !found {
-			return positionIndex{lines, path}
+			return positionIndex{lines: lines}
 		}
 		offset, yaml = offset+len(line)+1, rest
 	}
@@ -379,18 +382,21 @@ func unmarshalYAMLNode(
 	tags TagDecoder,
 ) (syntax.Node, syntax.Diagnostics) {
 	rng := positions.yamlNodeRange(filename, n)
-	path := positions.pathString()
+	path := positions.path
 
 	var diags syntax.Diagnostics
+	if positions.depth >= maxYAMLDepth && (n.Kind == yaml.SequenceNode || n.Kind == yaml.MappingNode) {
+		diags.Extend(syntax.Error(rng, fmt.Sprintf("exceeded the maximum nesting depth of %d", maxYAMLDepth), path))
+		return syntax.NullSyntax(YAMLSyntax{n, rng, path, nil}), diags
+	}
+
 	switch n.Kind {
 	case yaml.DocumentNode, yaml.SequenceNode:
 		var elements []syntax.Node
 		if len(n.Content) != 0 {
 			elements = make([]syntax.Node, len(n.Content))
 			for i, v := range n.Content {
-				pos := positions
-				pos.path = append(pos.path, i)
-				e, ediags := unmarshalYAML(filename, pos, v, tags)
+				e, ediags := unmarshalYAML(filename, positions.index(i), v, tags)
 				diags.Extend(ediags...)
 
 				elements[i] = e
@@ -406,9 +412,7 @@ func unmarshalYAMLNode(
 			for i := range entries {
 				keyNode, valueNode := n.Content[2*i], n.Content[2*i+1]
 
-				pos := positions
-				accessor := keyNode.Value
-				pos.path = append(pos.path, accessor)
+				pos := positions.key(keyNode.Value)
 
 				keyn, kdiags := unmarshalYAML(filename, pos, keyNode, tags)
 				diags.Extend(kdiags...)
@@ -422,7 +426,7 @@ func unmarshalYAMLNode(
 				value, vdiags := unmarshalYAML(filename, pos, valueNode, tags)
 				diags.Extend(vdiags...)
 
-				entries[i] = syntax.ObjectPropertySyntax(YAMLSyntax{keyNode, rng, pos.pathString(), nil}, key, value)
+				entries[i] = syntax.ObjectPropertySyntax(YAMLSyntax{keyNode, rng, pos.path, nil}, key, value)
 			}
 		}
 		return syntax.ObjectSyntax(YAMLSyntax{n, rng, path, nil}, entries...), diags

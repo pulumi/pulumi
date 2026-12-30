@@ -1,0 +1,4 @@
+component: cli/env
+kind: improvement
+body: Report an error for ESC environment definitions that are nested more than 500 levels deep
+time: 2026-12-30T10:12:06.577561-06:00
