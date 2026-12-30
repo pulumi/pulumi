@@ -1,0 +1,4 @@
+component: cli
+kind: fix
+body: Send a git provider token only to that provider's host
+time: 2026-12-18T12:35:00.000000+00:00
