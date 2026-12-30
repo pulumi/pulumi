@@ -958,7 +958,15 @@ function getFunctionName(loc: FunctionLocation): string {
 async function isDefaultFunctionPrototypeAsync(func: Function, prototypeProp: any) {
     // The initial value of prototype on any newly-created Function instance is a new instance of
     // Object, but with the own-property 'constructor' set to point back to the new function.
-    if (prototypeProp && prototypeProp.constructor === func) {
+    //
+    // The prototype of a derived class (or of a function whose prototype chain was changed with
+    // `Object.setPrototypeOf`) does not inherit from `Object.prototype`, so it is not the default
+    // even when `constructor` is its only own property. Skipping it would drop the inherited members.
+    if (
+        prototypeProp &&
+        prototypeProp.constructor === func &&
+        Object.getPrototypeOf(prototypeProp) === Object.prototype
+    ) {
         const descriptors = await getOwnPropertyDescriptors(prototypeProp);
         return descriptors.length === 1 && descriptors[0].name === "constructor";
     }
