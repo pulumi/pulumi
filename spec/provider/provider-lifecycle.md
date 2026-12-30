@@ -272,7 +272,7 @@ func (p *Provider) CheckConfig2(
 
 * Providers MUST handle `DiffConfig` both before and after `Configure`.
 * `DiffConfig` typically compares `old_inputs` against `news` and sets `PropertyDiff.inputDiff: true` on each entry in `detailedDiff`, telling the CLI to render the "before" value from prior checked inputs rather than outputs.
-* `DiffConfig` MUST satisfy the same `DiffResponse` invariants as `Diff`. Do not return `DIFF_UNKNOWN`, and do not combine `DIFF_NONE` with non-empty `diffs`, `replaces`, or `detailedDiff`.
+* `DiffConfig` MUST satisfy the same `DiffResponse` invariants as `Diff` (see [Custom resources: `Diff`](./custom-resources.md#2-diff)). Do not return `DIFF_UNKNOWN`, and do not combine `DIFF_NONE` with non-empty `diffs`, `replaces`, or `detailedDiff`.
 * `DiffConfig` MUST indicate replacement only when the new configuration changes the provider's management boundary, meaning old resource IDs no longer identify the same physical objects (for example, changing AWS region, Kubernetes cluster, or target database).
 * During `preview`, if a management-boundary property becomes `Unknown`, `DiffConfig` SHOULD report replacement so previews do not understate cascading replacements.
 * Rotating credentials for the same target (such as changing an access key or OIDC token for the same account and region) MUST NOT trigger replacement.

@@ -116,10 +116,22 @@ func (r *recordingServer) getCreateReqs() []*pulumirpc.CreateRequest {
 	return slices.Clone(r.createReqs)
 }
 
+func (r *recordingServer) getReadReqs() []*pulumirpc.ReadRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.readReqs)
+}
+
 func (r *recordingServer) getUpdateReqs() []*pulumirpc.UpdateRequest {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	return slices.Clone(r.updateReqs)
+}
+
+func (r *recordingServer) getDeleteReqs() []*pulumirpc.DeleteRequest {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.deleteReqs)
 }
 
 func (r *recordingServer) GetPluginInfo(

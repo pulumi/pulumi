@@ -1,6 +1,6 @@
 # Pulumi engine and provider contract
 
-Status: Foundation chapters (wire values, provider lifecycle, and legacy compatibility). Custom resources and engine operations follow in stacked PRs.
+Status: Foundation and custom-resource chapters. Engine operations and optional capabilities follow in stacked PRs.
 
 This specification defines the gRPC contract between the Pulumi deployment engine and a Pulumi resource provider (`pulumirpc.ResourceProvider` in [provider.proto](../../proto/pulumi/provider.proto)). It is the intended successor to [implementers-guide.md](../../docs/architecture/providers/implementers-guide.md).
 
@@ -35,7 +35,7 @@ Read these chapters in sequence to build a custom-resource provider.
 
 1. [Wire values and property encoding](./wire-values.md) covers protobuf `Struct` encodings (`null`, `Unknown`, `Secret`, `OutputValue`, `Asset` and `Archive` elision, `ResourceReference`, `ByteString`), URNs, property paths, and wire filtering rules.
 2. [Provider lifecycle and configuration](./provider-lifecycle.md) covers process startup, `Handshake`, `GetPluginInfo`, `GetSchema`, `CheckConfig2`, `DiffConfig`, `Configure`, and `Cancel`.
-3. Custom resources *(upcoming)* covers `Check` (including autonaming), `Diff`, `Create`, `Update`, `Read`, `Delete`, `List`, and `ErrorResourceInitFailed`.
+3. [Custom resources](./custom-resources.md) covers `Check` (including autonaming), `Diff`, `Create`, `Update`, `Read`, `Delete`, `List`, and `ErrorResourceInitFailed`.
 4. Engine operations and resource options *(upcoming)* covers end-to-end RPC sequences for `preview`, `up`, `replace`, `refresh`, `import`, `destroy`, external `read`, and resource options.
 
 ### Optional capabilities *(upcoming)*
@@ -62,13 +62,13 @@ Read these chapters in sequence to build a custom-resource provider.
 | `DiffConfig` | Core | **Required** (if provider has config) | [Provider lifecycle](./provider-lifecycle.md#5-diffconfig) |
 | `Configure` | Core | **Required** | [Provider lifecycle](./provider-lifecycle.md#6-configure) |
 | `Cancel` | Core | **Recommended** | [Provider lifecycle](./provider-lifecycle.md#7-cancel-and-shutdown) |
-| `Check` | Core | **Required** | Custom resources *(upcoming)* |
-| `Diff` | Core | **Required** | Custom resources *(upcoming)* |
-| `Create` | Core | **Required** | Custom resources *(upcoming)* |
-| `Update` | Core | **Required** (for mutable resources) | Custom resources *(upcoming)* |
-| `Read` | Core | **Required** (for refresh, import, and `get`) | Custom resources *(upcoming)* |
-| `Delete` | Core | **Required** | Custom resources *(upcoming)* |
-| `List` | Core or optional | Optional (for resource discovery) | Custom resources *(upcoming)* |
+| `Check` | Core | **Required** | [Custom resources](./custom-resources.md#1-check) |
+| `Diff` | Core | **Required** | [Custom resources](./custom-resources.md#2-diff) |
+| `Create` | Core | **Required** | [Custom resources](./custom-resources.md#3-create) |
+| `Update` | Core | **Required** (for mutable resources) | [Custom resources](./custom-resources.md#4-update) |
+| `Read` | Core | **Required** (for refresh, import, and `get`) | [Custom resources](./custom-resources.md#5-read) |
+| `Delete` | Core | **Required** | [Custom resources](./custom-resources.md#6-delete) |
+| `List` | Core or optional | Optional (for resource discovery) | [Custom resources](./custom-resources.md#7-list) |
 | `Invoke` | Optional | Optional (if provider exposes functions) | Provider functions *(upcoming)* |
 | `Construct` | Optional | Optional (for component providers) | Component resources *(upcoming)* |
 | `Call` | Optional | Optional (for component methods) | Component resources *(upcoming)* |
