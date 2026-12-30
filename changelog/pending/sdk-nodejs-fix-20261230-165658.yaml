@@ -1,0 +1,4 @@
+component: sdk/nodejs
+kind: fix
+body: Capture local variables that share a name with a Node.js global when serializing functions
+time: 2026-12-30T16:56:58.000000000+05:30

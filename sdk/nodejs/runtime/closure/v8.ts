@@ -81,35 +81,10 @@ export async function lookupCapturedVariableValueAsync(
     freeVariable: string,
     throwOnFailure: boolean,
 ): Promise<any> {
-    // First, find the runtime's internal id for this function.
-    const functionId = await getRuntimeIdForFunctionAsync(func);
-
-    // Now, query for the internal properties the runtime sets up for it.
-    const { internalProperties } = await runtimeGetPropertiesAsync(functionId, /*ownProperties:*/ false);
-
-    // There should normally be an internal property called [[Scopes]]:
-    // https://chromium.googlesource.com/v8/v8.git/+/3f99afc93c9ba1ba5df19f123b93cc3079893c9b/src/inspector/v8-debugger.cc#820
-    const scopes = internalProperties.find((p) => p.name === "[[Scopes]]");
-    if (!scopes) {
+    const scopesArray = await getScopesAsync(func);
+    if (!scopesArray) {
         throw new Error("Could not find [[Scopes]] property");
     }
-
-    if (!scopes.value) {
-        throw new Error("[[Scopes]] property did not have [value]");
-    }
-
-    if (!scopes.value.objectId) {
-        throw new Error("[[Scopes]].value have objectId");
-    }
-
-    // This is sneaky, but we can actually map back from the [[Scopes]] object to a real in-memory
-    // v8 array-like value.  Note: this isn't actually a real array.  For example, it cannot be
-    // iterated.  Nor can any actual methods be called on it. However, we can directly index into
-    // it, and we can.  Similarly, the 'object' type it optionally points at is not a true JS
-    // object.  So we can't call things like .hasOwnProperty on it.  However, the values pointed to
-    // by 'object' are the real in-memory JS objects we are looking for.  So we can find and return
-    // those successfully to our caller.
-    const scopesArray: { object?: Record<string, any> }[] = await getValueForObjectId(scopes.value.objectId);
 
     // scopesArray is ordered from innermost to outermost.
     for (let i = 0, n = scopesArray.length; i < n; i++) {
@@ -127,6 +102,60 @@ export async function lookupCapturedVariableValueAsync(
     }
 
     return undefined;
+}
+
+/**
+ * Given a function and the names of globals that it references, returns the
+ * names that are shadowed by a declaration in the scope chain of the function.
+ * Functions without a scope chain, such as bound functions, shadow nothing.
+ *
+ * @internal
+ */
+export async function findShadowedGlobalsAsync(func: Function, names: string[]): Promise<string[]> {
+    const scopesArray = names.length > 0 ? await getScopesAsync(func) : undefined;
+    if (!scopesArray) {
+        return [];
+    }
+
+    // The outermost scope is the global object itself, so only look at the scopes inside of it.
+    const localScopes = Array.from(scopesArray).slice(0, -1);
+    return names.filter((name) => localScopes.some((scope) => scope.object && name in scope.object));
+}
+
+/**
+ * Returns the scope chain of a function, ordered from innermost to outermost, or
+ * `undefined` if the function does not have one.
+ */
+async function getScopesAsync(func: Function): Promise<ArrayLike<{ object?: Record<string, any> }> | undefined> {
+    // First, find the runtime's internal id for this function.
+    const functionId = await getRuntimeIdForFunctionAsync(func);
+
+    // Now, query for the internal properties the runtime sets up for it.
+    const { internalProperties } = await runtimeGetPropertiesAsync(functionId, /*ownProperties:*/ false);
+
+    // There should normally be an internal property called [[Scopes]]:
+    // https://chromium.googlesource.com/v8/v8.git/+/3f99afc93c9ba1ba5df19f123b93cc3079893c9b/src/inspector/v8-debugger.cc#820
+    const scopes = internalProperties.find((p) => p.name === "[[Scopes]]");
+    if (!scopes) {
+        return undefined;
+    }
+
+    if (!scopes.value) {
+        throw new Error("[[Scopes]] property did not have [value]");
+    }
+
+    if (!scopes.value.objectId) {
+        throw new Error("[[Scopes]].value have objectId");
+    }
+
+    // This is sneaky, but we can actually map back from the [[Scopes]] object to a real in-memory
+    // v8 array-like value.  Note: this isn't actually a real array.  For example, it cannot be
+    // iterated.  Nor can any actual methods be called on it. However, we can directly index into
+    // it, and we can.  Similarly, the 'object' type it optionally points at is not a true JS
+    // object.  So we can't call things like .hasOwnProperty on it.  However, the values pointed to
+    // by 'object' are the real in-memory JS objects we are looking for.  So we can find and return
+    // those successfully to our caller.
+    return getValueForObjectId(scopes.value.objectId);
 }
 
 // We want to call util.promisify on inspector.Session.post. However, due to all the overloads of

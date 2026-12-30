@@ -124,6 +124,13 @@ export type CapturedVariableMap = Map<string, CapturedPropertyChain[]>;
 export interface CapturedVariables {
     required: CapturedVariableMap;
     optional: CapturedVariableMap;
+
+    /**
+     * Free variables that have the same name as a property of the Node.js global object. These only
+     * need to be captured if a local declaration shadows the global, which can't be determined from
+     * the text of the function alone.
+     */
+    globals: CapturedVariableMap;
 }
 
 /**
@@ -499,26 +506,29 @@ function computeCapturedVariableNames(file: typescript.SourceFile): CapturedVari
 
     ts.forEachChild(file, walk);
 
-    // Now just return all variables whose value is true.  Filter out any that are part of the built-in
-    // Node.js global object, however, since those are implicitly availble on the other side of serialization.
-    const result: CapturedVariables = { required: new Map(), optional: new Map() };
+    // Now just return all variables whose value is true.  Separate out any that are part of the built-in
+    // Node.js global object, however, since those are implicitly availble on the other side of serialization
+    // unless they are shadowed.
+    const result: CapturedVariables = { required: new Map(), optional: new Map(), globals: new Map() };
 
     for (const key of required.keys()) {
-        if (!isBuiltIn(key)) {
-            result.required.set(key, required.get(key)!.concat(optional.has(key) ? optional.get(key)! : []));
+        if (!nodeModuleGlobals[key]) {
+            const target = isGlobal(key) ? result.globals : result.required;
+            target.set(key, required.get(key)!.concat(optional.has(key) ? optional.get(key)! : []));
         }
     }
 
     for (const key of optional.keys()) {
-        if (!isBuiltIn(key) && !required.has(key)) {
-            result.optional.set(key, optional.get(key)!);
+        if (!nodeModuleGlobals[key] && !required.has(key)) {
+            const target = isGlobal(key) ? result.globals : result.optional;
+            target.set(key, optional.get(key)!);
         }
     }
 
     log.debug(`Found free variables: ${JSON.stringify(result)}`);
     return result;
 
-    function isBuiltIn(ident: string): boolean {
+    function isGlobal(ident: string): boolean {
         // __awaiter and __rest are never considered built-in.  We do this as async/await code will generate
         // an __awaiter (so we will need it), but some libraries (like tslib) will add this to the 'global'
         // object.  The same is true for __rest when destructuring.
@@ -545,10 +555,7 @@ function computeCapturedVariableNames(file: typescript.SourceFile): CapturedVari
             return false;
         }
 
-        // Anything in the global dictionary is a built-in.  So is anything that's a global Node.js object;
-        // note that these only exist in the scope of modules, and so are not truly global in the usual sense.
-        // See https://nodejs.org/api/globals.html for more details.
-        return global.hasOwnProperty(ident) || nodeModuleGlobals[ident];
+        return global.hasOwnProperty(ident);
     }
 
     function currentScope(): Set<string> {

@@ -59,5 +59,24 @@ describe("closure", () => {
                 Reflect.deleteProperty(g, "__PULUMI_TEST_STRING_GLOBAL__");
             }
         });
+
+        it("captures a local variable that shadows a global", async () => {
+            const Request = { data: "my_data" };
+            const result = await runtime.serializeFunction(() => Request.data);
+            assert.ok(result.text.includes(`{data: "my_data"}`), result.text);
+        });
+
+        it("does not capture globals that are not shadowed", async () => {
+            const result = await runtime.serializeFunction(() => new URL("https://pulumi.com").host);
+            assert.ok(result.text.includes("with({ this: undefined, arguments: undefined })"), result.text);
+        });
+
+        it("serializes bound functions that use a global", async () => {
+            const bound = function (url: string) {
+                return new URL(url).host;
+            }.bind(undefined, "https://pulumi.com");
+            const result = await runtime.serializeFunction(bound);
+            assert.ok(result.text.includes(`__pulumi_bound_arg_0: "https://pulumi.com"`), result.text);
+        });
     });
 });

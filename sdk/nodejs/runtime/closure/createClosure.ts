@@ -616,6 +616,13 @@ async function analyzeFunctionInfoAsync(
         await processCapturedVariablesAsync(parsedFunction.capturedVariables.required, /*throwOnFailure:*/ true);
         await processCapturedVariablesAsync(parsedFunction.capturedVariables.optional, /*throwOnFailure:*/ false);
 
+        const globals = parsedFunction.capturedVariables.globals;
+        const shadowedGlobals: CapturedVariableMap = new Map();
+        for (const name of await v8.findShadowedGlobalsAsync(func, [...globals.keys()])) {
+            shadowedGlobals.set(name, globals.get(name)!);
+        }
+        await processCapturedVariablesAsync(shadowedGlobals, /*throwOnFailure:*/ true);
+
         const functionInfo: FunctionInfo = {
             code: parsedFunction.funcExprWithoutName,
             capturedValues: capturedValues,
