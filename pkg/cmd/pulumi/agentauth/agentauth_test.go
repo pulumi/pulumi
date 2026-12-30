@@ -29,6 +29,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
+	ptesting "github.com/pulumi/pulumi/sdk/v3/go/common/testing"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/agentdetect"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
@@ -274,6 +275,19 @@ func TestAuthRequiredMessageChecksClaimWhenTokenLocallyValidButRejected(t *testi
 	assert.Contains(t, message, "CLAIM_URL=https://app.pulumi.com/claim/locally-valid-token")
 	assert.Contains(t, message, "EPHEMERAL_ACCOUNT_ACCESS_EXPIRES_IN=1h")
 	assert.NotContains(t, message, "ACTION_REQUIRED=Tell the user to run pulumi login.")
+}
+
+func TestAuthRequiredMessageSkipsWhenUserLoginFailed(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+	t.Setenv("CODEX_SANDBOX", "1")
+	const cloudURL = "https://api.example.com"
+	require.NoError(t, workspace.StoreAgentClaim(workspace.AgentClaim{
+		ClaimURL: "https://app.example.com/claim/abc123", CloudURL: cloudURL, ValidUntil: time.Now().Add(time.Hour),
+	}))
+	require.NotEmpty(t, AuthRequiredMessage(t.Context(), time.Now()))
+
+	require.NoError(t, workspace.StoreAccount(cloudURL, workspace.Account{AccessToken: "revoked-token"}, true))
+	assert.Empty(t, AuthRequiredMessage(t.Context(), time.Now()))
 }
 
 func TestAuthRequiredMessageUsesDefaultClaimValidator(t *testing.T) {
