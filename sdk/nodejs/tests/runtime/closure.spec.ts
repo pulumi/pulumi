@@ -59,5 +59,54 @@ describe("closure", () => {
                 Reflect.deleteProperty(g, "__PULUMI_TEST_STRING_GLOBAL__");
             }
         });
+
+        describe("keeps inherited members of a class whose prototype has no own members", () => {
+            class Parent {
+                cow() {
+                    return "moo";
+                }
+            }
+
+            class Empty extends Parent {}
+
+            class OnlyConstructor extends Parent {
+                public x: number;
+                constructor() {
+                    super();
+                    this.x = 1;
+                }
+            }
+
+            function run(text: string): any {
+                const mod: any = { exports: {} };
+                new Function("exports", "module", "require", text)(mod.exports, mod, require);
+                return mod.exports.handler();
+            }
+
+            it("empty derived class", async () => {
+                const result = await runtime.serializeFunction(() => new Empty().cow());
+                assert.strictEqual(run(result.text), "moo", result.text);
+            });
+
+            it("derived class with only a constructor", async () => {
+                const result = await runtime.serializeFunction(() => {
+                    const instance = new OnlyConstructor();
+                    return `${instance.cow()} ${instance.x}`;
+                });
+                assert.strictEqual(run(result.text), "moo 1", result.text);
+            });
+
+            it("function whose prototype chain was changed", async () => {
+                function Plain(this: any) {
+                    this.x = 1;
+                }
+                Object.setPrototypeOf(Plain.prototype, Parent.prototype);
+                const result = await runtime.serializeFunction(() => {
+                    const instance = new (<any>Plain)();
+                    return `${instance.cow()} ${instance.x}`;
+                });
+                assert.strictEqual(run(result.text), "moo 1", result.text);
+            });
+        });
     });
 });

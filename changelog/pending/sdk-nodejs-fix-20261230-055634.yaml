@@ -1,0 +1,4 @@
+component: sdk/nodejs
+kind: fix
+body: Fix function serialization losing inherited methods of derived classes that have no methods of their own
+time: 2026-12-30T05:56:34.025766865Z
