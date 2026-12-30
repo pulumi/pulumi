@@ -32,6 +32,21 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestLockedPluginErrorText(t *testing.T) {
+	t.Parallel()
+
+	version := semver.MustParse("1.3.0")
+	spec := workspace.PluginDescriptor{
+		Kind: apitype.ResourcePlugin, Name: "command", Version: &version, RequireExactCacheMatch: true,
+	}
+	for _, operation := range []string{"downloading", "installing"} {
+		cause := errors.New("archive error")
+		err := lockedPluginError(operation, spec, cause)
+		require.EqualError(t, err, operation+" locked provider command@1.3.0: archive error")
+		require.ErrorIs(t, err, cause)
+	}
+}
+
 func TestInstallPluginErrorText(t *testing.T) {
 	t.Parallel()
 

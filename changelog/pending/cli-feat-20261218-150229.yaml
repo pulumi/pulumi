@@ -1,0 +1,4 @@
+component: cli
+kind: feat
+body: Add an experimental provider plugin lockfile for pulumi install
+time: 2026-12-18T15:02:29.283594+01:00

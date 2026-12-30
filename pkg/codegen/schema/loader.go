@@ -471,7 +471,10 @@ func pluginSpecFromPackageDescriptor(descriptor *PackageDescriptor) workspace.Pl
 func (l *pluginLoader) loadSchemaBytes(
 	ctx context.Context, descriptor *PackageDescriptor,
 ) ([]byte, *semver.Version, error) {
-	providerDescriptor := pluginSpecFromPackageDescriptor(descriptor)
+	providerDescriptor, err := l.pctx.ProviderLock.Resolve(pluginSpecFromPackageDescriptor(descriptor))
+	if err != nil {
+		return nil, nil, err
+	}
 	attachPort, err := plugin.GetProviderAttachPort(tokens.Package(descriptor.Name))
 	if err != nil {
 		return nil, nil, err
@@ -479,13 +482,13 @@ func (l *pluginLoader) loadSchemaBytes(
 
 	// If PULUMI_DEBUG_PROVIDERS requested an attach port, skip caching and workspace
 	// interaction and load the schema directly from the given port.
-	if attachPort != nil {
+	if attachPort != nil && !providerDescriptor.RequireExactCacheMatch {
 		schemaBytes, provider, err := l.loadPluginSchemaBytes(ctx, descriptor, providerDescriptor)
 		if err != nil {
 			return nil, nil, fmt.Errorf("Error loading schema from plugin: %w", err)
 		}
 
-		pluginVersion := descriptor.Version
+		pluginVersion := providerDescriptor.Version
 		if pluginVersion == nil {
 			info, err := provider.GetPluginInfo(ctx)
 			contract.IgnoreError(err) // nonfatal error
@@ -502,24 +505,29 @@ func (l *pluginLoader) loadSchemaBytes(
 			return nil, nil, err
 		}
 
+		spec, err := l.pctx.ProviderLock.ForDownload(providerDescriptor)
+		if err != nil {
+			return nil, nil, err
+		}
+
 		log := func(sev diag.Severity, msg string) {
 			l.pctx.Host.Log(sev, "", msg, 0)
 		}
 
 		_, err = pkgWorkspace.InstallPlugin(
-			ctx, providerDescriptor, log, NewLoaderServerFromContext, l.pctx.CloudCredentialEnv)
+			ctx, spec, log, NewLoaderServerFromContext, l.pctx.CloudCredentialEnv)
 		if err != nil {
 			return nil, nil, err
 		}
 
 		pluginInfo, err = l.pctx.Host.ResolvePlugin(l.pctx, providerDescriptor)
 		if err != nil {
-			return nil, descriptor.Version, err
+			return nil, providerDescriptor.Version, err
 		}
 	}
 	contract.Assertf(pluginInfo != nil, "loading pkg %q: pluginInfo was unexpectedly nil", descriptor.Name)
 
-	pluginVersion := descriptor.Version
+	pluginVersion := providerDescriptor.Version
 	if pluginVersion == nil {
 		pluginVersion = pluginInfo.Version
 	}
@@ -529,7 +537,7 @@ func (l *pluginLoader) loadSchemaBytes(
 	if pluginVersion != nil {
 		var pathErr error
 		schemaPath, pathErr = schemaFilePath(
-			descriptor.Name, pluginVersion, descriptor.DownloadURL, descriptor.Parameterization)
+			providerDescriptor.Name, pluginVersion, providerDescriptor.PluginDownloadURL, descriptor.Parameterization)
 		if pathErr != nil {
 			// Non-fatal: log and proceed without file caching.
 			schemaPath = ""

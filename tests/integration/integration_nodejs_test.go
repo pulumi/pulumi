@@ -2388,13 +2388,15 @@ func TestNodeJSProviderPluginChecksums(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
+	goodDigest := sha256.Sum256(archive.Bytes())
+	badDigest := sha256.Sum256([]byte("different archive"))
 	for _, tt := range []struct {
 		name     string
 		digest   [sha256.Size]byte
 		wantFail bool
 	}{
-		{name: "matching archive", digest: sha256.Sum256(archive.Bytes())},
-		{name: "mismatched archive", digest: sha256.Sum256([]byte("different archive")), wantFail: true},
+		{name: "matching archive", digest: goodDigest},
+		{name: "mismatched archive", digest: badDigest, wantFail: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -2421,16 +2423,18 @@ new pulumi.CustomResource("testprovider:index:Random", "example", { length: 5 })
 				`{%q:"sha256:%x"}`, platform, tt.digest))
 			_, _ = e.RunCommand("pulumi", "package", "gen-sdk", "schema.json", "--language", "nodejs",
 				"--plugin-checksums", "checksums.json")
-
 			metadata, err := os.ReadFile(filepath.Join(e.CWD, "sdk", "nodejs", "package.json"))
 			require.NoError(t, err)
+			const sdkManifest = "node_modules/@pulumi/testprovider/package.json"
 			// Simulate an installed SDK so the language host discovers its plugin metadata.
-			e.WriteTestFile("node_modules/@pulumi/testprovider/package.json", string(metadata))
+			e.WriteTestFile(sdkManifest, string(metadata))
 
 			executable := filepath.Join(e.HomePath, "plugins", "resource-testprovider-v"+version, filepath.Base(binaryPath))
+			lockPath := filepath.Join(e.CWD, "pulumi.lock")
 			if tt.wantFail {
-				_, stderr := e.RunCommandExpectError("pulumi", "install", "--no-dependencies")
+				_, stderr := e.RunCommandExpectError("pulumi", "install", "--no-dependencies", "--write-lockfile")
 				assert.Contains(t, stderr, "invalid checksum, expected")
+				require.NoFileExists(t, lockPath)
 
 				_, _ = e.RunCommand("pulumi", "stack", "init", "dev")
 				stdout, stderr := e.RunCommandExpectError("pulumi", "preview", "--skip-plugin-pre-install")
@@ -2438,8 +2442,38 @@ new pulumi.CustomResource("testprovider:index:Random", "example", { length: 5 })
 				require.NoFileExists(t, executable)
 				return
 			}
-			_, _ = e.RunCommand("pulumi", "install", "--no-dependencies")
+			_, _ = e.RunCommand("pulumi", "install", "--no-dependencies", "--write-lockfile")
 			require.FileExists(t, executable)
+			lock, err := os.ReadFile(lockPath)
+			require.NoError(t, err)
+			assert.Contains(t, string(lock), `name = "testprovider"`)
+			assert.Contains(t, string(lock), fmt.Sprintf("version = %q", version))
+			assert.Contains(t, string(lock), fmt.Sprintf("sha256:%x", tt.digest))
+
+			// Keep the provider identity and source so only the lockfile supplies a digest.
+			e.WriteTestFile(sdkManifest, fmt.Sprintf(
+				`{"name":"@pulumi/testprovider","version":%q,"pulumi":{"resource":true,"server":%q}}`,
+				version, server.URL))
+
+			badLock := strings.Replace(string(lock), fmt.Sprintf("sha256:%x", tt.digest),
+				fmt.Sprintf("sha256:%x", badDigest), 1)
+			e.WriteTestFile("pulumi.lock", badLock)
+			// A matching release is already installed. No download is needed.
+			_, _ = e.RunCommand("pulumi", "install", "--no-dependencies")
+
+			originalHome := e.HomePath
+			e.HomePath = t.TempDir()
+			t.Cleanup(func() { e.HomePath = originalHome })
+			_, stderr := e.RunCommandExpectError("pulumi", "install", "--no-dependencies")
+			require.Contains(t, stderr, "invalid checksum")
+			after, err := os.ReadFile(lockPath)
+			require.NoError(t, err)
+			assert.Equal(t, badLock, string(after))
+
+			e.WriteTestFile("pulumi.lock", string(lock))
+			_, _ = e.RunCommand("pulumi", "install", "--no-dependencies")
+			require.FileExists(t,
+				filepath.Join(e.HomePath, "plugins", "resource-testprovider-v"+version, filepath.Base(binaryPath)))
 		})
 	}
 }

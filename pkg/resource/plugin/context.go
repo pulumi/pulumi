@@ -23,6 +23,7 @@ import (
 	"github.com/opentracing/opentracing-go"
 	"google.golang.org/grpc"
 
+	"github.com/pulumi/pulumi/pkg/v3/workspace/lockfile"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag/colors"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
@@ -50,6 +51,9 @@ type Context struct {
 
 	// Environment injected into every plugin launched with this context, appended by ExecPlugin.
 	CloudCredentialEnv map[string]string
+
+	// ProviderLock constrains provider selection and downloads for the current project.
+	ProviderLock *lockfile.Lock
 
 	// If non-nil, called with each product hint that providers loaded with this context report for their failures.
 	HintRecorder func(Hint)

@@ -95,6 +95,7 @@ func (s *resolverServer) ResolvePackage(
 	run, resolved, state, err := packageinstallation.InstallPlugin(installCtx, spec, nil, "", packageinstallation.Options{
 		PriorState: s.state,
 		Options: packageresolution.Options{
+			ProviderLock:                               s.w.pctx.ProviderLock,
 			ResolveWithRegistry:                        true,
 			ResolveVersionWithLocalWorkspace:           true,
 			AllowNonInvertableLocalWorkspaceResolution: true,
