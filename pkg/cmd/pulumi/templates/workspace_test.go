@@ -52,7 +52,7 @@ func TestRetrievePrivatePulumiCloudTemplateFallsBackToAgentCredentials(t *testin
 	cloudURL := "https://" + server.Listener.Addr().String()
 	require.NoError(t, workspace.StoreAgentAccount(cloudURL, workspace.Account{AccessToken: "agent-token"}, true))
 
-	_, err = retrievePrivatePulumiCloudTemplate(server.URL + "/templates/private.zip")
+	_, err = retrievePrivatePulumiCloudTemplate(t.Context(), server.URL+"/templates/private.zip")
 	require.Error(t, err) //nolint:forbidigo // pre-existing
 	assert.Equal(t, "token agent-token", gotAuth)
 }
