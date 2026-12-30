@@ -510,6 +510,29 @@ func TestGetResourceOutputsPropertiesString(t *testing.T) {
 				"<{%fg 2%}>\"1\\n2\\n3\\n...\"<{%reset%}>" +
 				"<{%fg 2%}>\n<{%reset%}>",
 		},
+		{
+			name: "truncates multi-byte characters with truncateOutput=true",
+			oldState: engine.StepEventStateMetadata{
+				URN:  "urn:pulumi:test::stack::pulumi:pulumi:Stack::test-stack",
+				Type: "pulumi:pulumi:Stack",
+			},
+			newState: engine.StepEventStateMetadata{
+				URN:  "urn:pulumi:test::stack::pulumi:pulumi:Stack::test-stack",
+				Type: "pulumi:pulumi:Stack",
+				Outputs: property.NewMap(map[string]property.Value{
+					"truncate_this":      property.New("a" + strings.Repeat("я", 300)), // max 150 characters
+					"dont_truncate_this": property.New(strings.Repeat("я", 150)),
+				}),
+			},
+			showSames:      false,
+			truncateOutput: true,
+			expected: "<{%fg 2%}>  + dont_truncate_this: <{%reset%}>" +
+				"<{%fg 2%}>\"" + strings.Repeat("я", 150) + "\"<{%reset%}>" +
+				"<{%fg 2%}>\n<{%reset%}>" +
+				"<{%fg 2%}>  + truncate_this     : <{%reset%}>" +
+				"<{%fg 2%}>\"a" + strings.Repeat("я", 149) + "...\"<{%reset%}>" +
+				"<{%fg 2%}>\n<{%reset%}>",
+		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()

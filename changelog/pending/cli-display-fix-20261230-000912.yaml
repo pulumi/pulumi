@@ -1,0 +1,4 @@
+component: cli/display
+kind: fix
+body: Fix truncation of long strings in diffs and stack outputs cutting multi-byte characters in half
+time: 2026-12-30T00:09:12.495729597Z
