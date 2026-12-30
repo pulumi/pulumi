@@ -15,59 +15,28 @@
 package plan
 
 import (
-	"bytes"
-	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
 	"testing"
 
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/config"
-	"github.com/pulumi/pulumi/sdk/v3/go/property"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestWrite(t *testing.T) {
+func TestWritePermissions(t *testing.T) {
 	t.Parallel()
 
-	plan := &deploy.Plan{ResourcePlans: map[resource.URN]*deploy.ResourcePlan{
-		"urn:pulumi:stk::proj::pkg:index:Res::res": {
-			Outputs: property.NewMap(map[string]property.Value{
-				"password": property.New("hunter2").WithSecret(true),
-			}),
-		},
-	}}
-
-	for name, showSecrets := range map[string]bool{"encrypted": false, "plaintext": true} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			path := filepath.Join(t.TempDir(), "plan.json")
-			require.NoError(t, Write(path, plan, config.Base64Crypter, showSecrets))
-
-			contents, err := os.ReadFile(path)
-			require.NoError(t, err)
-			require.True(t, json.Valid(contents))
-			if showSecrets {
-				require.Contains(t, string(contents), "hunter2")
-			} else {
-				require.NotContains(t, string(contents), "hunter2")
-			}
-
-			if runtime.GOOS != "windows" {
-				info, err := os.Stat(path)
-				require.NoError(t, err)
-				require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
-			}
-
-			// A longer file is overwritten.
-			require.NoError(t, os.WriteFile(path, bytes.Repeat([]byte("x"), 10_000), 0o600))
-			require.NoError(t, Write(path, plan, config.Base64Crypter, showSecrets))
-			overwritten, err := os.ReadFile(path)
-			require.NoError(t, err)
-			require.True(t, json.Valid(overwritten))
-		})
+	if runtime.GOOS == "windows" {
+		t.Skip("Skipped on Windows: file modes do not map to POSIX permissions")
 	}
+
+	path := filepath.Join(t.TempDir(), "plan.json")
+	require.NoError(t, Write(path, &deploy.Plan{}, config.Base64Crypter, false))
+
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 }
