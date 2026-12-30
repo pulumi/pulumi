@@ -107,6 +107,8 @@ func (d *typeDetails) markMap(input, output bool) {
 // Title converts the input string to a title case
 // where only the initial letter is upper-cased.
 // It also removes $-prefix if any.
+// Each "/" is removed and the segment that follows it is title-cased, so the method token "Resource/call"
+// becomes "ResourceCall".
 // Characters that are not legal in a Go identifier are replaced with "_".
 // If the result doesn't start with a legal Go identifier character, it is
 // prefixed with "_" to produce a valid Go identifier.
@@ -117,6 +119,7 @@ func Title(s string) string {
 	if s[0] == '$' {
 		return Title(s[1:])
 	}
+	s = cgstrings.ModifyStringAroundDelimeter(s, "/", Title)
 	s = cgstrings.UppercaseFirst(s)
 	s = cgstrings.Unhyphenate(s)
 	s = strings.Map(func(c rune) rune {
@@ -247,12 +250,6 @@ func (pkg *pkgContext) tokenToType(tok string) string {
 
 	mod, name := pkg.tokenToPackage(tok), components[2]
 
-	// Handle method-related tokens like "Resource/callResult" → "ResourceCallResult".
-	// Method function tokens use the format "ResourceName/methodName" in the name component,
-	// and derived types append "Result" or "Args" to produce e.g. "Resource/callResult".
-	if idx := strings.Index(name, "/"); idx >= 0 {
-		name = name[:idx] + Title(name[idx+1:])
-	}
 	name = Title(name)
 	if modPkg, ok := pkg.packages[mod]; ok {
 		newName, renamed := modPkg.renamed[name]
@@ -1178,7 +1175,7 @@ func (pkg *pkgContext) docRefResolver(selfRef schema.DocRef) func(schema.DocRef)
 		case schema.DocRefKindResource, schema.DocRefKindFunction, schema.DocRefKindType, schema.DocRefKindProvider:
 			return base, true
 		case schema.DocRefKindUnknown, schema.DocRefKindResourceProperty, schema.DocRefKindResourceInputProperty, schema.DocRefKindFunctionInputProperty, schema.DocRefKindFunctionOutputProperty, schema.DocRefKindTypeProperty, schema.DocRefKindProviderProperty, schema.DocRefKindProviderInputProperty:
-			property = Title(ref.Property)
+			property = exportedName(ref.Property)
 		}
 
 		if property == "" {
@@ -1806,7 +1803,7 @@ func (pkg *pkgContext) assignProperty(
 		}
 		fmt.Fprintf(w, "\t%s.%s = %s\n", object, pkg.fieldName(nil, p), value)
 	} else if indirectAssign {
-		tmpName := cgstrings.Camel(p.Name) + "_"
+		tmpName := makeValidIdentifier(cgstrings.Camel(p.Name) + "_")
 		fmt.Fprintf(w, "%s := %s\n", tmpName, value)
 		fmt.Fprintf(w, "%s.%s = &%s\n", object, pkg.fieldName(nil, p), tmpName)
 	} else {
@@ -1816,7 +1813,7 @@ func (pkg *pkgContext) assignProperty(
 
 func (pkg *pkgContext) fieldName(r *schema.Resource, field *schema.Property) string {
 	contract.Assertf(field != nil, "Field must not be nil")
-	s := Title(field.Name)
+	s := exportedName(field.Name)
 	var name string
 	if r != nil {
 		name = disambiguatedResourceName(r, pkg)
@@ -1841,7 +1838,7 @@ const (
 
 // outputPropertyAccessorName returns the generated accessor name for a property on the given output receiver.
 func outputPropertyAccessorName(propertyName string, receiver outputPropertyAccessorReceiver) string {
-	name := Title(propertyName)
+	name := exportedName(propertyName)
 	if receiver == pointerOutputReceiver {
 		switch name {
 		case "IsSecret", "ElementType":
@@ -2855,7 +2852,7 @@ func (pkg *pkgContext) genResource(
 			fmt.Fprintf(w, "\t}\n")
 
 			// Get the name of the method to return the output
-			fmt.Fprintf(w, "\treturn %s.(%s).%s(), nil\n", resultVar, cgstrings.Camel(outputsType), Title(objectReturnType.Properties[0].Name))
+			fmt.Fprintf(w, "\treturn %s.(%s).%s(), nil\n", resultVar, cgstrings.Camel(outputsType), exportedName(objectReturnType.Properties[0].Name))
 		} else {
 			// Check the error before proceeding.
 			fmt.Fprintf(w, "\tif err != nil {\n")
@@ -2946,14 +2943,14 @@ func (pkg *pkgContext) genResource(
 				if _, err := pkg.printCommentWithDeprecationMessage(w, p.Comment, p.DeprecationMessage, schema.DocRefForFunction(f), false); err != nil {
 					return err
 				}
-				fmt.Fprintf(w, "func (o %s%sResultOutput) %s() %s {\n", outputStructName, methodName, Title(p.Name),
+				fmt.Fprintf(w, "func (o %s%sResultOutput) %s() %s {\n", outputStructName, methodName, exportedName(p.Name),
 					outputTypeName)
 				if !useGenericVariant {
 					fmt.Fprintf(w, "\treturn o.ApplyT(func (v %s%sResult) %s { return v.%s }).(%s)\n", outputStructName, methodName,
-						pkg.typeString(codegen.ResolvedType(p.Type)), Title(p.Name), outputTypeName)
+						pkg.typeString(codegen.ResolvedType(p.Type)), exportedName(p.Name), outputTypeName)
 				} else {
 					fmt.Fprintf(w, "\treturn pulumix.Apply(o, func(v %s%sResult) %s { return v.%s })\n", outputStructName, methodName,
-						pkg.typeString(codegen.ResolvedType(p.Type)), Title(p.Name))
+						pkg.typeString(codegen.ResolvedType(p.Type)), exportedName(p.Name))
 				}
 
 				fmt.Fprintf(w, "}\n")

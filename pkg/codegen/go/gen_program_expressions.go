@@ -811,7 +811,7 @@ func (g *generator) genMethodCall(w io.Writer, expr *model.FunctionCallExpressio
 			argsTypeName := fmt.Sprintf("%s.%s%sArgs", modOrAlias, resourceName, methodName)
 			g.Fgenf(w, "&%s{\n", argsTypeName)
 			for _, item := range args.Items {
-				key := item.Key.(*model.LiteralValueExpression).Value.AsString()
+				key := pcl.LiteralValueString(item.Key)
 				if destType, ok := propTypes[key]; ok {
 					g.Fgenf(w, "%s: ", structFieldName(key))
 					g.genInputValue(w, item.Value, destType)

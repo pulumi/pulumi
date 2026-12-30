@@ -115,7 +115,7 @@ func (d *DocLanguageHelper) GeneratePackagesMap(pkg schema.PackageReference, too
 
 // GetPropertyName returns the property name specific to Go.
 func (d DocLanguageHelper) GetPropertyName(p *schema.Property) (string, error) {
-	return strings.Title(p.Name), nil
+	return exportedName(p.Name), nil
 }
 
 // GetEnumName returns the enum name specific to Go.
