@@ -562,6 +562,25 @@ func TestResourcePlan(t *testing.T) {
 
 func TestCheckDiff(t *testing.T) {
 	t.Parallel()
+	t.Run("internal keys", func(t *testing.T) {
+		t.Parallel()
+		t.Run("double underscore is ignored", func(t *testing.T) {
+			t.Parallel()
+			err := checkDiff(
+				property.Map{},
+				property.NewMap(map[string]property.Value{"__defaults": property.New("test")}),
+				PlanDiff{}, false)
+			require.NoError(t, err)
+		})
+		t.Run("single underscore is checked", func(t *testing.T) {
+			t.Parallel()
+			err := checkDiff(
+				property.Map{},
+				property.NewMap(map[string]property.Value{"_private": property.New("test")}),
+				PlanDiff{}, false)
+			require.ErrorContains(t, err, "_private")
+		})
+	})
 	t.Run("planDiff.Deletes", func(t *testing.T) {
 		t.Parallel()
 		t.Run("ok", func(t *testing.T) {
