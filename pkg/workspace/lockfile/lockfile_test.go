@@ -15,6 +15,7 @@
 package lockfile
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"fmt"
 	"os"
@@ -170,6 +171,56 @@ version = "1.2.3"
 url = "https://example.com/plugins"
 `)...))
 	require.ErrorContains(t, err, want)
+}
+
+func TestLockfileDownloadURLCredentials(t *testing.T) {
+	t.Parallel()
+
+	const authenticatedURL = "https://alice:password@example.com/plugins?channel=stable&signature=original-secret"
+	const rotatedURL = "https://bob:new-password@example.com/plugins?signature=rotated-secret&channel=stable"
+	const lockedSourceURL = "https://example.com/plugins?channel=stable&signature=redacted"
+
+	root := t.TempDir()
+	path := filepath.Join(root, filename)
+	version := semver.MustParse("1.2.3")
+	digest := sha256.Sum256([]byte("provider archive"))
+	platform := runtime.GOOS + "-" + runtime.GOARCH
+	provider := workspace.PluginDescriptor{
+		Name: "example", Kind: apitype.ResourcePlugin, Version: &version,
+		PluginDownloadURL: authenticatedURL,
+		Checksums:         map[string][]byte{platform: digest[:]},
+	}
+	require.NoError(t, Write(root, []workspace.PluginDescriptor{provider}))
+	contents, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(contents), "url = "+fmt.Sprintf("%q", lockedSourceURL))
+	assert.NotContains(t, string(contents), "alice")
+	assert.NotContains(t, string(contents), "password")
+	assert.NotContains(t, string(contents), "original-secret")
+
+	file, err := Load(root)
+	require.NoError(t, err)
+	request := provider
+	request.PluginDownloadURL = rotatedURL
+	request.Checksums = nil
+	download, err := file.ForDownload(request)
+	require.NoError(t, err)
+	assert.Equal(t, rotatedURL, download.PluginDownloadURL)
+	assert.Equal(t, provider.Checksums, download.Checksums)
+
+	require.NoError(t, Write(root, []workspace.PluginDescriptor{request, provider}))
+	after, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, contents, after)
+
+	request.PluginDownloadURL = "https://example.com/plugins?channel=beta&signature=rotated-secret"
+	_, err = file.ForDownload(request)
+	require.ErrorContains(t, err, "download source for provider example@1.2.3 differs from pulumi.lock")
+	assert.NotContains(t, err.Error(), "rotated-secret")
+
+	_, err = decodeLock(bytes.Replace(contents, []byte(lockedSourceURL), []byte(authenticatedURL), 1))
+	require.ErrorContains(t, err, "plugin download source contains credentials")
+	assert.NotContains(t, err.Error(), "password")
 }
 
 func TestResolveLockedProvider(t *testing.T) {

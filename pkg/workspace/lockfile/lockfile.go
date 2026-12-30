@@ -160,8 +160,12 @@ func decodeLock(data []byte) (*Lock, error) {
 				return nil, fmt.Errorf("invalid source for provider %s@%s", entry.Name, version)
 			}
 			id.URL = entry.Source.URL
-			if err := validateArchiveSource(id.URL); err != nil {
+			sourceURL, err := archiveSourceURL(id.URL)
+			if err != nil {
 				return nil, fmt.Errorf("provider %s@%s: %w", entry.Name, version, err)
+			}
+			if sourceURL != id.URL {
+				return nil, fmt.Errorf("provider %s@%s: plugin download source contains credentials", entry.Name, version)
 			}
 		}
 		if _, ok := result.plugins[id]; ok {
@@ -224,12 +228,13 @@ func (l *Lock) resolve(spec workspace.PluginDescriptor) (workspace.PluginDescrip
 	}
 
 	util.SetKnownPluginDownloadURL(&spec)
-	if err := validateArchiveSource(spec.PluginDownloadURL); err != nil {
+	sourceURL, err := archiveSourceURL(spec.PluginDownloadURL)
+	if err != nil {
 		return workspace.PluginDescriptor{}, nil, fmt.Errorf(
 			"resolving provider %q with pulumi.lock: %w", spec.Name, err)
 	}
 
-	id := release{Kind: spec.Kind, Name: spec.Name, URL: spec.PluginDownloadURL}
+	id := release{Kind: spec.Kind, Name: spec.Name, URL: sourceURL}
 	var selected *lockedPlugin
 	if spec.Version != nil {
 		id.Version = spec.Version.String()
@@ -338,10 +343,11 @@ func lockFromPlugins(descriptors []workspace.PluginDescriptor) (lock, error) {
 		}
 
 		util.SetKnownPluginDownloadURL(&spec)
-		if err := validateArchiveSource(spec.PluginDownloadURL); err != nil {
+		sourceURL, err := archiveSourceURL(spec.PluginDownloadURL)
+		if err != nil {
 			return lock{}, fmt.Errorf("recording provider %s@%s: %w", spec.Name, spec.Version, err)
 		}
-		id := release{Kind: spec.Kind, Name: spec.Name, Version: spec.Version.String(), URL: spec.PluginDownloadURL}
+		id := release{Kind: spec.Kind, Name: spec.Name, Version: spec.Version.String(), URL: sourceURL}
 		if err := sources.add(id); err != nil {
 			return lock{}, err
 		}
@@ -386,22 +392,28 @@ func sourceURL(src *source) string {
 	return src.URL
 }
 
-func validateArchiveSource(rawURL string) error {
+// archiveSourceURL returns the URL used to identify an archive source in the lockfile.
+// The original URL stays on the plugin descriptor for authenticated downloads.
+func archiveSourceURL(rawURL string) (string, error) {
 	if rawURL == "" {
-		return nil
+		return "", nil
 	}
 	u, err := url.Parse(rawURL)
 	if err != nil || u.Host == "" {
-		return errors.New("invalid plugin download source")
+		return "", errors.New("invalid plugin download source")
 	}
-	if u.User != nil || len(httputil.URLSecrets(rawURL)) > 0 {
-		return errors.New("plugin download source contains credentials")
+	if u.User != nil {
+		u.User = nil
+		rawURL = u.String()
+	}
+	if _, err := url.ParseQuery(u.RawQuery); err != nil {
+		return "", errors.New("invalid query in plugin download source")
 	}
 	switch u.Scheme {
 	case "github", "gitlab", "http", "https":
-		return nil
+		return httputil.RedactURL(rawURL), nil
 	default:
-		return fmt.Errorf("pulumi.lock only supports plugin release archives. "+
+		return "", fmt.Errorf("pulumi.lock only supports plugin release archives. "+
 			"The provider's download URL uses the unsupported scheme %q.", u.Scheme)
 	}
 }
