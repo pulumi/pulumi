@@ -55,7 +55,7 @@ class ComponentProvider(Provider):
         components: list[type[ComponentResource]],
         name: str,
         namespace: Optional[str] = None,
-        version: str = "0.0.0",
+        version: str = "0.0.1",
     ) -> None:
         self._name = name
         self.analyzer = Analyzer(name)

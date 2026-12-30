@@ -1,0 +1,4 @@
+component: sdk/python
+kind: improvement
+body: Default the Python component provider version to 0.0.1 instead of 0.0.0
+time: 2026-12-14T12:00:00.000000000+00:00
