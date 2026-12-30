@@ -135,7 +135,9 @@ func (mod *modContext) details(t *schema.ObjectType) *typeDetails {
 	return details
 }
 
-func (mod *modContext) tokenToModName(tok string) string {
+// tokenToModName returns the qualifier for the module of tok. Object types live in namespaces, which can be dotted.
+// Other members are exported from a submodule, whose name is a single identifier. makeValidSegment makes that choice.
+func (mod *modContext) tokenToModName(tok string, makeValidSegment func(string) string) string {
 	components := strings.Split(tok, ":")
 	contract.Assertf(len(components) == 3, "malformed token %v", tok)
 
@@ -149,7 +151,7 @@ func (mod *modContext) tokenToModName(tok string) string {
 		// identifiers (e.g. containing hyphens) use their sanitized name.
 		segments := strings.Split(modName, "/")
 		for i, segment := range segments {
-			segments[i] = makeValidModuleSegment(segment)
+			segments[i] = makeValidSegment(segment)
 		}
 		modName = strings.Join(segments, ".") + "."
 	}
@@ -196,14 +198,14 @@ func (mod *modContext) objectType(pkg schema.PackageReference, details *typeDeta
 		}
 	}
 
-	modName, name := namingCtx.tokenToModName(tok), tokenToName(tok)
+	name := tokenToName(tok)
 
 	if enum {
 		prefix := "enums."
 		if external {
 			prefix = pkgName
 		}
-		return prefix + modName + cgstrings.UppercaseFirst(name)
+		return prefix + namingCtx.tokenToModName(tok, makeValidIdentifier) + name
 	}
 
 	if args && input && details != nil && details.usedInFunctionOutputVersionInputs {
@@ -212,7 +214,7 @@ func (mod *modContext) objectType(pkg schema.PackageReference, details *typeDeta
 		name += "Args"
 	}
 
-	return pkgName + root + modName + cgstrings.UppercaseFirst(name)
+	return pkgName + root + namingCtx.tokenToModName(tok, makeValidModuleSegment) + name
 }
 
 func (mod *modContext) resourceType(r *schema.ResourceType) string {
@@ -237,7 +239,7 @@ func (mod *modContext) resourceType(r *schema.ResourceType) string {
 	}
 
 	pkgName = externalModuleName(pkgName)
-	modName, name := namingCtx.tokenToModName(r.Token), tokenToName(r.Token)
+	modName, name := namingCtx.tokenToModName(r.Token, makeValidIdentifier), tokenToName(r.Token)
 
 	return pkgName + modName + cgstrings.UppercaseFirst(name)
 }
@@ -245,7 +247,12 @@ func (mod *modContext) resourceType(r *schema.ResourceType) string {
 func tokenToName(tok string) string {
 	components := strings.Split(tok, ":")
 	contract.Assertf(len(components) == 3, "malformed token %v", tok)
-	return cgstrings.UppercaseFirst(cgstrings.Unhyphenate(components[2]))
+	return memberName(components[2])
+}
+
+// memberName returns the TypeScript name for the member segment of a token.
+func memberName(member string) string {
+	return makeValidIdentifier(cgstrings.UppercaseFirst(cgstrings.Unhyphenate(member)))
 }
 
 func resourceName(r *schema.Resource) string {
@@ -1143,7 +1150,7 @@ func (mod *modContext) genResource(w io.Writer, r *schema.Resource) (resourceFil
 				if p.Name == "__self__" {
 					fmt.Fprintf(w, "            \"%s\": this,\n", p.Name)
 				} else {
-					fmt.Fprintf(w, "            \"%[1]s\": args.%[1]s,\n", p.Name)
+					fmt.Fprintf(w, "            \"%s\": args%s,\n", p.Name, propertyAccessor(p.Name))
 				}
 			}
 		}
@@ -1168,7 +1175,7 @@ func (mod *modContext) genResource(w io.Writer, r *schema.Resource) (resourceFil
 		fmt.Fprintf(w, ");\n")
 
 		if liftReturn {
-			fmt.Fprintf(w, "        return result.%s;\n", cgstrings.Camel(objectReturnType.Properties[0].Name))
+			fmt.Fprintf(w, "        return result%s;\n", propertyAccessor(objectReturnType.Properties[0].Name))
 		}
 		fmt.Fprintf(w, "    }\n")
 		return nil
@@ -1362,7 +1369,7 @@ func (mod *modContext) genFunctionDefinition(w io.Writer, fun *schema.Function, 
 					isInput = true
 					propertyType = &schema.InputType{ElementType: prop.Type}
 				}
-				fmt.Fprintf(w, "%s", prop.Name)
+				fmt.Fprintf(w, "%s", makeValidIdentifier(prop.Name))
 				if prop.IsRequired() {
 					fmt.Fprintf(w, ": ")
 				} else {
@@ -1403,7 +1410,7 @@ func (mod *modContext) genFunctionDefinition(w io.Writer, fun *schema.Function, 
 				// Pass the argument to the invocation.
 				body := "args" + propertyAccessor(p.Name)
 				if fun.MultiArgumentInputs {
-					body = p.Name
+					body = makeValidIdentifier(p.Name)
 				}
 
 				if name := mod.provideDefaultsFuncName(p.Type, true /*input*/); name != "" {
@@ -1865,8 +1872,9 @@ func (mod *modContext) genConfig(w io.Writer, variables []*schema.Property) erro
 			optType = codegen.RequiredType(p)
 		}
 
-		fmt.Fprintf(w, "export declare const %s: %s;\n", p.Name, mod.typeString(optType, false, nil))
-		fmt.Fprintf(w, "Object.defineProperty(exports, %q, {\n", p.Name)
+		name := makeValidIdentifier(p.Name)
+		fmt.Fprintf(w, "export declare const %s: %s;\n", name, mod.typeString(optType, false, nil))
+		fmt.Fprintf(w, "Object.defineProperty(exports, %q, {\n", name)
 		fmt.Fprintf(w, "    get() {\n")
 		fmt.Fprintf(w, "        return %s;\n", configFetch)
 		fmt.Fprintf(w, "    },\n")
