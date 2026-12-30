@@ -117,10 +117,10 @@ func (cr *changeRequestCommand) confirm(
 			return false, fmt.Errorf("getting open request: %w", err)
 		}
 		fmt.Fprintf(w, "Change request %v will allow %v to open environment %v.\n\n",
-			c.ID, c.CreatedBy.GithubLogin, ref.String())
+			c.ID, ui.SanitizeTerminalText(c.CreatedBy.GithubLogin), ref.String())
 		printOpenRequest(w, o)
 		if c.Description != "" {
-			fmt.Fprintf(w, "Description:\n  %v\n", strings.ReplaceAll(c.Description, "\n", "\n  "))
+			fmt.Fprintf(w, "Description:\n  %v\n", indentText(c.Description, "  "))
 		}
 	case "update":
 		fmt.Fprintf(w, "Change request %v will update environment %v.\n\n", c.ID, ref.String())
@@ -162,6 +162,25 @@ func printOpenRequest(w io.Writer, o *client.EnvironmentOpenRequest) {
 	fmt.Fprintf(w, "Grant expiration: %v\n", time.Duration(o.GrantExpirationSeconds)*time.Second)
 }
 
+// indentText returns s without terminal control sequences, with every line after the first indented.
+func indentText(s, indent string) string {
+	return strings.ReplaceAll(ui.SanitizeTerminalText(s), "\n", "\n"+indent)
+}
+
+// sanitizeDefinition returns environment definition text that is safe to print to a terminal. Escape characters
+// and every character that YAML reads as a line break, other than a newline, are shown as escapes like `\r`.
+func sanitizeDefinition(s string) string {
+	s = strings.NewReplacer(
+		"\r\n", "\n",
+		"\r", `\r`,
+		"\u0085", `\u0085`,
+		"\u2028", `\u2028`,
+		"\u2029", `\u2029`,
+		"\x1b", `\x1b`,
+	).Replace(s)
+	return ui.SanitizeTerminalText(s)
+}
+
 // printDraftDiff prints the difference between the given version of an environment and a change request's draft.
 func (cr *changeRequestCommand) printDraftDiff(
 	ctx context.Context, w io.Writer, ref environmentRef, changeRequestID, version string,
@@ -180,7 +199,7 @@ func (cr *changeRequestCommand) printDraftDiff(
 		oldName += "@" + version
 	}
 	if d := diff(oldName, string(old), "draft "+changeRequestID, string(draft)); d != "" {
-		fmt.Fprint(w, d)
+		fmt.Fprint(w, sanitizeDefinition(d))
 	} else {
 		fmt.Fprintln(w, "The draft does not change the environment definition.")
 	}
@@ -295,7 +314,7 @@ func newEnvChangeRequestLsCmd(cr *changeRequestCommand) *cobra.Command {
 				if status != "open" {
 					row = append(row, c.Status)
 				}
-				t.AppendRow(append(row, c.CreatedBy.GithubLogin))
+				t.AppendRow(append(row, ui.SanitizeTerminalText(c.CreatedBy.GithubLogin)))
 			}
 			t.Render()
 			return nil
@@ -413,7 +432,8 @@ func printChangeRequest(
 	fmt.Fprintf(w, "Environment: %v\n", ref.String())
 	fmt.Fprintf(w, "Action: %v\n", c.Action)
 	fmt.Fprintf(w, "Status: %v\n", c.Status)
-	fmt.Fprintf(w, "Author: %v <%v>\n", c.CreatedBy.Name, c.CreatedBy.GithubLogin)
+	fmt.Fprintf(w, "Author: %v <%v>\n",
+		ui.SanitizeTerminalText(c.CreatedBy.Name), ui.SanitizeTerminalText(c.CreatedBy.GithubLogin))
 	fmt.Fprintf(w, "Created: %v\n", humanize.Time(c.CreatedAt))
 	fmt.Fprintf(w, "Revision: %v\n", c.LatestRevisionNumber)
 	if draftStatus != nil {
@@ -424,7 +444,7 @@ func printChangeRequest(
 		printOpenRequest(w, openRequest)
 	}
 	if c.Description != "" {
-		fmt.Fprintf(w, "Description:\n  %v\n", strings.ReplaceAll(c.Description, "\n", "\n  "))
+		fmt.Fprintf(w, "Description:\n  %v\n", indentText(c.Description, "  "))
 	}
 
 	gates := c.GateEvaluation
@@ -434,11 +454,11 @@ func printChangeRequest(
 		if !g.Satisfied {
 			state = "not satisfied"
 		}
-		fmt.Fprintf(w, "  %v (%v)", g.Name, state)
+		fmt.Fprintf(w, "  %v (%v)", ui.SanitizeTerminalText(g.Name), state)
 		if g.RuleDetails.RuleType == "approval_required" {
 			approvers := make([]string, len(g.RuleDetails.Approvers))
 			for i, a := range g.RuleDetails.Approvers {
-				approvers[i] = a.GithubLogin
+				approvers[i] = ui.SanitizeTerminalText(a.GithubLogin)
 			}
 			fmt.Fprintf(w, ": %v of %v approvals", len(approvers), g.RuleDetails.RequiredApprovals)
 			if len(approvers) != 0 {
@@ -836,10 +856,11 @@ func printChangeRequestEvent(w io.Writer, e client.ChangeRequestEvent) {
 	default:
 		what = e.EventType
 	}
-	fmt.Fprintf(w, "%v  %v %v\n", humanize.Time(e.CreatedAt), e.CreatedBy.GithubLogin, what)
+	fmt.Fprintf(w, "%v  %v %v\n", humanize.Time(e.CreatedAt),
+		ui.SanitizeTerminalText(e.CreatedBy.GithubLogin), ui.SanitizeTerminalText(what))
 	for _, text := range []string{e.Comment, body} {
 		if text != "" {
-			fmt.Fprintf(w, "    %v\n", strings.ReplaceAll(text, "\n", "\n    "))
+			fmt.Fprintf(w, "    %v\n", indentText(text, "    "))
 		}
 	}
 }
@@ -959,7 +980,7 @@ func printRebaseConflicts(
 			return
 		}
 
-		lines := strings.Split(strings.TrimSuffix(src, "\n"), "\n")
+		lines := strings.Split(strings.TrimSuffix(sanitizeDefinition(src), "\n"), "\n")
 		for i := max(start, 1); i < end && i <= len(lines); i++ {
 			fmt.Fprintf(w, "    %v\n", lines[i-1])
 		}
