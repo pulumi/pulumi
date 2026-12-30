@@ -21307,6 +21307,10 @@ export class API {
             __flags.push("--count", "" + options.count);
         }
 
+        if (options.diff) {
+            __flags.push("--diff");
+        }
+
         for (const __item of options.eventType ?? []) {
             if (__item != null) {
                 __flags.push("--event-type", "" + __item);
@@ -34851,6 +34855,8 @@ export interface PulumiStackHistoryEventsOptions extends BaseOptions {
     all?: boolean;
     /** Return at least this many events, fetching additional pages as needed */
     count?: number;
+    /** Include per-property diffs in the summary; requires --summary */
+    diff?: boolean;
     /** Filter by Pulumi Cloud engine event type code; numeric, repeatable */
     eventType?: string[];
     /** Include events not yet marked as activated */

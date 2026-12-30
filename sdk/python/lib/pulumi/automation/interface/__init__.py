@@ -23647,6 +23647,7 @@ class API:
         page_size: Optional[int] = None,
         all: bool = False,
         count: Optional[int] = None,
+        diff: bool = False,
         event_type: Optional[list[str]] = None,
         include_non_activated: bool = False,
         summary: bool = False,
@@ -23680,6 +23681,7 @@ class API:
         :param page_size: Used with 'page' to control number of results returned
         :param all: Return every event for the update
         :param count: Return at least this many events, fetching additional pages as needed
+        :param diff: Include per-property diffs in the summary; requires --summary
         :param event_type: Filter by Pulumi Cloud engine event type code; numeric, repeatable
         :param include_non_activated: Include events not yet marked as activated
         :param summary: Reduce the update's events to a single summary document with error diagnostics; implies --all
@@ -23738,6 +23740,8 @@ class API:
             __flags.append("--all")
         if count is not None:
             __flags.extend(["--count", str(count)])
+        if diff:
+            __flags.append("--diff")
         for __item in event_type or []:
             __flags.extend(["--event-type", str(__item)])
         if include_non_activated:
