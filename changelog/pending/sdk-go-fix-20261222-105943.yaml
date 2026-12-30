@@ -1,0 +1,4 @@
+component: sdk/go
+kind: fix
+body: Fix output invokes of functions with default values dropping arguments that depend on a resource or a secret
+time: 2026-12-22T10:59:43.861578+01:00

@@ -1819,6 +1819,41 @@ func TestInvokeOutputArgsSecret(t *testing.T) {
 	require.NoError(t, err)
 }
 
+// The generated output form of a function with default values passes its arguments as a single output.
+func TestInvokeOutputArgsAsOutput(t *testing.T) {
+	t.Parallel()
+
+	monitor := &testMonitor{
+		CallF: func(args MockCallArgs) (resource.PropertyMap, error) {
+			return args.Args, nil
+		},
+		NewResourceF: func(args MockResourceArgs) (string, resource.PropertyMap, error) {
+			return args.Name + "_id", nil, nil
+		},
+	}
+
+	err := RunErr(func(ctx *Context) error {
+		dep := newTestRes(t, ctx, "dep")
+		withDefaults := func(string) *DoEchoArgs { return &DoEchoArgs{Echo: new("hello")} }
+
+		for name, args := range map[string]Output{
+			"dependency": dep.URN().ApplyT(func(urn URN) *DoEchoArgs { return withDefaults(string(urn)) }),
+			"secret":     ToSecret(String("shh")).(StringOutput).ApplyT(withDefaults),
+		} {
+			o := ctx.InvokeOutput("pkg:index:doEcho", args, DoEchoResultOutput{}, InvokeOutputOptions{})
+
+			v, known, secret, _, err := internal.AwaitOutput(ctx.Context(), o)
+			require.NoError(t, err, name)
+			require.True(t, known, name)
+			require.Equal(t, name == "secret", secret, name)
+			require.Equal(t, DoEchoResult{Echo: new("hello")}, v, name)
+		}
+
+		return nil
+	}, WithMocks("project", "stack", monitor))
+	require.NoError(t, err)
+}
+
 // PackageRefF resolves the package reference on the invoke's goroutine; its error rejects the
 // result output.
 func TestInvokeOutputPackageRefF(t *testing.T) {

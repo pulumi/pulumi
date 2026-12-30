@@ -7,3 +7,13 @@ output "explicitResult" {
         value = "explicit"
     }).result
 }
+
+resource "res" "simple-invoke:index:StringResource" {
+    text = "dependent"
+}
+
+output "dependentResult" {
+    value = invoke("simple-invoke:index:invokeWithDefault", {
+        value = res.text
+    }).result
+}

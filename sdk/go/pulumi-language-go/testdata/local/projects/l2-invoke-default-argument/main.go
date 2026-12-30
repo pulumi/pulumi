@@ -11,6 +11,15 @@ func main() {
 		ctx.Export("explicitResult", simpleinvoke.InvokeWithDefaultOutput(ctx, simpleinvoke.InvokeWithDefaultOutputArgs{
 			Value: pulumi.String("explicit"),
 		}, nil).Result())
+		res, err := simpleinvoke.NewStringResource(ctx, "res", &simpleinvoke.StringResourceArgs{
+			Text: pulumi.String("dependent"),
+		})
+		if err != nil {
+			return err
+		}
+		ctx.Export("dependentResult", simpleinvoke.InvokeWithDefaultOutput(ctx, simpleinvoke.InvokeWithDefaultOutputArgs{
+			Value: res.Text,
+		}, nil).Result())
 		return nil
 	})
 }

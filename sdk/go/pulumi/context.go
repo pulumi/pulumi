@@ -902,6 +902,10 @@ func (ctx *Context) invokePackageRaw(
 		}
 	}
 
+	// If args is itself an Output with dependencies or a secret, it marshals to an output value.
+	if resolvedArgs.IsOutput() {
+		resolvedArgs = resolvedArgs.OutputValue().Element
+	}
 	resolvedArgsMap := resource.PropertyMap{}
 	if resolvedArgs.IsObject() {
 		resolvedArgsMap = resolvedArgs.ObjectValue()

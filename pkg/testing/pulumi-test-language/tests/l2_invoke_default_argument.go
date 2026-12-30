@@ -31,12 +31,14 @@ func init() {
 			{
 				Assert: func(l *L, res AssertArgs) {
 					RequireStackResource(l, res.Err, res.Changes)
-					require.Len(l, res.Snap.Resources, 2, "expected 2 resources")
+					require.Len(l, res.Snap.Resources, 3, "expected 3 resources")
 
 					stack := RequireSingleResource(l, res.Snap.Resources, "pulumi:pulumi:Stack")
 					stackOutputs := resource.FromResourcePropertyMap(stack.Outputs)
 					AssertPropertyMapMember(l, stackOutputs, "result", property.New("default"))
 					AssertPropertyMapMember(l, stackOutputs, "explicitResult", property.New("explicit"))
+					// StringResource always returns "Goodbye".
+					AssertPropertyMapMember(l, stackOutputs, "dependentResult", property.New("Goodbye"))
 				},
 			},
 		},
