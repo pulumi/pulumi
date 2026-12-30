@@ -838,10 +838,33 @@ func TestPluginGetReleaseChecksums(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, map[string][]byte{"darwin-arm64": darwin[:], "linux-amd64": linux[:]}, checksums)
+}
 
-	spec.PluginDownloadURL = "github://api.github.example/publisher/repository"
-	checksums, err = spec.getReleaseChecksums(t.Context(), func(req *http.Request) (io.ReadCloser, int64, error) {
+func TestPluginGetReleaseChecksumsFromExplicitGitHubSource(t *testing.T) {
+	t.Parallel()
+
+	version := semver.MustParse("1.2.3")
+	digest := sha256.Sum256([]byte("provider archive"))
+	spec := PluginDescriptor{
+		Name: "example", Kind: apitype.ResourcePlugin, Version: &version,
+		PluginDownloadURL: "github://api.github.example/publisher/repository",
+	}
+	checksums, err := spec.getReleaseChecksums(t.Context(), func(req *http.Request) (io.ReadCloser, int64, error) {
 		assert.Equal(t, "https://api.github.example/repos/publisher/repository/releases/tags/v1.2.3", req.URL.String())
+		return newMockReadCloserString(fmt.Sprintf(`{"assets":[
+			{"name":"pulumi-resource-example-v1.2.3-linux-amd64.tar.gz","digest":"sha256:%x"}
+		]}`, digest))
+	})
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]byte{"linux-amd64": digest[:]}, checksums)
+}
+
+func TestPluginGetReleaseChecksumsMissingRelease(t *testing.T) {
+	t.Parallel()
+
+	version := semver.MustParse("1.2.3")
+	spec := PluginDescriptor{Name: "example", Kind: apitype.ResourcePlugin, Version: &version}
+	checksums, err := spec.getReleaseChecksums(t.Context(), func(*http.Request) (io.ReadCloser, int64, error) {
 		return nil, -1, &downloadError{code: http.StatusNotFound}
 	})
 	require.NoError(t, err)
