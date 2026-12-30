@@ -910,7 +910,10 @@ function checkVersion(want?: semver.SemVer, have?: semver.SemVer): boolean {
     if (want === undefined || have === undefined) {
         return true;
     }
-    return have.major === want.major && have.minor >= want.minor && have.patch >= want.patch;
+    if (have.major !== want.major) {
+        return false;
+    }
+    return have.minor > want.minor || (have.minor === want.minor && have.patch >= want.patch);
 }
 
 /**
