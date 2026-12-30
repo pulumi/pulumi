@@ -73,6 +73,44 @@ func TestProcessCmdErrorsPrintsAgentAuthRequiredInstruction(t *testing.T) {
 	assert.Contains(t, output.String(), expectedInstruction)
 }
 
+func TestProcessCmdErrorsKeepsAccessTokenRejectedInAgentMode(t *testing.T) {
+	oldAgentCreds, err := workspace.GetAgentStoredCredentials()
+	require.NoError(t, err)
+	oldAgentClaim, err := workspace.GetAgentClaim()
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		require.NoError(t, workspace.DeleteAgentCredentials())
+		require.NoError(t, workspace.StoreAgentCredentials(oldAgentCreds))
+		if oldAgentClaim.ClaimURL != "" {
+			require.NoError(t, workspace.StoreAgentClaim(oldAgentClaim))
+		}
+	})
+
+	t.Setenv("CODEX_SANDBOX", "1")
+	cloudURL := "https://api.access-token-rejected.example.com"
+	expiresAt := time.Now().Add(time.Hour)
+	err = workspace.StoreAgentAccount(cloudURL, workspace.Account{
+		AccessToken: "agent-token",
+		TokenInformation: &workspace.TokenInformation{
+			ExpiresAt: &expiresAt,
+		},
+	}, true)
+	require.NoError(t, err)
+	err = workspace.StoreAgentClaim(workspace.AgentClaim{
+		ClaimURL:   "https://app.pulumi.com/claim/access-token-rejected",
+		CloudURL:   cloudURL,
+		ValidUntil: time.Now().Add(24 * time.Hour),
+	})
+	require.NoError(t, err)
+
+	inputErr := httpstate.AccessTokenRejectedError{CloudURL: cloudURL, StoredLogin: true}
+	var output bytes.Buffer
+	err = processCmdErrors(t.Context(), inputErr, &output)
+
+	assert.Equal(t, inputErr, err)
+	assert.Empty(t, output.String())
+}
+
 func TestProcessCmdErrorsKeepsGenericLoginRequiredOutsideAgentMode(t *testing.T) {
 	t.Setenv("CODEX_SANDBOX", "")
 	t.Setenv("AI_AGENT", "")
