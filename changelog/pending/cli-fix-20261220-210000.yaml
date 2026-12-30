@@ -1,0 +1,4 @@
+component: cli
+kind: fix
+body: Fix `pulumi login` failing on Windows when the CLI is started through a directory junction
+time: 2026-12-20T21:00:00.000000+00:00
