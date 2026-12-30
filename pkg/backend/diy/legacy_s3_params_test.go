@@ -138,3 +138,28 @@ func TestTranslateLegacyS3ParamsChecksumEnvVar(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, give, got)
 }
+
+func TestInferS3Region(t *testing.T) {
+	t.Parallel()
+
+	const bucket = "s3://my-bucket-123456789012-eu-central-1-an"
+	tests := []struct {
+		give string
+		want string
+	}{
+		{bucket, bucket + "?region=eu-central-1"},
+		{bucket + "/path?profile=dev", bucket + "/path?profile=dev&region=eu-central-1"},
+		{bucket + "?region=us-east-1", bucket + "?region=us-east-1"},
+		{"s3://my-bucket", "s3://my-bucket"},
+		{"s3://my-bucket-an", "s3://my-bucket-an"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.give, func(t *testing.T) {
+			t.Parallel()
+
+			got, err := inferS3Region(tt.give)
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}

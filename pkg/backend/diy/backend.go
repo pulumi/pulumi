@@ -25,6 +25,7 @@ import (
 	"os/user"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -626,7 +627,11 @@ func withoutInjectedNoTmpDir(originalURL, normalized string) string {
 func massageBlobPath(path string) (string, error) {
 	if !strings.HasPrefix(path, FilePathPrefix) {
 		if strings.HasPrefix(path, "s3://") {
-			return translateLegacyS3Params(path)
+			path, err := translateLegacyS3Params(path)
+			if err != nil {
+				return "", err
+			}
+			return inferS3Region(path)
 		}
 		// Not a file:// path.  Keep this untouched and pass directly to gocloud.
 		return path, nil
@@ -748,6 +753,30 @@ func translateLegacyS3Params(urlstr string) (string, error) {
 	if !changed {
 		return urlstr, nil
 	}
+	u.RawQuery = query.Encode()
+	return u.String(), nil
+}
+
+// accountRegionalBucketRE matches S3 buckets in the account regional namespace, whose names have the
+// form <prefix>-<account-id>-<region>-an.
+var accountRegionalBucketRE = regexp.MustCompile(`-\d{12}-([a-z]+(?:-[a-z]+)+-\d+)-an$`)
+
+// inferS3Region sets the region query parameter of an s3:// URL from the bucket name if the bucket is in
+// the account regional namespace and no region was given explicitly.
+func inferS3Region(urlstr string) (string, error) {
+	u, err := url.Parse(urlstr)
+	if err != nil {
+		return "", fmt.Errorf("parsing the provided URL: %w", err)
+	}
+	query := u.Query()
+	if query.Get("region") != "" {
+		return urlstr, nil
+	}
+	m := accountRegionalBucketRE.FindStringSubmatch(u.Host)
+	if m == nil {
+		return urlstr, nil
+	}
+	query.Set("region", m[1])
 	u.RawQuery = query.Encode()
 	return u.String(), nil
 }
