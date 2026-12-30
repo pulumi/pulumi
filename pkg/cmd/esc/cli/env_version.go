@@ -24,6 +24,7 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/cmd/esc/cli/client"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/esc/cli/style"
+	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/ui"
 	"github.com/spf13/cobra"
 )
 
@@ -108,9 +109,9 @@ func printRevision(stdout io.Writer, st *style.Stylist, r client.EnvironmentRevi
 		case 0:
 			// OK
 		case 1:
-			st.Fprintf(stdout, rules.LinkText, " (tag: %v)", r.Tags[0])
+			st.Fprintf(stdout, rules.LinkText, " (tag: %v)", ui.SanitizeTerminalText(r.Tags[0]))
 		default:
-			st.Fprintf(stdout, rules.LinkText, " (tags: %v)", strings.Join(r.Tags, ", "))
+			st.Fprintf(stdout, rules.LinkText, " (tags: %v)", ui.SanitizeTerminalText(strings.Join(r.Tags, ", ")))
 		}
 	}
 	fmt.Fprintln(stdout, "")
@@ -118,7 +119,8 @@ func printRevision(stdout io.Writer, st *style.Stylist, r client.EnvironmentRevi
 	if r.CreatorLogin == "" {
 		fmt.Fprintf(stdout, "Author: <unknown>\n")
 	} else {
-		fmt.Fprintf(stdout, "Author: %v <%v>\n", r.CreatorName, r.CreatorLogin)
+		fmt.Fprintf(stdout, "Author: %v <%v>\n",
+			ui.SanitizeTerminalText(r.CreatorName), ui.SanitizeTerminalText(r.CreatorLogin))
 	}
 
 	fmt.Fprintf(stdout, "Date:   %v\n", utc.time(r.Created))
@@ -127,7 +129,8 @@ func printRevision(stdout io.Writer, st *style.Stylist, r client.EnvironmentRevi
 		if r.Retracted.ByLogin == "" {
 			fmt.Fprintf(stdout, "\n    Retracted by <unknown>")
 		} else {
-			fmt.Fprintf(stdout, "\n    Retracted by %v <%v>", r.Retracted.ByName, r.Retracted.ByLogin)
+			fmt.Fprintf(stdout, "\n    Retracted by %v <%v>",
+				ui.SanitizeTerminalText(r.Retracted.ByName), ui.SanitizeTerminalText(r.Retracted.ByLogin))
 		}
 
 		fmt.Fprintf(stdout, " at %v and replaced with revision %v.\n", utc.time(r.Retracted.At), r.Retracted.Replacement)
@@ -135,7 +138,7 @@ func printRevision(stdout io.Writer, st *style.Stylist, r client.EnvironmentRevi
 		if r.Retracted.Reason != "" {
 			fmt.Fprintln(stdout, "")
 
-			reason := strings.SplitSeq(r.Retracted.Reason, "\n")
+			reason := strings.SplitSeq(ui.SanitizeTerminalText(r.Retracted.Reason), "\n")
 			for line := range reason {
 				fmt.Fprintf(stdout, "    %v\n", line)
 			}
@@ -146,14 +149,14 @@ func printRevision(stdout io.Writer, st *style.Stylist, r client.EnvironmentRevi
 func printRevisionTag(stdout io.Writer, st *style.Stylist, tag client.EnvironmentRevisionTag, utc utcFlag) {
 	rules := style.Default()
 
-	st.Fprintf(stdout, rules.LinkText, "%v\n", tag.Name)
+	st.Fprintf(stdout, rules.LinkText, "%v\n", ui.SanitizeTerminalText(tag.Name))
 	fmt.Fprintf(stdout, "Revision %v\n", tag.Revision)
 
 	fmt.Fprintf(stdout, "Last updated at %v by ", utc.time(tag.Modified))
 	if tag.EditorLogin == "" {
 		fmt.Fprintf(stdout, "<unknown>")
 	} else {
-		fmt.Fprintf(stdout, "%v <%v>", tag.EditorName, tag.EditorLogin)
+		fmt.Fprintf(stdout, "%v <%v>", ui.SanitizeTerminalText(tag.EditorName), ui.SanitizeTerminalText(tag.EditorLogin))
 	}
 	fmt.Fprintln(stdout)
 }

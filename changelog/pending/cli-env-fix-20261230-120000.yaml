@@ -1,0 +1,4 @@
+component: cli/env
+kind: fix
+body: Remove terminal escape sequences and control characters from the text output of `pulumi env version` and `pulumi env version history`
+time: 2026-12-30T12:00:00.000000000Z
