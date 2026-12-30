@@ -1360,7 +1360,6 @@ func (sg *stepGenerator) continueStepsFromImport(
 	invalid := event.Invalid()
 	recreating := event.Recreating()
 	randomSeed := event.RandomSeed()
-	imported := event.IsImported()
 
 	// If the import failed just exit out, the step executor will already have signaled the error to the
 	// deployment.
@@ -1416,30 +1415,21 @@ func (sg *stepGenerator) continueStepsFromImport(
 
 	// Ensure the provider is okay with this resource and fetch the inputs to pass to subsequent methods.
 	if prov != nil {
-		var resp plugin.CheckResponse
-
-		checkInputs := prov.Check
-		if !isTargeted {
-			// If not targeted, stub out the provider check and use the old inputs directly.
-			checkInputs = func(context.Context, plugin.CheckRequest) (plugin.CheckResponse, error) {
-				return plugin.CheckResponse{Properties: resource.FromResourcePropertyMap(oldInputs)}, nil
-			}
-		}
-
 		// If we are re-creating this resource because it was deleted earlier, the old inputs are now
 		// invalid (they got deleted) so don't consider them. Similarly, if the old resource was External,
 		// don't consider those inputs since Pulumi does not own them. Finally, if the resource has been
 		// targeted for replacement, ignore its old state.
+		var req plugin.CheckRequest
 		if recreating || wasExternal || sg.isTargetedReplace(urn, old) || old == nil {
-			resp, err = checkInputs(context.TODO(), plugin.CheckRequest{
+			req = plugin.CheckRequest{
 				URN:           urn,
 				NewInputs:     goal.Properties,
 				AllowUnknowns: allowUnknowns,
 				RandomSeed:    randomSeed,
 				Autonaming:    autonaming,
-			})
+			}
 		} else {
-			resp, err = checkInputs(context.TODO(), plugin.CheckRequest{
+			req = plugin.CheckRequest{
 				URN:           urn,
 				OldInputs:     resource.FromResourcePropertyMap(oldInputs),
 				NewInputs:     resource.FromResourcePropertyMap(inputs),
@@ -1447,16 +1437,93 @@ func (sg *stepGenerator) continueStepsFromImport(
 				AllowUnknowns: allowUnknowns,
 				RandomSeed:    randomSeed,
 				Autonaming:    autonaming,
-			})
+			}
 		}
-		inputs = resource.ToResourcePropertyMap(resp.Properties)
 
-		if err != nil {
+		var resp plugin.CheckResponse
+		if !isTargeted {
+			// If not targeted, stub out the provider check and use the old inputs directly.
+			resp = plugin.CheckResponse{Properties: resource.FromResourcePropertyMap(oldInputs)}
+		} else if sg.deployment.opts.ParallelDiff && !sdkproviders.IsProviderType(urn.Type()) {
+			pcs := &promise.CompletionSource[plugin.CheckResponse]{}
+			go PanicRecovery(sg.deployment.panicErrs, func() {
+				resp, err := pcs.Promise().Result(context.Background())
+				sg.events <- &continueResourceCheckEvent{
+					evt:        event,
+					err:        err,
+					resp:       resp,
+					autonaming: autonaming,
+				}
+			})
+			return []Step{NewCheckStep(sg.deployment, pcs, prov, req, new)}, true, nil
+		} else if resp, err = prov.Check(context.TODO(), req); err != nil {
 			return nil, false, err
-		} else if issueCheckErrors(sg.deployment, new, urn, resp.Failures) {
-			invalid = true
 		}
-		new.Inputs = inputs
+		inputs, invalid = sg.applyCheckResponse(new, resp, invalid)
+	}
+
+	return sg.continueStepsFromCheck(ctx, event, autonaming, isTargeted, recreating, invalid, inputs)
+}
+
+// ContinueStepsFromCheck is called by the deployment executor in response to a ContinueResourceCheckEvent. It
+// continues the work that continueStepsFromImport would have done with a synchronous Check.
+func (sg *stepGenerator) ContinueStepsFromCheck(
+	ctx context.Context, event ContinueResourceCheckEvent,
+) ([]Step, bool, error) {
+	if err := event.Error(); err != nil {
+		return nil, false, err
+	}
+
+	importEvent := event.Event()
+	urn := importEvent.URN()
+	new := importEvent.New()
+	inputs, invalid := sg.applyCheckResponse(new, event.Response(), importEvent.Invalid())
+
+	// A dependency's delete-before-replace may have deleted this resource while its Check was in flight.
+	recreating := importEvent.Recreating() || sg.deletes[urn]
+
+	steps, async, err := sg.continueStepsFromCheck(
+		ctx, importEvent, event.Autonaming(), true /*isTargeted*/, recreating, invalid, inputs)
+	if err != nil {
+		return nil, false, err
+	}
+	if async {
+		return steps, true, nil
+	}
+
+	steps, err = sg.validateSteps(steps)
+	return steps, false, err
+}
+
+func (sg *stepGenerator) applyCheckResponse(
+	new *pkgresource.State, resp plugin.CheckResponse, invalid bool,
+) (resource.PropertyMap, bool) {
+	inputs := resource.ToResourcePropertyMap(resp.Properties)
+	if issueCheckErrors(sg.deployment, new, new.URN, resp.Failures) {
+		invalid = true
+	}
+	new.Inputs = inputs
+	return inputs, invalid
+}
+
+func (sg *stepGenerator) continueStepsFromCheck(
+	ctx context.Context, event ContinueResourceImportEvent, autonaming *plugin.AutonamingOptions,
+	isTargeted, recreating, invalid bool, inputs resource.PropertyMap,
+) ([]Step, bool, error) {
+	goal := event.Goal()
+	urn := event.URN()
+	old := event.Old()
+	new := event.New()
+	prov := event.Provider()
+	randomSeed := event.RandomSeed()
+	imported := event.IsImported()
+	wasExternal := old != nil && old.External
+
+	var oldInputs resource.PropertyMap
+	var oldOutputs resource.PropertyMap
+	if old != nil {
+		oldInputs = old.Inputs
+		oldOutputs = old.Outputs
 	}
 
 	if isTargeted {
@@ -1608,16 +1675,7 @@ func (sg *stepGenerator) continueStepsFromImport(
 	//  already existed.
 	contract.Assertf(!recreating || old != nil, "cannot recreate a resource that doesn't exist")
 	if recreating {
-		logging.V(7).Infof("Planner decided to re-create replaced resource '%v' deleted due to dependent DBR", urn)
-
-		// Unmark this resource as deleted, we now know it's being replaced instead.
-		delete(sg.deletes, urn)
-		sg.replaces[urn] = true
-		keys := sg.dependentReplaceKeys[urn]
-		return []Step{
-			NewReplaceStep(sg.deployment, old, new, nil, nil, nil, false),
-			NewCreateReplacementStep(sg.deployment, event, old, new, keys, nil, nil, false),
-		}, false, nil
+		return sg.recreate(event, urn, old, new), false, nil
 	}
 
 	// Case 2: wasExternal
@@ -1968,16 +2026,7 @@ func (sg *stepGenerator) ContinueStepsFromDiff(event ContinueResourceDiffEvent) 
 	// needs to be re-created.
 	urn := event.URN()
 	if sg.deletes[urn] {
-		logging.V(7).Infof("Planner decided to re-create replaced resource '%v' deleted due to dependent DBR", urn)
-
-		// Unmark this resource as deleted, we now know it's being replaced instead.
-		delete(sg.deletes, urn)
-		sg.replaces[urn] = true
-		keys := sg.dependentReplaceKeys[urn]
-		return []Step{
-			NewReplaceStep(sg.deployment, event.Old(), event.New(), nil, nil, nil, false),
-			NewCreateReplacementStep(sg.deployment, event.Event(), event.Old(), event.New(), keys, nil, nil, false),
-		}, nil
+		return sg.recreate(event.Event(), urn, event.Old(), event.New()), nil
 	}
 
 	updateSteps, err := sg.continueStepsFromDiff(event)
@@ -1987,6 +2036,23 @@ func (sg *stepGenerator) ContinueStepsFromDiff(event ContinueResourceDiffEvent) 
 
 	updateSteps, err = sg.validateSteps(updateSteps)
 	return updateSteps, err
+}
+
+// recreate replaces a resource that was deleted earlier in this deployment due to a dependency's
+// delete-before-replace.
+func (sg *stepGenerator) recreate(
+	event RegisterResourceEvent, urn resource.URN, old, new *pkgresource.State,
+) []Step {
+	logging.V(7).Infof("Planner decided to re-create replaced resource '%v' deleted due to dependent DBR", urn)
+
+	// Unmark this resource as deleted, we now know it's being replaced instead.
+	delete(sg.deletes, urn)
+	sg.replaces[urn] = true
+	keys := sg.dependentReplaceKeys[urn]
+	return []Step{
+		NewReplaceStep(sg.deployment, old, new, nil, nil, nil, false),
+		NewCreateReplacementStep(sg.deployment, event, old, new, keys, nil, nil, false),
+	}
 }
 
 // continueStepsFromDiff continues the process of generating steps for a resource after the diff has been computed

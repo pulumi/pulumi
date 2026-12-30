@@ -1,0 +1,4 @@
+component: engine
+kind: improvement
+body: Run provider `Check` calls in parallel when `PULUMI_PARALLEL_DIFF` is set
+time: 2026-12-25T12:00:00.000000+00:00

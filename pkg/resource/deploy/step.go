@@ -2409,6 +2409,7 @@ const (
 	OpImport               display.StepOp = "import"                 // import an existing resource.
 	OpImportReplacement    display.StepOp = "import-replacement"     // replace an existing resource
 	OpDiff                 display.StepOp = "diff"                   // diffing a resource with an imported resource.
+	OpCheck                display.StepOp = "check"                  // checking a resource's inputs.
 	OpExtendParameterize   display.StepOp = "extend-parameterize"    // applying extension parameterization to a provider
 )
 
@@ -2430,6 +2431,7 @@ var StepOps = []display.StepOp{
 	OpImport,
 	OpImportReplacement,
 	OpDiff,
+	OpCheck,
 	OpExtendParameterize,
 }
 
@@ -2601,6 +2603,12 @@ func getProvider(s Step, override plugin.Provider) (plugin.Provider, error) {
 	return provider, nil
 }
 
+// workerOnlyStep is implemented by pseudo-steps that only borrow the parallel step workers. They must not be passed
+// to the rest of the system.
+type workerOnlyStep interface {
+	workerOnly()
+}
+
 // DiffStep isn't really a step like a normal step. It's just a way to get access to the parallel but bounded step
 // workers. We use this step to call `provider.Diff` in parallel with other steps.
 type DiffStep struct {
@@ -2637,6 +2645,7 @@ func (s *DiffStep) New() *pkgresource.State { return s.new }
 func (s *DiffStep) Res() *pkgresource.State { return s.new }
 func (s *DiffStep) Logical() bool           { return true }
 func (s *DiffStep) IsUntargeted() bool      { return false }
+func (s *DiffStep) workerOnly()             {}
 
 func (s *DiffStep) Apply() (resource.Status, StepCompleteFunc, error) {
 	// DiffStep is a special step in that we're just using it as a way to get access to the parallel step
@@ -2669,6 +2678,58 @@ func (s *DiffStep) Fail() {
 
 func (s *DiffStep) Skip() {
 	s.pcs.Reject(errors.New("skipped diff resource"))
+}
+
+// CheckStep, like DiffStep, only borrows a step worker to call `provider.Check` in parallel with other steps.
+type CheckStep struct {
+	deployment *Deployment
+	pcs        *promise.CompletionSource[plugin.CheckResponse]
+	prov       plugin.Provider
+	req        plugin.CheckRequest
+	new        *pkgresource.State
+}
+
+func NewCheckStep(
+	deployment *Deployment, pcs *promise.CompletionSource[plugin.CheckResponse], prov plugin.Provider,
+	req plugin.CheckRequest, new *pkgresource.State,
+) Step {
+	return &CheckStep{
+		deployment: deployment,
+		pcs:        pcs,
+		prov:       prov,
+		req:        req,
+		new:        new,
+	}
+}
+
+func (s *CheckStep) Op() display.StepOp      { return OpCheck }
+func (s *CheckStep) Deployment() *Deployment { return s.deployment }
+func (s *CheckStep) Type() tokens.Type       { return s.new.Type }
+func (s *CheckStep) Provider() string        { return s.new.Provider }
+func (s *CheckStep) URN() resource.URN       { return s.new.URN }
+func (s *CheckStep) Old() *pkgresource.State { return nil }
+func (s *CheckStep) New() *pkgresource.State { return s.new }
+func (s *CheckStep) Res() *pkgresource.State { return s.new }
+func (s *CheckStep) Logical() bool           { return true }
+func (s *CheckStep) IsUntargeted() bool      { return false }
+func (s *CheckStep) workerOnly()             {}
+
+func (s *CheckStep) Apply() (resource.Status, StepCompleteFunc, error) {
+	resp, err := s.prov.Check(context.TODO(), s.req)
+	if err != nil {
+		s.pcs.Reject(err)
+	} else {
+		s.pcs.Fulfill(resp)
+	}
+	return resource.StatusOK, nil, nil
+}
+
+func (s *CheckStep) Fail() {
+	s.pcs.Reject(errors.New("failed check resource"))
+}
+
+func (s *CheckStep) Skip() {
+	s.pcs.Reject(errors.New("skipped check resource"))
 }
 
 // ViewStep isn't like a normal step. It's a virtual step for a view resource. The step itself

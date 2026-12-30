@@ -525,11 +525,9 @@ func (se *stepExecutor) executeStep(workerID int, step Step) error {
 	var payload any
 	events := se.deployment.events
 
-	// DiffSteps are special, we just use them for step worker parallelism but they shouldn't be passed to the rest of
-	// the system.
-	_, isDiff := step.(*DiffStep)
+	_, isWorkerOnly := step.(workerOnlyStep)
 
-	if events != nil && !isDiff {
+	if events != nil && !isWorkerOnly {
 		var err error
 		payload, err = events.OnResourceStepPre(step)
 		if err != nil {
@@ -547,9 +545,7 @@ func (se *stepExecutor) continueExecuteStep(payload any, workerID int, step Step
 	se.log(workerID, "applying step %v on %v (preview %v)", step.Op(), step.URN(), se.deployment.opts.DryRun)
 	status, stepComplete, err := step.Apply()
 
-	// DiffSteps are special, we just use them for step worker parallelism but they shouldn't be passed to the rest of
-	// the system.
-	if _, isDiff := step.(*DiffStep); isDiff {
+	if _, isWorkerOnly := step.(workerOnlyStep); isWorkerOnly {
 		return nil
 	}
 

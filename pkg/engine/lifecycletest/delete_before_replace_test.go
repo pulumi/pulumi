@@ -16,6 +16,7 @@ package lifecycletest
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"slices"
 	"sync"
@@ -1001,6 +1002,125 @@ func TestDBRParallel(t *testing.T) {
 			require.Len(t, snap.Resources, 3)
 		})
 	}
+}
+
+// Regression test for a DBR issue with parallel check. If B's Check is still in flight when A's delete-before-replace
+// deletes B, B must be recreated even when the diff that follows its Check is synchronous.
+func TestDBRParallelCheck(t *testing.T) {
+	t.Parallel()
+
+	var updating atomic.Bool
+	var createdB atomic.Bool
+	deletedB := make(chan struct{})
+
+	loaders := []*deploytest.ProviderLoader{
+		deploytest.NewProviderLoader("pkgA", semver.MustParse("1.0.0"), func() (plugin.Provider, error) {
+			return &deploytest.Provider{
+				CheckF: func(_ context.Context, req plugin.CheckRequest) (plugin.CheckResponse, error) {
+					if updating.Load() && req.URN.Name() == "resB" {
+						select {
+						case <-deletedB:
+						case <-time.After(10 * time.Second):
+							return plugin.CheckResponse{}, errors.New("timed out waiting for resB to be deleted")
+						}
+					}
+					return plugin.CheckResponse{Properties: req.NewInputs}, nil
+				},
+				DiffF: func(_ context.Context, req plugin.DiffRequest) (plugin.DiffResult, error) {
+					if !req.OldInputs.Get("A").Equals(req.NewInputs.Get("A")) {
+						return plugin.DiffResult{
+							ReplaceKeys:         []resource.PropertyKey{"A"},
+							DeleteBeforeReplace: true,
+						}, nil
+					}
+					return plugin.DiffResult{}, nil
+				},
+				CreateF: func(_ context.Context, req plugin.CreateRequest) (plugin.CreateResponse, error) {
+					if updating.Load() && req.URN.Name() == "resB" {
+						createdB.Store(true)
+					}
+					return plugin.CreateResponse{
+						ID:         "created-id",
+						Properties: req.Properties,
+						Status:     resource.StatusOK,
+					}, nil
+				},
+				DeleteF: func(_ context.Context, req plugin.DeleteRequest) (plugin.DeleteResponse, error) {
+					if req.URN.Name() == "resB" {
+						close(deletedB)
+					}
+					return plugin.DeleteResponse{Status: resource.StatusOK}, nil
+				},
+			}, nil
+		}),
+	}
+
+	var program func(monitor *deploytest.ResourceMonitor) error
+	programF := deploytest.NewLanguageRuntimeF(func(_ plugin.RunInfo, monitor *deploytest.ResourceMonitor) error {
+		return program(monitor)
+	})
+
+	hostF := deploytest.NewPluginHostF(nil, nil, programF, nil, nil, loaders...)
+	options := lt.TestUpdateOptions{
+		UpdateOptions: UpdateOptions{
+			ParallelDiff: true,
+			// Legacy diff makes the unchanged resB's diff synchronous.
+			UseLegacyDiff: true,
+			Parallel:      4,
+		},
+		T:                t,
+		HostF:            hostF,
+		SkipDisplayTests: true,
+	}
+	p := &lt.TestPlan{}
+	project := p.GetProject()
+
+	program = func(monitor *deploytest.ResourceMonitor) error {
+		respA, err := monitor.RegisterResource("pkgA:index:typ", "resA", true, deploytest.ResourceOptions{
+			Inputs: property.NewMap(map[string]property.Value{"A": property.New("foo")}),
+		})
+		require.NoError(t, err)
+
+		_, err = monitor.RegisterResource("pkgA:index:typ", "resB", true, deploytest.ResourceOptions{
+			Inputs:       property.NewMap(map[string]property.Value{"A": property.New("foo")}),
+			Dependencies: []resource.URN{respA.URN},
+			PropertyDeps: map[resource.PropertyKey][]resource.URN{"A": {respA.URN}},
+		})
+		require.NoError(t, err)
+		return nil
+	}
+	snap, err := lt.TestOp(Update).RunStep(project, p.GetTarget(t, nil), options, false, p.BackendClient, nil, "0")
+	require.NoError(t, err)
+	require.Len(t, snap.Resources, 3)
+
+	updating.Store(true)
+	program = func(monitor *deploytest.ResourceMonitor) error {
+		var wg sync.WaitGroup
+		wg.Add(2)
+
+		go func() {
+			defer wg.Done()
+			_, err := monitor.RegisterResource("pkgA:index:typ", "resA", true, deploytest.ResourceOptions{
+				Inputs: property.NewMap(map[string]property.Value{"A": property.New("bar")}),
+			})
+			require.NoError(t, err)
+		}()
+
+		go func() {
+			defer wg.Done()
+			_, err := monitor.RegisterResource("pkgA:index:typ", "resB", true, deploytest.ResourceOptions{
+				Inputs: property.NewMap(map[string]property.Value{"A": property.New("foo")}),
+			})
+			require.NoError(t, err)
+		}()
+
+		wg.Wait()
+		return nil
+	}
+	snap, err = lt.TestOp(Update).RunStep(project, p.GetTarget(t, snap), options, false, p.BackendClient, nil, "1")
+	require.NoError(t, err)
+	require.Len(t, snap.Resources, 3)
+	assert.True(t, createdB.Load(), "resB should have been recreated")
 }
 
 // TestDBRProviderUpgrade tests a race condition that can occur when a provider is being updated

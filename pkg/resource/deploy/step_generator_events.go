@@ -217,6 +217,46 @@ func (g *continueResourceImportEvent) IsImported() bool {
 	return g.isImported
 }
 
+// ContinueResourceCheckEvent asks the engine to continue provisioning a resource after its provider Check call has
+// completed.
+type ContinueResourceCheckEvent interface {
+	// The import continuation that issued the Check.
+	Event() ContinueResourceImportEvent
+	// Any error that occurred calling provider.Check.
+	Error() error
+	// The response from the provider.Check call.
+	Response() plugin.CheckResponse
+	// The autonaming options passed to provider.Check.
+	Autonaming() *plugin.AutonamingOptions
+}
+
+type continueResourceCheckEvent struct {
+	evt        ContinueResourceImportEvent
+	err        error
+	resp       plugin.CheckResponse
+	autonaming *plugin.AutonamingOptions
+}
+
+var _ ContinueResourceCheckEvent = (*continueResourceCheckEvent)(nil)
+
+func (g *continueResourceCheckEvent) event() {}
+
+func (g *continueResourceCheckEvent) Event() ContinueResourceImportEvent {
+	return g.evt
+}
+
+func (g *continueResourceCheckEvent) Error() error {
+	return g.err
+}
+
+func (g *continueResourceCheckEvent) Response() plugin.CheckResponse {
+	return g.resp
+}
+
+func (g *continueResourceCheckEvent) Autonaming() *plugin.AutonamingOptions {
+	return g.autonaming
+}
+
 // ContinueExtensionEvent asks the engine to continue handling a resource registration after its
 // extension parameterization has completed.
 type ContinueExtensionEvent interface {
