@@ -445,7 +445,7 @@ func (f formattingHandler) Handle(ctx context.Context, r slog.Record) error {
 
 	msg := r.Message
 	if len(fmtArgs) > 0 {
-		msg = fmt.Sprintf(r.Message, fmtArgs...)
+		msg = FilterString(fmt.Sprintf(r.Message, fmtArgs...))
 	}
 
 	newRec := slog.NewRecord(r.Time, r.Level, msg, r.PC)
