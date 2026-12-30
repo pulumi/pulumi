@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -467,4 +468,183 @@ json.dump(out, sys.stdout)
 			}, actual)
 		})
 	}
+}
+
+// Schema names must stay inside the string literals that hold them. If they do not, a package schema can add statements
+// to the generated SDK.
+func TestGeneratePackageQuotesSchemaNames(t *testing.T) {
+	t.Parallel()
+
+	// The script parses the generated files, but does not run them.
+	const script = `
+import ast, json, pathlib, sys
+out = {}
+def record(sink, node):
+    out.setdefault(sink, set()).add(ast.literal_eval(node))
+for path in pathlib.Path(sys.argv[1]).rglob('*.py'):
+    if path.name == '_utilities.py':
+        continue
+    for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))):
+        if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]).startswith('__args__['):
+            record('__args__', node.targets[0].slice)
+        if not isinstance(node, ast.Call):
+            continue
+        func = ast.unparse(node.func)
+        if func == 'pwned':
+            sys.exit(f'{path}: the schema added a call')
+        if func in ('__config__.get', 'pulumi.type_token', 'pulumi.runtime.call', 'pulumi.runtime.invoke',
+                    'pulumi.runtime.invoke_output', '_utilities.call_plain') or func.endswith(').__init__'):
+            record(func.split('(')[0], node.args[0])
+        if func == 'pulumi.runtime.exists_resource':
+            record(func, node.args[1])
+        if func == '_utilities.register':
+            for module in json.loads(ast.literal_eval(node.keywords[0].value)):
+                for token in module['classes']:
+                    out.setdefault(func, set()).add(token)
+        for keyword in node.keywords:
+            if func == 'pulumi.Alias':
+                record(func, keyword.value)
+            if keyword.arg in ('additional_secret_outputs', 'replace_on_changes'):
+                for element in keyword.value.elts:
+                    record(keyword.arg, element)
+json.dump({sink: sorted(values) for sink, values in out.items()}, sys.stdout)
+`
+
+	for _, tt := range []struct{ name, value, modulePrefix string }{
+		{"single quote", `a']=0;pwned();x['b`, `'`},
+		{"double quote", `a"]);pwned();x(["b`, `"`},
+		{"backslash", `a\`, `\`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			value := tt.value
+			// The metaschema permits any non-digit as the first character of a token's module. The module format keeps
+			// that character out of the Python module name.
+			token := func(member string) string { return "evil:" + tt.modulePrefix + "/index:" + member }
+			stringType := schema.TypeSpec{Type: "string"}
+			object := schema.ObjectTypeSpec{
+				Type:       "object",
+				Properties: map[string]schema.PropertySpec{value: {TypeSpec: stringType}},
+			}
+			methodInputs := schema.ObjectTypeSpec{
+				Type: "object",
+				Properties: map[string]schema.PropertySpec{
+					"__self__": {TypeSpec: schema.TypeSpec{Ref: "#/resources/" + url.PathEscape(token("Component"))}},
+					value:      {TypeSpec: stringType},
+				},
+			}
+			spec := schema.PackageSpec{
+				Name:    "evil",
+				Version: "1.0.0",
+				Meta:    &schema.MetadataSpec{ModuleFormat: "[^/]*/(.*)"},
+				Config:  schema.ConfigSpec{Variables: object.Properties},
+				Types: map[string]schema.ComplexTypeSpec{
+					token("Enum"): {
+						ObjectTypeSpec: schema.ObjectTypeSpec{Type: "string"},
+						Enum:           []schema.EnumValueSpec{{Name: "A", Value: "a"}},
+					},
+				},
+				Resources: map[string]schema.ResourceSpec{
+					token("Resource"): {
+						ObjectTypeSpec: schema.ObjectTypeSpec{
+							Properties: map[string]schema.PropertySpec{
+								value: {TypeSpec: stringType, Secret: true, ReplaceOnChanges: true},
+							},
+						},
+						InputProperties: object.Properties,
+						Aliases:         []schema.AliasSpec{{Type: value}},
+					},
+					token("Component"): {
+						IsComponent: true,
+						Methods: map[string]string{
+							"none":   token("Component/none"),
+							"object": token("Component/object"),
+							"plain":  token("Component/plain"),
+						},
+					},
+				},
+				Functions: map[string]schema.FunctionSpec{
+					token("function"):       {Inputs: &object, Outputs: &object},
+					token("Component/none"): {Inputs: &methodInputs},
+					token("Component/object"): {
+						Inputs: &methodInputs, Outputs: &object,
+					},
+					token("Component/plain"): {
+						Inputs: &methodInputs,
+						ReturnType: &schema.ReturnTypeSpec{
+							TypeSpec: &schema.TypeSpec{Type: "string", Plain: true},
+						},
+					},
+				},
+			}
+
+			pkg, diags, err := schema.BindSpec(spec, schema.NewNullLoader(), schema.ValidationOptions{})
+			require.NoError(t, err)
+			require.False(t, diags.HasErrors(), diags)
+			files, err := GeneratePackage("test", pkg, nil, nil, nil)
+			require.NoError(t, err)
+
+			dir := t.TempDir()
+			for name, contents := range files {
+				path := filepath.Join(dir, name)
+				require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o700))
+				require.NoError(t, os.WriteFile(path, contents, 0o600))
+			}
+			cmd := exec.Command("python3", "-c", script, dir)
+			var stderr bytes.Buffer
+			cmd.Stderr = &stderr
+			stdout, err := cmd.Output()
+			require.NoError(t, err, stderr.String())
+
+			var actual map[string][]string
+			require.NoError(t, json.Unmarshal(stdout, &actual))
+			assert.Equal(t, map[string][]string{
+				"__args__":                       {"__self__", value},
+				"__config__.get":                 {value},
+				"_utilities.call_plain":          {token("Component/plain")},
+				"_utilities.register":            {token("Component"), token("Resource")},
+				"additional_secret_outputs":      {value},
+				"pulumi.Alias":                   {value},
+				"pulumi.runtime.call":            {token("Component/none"), token("Component/object")},
+				"pulumi.runtime.exists_resource": {token("Resource")},
+				"pulumi.runtime.invoke":          {token("function")},
+				"pulumi.runtime.invoke_output":   {token("function")},
+				"pulumi.type_token": {
+					token("Component"), token("Enum"), token("Resource"), "pulumi:providers:evil",
+				},
+				"replace_on_changes": {value},
+				"super":              {"evil", token("Component"), token("Resource")},
+			}, actual)
+		})
+	}
+}
+
+func TestGeneratePackageRejectsIllegalMethodNames(t *testing.T) {
+	t.Parallel()
+
+	self := schema.PropertySpec{TypeSpec: schema.TypeSpec{Ref: "#/resources/evil:index:Component"}}
+	stringProperty := schema.PropertySpec{TypeSpec: schema.TypeSpec{Type: "string"}}
+	pkg, diags, err := schema.BindSpec(schema.PackageSpec{
+		Name:    "evil",
+		Version: "1.0.0",
+		Resources: map[string]schema.ResourceSpec{
+			"evil:index:Component": {
+				IsComponent: true,
+				Methods:     map[string]string{"x: pass; pwned()": "evil:index:Component/method"},
+			},
+		},
+		Functions: map[string]schema.FunctionSpec{
+			"evil:index:Component/method": {
+				Inputs:  &schema.ObjectTypeSpec{Properties: map[string]schema.PropertySpec{"__self__": self}},
+				Outputs: &schema.ObjectTypeSpec{Properties: map[string]schema.PropertySpec{"a": stringProperty}},
+			},
+		},
+	}, schema.NewNullLoader(), schema.ValidationOptions{})
+	require.NoError(t, err)
+	require.False(t, diags.HasErrors(), diags)
+
+	_, err = GeneratePackage("test", pkg, nil, nil, nil)
+	require.EqualError(t, err,
+		`method "x: pass; pwned()" of evil:index:Component/method does not give a legal Python class name`)
 }

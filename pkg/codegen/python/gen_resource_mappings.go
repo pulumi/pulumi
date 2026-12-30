@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strings"
 
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 )
@@ -58,7 +59,9 @@ func jsonPythonLiteral(thing any) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("\"\"\"\n%s\n\"\"\"", string(bytes)), nil
+	// Python processes the backslashes in the literal before the JSON parser does. JSON escapes all double quotes, so
+	// the contents cannot close the literal.
+	return fmt.Sprintf("\"\"\"\n%s\n\"\"\"", strings.ReplaceAll(string(bytes), `\`, `\\`)), nil
 }
 
 // Information about a resource module and how it maps tokens to

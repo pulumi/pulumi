@@ -1,0 +1,4 @@
+component: sdkgen/python
+kind: fix
+body: Escape schema names written to string literals in generated Python SDKs
+time: 2026-12-21T17:22:35.185047+01:00
