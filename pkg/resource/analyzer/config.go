@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
@@ -287,37 +288,86 @@ func validatePolicyConfig(schema plugin.AnalyzerPolicyConfigSchema, config map[s
 	return errors, nil
 }
 
-// ValidatePolicyPackConfig validates a policy pack configuration against the specified config schema.
-func ValidatePolicyPackConfig(schemaMap map[string]apitype.PolicyConfigSchema,
-	config map[string]*json.RawMessage,
-) (err error) {
-	for property, schema := range schemaMap {
-		schemaLoader := gojsonschema.NewGoLoader(schema)
+// ValidatePolicyPackConfig validates a policy pack configuration against the policies in the pack and their config
+// schemas. Policies without a schema only accept an enforcement level.
+func ValidatePolicyPackConfig(
+	policies []apitype.Policy, schemaMap map[string]apitype.PolicyConfigSchema, config map[string]*json.RawMessage,
+) error {
+	if len(schemaMap) == 0 && len(config) > 0 {
+		return errors.New("policy pack does not support configuration")
+	}
 
-		// If the config for this property is nil, we override it with an empty
-		// json struct to ensure the config is not missing any required properties.
-		propertyConfig := config[property]
-		if propertyConfig == nil {
-			temp := json.RawMessage([]byte(`{}`))
-			propertyConfig = &temp
+	known := map[string]bool{"all": true}
+	for _, policy := range policies {
+		known[policy.Name] = true
+	}
+	names := map[string]bool{}
+	for name := range schemaMap {
+		known[name] = true
+		names[name] = true
+	}
+	for name := range config {
+		names[name] = true
+	}
+
+	var problems []string
+	for _, name := range slices.Sorted(maps.Keys(names)) {
+		if !known[name] {
+			problems = append(problems, name+": unknown policy")
+			continue
 		}
-		configLoader := gojsonschema.NewBytesLoader(*propertyConfig)
-		result, err := gojsonschema.Validate(schemaLoader, configLoader)
+		policyProblems, err := validateRawPolicyConfig(name, schemaMap[name], config[name])
 		if err != nil {
-			return fmt.Errorf("unable to validate schema: %w", err)
+			return err
 		}
+		slices.Sort(policyProblems)
+		problems = append(problems, policyProblems...)
+	}
+	if len(problems) > 0 {
+		return errors.New("policy pack configuration is invalid: " + strings.Join(problems, ", "))
+	}
+	return nil
+}
 
-		// If the result is invalid, we need to gather the errors to return to the user.
-		if !result.Valid() {
-			resultErrs := make([]string, len(result.Errors()))
-			for i, e := range result.Errors() {
-				resultErrs[i] = e.Description()
-			}
-			msg := "policy pack configuration is invalid: " + strings.Join(resultErrs, ", ")
-			return errors.New(msg)
+// validateRawPolicyConfig describes each problem with a policy's config, naming the property as "policy.property".
+func validateRawPolicyConfig(
+	policy string, schema apitype.PolicyConfigSchema, config *json.RawMessage,
+) ([]string, error) {
+	// An absent config is validated as an empty one, to report missing required properties.
+	raw := json.RawMessage(`{}`)
+	if config != nil {
+		raw = *config
+	}
+	var props map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &props); err != nil {
+		return nil, fmt.Errorf("unable to read the configuration of policy %q: %w", policy, err)
+	}
+
+	var problems []string
+	for prop := range props {
+		if _, ok := schema.Properties[prop]; !ok && prop != "enforcementLevel" {
+			problems = append(problems, fmt.Sprintf("%s.%s: unknown property", policy, prop))
 		}
 	}
-	return err
+	if schema.Type == "" {
+		return problems, nil
+	}
+
+	result, err := gojsonschema.Validate(gojsonschema.NewGoLoader(schema), gojsonschema.NewBytesLoader(raw))
+	if err != nil {
+		return nil, fmt.Errorf("unable to validate schema: %w", err)
+	}
+	for _, e := range result.Errors() {
+		switch {
+		case e.Field() == "(root)":
+			problems = append(problems, policy+": "+e.Description())
+		case strings.HasPrefix(e.Description(), e.Field()+" "):
+			problems = append(problems, policy+"."+e.Description())
+		default:
+			problems = append(problems, fmt.Sprintf("%s.%s: %s", policy, e.Field(), e.Description()))
+		}
+	}
+	return problems, nil
 }
 
 func convertSchema(schema plugin.AnalyzerPolicyConfigSchema) plugin.JSONSchema {

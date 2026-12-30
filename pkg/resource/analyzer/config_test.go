@@ -1378,3 +1378,109 @@ func TestLoadPolicyPackConfigFile(t *testing.T) {
 	assert.Equal(t, []string{"policy/shared"}, f.Environments)
 	assert.Equal(t, 1, f.Exceptions.len())
 }
+
+func TestValidatePolicyPackConfig(t *testing.T) {
+	t.Parallel()
+
+	raw := func(s string) *json.RawMessage {
+		return new(json.RawMessage(s))
+	}
+	level := raw(`{"type": "string", "enum": ["advisory", "mandatory", "disabled"]}`)
+	policies := []apitype.Policy{{Name: "replication"}, {Name: "no-schema"}}
+	schemas := map[string]apitype.PolicyConfigSchema{
+		"all": {
+			Type:       apitype.Object,
+			Properties: map[string]*json.RawMessage{"enforcementLevel": level},
+		},
+		"replication": {
+			Type: apitype.Object,
+			Properties: map[string]*json.RawMessage{
+				"exemptBuckets": raw(`{"type": "array", "items": {"type": "string"}}`),
+			},
+		},
+	}
+
+	tests := []struct {
+		name    string
+		config  map[string]*json.RawMessage
+		wantErr string
+	}{
+		{name: "empty"},
+		{
+			name: "valid",
+			config: map[string]*json.RawMessage{
+				"all":         raw(`{"enforcementLevel": "mandatory"}`),
+				"replication": raw(`{"enforcementLevel": "advisory", "exemptBuckets": ["x"]}`),
+			},
+		},
+		{
+			name:   "level of a policy without a schema",
+			config: map[string]*json.RawMessage{"no-schema": raw(`{"enforcementLevel": "mandatory"}`)},
+		},
+		{
+			name:    "unknown policy",
+			config:  map[string]*json.RawMessage{"replicaton": raw(`{"exemptBuckets": ["x"]}`)},
+			wantErr: `policy pack configuration is invalid: replicaton: unknown policy`,
+		},
+		{
+			name:    "unknown property",
+			config:  map[string]*json.RawMessage{"replication": raw(`{"bogus": 1}`)},
+			wantErr: `policy pack configuration is invalid: replication.bogus: unknown property`,
+		},
+		{
+			name:    "unknown property of a policy without a schema",
+			config:  map[string]*json.RawMessage{"no-schema": raw(`{"bogus": 1}`)},
+			wantErr: `policy pack configuration is invalid: no-schema.bogus: unknown property`,
+		},
+		{
+			name:   "nested type error",
+			config: map[string]*json.RawMessage{"replication": raw(`{"exemptBuckets": ["x", 1]}`)},
+			wantErr: `policy pack configuration is invalid: ` +
+				`replication.exemptBuckets.1: Invalid type. Expected: string, given: integer`,
+		},
+		{
+			name: "every error is reported in order",
+			config: map[string]*json.RawMessage{
+				"replication": raw(`{"exemptBuckets": "x", "bogus": 1}`),
+				"replicaton":  raw(`{}`),
+				"all":         raw(`{"enforcementLevel": "nope"}`),
+			},
+			wantErr: `policy pack configuration is invalid: ` +
+				`all.enforcementLevel must be one of the following: ` +
+				`"advisory", "mandatory", "disabled", ` +
+				`replication.bogus: unknown property, ` +
+				`replication.exemptBuckets: Invalid type. Expected: array, given: string, ` +
+				`replicaton: unknown policy`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := ValidatePolicyPackConfig(policies, schemas, tt.config)
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+			} else {
+				require.EqualError(t, err, tt.wantErr)
+			}
+		})
+	}
+
+	t.Run("missing required property", func(t *testing.T) {
+		t.Parallel()
+		err := ValidatePolicyPackConfig(
+			[]apitype.Policy{{Name: "p"}},
+			map[string]apitype.PolicyConfigSchema{"p": {
+				Type:       apitype.Object,
+				Properties: map[string]*json.RawMessage{"size": raw(`{"type": "integer"}`)},
+				Required:   []string{"size"},
+			}}, nil)
+		require.EqualError(t, err, "policy pack configuration is invalid: p: size is required")
+	})
+
+	t.Run("pack without config support", func(t *testing.T) {
+		t.Parallel()
+		err := ValidatePolicyPackConfig(policies, nil,
+			map[string]*json.RawMessage{"all": raw(`{"enforcementLevel": "mandatory"}`)})
+		require.EqualError(t, err, "policy pack does not support configuration")
+	})
+}

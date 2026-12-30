@@ -509,11 +509,11 @@ func (pack *cloudPolicyPack) Validate(ctx context.Context, op backend.PolicyPack
 	if err != nil {
 		return err
 	}
-	err = resourceanalyzer.ValidatePolicyPackConfig(schema.ConfigSchema, op.Config)
+	details, err := pack.cl.GetPolicyPack(ctx, pack.ref.orgName, string(pack.ref.name), *op.VersionTag)
 	if err != nil {
 		return err
 	}
-	return nil
+	return resourceanalyzer.ValidatePolicyPackConfig(details.Policies, schema.ConfigSchema, op.Config)
 }
 
 func (pack *cloudPolicyPack) Disable(ctx context.Context, policyGroup string, op backend.PolicyPackOperation) error {

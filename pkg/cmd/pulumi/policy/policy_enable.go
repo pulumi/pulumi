@@ -18,7 +18,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
+	"slices"
+	"strconv"
 
 	"github.com/pulumi/pulumi/pkg/v3/backend"
 	cmdBackend "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
@@ -129,6 +132,9 @@ func newPolicyEnableCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) *co
 			if err != nil {
 				return err
 			}
+			if len(config) > 0 {
+				warnInvalidPolicyConfig(ctx, cmd.ErrOrStderr(), policyPack, resp.AppliedPolicyPacks, config)
+			}
 			return outputFormat.Get()(cmd.OutOrStdout(), resp)
 		},
 	}
@@ -152,6 +158,27 @@ func newPolicyEnableCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) *co
 
 	outputflag.VarP(cmd.Flags(), &outputFormat)
 	return cmd
+}
+
+// warnInvalidPolicyConfig warns about config that names policies or properties the enabled pack doesn't have, which
+// the service accepts and ignores. It checks the version in applied, because "latest" is resolved by the service.
+func warnInvalidPolicyConfig(
+	ctx context.Context, stderr io.Writer, policyPack backend.PolicyPack,
+	applied []apitype.PolicyPackMetadata, config map[string]*json.RawMessage,
+) {
+	i := slices.IndexFunc(applied, func(p apitype.PolicyPackMetadata) bool {
+		return p.Name == string(policyPack.Ref().Name())
+	})
+	if i < 0 {
+		return
+	}
+	version := applied[i].VersionTag
+	if version == "" {
+		version = strconv.Itoa(applied[i].Version)
+	}
+	if err := policyPack.Validate(ctx, backend.PolicyPackOperation{VersionTag: &version, Config: config}); err != nil {
+		warn(stderr, err.Error())
+	}
 }
 
 func loadPolicyConfigFromFile(file string) (map[string]*json.RawMessage, []string, error) {

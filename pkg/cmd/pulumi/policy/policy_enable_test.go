@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -330,4 +331,34 @@ func TestLoadPolicyConfigFromFile(t *testing.T) {
 			assert.Equal(t, tt.wantEnvironments, environments)
 		})
 	}
+}
+
+func TestPolicyEnable_WarnsAboutInvalidConfig(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "config.json")
+	require.NoError(t, os.WriteFile(path, []byte(`{"rulee": "mandatory"}`), 0o600))
+	var validated string
+	pack := &backend.MockPolicyPack{
+		RefF:    func() backend.PolicyPackReference { return stubPolicyPackRef{"acme", "aws-guardrails"} },
+		EnableF: func(context.Context, string, backend.PolicyPackOperation) error { return nil },
+		ValidateF: func(_ context.Context, op backend.PolicyPackOperation) error {
+			validated = *op.VersionTag
+			return errors.New("rulee: unknown policy")
+		},
+	}
+	cmd := newPolicyEnableTestCmd(t, pack, respondJSON(t, "/api/orgs/acme/policygroups/default-policy-group",
+		apitype.GetPolicyGroupResponse{
+			Name:               "default-policy-group",
+			AppliedPolicyPacks: []apitype.PolicyPackMetadata{{Name: "aws-guardrails", Version: 3, VersionTag: "1.2.0"}},
+		}))
+	var stdout, stderr bytes.Buffer
+	cmd.SetOut(&stdout)
+	cmd.SetErr(&stderr)
+	cmd.SetArgs([]string{"acme/aws-guardrails", "latest", "--config", path, "--output", "json"})
+	require.NoError(t, cmd.ExecuteContext(t.Context()))
+
+	assert.Equal(t, "1.2.0", validated)
+	assert.Contains(t, stderr.String(), "warning: rulee: unknown policy")
+	assert.True(t, json.Valid(stdout.Bytes()))
 }

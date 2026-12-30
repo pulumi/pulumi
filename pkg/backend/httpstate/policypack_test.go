@@ -18,12 +18,17 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
 
+	"github.com/pulumi/pulumi/pkg/v3/backend"
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/esc"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/testing/diagtest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -684,4 +689,36 @@ func TestLocalPolicyEnvironmentResolver(t *testing.T) {
 		assert.Nil(t, result.Config)
 		assert.Equal(t, map[string]string{"KEY": "val"}, result.EnvironmentVariables)
 	})
+}
+
+func TestCloudPolicyPackValidate(t *testing.T) {
+	t.Parallel()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/orgs/acme/policypacks/guardrails/versions/3":
+			_, _ = w.Write([]byte(`{"policies": [{"name": "no-schema"}]}`))
+		case "/api/orgs/acme/policypacks/guardrails/versions/3/schema":
+			_, _ = w.Write([]byte(`{"configSchema": {"all": {"type": "object"}}}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	pack := &cloudPolicyPack{
+		ref: &cloudBackendPolicyPackReference{orgName: "acme", name: "guardrails"},
+		cl:  client.NewClient(server.URL, "", false, diagtest.LogSink(t)),
+	}
+	version := "3"
+	validate := func(policy string) error {
+		config := json.RawMessage(`{"enforcementLevel": "advisory"}`)
+		return pack.Validate(t.Context(), backend.PolicyPackOperation{
+			VersionTag: &version,
+			Config:     map[string]*json.RawMessage{policy: &config},
+		})
+	}
+
+	require.NoError(t, validate("no-schema"))
+	require.EqualError(t, validate("no-shema"), "policy pack configuration is invalid: no-shema: unknown policy")
 }
