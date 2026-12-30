@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -57,6 +58,15 @@ const (
 	federatedCredentialLimitMessage = "size of the object has exceeded its limit"
 )
 
+// https://learn.microsoft.com/azure/role-based-access-control/built-in-roles
+const readerRoleID = "acdd72a7-3385-48ef-bd42-f606fba81ae7"
+
+// writeRoleNames maps the role definition IDs of the write roles Cloud Setup offers to their names.
+var writeRoleNames = map[string]string{
+	"b24988ac-6180-42a0-ab88-20f7382dd24c": "Contributor",
+	"8e3af657-a8ff-443c-a75c-2fe8c4bcb635": "Owner",
+}
+
 func isFederatedCredentialLimitError(err error) bool {
 	return strings.Contains(strings.ToLower(err.Error()), federatedCredentialLimitMessage)
 }
@@ -69,6 +79,9 @@ type RoleAssignmentsClient interface {
 		parameters armauthorization.RoleAssignmentCreateParameters,
 		options *armauthorization.RoleAssignmentsClientCreateOptions,
 	) (armauthorization.RoleAssignmentsClientCreateResponse, error)
+	NewListForSubscriptionPager(
+		options *armauthorization.RoleAssignmentsClientListForSubscriptionOptions,
+	) *runtime.Pager[armauthorization.RoleAssignmentsClientListForSubscriptionResponse]
 }
 
 type SubscriptionsClient interface {
@@ -268,6 +281,12 @@ func (c *client) SetupOIDCInfrastructure(
 			}
 		} else {
 			result.Resources = append(result.Resources, resource)
+			if servicePrincipalResource.Status == cloudsetup.ResourceStatusExisting &&
+				strings.EqualFold(envInfo.RoleID, readerRoleID) {
+				grants, err := c.existingWriteGrants(ctx, subscriptionID, principalID)
+				result.ReportExistingWriteAccess(fmt.Sprintf(
+					"Service principal %s in subscription %s", c.appDisplayName, subscriptionID), grants, err)
+			}
 		}
 
 		// After the first iteration, we shouldn't be running into issues with propagation delays
@@ -515,6 +534,41 @@ func (c *client) assignPrincipalRole(
 			"subscriptionID": subscriptionID,
 		},
 	}, nil
+}
+
+// existingWriteGrants returns the role assignments of a principal in a subscription whose role is one
+// that Cloud Setup offers and that allows writes. It includes assignments inherited by the
+// subscription and assignments on resources within it.
+func (c *client) existingWriteGrants(
+	ctx context.Context, subscriptionID, principalID string,
+) ([]cloudsetup.CloudSetupResource, error) {
+	var grants []cloudsetup.CloudSetupResource
+	filter := fmt.Sprintf("principalId eq '%s'", principalID)
+	pager := c.roleAssignmentsClients[subscriptionID].NewListForSubscriptionPager(
+		&armauthorization.RoleAssignmentsClientListForSubscriptionOptions{Filter: &filter})
+	for pager.More() {
+		page, err := pager.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, assignment := range page.Value {
+			if assignment == nil || assignment.ID == nil ||
+				assignment.Properties == nil || assignment.Properties.RoleDefinitionID == nil {
+				continue
+			}
+			roleName, ok := writeRoleNames[strings.ToLower(path.Base(*assignment.Properties.RoleDefinitionID))]
+			if !ok {
+				continue
+			}
+			grants = append(grants, cloudsetup.CloudSetupResource{
+				Type:       ResourceTypeAzureRoleAssignment,
+				ID:         *assignment.ID,
+				Name:       roleName,
+				Properties: map[string]string{"subscriptionID": subscriptionID},
+			})
+		}
+	}
+	return grants, nil
 }
 
 func (c *client) ListAccounts(ctx context.Context) ([]cloudsetup.CloudAccount, error) {
