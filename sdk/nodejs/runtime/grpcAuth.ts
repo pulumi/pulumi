@@ -65,6 +65,21 @@ export function createRunTokenInterceptor(): grpc.Interceptor {
     };
 }
 
+/**
+ * Returns gRPC metadata that carries the run token in PULUMI_RPC_TOKEN as a bearer token, for clients that take
+ * metadata instead of interceptors.
+ *
+ * @internal
+ */
+export function runTokenMetadata(): grpc.Metadata {
+    const metadata = new grpc.Metadata();
+    const token = runToken();
+    if (token) {
+        metadata.set(authMetadataKey, bearerPrefix + token);
+    }
+    return metadata;
+}
+
 function problem(metadata: grpc.Metadata, expected: Buffer): string | undefined {
     const values = metadata.get(authMetadataKey);
     if (values.length === 0) {
