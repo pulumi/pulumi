@@ -18,11 +18,13 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -134,6 +136,59 @@ func TestCurrentEnvTokenStoresInDefaultPathWhenWritable(t *testing.T) {
 	agentAccount, err := workspace.GetAgentAccount(server.URL)
 	require.NoError(t, err)
 	assert.Empty(t, agentAccount.AccessToken)
+}
+
+func TestCurrentRejectedEnvToken(t *testing.T) {
+	tests := []struct {
+		name        string
+		storedToken string
+		expected    string
+	}{
+		{
+			name:     "no stored login",
+			expected: "Unauthorized: the access token from PULUMI_ACCESS_TOKEN was rejected by %s",
+		},
+		{
+			name:        "same token stored",
+			storedToken: "env-token",
+			expected:    "Unauthorized: the access token from PULUMI_ACCESS_TOKEN was rejected by %s",
+		},
+		{
+			name:        "different token stored",
+			storedToken: "stored-token",
+			expected: "Unauthorized: the access token from PULUMI_ACCESS_TOKEN was rejected by %s; " +
+				"unset PULUMI_ACCESS_TOKEN to use the stored login instead",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ptesting.IsolateCredentials(t)
+			t.Setenv("PULUMI_ACCESS_TOKEN", "env-token")
+
+			server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+				require.Equal(t, "/api/user", req.URL.Path)
+				rw.WriteHeader(http.StatusUnauthorized)
+			}))
+			t.Cleanup(server.Close)
+
+			if tt.storedToken != "" {
+				require.NoError(t, workspace.StoreAccount(server.URL, workspace.Account{
+					AccessToken:     tt.storedToken,
+					Username:        "stored-user",
+					LastValidatedAt: time.Now().Add(-2 * time.Hour),
+				}, true))
+			}
+
+			account, err := NewLoginManager().Current(t.Context(), server.URL, false, true)
+			assert.Nil(t, account)
+			require.ErrorIs(t, err, ErrUnauthorized)
+			require.EqualError(t, err, fmt.Sprintf(tt.expected, server.URL))
+
+			stored, err := workspace.GetAccount(server.URL)
+			require.NoError(t, err)
+			assert.Equal(t, tt.storedToken, stored.AccessToken)
+		})
+	}
 }
 
 func TestValidateStoredAccountSkipsNetworkWhenNoCredential(t *testing.T) {

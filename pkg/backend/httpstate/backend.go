@@ -81,6 +81,25 @@ import (
 
 var ErrUnauthorized = errors.New("Unauthorized: No credentials provided or are invalid.")
 
+// AccessTokenRejectedError is returned when the service rejects the access token from PULUMI_ACCESS_TOKEN.
+type AccessTokenRejectedError struct {
+	// CloudURL is the URL of the service that rejected the token.
+	CloudURL string
+	// StoredLogin is true when credentials other than the rejected token are stored for CloudURL.
+	StoredLogin bool
+}
+
+func (e AccessTokenRejectedError) Error() string {
+	name := env.AccessToken.Var().Name()
+	msg := fmt.Sprintf("Unauthorized: the access token from %s was rejected by %s", name, e.CloudURL)
+	if e.StoredLogin {
+		msg += fmt.Sprintf("; unset %s to use the stored login instead", name)
+	}
+	return msg
+}
+
+func (AccessTokenRejectedError) Unwrap() error { return ErrUnauthorized }
+
 type agentCredentialUseContextKey struct{}
 
 type agentCredentialUse struct {
@@ -659,7 +678,12 @@ func (m defaultLoginManager) Current(
 	contract.IgnoreError(err)
 
 	username, organizations, tokenInfo, err := getAccountDetails(ctx, cloudURL, insecure, accessToken, "", nil)
-	if err != nil {
+	if errors.Is(err, ErrUnauthorized) {
+		return nil, AccessTokenRejectedError{
+			CloudURL:    cloudURL,
+			StoredLogin: existingAccount.HasCredential() && existingAccount.AccessToken != accessToken,
+		}
+	} else if err != nil {
 		return nil, err
 	}
 
