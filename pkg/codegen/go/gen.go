@@ -107,6 +107,7 @@ func (d *typeDetails) markMap(input, output bool) {
 // Title converts the input string to a title case
 // where only the initial letter is upper-cased.
 // It also removes $-prefix if any.
+// Characters that are not legal in a Go identifier are replaced with "_".
 // If the result doesn't start with a legal Go identifier character, it is
 // prefixed with "_" to produce a valid Go identifier.
 func Title(s string) string {
@@ -118,6 +119,12 @@ func Title(s string) string {
 	}
 	s = cgstrings.UppercaseFirst(s)
 	s = cgstrings.Unhyphenate(s)
+	s = strings.Map(func(c rune) rune {
+		if isLegalIdentifierPart(c) {
+			return c
+		}
+		return '_'
+	}, s)
 	if len(s) > 0 && !isLegalIdentifierStart(rune(s[0])) {
 		s = "_" + s
 	}
@@ -5138,6 +5145,7 @@ func packageName(pkg *schema.Package) string {
 func GeneratePackage(tool string,
 	pkg *schema.Package,
 	localDependencies map[string]string,
+	pluginChecksums map[string][]byte,
 ) (map[string][]byte, error) {
 	if err := pkg.ImportLanguages(map[string]schema.Language{"go": Importer}); err != nil {
 		return nil, err
@@ -5209,6 +5217,12 @@ func GeneratePackage(tool string,
 		pulumiPlugin.Version = param.BaseProvider.Version.String()
 	}
 
+	resolvedVersion, err := codegen.PluginVersionForChecksums(pulumiPlugin.Version, pkg.Version, pluginChecksums)
+	if err != nil {
+		return nil, err
+	}
+	pulumiPlugin.Version = resolvedVersion
+	pulumiPlugin.Checksums = pluginChecksums
 	pulumiPluginJSON, err := pulumiPlugin.JSON()
 	if err != nil {
 		return nil, fmt.Errorf("Failed to format pulumi-plugin.json: %w", err)

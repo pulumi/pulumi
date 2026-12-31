@@ -21,10 +21,30 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language/runner"
 	"github.com/pulumi/pulumi/pkg/v3/testing/pulumi-test-language/tests"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 )
+
+// engineDefaults configures the engine for tests. The tests define each provider that they use, so the engine must not
+// try to download a plugin. The state of a test is in a temporary directory that no one recovers, so intermediate
+// checkpoints and checkpoint backups have no value.
+var engineDefaults = []string{
+	env.DisableAutomaticPluginAcquisition.Var().Name(),
+	env.SkipCheckpoints.Var().Name(),
+	env.DIYBackendDisableCheckpointBackups.Var().Name(),
+}
 
 func main() {
 	ctx := context.Background()
+	for _, name := range engineDefaults {
+		if _, set := os.LookupEnv(name); set {
+			continue
+		}
+		if err := os.Setenv(name, "true"); err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
+	}
+
 	server, err := runner.Start(ctx, tests.LanguageTestdata, tests.LanguageTests)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)

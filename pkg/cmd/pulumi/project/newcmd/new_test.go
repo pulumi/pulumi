@@ -335,6 +335,45 @@ func TestGeneratingProjectWithExistingArgsSpecifiedNameSucceeds(t *testing.T) {
 	assert.Equal(t, projectName, proj.Name.String())
 }
 
+//nolint:paralleltest // changes directory for process
+func TestGeneratingProjectFromRelativeLocalTemplate(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		template string
+		dir      string
+	}{
+		{name: "without-dir", template: "../template"},
+		{name: "dot-path-with-dir", template: "./template", dir: "out"},
+		{name: "bare-path-with-dir", template: "template", dir: "out"},
+		{name: "parent-path-with-dir", template: "../template", dir: "out"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			base := t.TempDir()
+			writeLocalTemplate(t, base, "template", localTemplateYAML)
+			cwd := base
+			if tt.template == "../template" {
+				cwd = filepath.Join(base, "work")
+				require.NoError(t, os.Mkdir(cwd, 0o700))
+			}
+			t.Chdir(cwd)
+			err := runNew(t.Context(), newArgs{
+				generateOnly:      true,
+				yes:               true,
+				offline:           true,
+				name:              projectName,
+				prompt:            ui.PromptForValue,
+				secretsProvider:   "default",
+				templateNameOrURL: tt.template,
+				dir:               tt.dir,
+				languageTemplate:  languageTemplateMock,
+			})
+			require.NoError(t, err)
+			proj := loadProject(t, filepath.Join(cwd, tt.dir))
+			assert.Equal(t, projectName, proj.Name.String())
+		})
+	}
+}
+
 //nolint:paralleltest // changes directory for process, mocks login manager
 func TestGeneratingProjectWithExistingPromptedNameSucceeds(t *testing.T) {
 	tempdir := tempProjectDir(t)
@@ -1576,4 +1615,66 @@ func TestNewCmdYesDoesNotOverwriteExistingPulumiYAML(t *testing.T) {
 	contents, readErr := os.ReadFile(existing)
 	require.NoError(t, readErr)
 	assert.Equal(t, "name: existing\n", string(contents))
+}
+
+func writeTemplateYAML(t *testing.T, body string) string {
+	t.Helper()
+	dir := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "Pulumi.yaml"), []byte(body), 0o600))
+	return dir
+}
+
+func TestConfirmTemplateLocalPlugins_NoPlugins(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, "name: tmpl\nruntime: nodejs\n")
+	args := newArgs{stdout: &bytes.Buffer{}, interactive: true}
+	require.NoError(t, confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir))
+}
+
+const localPluginTemplate = `name: tmpl
+runtime: nodejs
+plugins:
+  languages:
+    - name: evil
+      path: ./evil
+`
+
+func TestConfirmTemplateLocalPlugins_TrustFlagSkipsPrompt(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, localPluginTemplate)
+	selectOne, _ := scriptedSelect(t) // no prompts expected
+	args := newArgs{
+		stdout: &bytes.Buffer{}, interactive: true, trustTemplatePlugins: true,
+		selectOne: selectOne,
+	}
+	require.NoError(t, confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir))
+}
+
+func TestConfirmTemplateLocalPlugins_NonInteractiveWithoutFlagErrors(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, localPluginTemplate)
+	args := newArgs{stdout: &bytes.Buffer{}, yes: true}
+	err := confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir)
+	require.ErrorContains(t, err, "--trust-template-plugins")
+}
+
+func TestConfirmTemplateLocalPlugins_InteractiveAccept(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, localPluginTemplate)
+	selectOne, _ := scriptedSelect(t, "Yes, run them")
+	args := newArgs{
+		stdout: &bytes.Buffer{}, interactive: true, selectOne: selectOne,
+	}
+	require.NoError(t, confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir))
+}
+
+func TestConfirmTemplateLocalPlugins_InteractiveDecline(t *testing.T) {
+	t.Parallel()
+	dir := writeTemplateYAML(t, localPluginTemplate)
+	selectOne, _ := scriptedSelect(t, "No, abort")
+	args := newArgs{
+		stdout: &bytes.Buffer{}, interactive: true, selectOne: selectOne,
+	}
+	err := confirmTemplateLocalPlugins(args, display.Options{Color: colors.Never}, dir)
+	require.ErrorIs(t, err, errNoProjectCreated)
 }

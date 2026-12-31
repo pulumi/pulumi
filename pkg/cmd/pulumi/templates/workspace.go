@@ -24,15 +24,15 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
-type getProjectTemplateFunc = func(ctx context.Context, templateNamePathOrURL string, offline bool,
+type getProjectTemplateFunc = func(ctx context.Context, templateNamePathOrURL string, cwd string, offline bool,
 	templateKind TemplateKind,
 ) (TemplateRepository, error)
 
 func (f *fetch) listProjectTemplates(
-	ctx context.Context, templateNamePathOrURL string, scope SearchScope,
+	ctx context.Context, templateNamePathOrURL string, cwd string, scope SearchScope,
 	templateKind TemplateKind, get getProjectTemplateFunc, c *cleanup,
 ) {
-	repo, err := get(ctx, templateNamePathOrURL, scope == ScopeLocal, templateKind)
+	repo, err := get(ctx, templateNamePathOrURL, cwd, scope == ScopeLocal, templateKind)
 	if err != nil {
 		if notFound, ok := errors.AsType[TemplateNotFoundError](err); ok {
 			f.addErrorOnEmpty(notFound)

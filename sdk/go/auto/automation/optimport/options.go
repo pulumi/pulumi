@@ -62,6 +62,8 @@ type Options struct {
 	Memprofilerate int
 	// Optional message to associate with the update operation
 	Message string
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// The path to the file that will contain the generated resource declarations
@@ -233,6 +235,13 @@ func Memprofilerate(v int) Option {
 func Message(v string) Option {
 	return func(o *Options) {
 		o.Message = v
+	}
+}
+
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
 	}
 }
 

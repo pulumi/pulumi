@@ -72,7 +72,7 @@ def list_storage_account_keys(account_name: Optional[_builtins.str] = None,
     return AwaitableListStorageAccountKeysResult(
         keys=pulumi.get(__ret__, 'keys'))
 def list_storage_account_keys_output(account_name: pulumi.Input[Optional[_builtins.str]] = None,
-                                     expand: pulumi.Input[Optional[Optional[_builtins.str]]] = None,
+                                     expand: pulumi.Input[Optional[_builtins.str]] = None,
                                      resource_group_name: pulumi.Input[Optional[_builtins.str]] = None,
                                      opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[ListStorageAccountKeysResult]:
     """

@@ -16,9 +16,14 @@ package packagecmd
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/blang/semver"
 	"github.com/spf13/cobra"
@@ -50,6 +55,7 @@ func newGenSdkCommand() *cobra.Command {
 	var parameterArgs []string
 	var asExtension bool
 	var serverURL string
+	var checksumFile string
 	cmd := &cobra.Command{
 		Use:   "gen-sdk",
 		Short: "Generate SDK(s) from a package or schema",
@@ -61,6 +67,14 @@ If a folder either the plugin binary must match the folder name (e.g. 'aws' and 
 		RunE: func(cmd *cobra.Command, args []string) error {
 			source := args[0]
 			agent := agentdetect.Detect(os.Getenv)
+			var checksums map[string][]byte
+			if checksumFile != "" {
+				var err error
+				checksums, err = readPluginChecksums(checksumFile)
+				if err != nil {
+					return err
+				}
+			}
 
 			wd, err := os.Getwd()
 			if err != nil {
@@ -114,7 +128,7 @@ If a folder either the plugin binary must match the folder name (e.g. 'aws' and 
 
 			if language == "all" {
 				for _, lang := range []string{"dotnet", "go", "java", "nodejs", "python"} {
-					diags, err := packages.GenSDK(cmd.Context(), registry, lang, out, pkg, overlays, local)
+					diags, err := packages.GenSDK(cmd.Context(), registry, lang, out, pkg, overlays, local, checksums)
 					cmdDiag.PrintDiagnostics(pctx.Diag, diags)
 					if err != nil {
 						return err
@@ -124,7 +138,7 @@ If a folder either the plugin binary must match the folder name (e.g. 'aws' and 
 				printRegistryDocsHint(cmd.ErrOrStderr(), agent, cmd.Context(), registry, pkg)
 				return nil
 			}
-			diags, err := packages.GenSDK(cmd.Context(), registry, language, out, pkg, overlays, local)
+			diags, err := packages.GenSDK(cmd.Context(), registry, language, out, pkg, overlays, local, checksums)
 			cmdDiag.PrintDiagnostics(pctx.Diag, diags)
 			if err != nil {
 				return err
@@ -154,6 +168,8 @@ If a folder either the plugin binary must match the folder name (e.g. 'aws' and 
 		"The directory to write the SDK to")
 	cmd.Flags().StringVar(&overlays, "overlays", "", "A folder of extra overlay files to copy to the generated SDK")
 	cmd.Flags().StringVar(&version, "version", "", "The provider plugin version to generate the SDK for")
+	cmd.Flags().StringVar(&checksumFile, "plugin-checksums", "",
+		"[EXPERIMENTAL] A JSON file mapping platform and architecture (e.g. linux-amd64) to sha256:<hex> checksums")
 	cmd.Flags().BoolVar(&local, "local", false, "Generate an SDK appropriate for local usage")
 	cmd.Flags().StringVar(&serverURL, "server", "",
 		"A URL to download the plugin from. When set, the provider argument is used as the plugin name "+
@@ -161,4 +177,34 @@ If a folder either the plugin binary must match the folder name (e.g. 'aws' and 
 	packages.AddExtensionFlag(cmd, &parameterArgs, &asExtension)
 	contract.AssertNoErrorf(cmd.Flags().MarkHidden("overlays"), `Could not mark "overlay" as hidden`)
 	return cmd
+}
+
+func readPluginChecksums(path string) (map[string][]byte, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("reading plugin checksums: %w", err)
+	}
+	var encoded map[string]string
+	if err := json.Unmarshal(data, &encoded); err != nil {
+		return nil, fmt.Errorf("parsing plugin checksums: %w", err)
+	}
+	if len(encoded) == 0 {
+		return nil, errors.New("plugin checksums must include at least one platform")
+	}
+	checksums := make(map[string][]byte, len(encoded))
+	for platform, value := range encoded {
+		digestHex, ok := strings.CutPrefix(value, "sha256:")
+		if !ok {
+			return nil, fmt.Errorf("plugin checksum for %s must use sha256:<hex>", platform)
+		}
+		digest, err := hex.DecodeString(digestHex)
+		if err != nil {
+			return nil, fmt.Errorf("decoding plugin checksum for %s: %w", platform, err)
+		}
+		if len(digest) != sha256.Size {
+			return nil, fmt.Errorf("plugin checksum for %s must contain a %d-byte SHA-256 digest", platform, sha256.Size)
+		}
+		checksums[platform] = digest
+	}
+	return checksums, nil
 }

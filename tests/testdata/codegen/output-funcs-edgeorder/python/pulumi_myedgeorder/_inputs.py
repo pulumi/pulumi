@@ -32,11 +32,11 @@ class ConfigurationFiltersDict(TypedDict):
     """
     Configuration filters
     """
-    hierarchy_information: 'HierarchyInformationDict'
+    hierarchy_information: pulumi.Input['HierarchyInformationDict']
     """
     Product hierarchy information
     """
-    filterable_property: NotRequired[Sequence['FilterablePropertyDict']]
+    filterable_property: NotRequired[pulumi.Input[Optional[Sequence[pulumi.Input['FilterablePropertyDict']]]]]
     """
     Filters specific to product
     """
@@ -44,13 +44,13 @@ class ConfigurationFiltersDict(TypedDict):
 @pulumi.input_type
 class ConfigurationFilters:
     def __init__(__self__, *,
-                 hierarchy_information: 'HierarchyInformation',
-                 filterable_property: Optional[Sequence['FilterableProperty']] = None):
+                 hierarchy_information: pulumi.Input['HierarchyInformation'],
+                 filterable_property: pulumi.Input[Optional[Sequence[pulumi.Input['FilterableProperty']]]] = None):
         """
         Configuration filters
 
-        :param 'HierarchyInformation' hierarchy_information: Product hierarchy information
-        :param Sequence['FilterableProperty'] filterable_property: Filters specific to product
+        :param pulumi.Input['HierarchyInformation'] hierarchy_information: Product hierarchy information
+        :param pulumi.Input[Sequence[pulumi.Input['FilterableProperty']]] filterable_property: Filters specific to product
         """
         pulumi.set(__self__, "hierarchy_information", hierarchy_information)
         if filterable_property is not None:
@@ -58,26 +58,26 @@ class ConfigurationFilters:
 
     @_builtins.property
     @pulumi.getter(name="hierarchyInformation")
-    def hierarchy_information(self) -> 'HierarchyInformation':
+    def hierarchy_information(self) -> pulumi.Input['HierarchyInformation']:
         """
         Product hierarchy information
         """
         return pulumi.get(self, "hierarchy_information")
 
     @hierarchy_information.setter
-    def hierarchy_information(self, value: 'HierarchyInformation'):
+    def hierarchy_information(self, value: pulumi.Input['HierarchyInformation']):
         pulumi.set(self, "hierarchy_information", value)
 
     @_builtins.property
     @pulumi.getter(name="filterableProperty")
-    def filterable_property(self) -> Optional[Sequence['FilterableProperty']]:
+    def filterable_property(self) -> pulumi.Input[Optional[Sequence[pulumi.Input['FilterableProperty']]]]:
         """
         Filters specific to product
         """
         return pulumi.get(self, "filterable_property")
 
     @filterable_property.setter
-    def filterable_property(self, value: Optional[Sequence['FilterableProperty']]):
+    def filterable_property(self, value: pulumi.Input[Optional[Sequence[pulumi.Input['FilterableProperty']]]]):
         pulumi.set(self, "filterable_property", value)
 
 
@@ -85,15 +85,15 @@ class CustomerSubscriptionDetailsDict(TypedDict):
     """
     Holds Customer subscription details. Clients can display available products to unregistered customers by explicitly passing subscription details
     """
-    quota_id: _builtins.str
+    quota_id: pulumi.Input[_builtins.str]
     """
     Quota ID of a subscription
     """
-    location_placement_id: NotRequired[_builtins.str]
+    location_placement_id: NotRequired[pulumi.Input[Optional[_builtins.str]]]
     """
     Location placement Id of a subscription
     """
-    registered_features: NotRequired[Sequence['CustomerSubscriptionRegisteredFeaturesDict']]
+    registered_features: NotRequired[pulumi.Input[Optional[Sequence[pulumi.Input['CustomerSubscriptionRegisteredFeaturesDict']]]]]
     """
     List of registered feature flags for subscription
     """
@@ -101,15 +101,15 @@ class CustomerSubscriptionDetailsDict(TypedDict):
 @pulumi.input_type
 class CustomerSubscriptionDetails:
     def __init__(__self__, *,
-                 quota_id: _builtins.str,
-                 location_placement_id: Optional[_builtins.str] = None,
-                 registered_features: Optional[Sequence['CustomerSubscriptionRegisteredFeatures']] = None):
+                 quota_id: pulumi.Input[_builtins.str],
+                 location_placement_id: pulumi.Input[Optional[_builtins.str]] = None,
+                 registered_features: pulumi.Input[Optional[Sequence[pulumi.Input['CustomerSubscriptionRegisteredFeatures']]]] = None):
         """
         Holds Customer subscription details. Clients can display available products to unregistered customers by explicitly passing subscription details
 
-        :param _builtins.str quota_id: Quota ID of a subscription
-        :param _builtins.str location_placement_id: Location placement Id of a subscription
-        :param Sequence['CustomerSubscriptionRegisteredFeatures'] registered_features: List of registered feature flags for subscription
+        :param pulumi.Input[_builtins.str] quota_id: Quota ID of a subscription
+        :param pulumi.Input[_builtins.str] location_placement_id: Location placement Id of a subscription
+        :param pulumi.Input[Sequence[pulumi.Input['CustomerSubscriptionRegisteredFeatures']]] registered_features: List of registered feature flags for subscription
         """
         pulumi.set(__self__, "quota_id", quota_id)
         if location_placement_id is not None:
@@ -119,38 +119,38 @@ class CustomerSubscriptionDetails:
 
     @_builtins.property
     @pulumi.getter(name="quotaId")
-    def quota_id(self) -> _builtins.str:
+    def quota_id(self) -> pulumi.Input[_builtins.str]:
         """
         Quota ID of a subscription
         """
         return pulumi.get(self, "quota_id")
 
     @quota_id.setter
-    def quota_id(self, value: _builtins.str):
+    def quota_id(self, value: pulumi.Input[_builtins.str]):
         pulumi.set(self, "quota_id", value)
 
     @_builtins.property
     @pulumi.getter(name="locationPlacementId")
-    def location_placement_id(self) -> Optional[_builtins.str]:
+    def location_placement_id(self) -> pulumi.Input[Optional[_builtins.str]]:
         """
         Location placement Id of a subscription
         """
         return pulumi.get(self, "location_placement_id")
 
     @location_placement_id.setter
-    def location_placement_id(self, value: Optional[_builtins.str]):
+    def location_placement_id(self, value: pulumi.Input[Optional[_builtins.str]]):
         pulumi.set(self, "location_placement_id", value)
 
     @_builtins.property
     @pulumi.getter(name="registeredFeatures")
-    def registered_features(self) -> Optional[Sequence['CustomerSubscriptionRegisteredFeatures']]:
+    def registered_features(self) -> pulumi.Input[Optional[Sequence[pulumi.Input['CustomerSubscriptionRegisteredFeatures']]]]:
         """
         List of registered feature flags for subscription
         """
         return pulumi.get(self, "registered_features")
 
     @registered_features.setter
-    def registered_features(self, value: Optional[Sequence['CustomerSubscriptionRegisteredFeatures']]):
+    def registered_features(self, value: pulumi.Input[Optional[Sequence[pulumi.Input['CustomerSubscriptionRegisteredFeatures']]]]):
         pulumi.set(self, "registered_features", value)
 
 
@@ -158,11 +158,11 @@ class CustomerSubscriptionRegisteredFeaturesDict(TypedDict):
     """
     Represents subscription registered features
     """
-    name: NotRequired[_builtins.str]
+    name: NotRequired[pulumi.Input[Optional[_builtins.str]]]
     """
     Name of subscription registered feature
     """
-    state: NotRequired[_builtins.str]
+    state: NotRequired[pulumi.Input[Optional[_builtins.str]]]
     """
     State of subscription registered feature
     """
@@ -170,13 +170,13 @@ class CustomerSubscriptionRegisteredFeaturesDict(TypedDict):
 @pulumi.input_type
 class CustomerSubscriptionRegisteredFeatures:
     def __init__(__self__, *,
-                 name: Optional[_builtins.str] = None,
-                 state: Optional[_builtins.str] = None):
+                 name: pulumi.Input[Optional[_builtins.str]] = None,
+                 state: pulumi.Input[Optional[_builtins.str]] = None):
         """
         Represents subscription registered features
 
-        :param _builtins.str name: Name of subscription registered feature
-        :param _builtins.str state: State of subscription registered feature
+        :param pulumi.Input[_builtins.str] name: Name of subscription registered feature
+        :param pulumi.Input[_builtins.str] state: State of subscription registered feature
         """
         if name is not None:
             pulumi.set(__self__, "name", name)
@@ -185,26 +185,26 @@ class CustomerSubscriptionRegisteredFeatures:
 
     @_builtins.property
     @pulumi.getter
-    def name(self) -> Optional[_builtins.str]:
+    def name(self) -> pulumi.Input[Optional[_builtins.str]]:
         """
         Name of subscription registered feature
         """
         return pulumi.get(self, "name")
 
     @name.setter
-    def name(self, value: Optional[_builtins.str]):
+    def name(self, value: pulumi.Input[Optional[_builtins.str]]):
         pulumi.set(self, "name", value)
 
     @_builtins.property
     @pulumi.getter
-    def state(self) -> Optional[_builtins.str]:
+    def state(self) -> pulumi.Input[Optional[_builtins.str]]:
         """
         State of subscription registered feature
         """
         return pulumi.get(self, "state")
 
     @state.setter
-    def state(self, value: Optional[_builtins.str]):
+    def state(self, value: pulumi.Input[Optional[_builtins.str]]):
         pulumi.set(self, "state", value)
 
 
@@ -212,11 +212,11 @@ class FilterablePropertyDict(TypedDict):
     """
     Different types of filters supported and its values.
     """
-    supported_values: Sequence[_builtins.str]
+    supported_values: pulumi.Input[Sequence[pulumi.Input[_builtins.str]]]
     """
     Values to be filtered.
     """
-    type: Union[_builtins.str, 'SupportedFilterTypes']
+    type: pulumi.Input[Union[_builtins.str, 'SupportedFilterTypes']]
     """
     Type of product filter.
     """
@@ -224,39 +224,39 @@ class FilterablePropertyDict(TypedDict):
 @pulumi.input_type
 class FilterableProperty:
     def __init__(__self__, *,
-                 supported_values: Sequence[_builtins.str],
-                 type: Union[_builtins.str, 'SupportedFilterTypes']):
+                 supported_values: pulumi.Input[Sequence[pulumi.Input[_builtins.str]]],
+                 type: pulumi.Input[Union[_builtins.str, 'SupportedFilterTypes']]):
         """
         Different types of filters supported and its values.
 
-        :param Sequence[_builtins.str] supported_values: Values to be filtered.
-        :param Union[_builtins.str, 'SupportedFilterTypes'] type: Type of product filter.
+        :param pulumi.Input[Sequence[pulumi.Input[_builtins.str]]] supported_values: Values to be filtered.
+        :param pulumi.Input[Union[_builtins.str, 'SupportedFilterTypes']] type: Type of product filter.
         """
         pulumi.set(__self__, "supported_values", supported_values)
         pulumi.set(__self__, "type", type)
 
     @_builtins.property
     @pulumi.getter(name="supportedValues")
-    def supported_values(self) -> Sequence[_builtins.str]:
+    def supported_values(self) -> pulumi.Input[Sequence[pulumi.Input[_builtins.str]]]:
         """
         Values to be filtered.
         """
         return pulumi.get(self, "supported_values")
 
     @supported_values.setter
-    def supported_values(self, value: Sequence[_builtins.str]):
+    def supported_values(self, value: pulumi.Input[Sequence[pulumi.Input[_builtins.str]]]):
         pulumi.set(self, "supported_values", value)
 
     @_builtins.property
     @pulumi.getter
-    def type(self) -> Union[_builtins.str, 'SupportedFilterTypes']:
+    def type(self) -> pulumi.Input[Union[_builtins.str, 'SupportedFilterTypes']]:
         """
         Type of product filter.
         """
         return pulumi.get(self, "type")
 
     @type.setter
-    def type(self, value: Union[_builtins.str, 'SupportedFilterTypes']):
+    def type(self, value: pulumi.Input[Union[_builtins.str, 'SupportedFilterTypes']]):
         pulumi.set(self, "type", value)
 
 
@@ -264,19 +264,19 @@ class HierarchyInformationDict(TypedDict):
     """
     Holds details about product hierarchy information
     """
-    configuration_name: NotRequired[_builtins.str]
+    configuration_name: NotRequired[pulumi.Input[Optional[_builtins.str]]]
     """
     Represents configuration name that uniquely identifies configuration
     """
-    product_family_name: NotRequired[_builtins.str]
+    product_family_name: NotRequired[pulumi.Input[Optional[_builtins.str]]]
     """
     Represents product family name that uniquely identifies product family
     """
-    product_line_name: NotRequired[_builtins.str]
+    product_line_name: NotRequired[pulumi.Input[Optional[_builtins.str]]]
     """
     Represents product line name that uniquely identifies product line
     """
-    product_name: NotRequired[_builtins.str]
+    product_name: NotRequired[pulumi.Input[Optional[_builtins.str]]]
     """
     Represents product name that uniquely identifies product
     """
@@ -284,17 +284,17 @@ class HierarchyInformationDict(TypedDict):
 @pulumi.input_type
 class HierarchyInformation:
     def __init__(__self__, *,
-                 configuration_name: Optional[_builtins.str] = None,
-                 product_family_name: Optional[_builtins.str] = None,
-                 product_line_name: Optional[_builtins.str] = None,
-                 product_name: Optional[_builtins.str] = None):
+                 configuration_name: pulumi.Input[Optional[_builtins.str]] = None,
+                 product_family_name: pulumi.Input[Optional[_builtins.str]] = None,
+                 product_line_name: pulumi.Input[Optional[_builtins.str]] = None,
+                 product_name: pulumi.Input[Optional[_builtins.str]] = None):
         """
         Holds details about product hierarchy information
 
-        :param _builtins.str configuration_name: Represents configuration name that uniquely identifies configuration
-        :param _builtins.str product_family_name: Represents product family name that uniquely identifies product family
-        :param _builtins.str product_line_name: Represents product line name that uniquely identifies product line
-        :param _builtins.str product_name: Represents product name that uniquely identifies product
+        :param pulumi.Input[_builtins.str] configuration_name: Represents configuration name that uniquely identifies configuration
+        :param pulumi.Input[_builtins.str] product_family_name: Represents product family name that uniquely identifies product family
+        :param pulumi.Input[_builtins.str] product_line_name: Represents product line name that uniquely identifies product line
+        :param pulumi.Input[_builtins.str] product_name: Represents product name that uniquely identifies product
         """
         if configuration_name is not None:
             pulumi.set(__self__, "configuration_name", configuration_name)
@@ -307,50 +307,50 @@ class HierarchyInformation:
 
     @_builtins.property
     @pulumi.getter(name="configurationName")
-    def configuration_name(self) -> Optional[_builtins.str]:
+    def configuration_name(self) -> pulumi.Input[Optional[_builtins.str]]:
         """
         Represents configuration name that uniquely identifies configuration
         """
         return pulumi.get(self, "configuration_name")
 
     @configuration_name.setter
-    def configuration_name(self, value: Optional[_builtins.str]):
+    def configuration_name(self, value: pulumi.Input[Optional[_builtins.str]]):
         pulumi.set(self, "configuration_name", value)
 
     @_builtins.property
     @pulumi.getter(name="productFamilyName")
-    def product_family_name(self) -> Optional[_builtins.str]:
+    def product_family_name(self) -> pulumi.Input[Optional[_builtins.str]]:
         """
         Represents product family name that uniquely identifies product family
         """
         return pulumi.get(self, "product_family_name")
 
     @product_family_name.setter
-    def product_family_name(self, value: Optional[_builtins.str]):
+    def product_family_name(self, value: pulumi.Input[Optional[_builtins.str]]):
         pulumi.set(self, "product_family_name", value)
 
     @_builtins.property
     @pulumi.getter(name="productLineName")
-    def product_line_name(self) -> Optional[_builtins.str]:
+    def product_line_name(self) -> pulumi.Input[Optional[_builtins.str]]:
         """
         Represents product line name that uniquely identifies product line
         """
         return pulumi.get(self, "product_line_name")
 
     @product_line_name.setter
-    def product_line_name(self, value: Optional[_builtins.str]):
+    def product_line_name(self, value: pulumi.Input[Optional[_builtins.str]]):
         pulumi.set(self, "product_line_name", value)
 
     @_builtins.property
     @pulumi.getter(name="productName")
-    def product_name(self) -> Optional[_builtins.str]:
+    def product_name(self) -> pulumi.Input[Optional[_builtins.str]]:
         """
         Represents product name that uniquely identifies product
         """
         return pulumi.get(self, "product_name")
 
     @product_name.setter
-    def product_name(self, value: Optional[_builtins.str]):
+    def product_name(self, value: pulumi.Input[Optional[_builtins.str]]):
         pulumi.set(self, "product_name", value)
 
 

@@ -202,7 +202,7 @@ func NewInstallCmd(ws pkgWorkspace.Context) *cobra.Command {
 			if !noPlugins {
 				// Pass the continuation from InstallPackagesFromProject so the packages it
 				// already installed and linked are not reinstalled or regenerated here.
-				_, err := newcmd.InstallRequiredPackages(ctx, pctx, proj, root, main,
+				_, _, err := newcmd.InstallRequiredPackages(ctx, pctx, proj, root, main,
 					continuation, parallel, useLanguageVersionTools, registry,
 					cmd.OutOrStderr(), cmd.ErrOrStderr())
 				if err != nil {

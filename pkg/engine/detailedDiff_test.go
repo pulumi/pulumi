@@ -846,3 +846,54 @@ func TestTranslateDetailedDiffRefreshInputDiff(t *testing.T) {
 
 	assert.Equal(t, map[string]property.Value{"oof": property.New("rab")}, diff.Adds)
 }
+
+// Regression test for https://github.com/pulumi/pulumi/issues/3153: a detailed diff may name properties nested inside a
+// secret, and those names must not be displayed.
+func TestTranslateDetailedDiffInsideSecret(t *testing.T) {
+	t.Parallel()
+
+	secret := property.New("[secret]").WithSecret(true)
+	object := property.New(map[string]property.Value{"foo": secret})
+	array := property.New([]property.Value{secret})
+
+	cases := []struct {
+		name     string
+		old, new property.Value
+		diff     map[string]plugin.PropertyDiff
+	}{
+		{"object to secret", object, secret, map[string]plugin.PropertyDiff{
+			"data.foo": {Kind: plugin.DiffDeleteReplace, InputDiff: true},
+			"data.bar": {Kind: plugin.DiffAddReplace, InputDiff: true},
+		}},
+		{"secret to object", secret, object, map[string]plugin.PropertyDiff{
+			"data.foo": {Kind: plugin.DiffAdd, InputDiff: true},
+			"data.bar": {Kind: plugin.DiffDelete, InputDiff: true},
+		}},
+		{"secret to secret", secret, secret, map[string]plugin.PropertyDiff{
+			"data.bar.baz": {Kind: plugin.DiffUpdate, InputDiff: true},
+		}},
+		{"array to secret", array, secret, map[string]plugin.PropertyDiff{
+			"data[0]": {Kind: plugin.DiffDelete, InputDiff: true},
+			"data[1]": {Kind: plugin.DiffAdd, InputDiff: true},
+		}},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+
+			diff, _ := TranslateDetailedDiff(&StepEventMetadata{
+				Old: &StepEventStateMetadata{
+					Inputs: property.NewMap(map[string]property.Value{"data": c.old}),
+				},
+				New: &StepEventStateMetadata{
+					Inputs: property.NewMap(map[string]property.Value{"data": c.new}),
+				},
+				DetailedDiff: c.diff,
+			}, false)
+			assert.Empty(t, diff.Adds)
+			assert.Empty(t, diff.Deletes)
+			assert.Equal(t, map[string]property.ValueDiff{"data": {Old: c.old, New: c.new}}, diff.Updates)
+		})
+	}
+}

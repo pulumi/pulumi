@@ -35,7 +35,9 @@ import (
 )
 
 // GenPkgSignature corresponds to the shape of the codegen GeneratePackage functions.
-type GenPkgSignature func(string, *schema.Package, map[string][]byte, schema.ReferenceLoader) (map[string][]byte, error)
+type GenPkgSignature func(
+	string, *schema.Package, map[string][]byte, schema.ReferenceLoader, map[string][]byte,
+) (map[string][]byte, error)
 
 // generatePackageFilesFromSchema loads a schema and generates files using the provided GeneratePackage function.
 func generatePackageFilesFromSchema(
@@ -69,7 +71,7 @@ func generatePackageFilesFromSchema(
 		return nil, diags
 	}
 
-	return genPackageFunc("test", pkg, nil, nil)
+	return genPackageFunc("test", pkg, nil, nil, nil)
 }
 
 // LoadFiles loads the provided list of files from a directory.

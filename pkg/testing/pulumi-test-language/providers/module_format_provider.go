@@ -374,8 +374,10 @@ func (p *ModuleFormatProvider) Call(
 ) (plugin.CallResponse, error) {
 	conn, err := grpc.NewClient(
 		req.Info.MonitorAddress,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		rpcutil.GrpcChannelOptions(),
+		append(rpcutil.AuthDialOptions(rpcutil.ProcessRunToken()),
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			rpcutil.GrpcChannelOptions(),
+		)...,
 	)
 	if err != nil {
 		return plugin.CallResponse{}, fmt.Errorf("connect to resource monitor: %w", err)

@@ -29,7 +29,7 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: ${{ fromJson(inputs.version-set).go }}
           check-latest: true
@@ -44,7 +44,7 @@ jobs:
       - name: Install golangci-lint
         uses: ./.github/actions/retry
         with:
-          action: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9
+          action: golangci/golangci-lint-action@4afd733a84b1f43292c63897423277bb7f4313a9 # v8
           with: |
             version: ${{ env.GOLANGCI_LINT_VERSION }}
             args: --help
@@ -59,7 +59,7 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: ${{ fromJson(inputs.version-set).go }}
           check-latest: true
@@ -74,7 +74,7 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: ${{ fromJson(inputs.version-set).go }}
           check-latest: true
@@ -97,7 +97,7 @@ jobs:
           ref: ${{ inputs.ref }}
       - uses: ./.github/actions/retry
         with:
-          action: jdx/mise-action@v2
+          action: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
           with: |
             version: 2026.10.3
             experimental: true
@@ -116,21 +116,21 @@ jobs:
       - name: Configure dependency cooldown
         uses: ./.github/actions/dependency-cooldown
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: ${{ fromJson(inputs.version-set).go }}
           check-latest: true
       - name: Set up uv
-        uses: astral-sh/setup-uv@v7
+        uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78 # v7
         with:
           enable-cache: true
           cache-dependency-glob: sdk/python/uv.lock
       - name: Set up Python ${{ fromJson(inputs.version-set).python }}
-        uses: actions/setup-python@v6
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: ${{ fromJson(inputs.version-set).python }}
       - name: Set up Node ${{ fromJson(inputs.version-set).nodejs }}
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ fromJson(inputs.version-set).nodejs }}
           cache: npm
@@ -151,7 +151,7 @@ jobs:
           echo "$RUNNER_TEMP/opt/pulumi/bin" >> "$GITHUB_PATH"
       - uses: ./.github/actions/retry
         with:
-          action: actions/checkout@v6
+          action: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
           with: |
             ref: ${{ inputs.ref }}
       - name: Set Go Dep path
@@ -175,7 +175,7 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: ${{ fromJson(inputs.version-set).go }}
           check-latest: true
@@ -196,7 +196,7 @@ jobs:
       - name: Set up Go
         uses: ./.github/actions/retry
         with:
-          action: actions/setup-go@v6
+          action: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
           with: |
             go-version: ${{ fromJson(inputs.version-set).go }}
             check-latest: true
@@ -204,7 +204,7 @@ jobs:
           attempt_delay: 5000
       - uses: ./.github/actions/retry
         with:
-          action: jdx/mise-action@v2
+          action: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
           with: |
             version: 2026.10.3
             experimental: true
@@ -227,12 +227,12 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
       - name: Set up Go
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: ${{ fromJson(inputs.version-set).go }}
           check-latest: true
       - name: Set up Node ${{ fromJson(inputs.version-set).nodejs }}
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ fromJson(inputs.version-set).nodejs }}
           cache: npm

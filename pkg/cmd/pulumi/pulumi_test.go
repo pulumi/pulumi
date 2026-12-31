@@ -20,10 +20,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/blang/semver"
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/cmd"
 	cmdDo "github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/do"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/hints"
@@ -1111,4 +1113,45 @@ func TestAgentSkillsHintForAgents(t *testing.T) {
 
 	hm.Flush(&stderr)
 	require.Contains(t, stderr.String(), "run: `pulumi skill list`")
+}
+
+func TestEnvCommandSendsAgentInUserAgent(t *testing.T) {
+	var mu sync.Mutex
+	userAgents := map[string]string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		userAgents[r.URL.Path] = r.Header.Get("User-Agent")
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"githubLogin":"user","name":"user","organizations":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	t.Setenv("AI_AGENT", "claude-code")
+	t.Setenv("PULUMI_HOME", t.TempDir())
+	t.Setenv("PULUMI_BACKEND_URL", srv.URL)
+	t.Setenv("PULUMI_ACCESS_TOKEN", "pul-test")
+	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
+	t.Setenv("PULUMI_CREDENTIAL_HELPER", "none")
+	t.Cleanup(func() {
+		client.SetUserAgentCommand("")
+		client.SetUserAgentAIAgent("")
+	})
+
+	pulumiCmd, cleanup := NewPulumiCmd(nil)
+	defer cleanup()
+
+	var stdout, stderr bytes.Buffer
+	pulumiCmd.SetOut(&stdout)
+	pulumiCmd.SetErr(&stderr)
+	pulumiCmd.SetArgs([]string{"env", "ls"})
+	require.NoError(t, pulumiCmd.Execute())
+
+	mu.Lock()
+	defer mu.Unlock()
+	require.Contains(t, userAgents, "/api/esc/environments")
+	for path, ua := range userAgents {
+		require.Contains(t, ua, "cmd=env-list", path)
+		require.Contains(t, ua, "agent=claude-code", path)
+	}
 }

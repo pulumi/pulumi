@@ -95,6 +95,26 @@
         }
       }
     },
+    "plugin": {
+      "type": "menu",
+      "commands": {
+        "run": {
+          "type": "command",
+          "arguments": {
+            "arguments": [
+              {
+                "name": "name-or-path"
+              },
+              {
+                "name": "args"
+              }
+            ],
+            "requiredArguments": 1,
+            "variadic": true
+          }
+        }
+      }
+    },
     "state": {
       "type": "menu",
       "commands": {

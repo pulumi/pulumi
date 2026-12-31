@@ -43,10 +43,11 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/go/pulumi-language-go/v3/buildutil"
 	"github.com/pulumi/pulumi/sdk/go/pulumi-language-go/v3/goversion"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/constant"
-	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
+	sdkenv "github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tail"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
@@ -67,6 +68,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/trace"
 
+	pcodegen "github.com/pulumi/pulumi/pkg/v3/codegen"
 	codegen "github.com/pulumi/pulumi/pkg/v3/codegen/go"
 	hclsyntax "github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/syntax"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/pcl"
@@ -253,6 +255,11 @@ func (cmd *mainCmd) Run(p *runParams, otelEndpoint string) error {
 		}
 	}
 
+	authOpts, err := rpcutil.AuthServerInterceptorsFromEnv()
+	if err != nil {
+		return err
+	}
+
 	// Fire up a gRPC server, letting the kernel choose a free port.
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: cancelChannel,
@@ -261,7 +268,7 @@ func (cmd *mainCmd) Run(p *runParams, otelEndpoint string) error {
 			pulumirpc.RegisterLanguageRuntimeServer(srv, host)
 			return nil
 		},
-		Options: rpcutil.TracingServerInterceptorOptions(nil),
+		Options: append(rpcutil.TracingServerInterceptorOptions(nil), authOpts...),
 	})
 	if err != nil {
 		return fmt.Errorf("could not start language host RPC server: %w", err)
@@ -337,8 +344,10 @@ func newLanguageHost(engineAddress, cwd, tracing, otelEndpoint string) pulumirpc
 func (host *goLanguageHost) connectToEngine() (pulumirpc.EngineClient, io.Closer, error) {
 	conn, err := grpc.NewClient(
 		host.engineAddress,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		rpcutil.GrpcChannelOptions(),
+		append(rpcutil.AuthDialOptions(sdkenv.RPCToken.Value()),
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			rpcutil.GrpcChannelOptions(),
+		)...,
 	)
 	if err != nil {
 		return nil, nil, fmt.Errorf("language host could not make connection to engine: %w", err)
@@ -715,6 +724,7 @@ func (m *modInfo) getPackage(moduleRoot string) (*pulumirpc.PackageDependency, e
 		Version:          version,
 		Kind:             "resource",
 		Server:           server,
+		Checksums:        pulumiPlugin.Checksums,
 		Parameterization: toProtoParameterization(pulumiPlugin.Parameterization),
 		Extension:        toProtoParameterization(pulumiPlugin.ExtensionParameterization),
 	}
@@ -1534,22 +1544,14 @@ func (host *goLanguageHost) GeneratePackage(
 			Diagnostics: rpcDiagnostics,
 		}, nil
 	}
-	files, err := codegen.GeneratePackage("pulumi-language-go", pkg, req.LocalDependencies)
+	files, err := codegen.GeneratePackage(
+		"pulumi-language-go", pkg, req.LocalDependencies, req.GetPluginChecksums())
 	if err != nil {
 		return nil, err
 	}
 
-	for filename, data := range files {
-		outPath := filepath.Join(req.Directory, filename)
-		err := os.MkdirAll(filepath.Dir(outPath), 0o700)
-		if err != nil {
-			return nil, fmt.Errorf("could not create output directory %s: %w", filepath.Dir(filename), err)
-		}
-
-		err = os.WriteFile(outPath, data, 0o600)
-		if err != nil {
-			return nil, fmt.Errorf("could not write output file %s: %w", filename, err)
-		}
+	if err := pcodegen.WriteFiles(req.Directory, files); err != nil {
+		return nil, err
 	}
 
 	return &pulumirpc.GeneratePackageResponse{

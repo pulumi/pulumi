@@ -37,6 +37,7 @@ from .events import OpMap, EngineEvent, SummaryEvent
 from ._output import OutputMap
 from ._server import LanguageServer
 from ._workspace import Workspace, PulumiFn, Deployment
+from ..runtime._grpc_auth import process_run_token, server_interceptors
 from ..runtime._grpc_settings import _GRPC_CHANNEL_OPTIONS
 from ..runtime.proto import language_pb2_grpc
 from ..runtime.proto import events_pb2_grpc
@@ -47,6 +48,14 @@ from ._tag import TagMap
 _DATETIME_FORMAT = "%Y-%m-%dT%H:%M:%S.%fZ"
 
 OnEvent = Callable[[EngineEvent], Any]
+
+
+def _automation_server_interceptors() -> list[grpc.ServerInterceptor]:
+    """
+    The CLIs this process starts and the inline programs it runs pick up the process run token from the environment.
+    """
+    process_run_token()
+    return server_interceptors()
 
 
 class ExecKind(str, Enum):
@@ -298,6 +307,7 @@ class Stack:
             server = grpc.server(
                 futures.ThreadPoolExecutor(max_workers=4),
                 options=_GRPC_CHANNEL_OPTIONS,
+                interceptors=_automation_server_interceptors(),
             )
 
             servicer = _EventsServicer(on_event)
@@ -411,6 +421,7 @@ class Stack:
             server = grpc.server(
                 futures.ThreadPoolExecutor(max_workers=4),
                 options=_GRPC_CHANNEL_OPTIONS,
+                interceptors=_automation_server_interceptors(),
             )
             language_server = LanguageServer(program)
             language_pb2_grpc.add_LanguageRuntimeServicer_to_server(
@@ -556,6 +567,7 @@ class Stack:
             server = grpc.server(
                 futures.ThreadPoolExecutor(max_workers=4),
                 options=_GRPC_CHANNEL_OPTIONS,
+                interceptors=_automation_server_interceptors(),
             )
             language_server = LanguageServer(program)
             language_pb2_grpc.add_LanguageRuntimeServicer_to_server(
@@ -712,6 +724,7 @@ class Stack:
             server = grpc.server(
                 futures.ThreadPoolExecutor(max_workers=4),
                 options=_GRPC_CHANNEL_OPTIONS,
+                interceptors=_automation_server_interceptors(),
             )
             language_server = LanguageServer(program)
             language_pb2_grpc.add_LanguageRuntimeServicer_to_server(
@@ -837,6 +850,7 @@ class Stack:
             server = grpc.server(
                 futures.ThreadPoolExecutor(max_workers=4),
                 options=_GRPC_CHANNEL_OPTIONS,
+                interceptors=_automation_server_interceptors(),
             )
             language_server = LanguageServer(program)
             language_pb2_grpc.add_LanguageRuntimeServicer_to_server(
@@ -1011,6 +1025,7 @@ class Stack:
             server = grpc.server(
                 futures.ThreadPoolExecutor(max_workers=4),
                 options=_GRPC_CHANNEL_OPTIONS,
+                interceptors=_automation_server_interceptors(),
             )
             language_server = LanguageServer(program)
             language_pb2_grpc.add_LanguageRuntimeServicer_to_server(
@@ -1144,6 +1159,7 @@ class Stack:
             server = grpc.server(
                 futures.ThreadPoolExecutor(max_workers=4),
                 options=_GRPC_CHANNEL_OPTIONS,
+                interceptors=_automation_server_interceptors(),
             )
             language_server = LanguageServer(program)
             language_pb2_grpc.add_LanguageRuntimeServicer_to_server(

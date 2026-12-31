@@ -16,6 +16,7 @@ package plan
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
@@ -26,7 +27,7 @@ import (
 )
 
 func Write(path string, plan *deploy.Plan, enc config.Encrypter, showSecrets bool) error {
-	f, err := os.Create(path)
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
@@ -45,7 +46,7 @@ func Write(path string, plan *deploy.Plan, enc config.Encrypter, showSecrets boo
 func Read(path string, dec config.Decrypter) (*deploy.Plan, error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("reading update plan file: %w", err)
 	}
 	defer contract.IgnoreClose(f)
 

@@ -17,6 +17,7 @@ package lifecycletest
 import (
 	"context"
 	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/blang/semver"
@@ -32,6 +33,7 @@ import (
 func TestReplaceWith(t *testing.T) {
 	t.Parallel()
 
+	var mu sync.Mutex
 	created := []resource.URN{}
 	deleted := []resource.URN{}
 
@@ -49,6 +51,8 @@ func TestReplaceWith(t *testing.T) {
 				},
 
 				CreateF: func(_ context.Context, req plugin.CreateRequest) (plugin.CreateResponse, error) {
+					mu.Lock()
+					defer mu.Unlock()
 					created = append(created, req.URN)
 					resourceID := resource.ID(fmt.Sprintf("created-id-%d", len(created)))
 					return plugin.CreateResponse{
@@ -58,6 +62,8 @@ func TestReplaceWith(t *testing.T) {
 					}, nil
 				},
 				DeleteF: func(_ context.Context, req plugin.DeleteRequest) (plugin.DeleteResponse, error) {
+					mu.Lock()
+					defer mu.Unlock()
 					deleted = append(deleted, req.URN)
 					return plugin.DeleteResponse{}, nil
 				},
@@ -132,6 +138,7 @@ func TestReplaceWith(t *testing.T) {
 func TestReplaceWithAndDeletedWith(t *testing.T) {
 	t.Parallel()
 
+	var mu sync.Mutex
 	created := []resource.URN{}
 	deleted := []resource.URN{}
 
@@ -149,6 +156,8 @@ func TestReplaceWithAndDeletedWith(t *testing.T) {
 				},
 
 				CreateF: func(_ context.Context, req plugin.CreateRequest) (plugin.CreateResponse, error) {
+					mu.Lock()
+					defer mu.Unlock()
 					created = append(created, req.URN)
 					resourceID := resource.ID(fmt.Sprintf("created-id-%d", len(created)))
 					return plugin.CreateResponse{
@@ -159,6 +168,8 @@ func TestReplaceWithAndDeletedWith(t *testing.T) {
 				},
 
 				DeleteF: func(_ context.Context, req plugin.DeleteRequest) (plugin.DeleteResponse, error) {
+					mu.Lock()
+					defer mu.Unlock()
 					deleted = append(deleted, req.URN)
 					return plugin.DeleteResponse{}, nil
 				},
@@ -250,6 +261,7 @@ func TestReplaceWithAndDeletedWith(t *testing.T) {
 func TestReplaceWithDeleteBeforeReplace(t *testing.T) {
 	t.Parallel()
 
+	var mu sync.Mutex
 	created := []resource.URN{}
 	deleted := []resource.URN{}
 
@@ -268,6 +280,8 @@ func TestReplaceWithDeleteBeforeReplace(t *testing.T) {
 				},
 
 				CreateF: func(_ context.Context, req plugin.CreateRequest) (plugin.CreateResponse, error) {
+					mu.Lock()
+					defer mu.Unlock()
 					created = append(created, req.URN)
 					resourceID := resource.ID(fmt.Sprintf("created-id-%d", len(created)))
 					return plugin.CreateResponse{
@@ -277,6 +291,8 @@ func TestReplaceWithDeleteBeforeReplace(t *testing.T) {
 					}, nil
 				},
 				DeleteF: func(_ context.Context, req plugin.DeleteRequest) (plugin.DeleteResponse, error) {
+					mu.Lock()
+					defer mu.Unlock()
 					deleted = append(deleted, req.URN)
 					return plugin.DeleteResponse{}, nil
 				},

@@ -248,7 +248,7 @@ func TestRetrieveNonExistingTemplate(t *testing.T) {
 		t.Run(tt.testName, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := RetrieveTemplates(t.Context(), templateName, false, tt.templateKind)
+			_, err := RetrieveTemplates(t.Context(), templateName, ".", false, tt.templateKind)
 			assert.ErrorAs(t, err, &TemplateNotFoundError{})
 			assert.EqualError(t, err, fmt.Sprintf("template '%s' not found", templateName))
 		})
@@ -282,7 +282,7 @@ Did you mean this?
 
 	for _, tt := range tests {
 		t.Run(tt.templateName, func(t *testing.T) {
-			_, err := RetrieveTemplates(t.Context(), tt.templateName, false, TemplateKindPulumiProject)
+			_, err := RetrieveTemplates(t.Context(), tt.templateName, ".", false, TemplateKindPulumiProject)
 			assert.ErrorAs(t, err, &TemplateNotFoundError{})
 			assert.EqualError(t, err, tt.expected)
 		})
@@ -310,7 +310,7 @@ func TestRetrieveStandardTemplate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.testName, func(t *testing.T) {
-			repository, err := RetrieveTemplates(t.Context(), tt.templateName, false, tt.templateKind)
+			repository, err := RetrieveTemplates(t.Context(), tt.templateName, ".", false, tt.templateKind)
 			require.NoError(t, err)
 			assert.Equal(t, false, repository.ShouldDelete)
 
@@ -353,7 +353,7 @@ func TestRetrieveHttpsTemplate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.testName, func(t *testing.T) {
-			repository, err := RetrieveTemplates(t.Context(), tt.templateURL, false, tt.templateKind)
+			repository, err := RetrieveTemplates(t.Context(), tt.templateURL, ".", false, tt.templateKind)
 			require.NoError(t, err)
 			assert.Equal(t, true, repository.ShouldDelete)
 
@@ -404,7 +404,7 @@ func TestRetrieveHttpsTemplateOffline(t *testing.T) {
 		t.Run(tt.testName, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := RetrieveTemplates(t.Context(), tt.templateURL, true, tt.templateKind)
+			_, err := RetrieveTemplates(t.Context(), tt.templateURL, ".", true, tt.templateKind)
 			assert.EqualError(t, err, fmt.Sprintf("cannot use %s offline", tt.templateURL))
 		})
 	}
@@ -428,15 +428,44 @@ func TestRetrieveFileTemplate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.testName, func(t *testing.T) {
-			repository, err := RetrieveTemplates(t.Context(), ".", false, tt.templateKind)
+			repository, err := RetrieveTemplates(t.Context(), ".", ".", false, tt.templateKind)
 			require.NoError(t, err)
 			assert.Equal(t, false, repository.ShouldDelete)
 
 			// Both Root and SubDirectory just point to the (existing) specified folder
-			assert.Equal(t, ".", repository.Root)
-			assert.Equal(t, ".", repository.SubDirectory)
+			cwd, err := os.Getwd()
+			require.NoError(t, err)
+			assert.Equal(t, cwd, repository.Root)
+			assert.Equal(t, cwd, repository.SubDirectory)
 		})
 	}
+}
+
+func TestRetrieveFileTemplateFromDirectory(t *testing.T) {
+	t.Parallel()
+
+	cwd := t.TempDir()
+	templateDir := filepath.Join(cwd, "template")
+	require.NoError(t, os.Mkdir(templateDir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(templateDir, "Pulumi.yaml"),
+		[]byte("name: test\nruntime: nodejs\n"), 0o600))
+
+	for _, path := range []string{"template", templateDir} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			repo, err := RetrieveTemplates(t.Context(), path, cwd, true, TemplateKindPulumiProject)
+			require.NoError(t, err)
+			assert.Equal(t, templateDir, repo.Root)
+			assert.Equal(t, templateDir, repo.SubDirectory)
+			assert.False(t, repo.ShouldDelete)
+			templates, err := repo.Templates()
+			require.NoError(t, err)
+			require.Len(t, templates, 1)
+			assert.Equal(t, templateDir, templates[0].Dir)
+		})
+	}
+
+	assert.False(t, isTemplateFileOrDirectory(cwd, ""))
 }
 
 func TestRetrievePulumiTemplatesConcurrently(t *testing.T) {

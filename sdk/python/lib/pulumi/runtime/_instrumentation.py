@@ -81,8 +81,12 @@ def _initialize_tracing() -> None:
             OTLPSpanExporter,
         )
 
+        from ._grpc_auth import run_token_metadata
+
         os.environ["OTEL_EXPORTER_OTLP_INSECURE"] = "true"
-        exporter = OTLPSpanExporter(endpoint=otlp_endpoint)
+        exporter = OTLPSpanExporter(
+            endpoint=otlp_endpoint, headers=run_token_metadata()
+        )
         provider.add_span_processor(BatchSpanProcessor(exporter))
 
     trace.set_tracer_provider(provider)

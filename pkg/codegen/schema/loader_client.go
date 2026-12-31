@@ -21,6 +21,7 @@ import (
 	"google.golang.org/grpc/credentials/insecure"
 
 	"github.com/blang/semver"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
@@ -45,6 +46,7 @@ func NewLoaderClient(target string) (*LoaderClient, error) {
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		rpcutil.GrpcChannelOptions(),
 	)
+	dialOpts = append(dialOpts, rpcutil.AuthDialOptions(env.RPCToken.Value())...)
 	conn, err := grpc.NewClient(target, dialOpts...)
 	if err != nil {
 		return nil, err

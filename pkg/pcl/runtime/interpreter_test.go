@@ -17,6 +17,7 @@ package runtime
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -26,10 +27,16 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/syntax"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/pcl"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
+	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/zclconf/go-cty/cty"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/credentials/insecure"
+	"google.golang.org/grpc/status"
 )
 
 type mockLoader struct{}
@@ -415,4 +422,25 @@ func TestFillSchemaOutputs_MissingSecret(t *testing.T) {
 
 	updateOutputs := fillSchemaOutputs(property.Map{}, properties, false)
 	assert.Equal(t, property.New(property.Null).WithSecret(true), updateOutputs.Get("secretOutput"))
+}
+
+func TestPCLCallbackServerRequiresRunToken(t *testing.T) {
+	t.Setenv("PULUMI_RPC_TOKEN", "run-token")
+	t.Setenv("PULUMI_GRPC_AUTH", "require")
+
+	server, err := newPCLCallbackServer()
+	require.NoError(t, err)
+	t.Cleanup(func() { close(server.stop); <-server.handle.Done })
+
+	call := func(dialOpts ...grpc.DialOption) error {
+		conn, err := grpc.NewClient("127.0.0.1:"+strconv.Itoa(server.handle.Port),
+			append(dialOpts, grpc.WithTransportCredentials(insecure.NewCredentials()))...)
+		require.NoError(t, err)
+		defer func() { require.NoError(t, conn.Close()) }()
+		_, err = pulumirpc.NewCallbacksClient(conn).Invoke(t.Context(), &pulumirpc.CallbackInvokeRequest{Token: "unknown"})
+		return err
+	}
+
+	require.Equal(t, codes.Unauthenticated, status.Code(call()))
+	require.ErrorContains(t, call(rpcutil.AuthDialOptions("run-token")...), "callback not found: unknown")
 }

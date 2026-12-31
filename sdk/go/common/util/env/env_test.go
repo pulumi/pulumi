@@ -16,6 +16,7 @@ package env_test
 
 import (
 	"maps"
+	"sync"
 	"testing"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/env"
@@ -44,6 +45,16 @@ var (
 	SetString   = env.String("SET", "Should be set", env.Needs(SomeBool))
 	AnInt       = env.Int("MY_INT", "Should be 3")
 	Alternative = env.String("NOT_ALTERNATIVE", "Should be set with alt name", env.Alternative("ALTERNATIVE"))
+
+	GlobalTrueGatedString  = env.String("GLOBAL_TRUE_GATED_STRING", "Gated by SomeBool", env.Needs(SomeBool))
+	GlobalTrueGatedBool    = env.Bool("GLOBAL_TRUE_GATED_BOOL", "Gated by SomeBool", env.Needs(SomeBool))
+	GlobalTrueGatedInt     = env.Int("GLOBAL_TRUE_GATED_INT", "Gated by SomeBool", env.Needs(SomeBool))
+	GlobalFalseGatedString = env.String("GLOBAL_FALSE_GATED_STRING", "Gated by SomeFalse", env.Needs(SomeFalse))
+	GlobalFalseGatedBool   = env.Bool("GLOBAL_FALSE_GATED_BOOL", "Gated by SomeFalse", env.Needs(SomeFalse))
+	GlobalFalseGatedInt    = env.Int("GLOBAL_FALSE_GATED_INT", "Gated by SomeFalse", env.Needs(SomeFalse))
+
+	ChainedPrereq       = env.Bool("CHAINED_PREREQ", "Gated by SomeBool", env.Needs(SomeBool))
+	ChainedPrereqString = env.String("CHAINED_PREREQ_STRING", "Gated by ChainedPrereq", env.Needs(ChainedPrereq))
 )
 
 func TestInt(t *testing.T) {
@@ -75,6 +86,37 @@ func TestNeeds(t *testing.T) {
 	t.Parallel()
 	assert.Equal(t, "", UnsetString.Value())
 	assert.Equal(t, "SET", SetString.Value())
+}
+
+func TestNeedsUsesEnvStore(t *testing.T) {
+	t.Parallel()
+
+	falsePrereqStore := env.NewEnv(env.MapStore{
+		"PULUMI_FOO":                      "0",
+		"PULUMI_GLOBAL_TRUE_GATED_STRING": "SET",
+		"PULUMI_GLOBAL_TRUE_GATED_BOOL":   "true",
+		"PULUMI_GLOBAL_TRUE_GATED_INT":    "5",
+	})
+	assert.Equal(t, "", falsePrereqStore.GetString(GlobalTrueGatedString))
+	assert.False(t, falsePrereqStore.GetBool(GlobalTrueGatedBool))
+	assert.Equal(t, 0, falsePrereqStore.GetInt(GlobalTrueGatedInt))
+
+	truePrereqStore := env.NewEnv(env.MapStore{
+		"PULUMI_NOT_SET":                   "1",
+		"PULUMI_GLOBAL_FALSE_GATED_STRING": "SET",
+		"PULUMI_GLOBAL_FALSE_GATED_BOOL":   "true",
+		"PULUMI_GLOBAL_FALSE_GATED_INT":    "5",
+	})
+	assert.Equal(t, "SET", truePrereqStore.GetString(GlobalFalseGatedString))
+	assert.True(t, truePrereqStore.GetBool(GlobalFalseGatedBool))
+	assert.Equal(t, 5, truePrereqStore.GetInt(GlobalFalseGatedInt))
+
+	chainedStore := env.NewEnv(env.MapStore{
+		"PULUMI_FOO":                   "1",
+		"PULUMI_CHAINED_PREREQ":        "1",
+		"PULUMI_CHAINED_PREREQ_STRING": "SET",
+	})
+	assert.Equal(t, "SET", chainedStore.GetString(ChainedPrereqString))
 }
 
 func TestAlternative(t *testing.T) {
@@ -177,6 +219,51 @@ func TestJoinStoreValues(t *testing.T) {
 			assert.Equal(t, tt.wantCollected, maps.Collect(joined.Values()))
 		})
 	}
+}
+
+func TestJoinStoreValuesReuse(t *testing.T) {
+	t.Parallel()
+
+	joined := env.JoinStore(
+		env.MapStore{"KEY1": "value1", "KEY2": "value2"},
+		env.MapStore{"KEY2": "ignored_due_to_key_exists", "KEY3": "value3"},
+	)
+
+	seq := joined.Values()
+	first := maps.Collect(seq)
+	second := maps.Collect(seq)
+
+	assert.Equal(t, map[string]string{
+		"KEY1": "value1",
+		"KEY2": "value2",
+		"KEY3": "value3",
+	}, first)
+	assert.Equal(t, first, second, "second iteration over the same sequence should yield identical entries")
+}
+
+func TestJoinStoreValuesConcurrent(t *testing.T) {
+	t.Parallel()
+
+	joined := env.JoinStore(
+		env.MapStore{"KEY1": "value1", "KEY2": "value2"},
+		env.MapStore{"KEY2": "ignored_due_to_key_exists", "KEY3": "value3"},
+	)
+	want := map[string]string{
+		"KEY1": "value1",
+		"KEY2": "value2",
+		"KEY3": "value3",
+	}
+
+	seq := joined.Values()
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			for range 50 {
+				assert.Equal(t, want, maps.Collect(seq))
+			}
+		})
+	}
+	wg.Wait()
 }
 
 func TestJoinStoreRaw(t *testing.T) {

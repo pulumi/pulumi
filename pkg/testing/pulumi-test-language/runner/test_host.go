@@ -444,6 +444,10 @@ func newProviderServer(provider plugin.Provider) pulumirpc.ResourceProviderServe
 }
 
 func wrapProviderWithGrpc(provider plugin.Provider) (plugin.Provider, io.Closer, error) {
+	mode, err := rpcutil.AuthModeFromEnv()
+	if err != nil {
+		return nil, nil, err
+	}
 	wrapper := &grpcWrapper{stop: make(chan bool)}
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: wrapper.stop,
@@ -451,17 +455,20 @@ func wrapProviderWithGrpc(provider plugin.Provider) (plugin.Provider, io.Closer,
 			pulumirpc.RegisterResourceProviderServer(srv, newProviderServer(provider))
 			return nil
 		},
-		Options: rpcutil.TracingServerInterceptorOptions(nil),
+		Options: append(rpcutil.TracingServerInterceptorOptions(nil),
+			rpcutil.AuthServerInterceptors(rpcutil.ProcessRunToken(), mode)...),
 	})
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not start resource provider service: %w", err)
 	}
 	conn, err := grpc.NewClient(
 		fmt.Sprintf("127.0.0.1:%v", handle.Port),
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithUnaryInterceptor(rpcutil.OpenTracingClientInterceptor()),
-		grpc.WithStreamInterceptor(rpcutil.OpenTracingStreamClientInterceptor()),
-		rpcutil.GrpcChannelOptions(),
+		append(rpcutil.AuthDialOptions(rpcutil.ProcessRunToken()),
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			grpc.WithUnaryInterceptor(rpcutil.OpenTracingClientInterceptor()),
+			grpc.WithStreamInterceptor(rpcutil.OpenTracingStreamClientInterceptor()),
+			rpcutil.GrpcChannelOptions(),
+		)...,
 	)
 	if err != nil {
 		contract.IgnoreClose(wrapper)

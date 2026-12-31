@@ -95,6 +95,29 @@
         }
       }
     },
+    "policy": {
+      "type": "menu",
+      "commands": {
+        "edit": {
+          "type": "command",
+          "flags": {
+            "name": {
+              "name": "name",
+              "type": "string",
+              "description": "Rename the policy"
+            }
+          },
+          "arguments": {
+            "arguments": [
+              {
+                "name": "name"
+              }
+            ],
+            "requiredArguments": 1
+          }
+        }
+      }
+    },
     "state": {
       "type": "menu",
       "commands": {

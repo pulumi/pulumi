@@ -46,6 +46,8 @@ type Options struct {
 	NoDependencies bool
 	// Skip installing plugins
 	NoPlugins bool
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// The max number of concurrent installs to perform. Parallelism of less than 1 implies unbounded parallelism
@@ -134,6 +136,13 @@ func NoDependencies(v bool) Option {
 func NoPlugins(v bool) Option {
 	return func(o *Options) {
 		o.NoPlugins = v
+	}
+}
+
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
 	}
 }
 

@@ -199,7 +199,7 @@ func (p *languageRuntime) GenerateProject(context.Context, string, string, strin
 }
 
 func (p *languageRuntime) GeneratePackage(context.Context,
-	string, string, map[string][]byte, string, map[string]string, bool,
+	string, string, map[string][]byte, string, map[string]string, bool, map[string][]byte,
 ) (hcl.Diagnostics, error) {
 	return nil, errors.New("GeneratePackage is not supported")
 }

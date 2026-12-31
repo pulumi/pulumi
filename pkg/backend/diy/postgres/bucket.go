@@ -38,6 +38,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -68,6 +69,8 @@ type Bucket struct {
 //go:embed schema.sql
 var tableSchema string
 
+var tableNameRegexp = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$`)
+
 // NewPostgresBucket creates a new Bucket.
 func NewPostgresBucket(ctx context.Context, u *url.URL) (*Bucket, error) {
 	// Extract table name from query parameters or use default
@@ -78,6 +81,10 @@ func NewPostgresBucket(ctx context.Context, u *url.URL) (*Bucket, error) {
 	tableName := q.Get("table")
 	if tableName == "" {
 		tableName = "pulumi_state"
+	}
+	if !tableNameRegexp.MatchString(tableName) {
+		return nil, fmt.Errorf("invalid table name %q: must be an unquoted identifier, optionally schema-qualified",
+			tableName)
 	}
 	q.Del("table") // Remove it from connection string
 	u.RawQuery = q.Encode()

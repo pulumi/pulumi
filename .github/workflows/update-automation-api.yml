@@ -32,7 +32,7 @@ jobs:
           export-environment-variables: false
       - name: Fetch secrets from ESC
         id: esc-secrets
-        uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
+        uses: pulumi/esc-action@4860d50a985a7a49af2e27b25ca42a4b8b85372f # v4
         with:
           pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
@@ -40,7 +40,7 @@ jobs:
           token: ${{ steps.esc-secrets.outputs.PULUMI_BOT_TOKEN }}
       - uses: ./.github/actions/retry
         with:
-          action: jdx/mise-action@v2
+          action: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
           with: |
             version: 2026.10.3
             experimental: true
@@ -85,7 +85,7 @@ jobs:
           echo "url=${pr_url}" >> "$GITHUB_OUTPUT"
       - name: Notify Slack
         if: steps.pr.outputs.url != ''
-        uses: slackapi/slack-github-action@v2
+        uses: slackapi/slack-github-action@91efab103c0de0a537f72a35f6b8cda0ee76bf0a # v2
         with:
           method: chat.postMessage
           token: ${{ steps.esc-secrets.outputs.RELEASE_BOT_TOKEN }}

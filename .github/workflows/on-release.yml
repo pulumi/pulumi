@@ -28,8 +28,9 @@ jobs:
         # Uses release ref (tag)
       - name: Info
         id: version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
         run: |
-          TAG="${{ github.event.release.tag_name }}"
           PULUMI_VERSION="${TAG#v}" # remove prefix
 
           ./.github/scripts/set-output version "${PULUMI_VERSION}"
@@ -95,13 +96,14 @@ jobs:
           export-environment-variables: false
       - name: Fetch secrets from ESC
         id: esc-secrets
-        uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
+        uses: pulumi/esc-action@4860d50a985a7a49af2e27b25ca42a4b8b85372f # v4
         with:
           pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
       - name: Trigger pulumi-dotnet automation API update
         env:
           GITHUB_TOKEN: ${{ steps.esc-secrets.outputs.PULUMI_BOT_TOKEN }}
+          TAG: ${{ github.event.release.tag_name }}
         run: |
           gh api repos/pulumi/pulumi-dotnet/dispatches \
             -f event_type=update-automation-api \
-            -f "client_payload[ref]=${{ github.event.release.tag_name }}"
+            -f "client_payload[ref]=$TAG"

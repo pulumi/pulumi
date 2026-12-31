@@ -15,10 +15,66 @@
 package archive
 
 import (
+	"archive/tar"
+	"bytes"
+	"io"
+	"net/url"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func TestFromFileURI(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "archive.tar")
+	var contents bytes.Buffer
+	require.NoError(t, tar.NewWriter(&contents).Close())
+	require.NoError(t, os.WriteFile(path, contents.Bytes(), 0o600))
+	archive := &Archive{}
+	stream, err := archive.openURLStream(&url.URL{Scheme: "file", Path: path})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, stream.Close()) })
+	data, err := io.ReadAll(stream)
+	require.NoError(t, err)
+	require.Equal(t, contents.Bytes(), data)
+
+	for _, test := range []struct {
+		uri     string
+		message string
+	}{
+		{"file://example.com/archive.tar", "file:// URIs cannot have a host"},
+		{"file://user:password@example.com/archive.tar", "file:// URIs cannot have user information"},
+		{"file:///archive.tar?token=value", "file:// URIs cannot have a query string"},
+		{"file:///archive.tar#member", "file:// URIs cannot have a fragment"},
+	} {
+		_, err := FromURI(test.uri)
+		require.EqualError(t, err, test.message)
+	}
+}
+
+func TestTarArchiveReaderUnsupportedEntry(t *testing.T) {
+	t.Parallel()
+
+	var contents bytes.Buffer
+	writer := tar.NewWriter(&contents)
+	require.NoError(t, writer.WriteHeader(&tar.Header{
+		Name:     "link",
+		Typeflag: tar.TypeSymlink,
+		Linkname: "target",
+	}))
+	require.NoError(t, writer.Close())
+
+	reader, err := readTarArchive(io.NopCloser(&contents))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, reader.Close()) })
+
+	_, _, err = reader.Next()
+	require.ErrorContains(t, err, `unsupported tar entry "link"`)
+}
 
 func TestFileExtentionSniffing(t *testing.T) {
 	t.Parallel()

@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -201,6 +202,11 @@ func Start(
 		runSlots:       make(chan struct{}, runtime.NumCPU()),
 	}
 
+	mode, err := rpcutil.AuthModeFromEnv()
+	if err != nil {
+		return nil, err
+	}
+
 	// Fire up a gRPC server and start listening for incomings.
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: server.cancel,
@@ -209,6 +215,7 @@ func Start(
 			pulumirpc.RegisterEngineServer(srv, server)
 			return nil
 		},
+		Options: rpcutil.AuthServerInterceptors(rpcutil.ProcessRunToken(), mode),
 	})
 	if err != nil {
 		return nil, err
@@ -577,7 +584,8 @@ func (eng *languageTestServer) PrepareLanguageTests(
 	defer contract.IgnoreClose(pctx)
 
 	// Connect to the language host
-	conn, err := grpc.NewClient(req.LanguagePluginTarget, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(req.LanguagePluginTarget, append(rpcutil.AuthDialOptions(rpcutil.ProcessRunToken()),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 	if err != nil {
 		return nil, fmt.Errorf("dial language plugin: %w", err)
 	}
@@ -793,7 +801,8 @@ func (eng *languageTestServer) RunLanguageTest(
 	}
 
 	// Connect to the language host
-	conn, err := grpc.NewClient(token.LanguagePluginTarget, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(token.LanguagePluginTarget, append(rpcutil.AuthDialOptions(rpcutil.ProcessRunToken()),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 	if err != nil {
 		return nil, fmt.Errorf("dial language plugin: %w", err)
 	}
@@ -1025,7 +1034,8 @@ func (eng *languageTestServer) RunLanguageTest(
 				}
 
 				diags, err := languageClient.GeneratePackage(ctx,
-					sdkTempDir, string(schemaBytes), nil, pctx.LoaderAddr(), localDependencies, false)
+					sdkTempDir, string(schemaBytes), nil, pctx.LoaderAddr(), localDependencies, false,
+					test.SDKPluginChecksums[pkg.Name])
 				if err != nil {
 					return makeTestResponse(fmt.Sprintf("generate package %s: %v", pkg.Name, err)), nil
 				}
@@ -1135,7 +1145,8 @@ func (eng *languageTestServer) RunLanguageTest(
 	// Now that normal language tests have run successfully, we want to run the converter test
 
 	converterConn, err := grpc.NewClient(token.ConverterPluginTarget,
-		grpc.WithTransportCredentials(insecure.NewCredentials()))
+		append(rpcutil.AuthDialOptions(rpcutil.ProcessRunToken()),
+			grpc.WithTransportCredentials(insecure.NewCredentials()))...)
 	if err != nil {
 		return nil, fmt.Errorf("dial converter plugin: %w", err)
 	}
@@ -1308,7 +1319,8 @@ func runLanguageTests(
 					}
 
 					diags, err := languageClient.GeneratePackage(ctx,
-						sdkTargetDir, string(schemaBytes), nil, pctx.LoaderAddr(), localDependencies, false)
+						sdkTargetDir, string(schemaBytes), nil, pctx.LoaderAddr(), localDependencies, false,
+						test.SDKPluginChecksums[pkg.Name])
 					if err != nil {
 						return makeTestResponse(fmt.Sprintf("generate package %s: %v", pkg.Name, err)), nil
 					}
@@ -1584,6 +1596,11 @@ func runLanguageTests(
 					if actual.Name == expectedPackage.Name &&
 						versionsMatch(expectedPackage.Version, actual.Version) &&
 						parameterizationsMatch(effectiveParam(expectedPackage), effectiveParam(actual)) {
+						checksums := test.SDKPluginChecksums[expectedPackage.PackageName()]
+						if len(checksums) != 0 && !maps.EqualFunc(checksums, actual.Checksums, bytes.Equal) {
+							return makeTestResponse(fmt.Sprintf("package %v checksums: got %x, want %x",
+								actual, actual.Checksums, checksums)), nil
+						}
 						found = true
 						break
 					}
@@ -1749,6 +1766,9 @@ func runLanguageTests(
 				Color:  colors.Never,
 				Stdout: stdout,
 				Stderr: stderr,
+				// Match the default of the CLI, so that a large output value does not dominate the test log
+				// and the time of the test.
+				TruncateOutput: os.Getenv("PULUMI_LANGUAGE_TEST_SHOW_FULL_OUTPUT") != "true",
 			},
 			Engine: updateOptions,
 		}

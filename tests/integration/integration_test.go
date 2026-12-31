@@ -1275,8 +1275,17 @@ func TestPolicyPackPublish(t *testing.T) {
 	e.RunCommand("pulumi", "policy", "new", "aws-typescript", "--force")
 	// Change the name of the policy in case `aws-typescript` is already published
 	// and so that we have a clear indication that this is coming from a test.
-	// We do our best to clean up the policy after the test completes;
 	name := fmt.Sprintf("test-policy-pack-publish-%d", time.Now().UnixNano())
+	// Registered before publishing, so a publish that fails part way through is still cleaned up.
+	// Deferred rather than t.Cleanup: removal needs the credentials DeleteIfNotFailed removes.
+	defer func() {
+		stdout, stderr, err := e.GetCommandResults(
+			"pulumi", "policy", "rm", testOrg+"/"+name, "all", "--yes")
+		if err != nil {
+			t.Logf("failed to remove policy pack %q, it has leaked: %v\nstdout: %s\nstderr: %s",
+				name, err, stdout, stderr)
+		}
+	}()
 	policyIndexPath := filepath.Join(e.RootPath, "index.ts")
 	policyContent, err := os.ReadFile(policyIndexPath)
 	require.NoError(t, err)
@@ -1288,9 +1297,6 @@ func TestPolicyPackPublish(t *testing.T) {
 	require.NoError(t, err)
 
 	stdout, stderr := e.RunCommand("pulumi", "policy", "publish", testOrg)
-	t.Logf("stdout: %s\nstderr: %s", stdout, stderr)
-
-	stdout, stderr = e.RunCommand("pulumi", "policy", "rm", testOrg+"/"+name, "all", "--yes")
 	t.Logf("stdout: %s\nstderr: %s", stdout, stderr)
 }
 

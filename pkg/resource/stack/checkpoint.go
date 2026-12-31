@@ -16,7 +16,6 @@ package stack
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
@@ -30,6 +29,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
+	"github.com/segmentio/encoding/json"
 )
 
 // UnmarshalVersionedCheckpointToLatestCheckpoint unmarshals a versioned checkpoint to the latest checkpoint format.

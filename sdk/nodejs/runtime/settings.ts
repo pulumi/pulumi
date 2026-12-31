@@ -18,6 +18,7 @@ import * as path from "path";
 import { ComponentResource } from "../resource";
 import { CallbackServer, ICallbackServer } from "./callbacks";
 import { debuggablePromise } from "./debuggable";
+import { createRunTokenInterceptor } from "./grpcAuth";
 import { getLocalStore, getPackageRefs, getStore } from "./state";
 import { ensureNotInStateMigration } from "./stateMigration";
 
@@ -86,7 +87,7 @@ export const grpcChannelOptions: grpc.ChannelOptions = {
  */
 export const grpcClientOptions: grpc.ClientOptions = {
     ...grpcChannelOptions,
-    interceptors: [createTraceContextInterceptor()],
+    interceptors: [createTraceContextInterceptor(), createRunTokenInterceptor()],
 };
 
 /**

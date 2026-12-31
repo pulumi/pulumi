@@ -1069,7 +1069,7 @@ export class LocalWorkspace implements Workspace {
         const outputs: OutputMap = {};
 
         for (const [key, value] of Object.entries(plaintextOuts)) {
-            const secret = maskedOuts[key] === "[secret]";
+            const secret = JSON.stringify([maskedOuts[key]]).includes("[secret]");
             outputs[key] = { value, secret };
         }
 
@@ -1366,11 +1366,11 @@ function isInlineProgramArgs(args: LocalProgramArgs | InlineProgramArgs): args i
 const settingsExtensions = [".yaml", ".yml", ".json"];
 
 function getStackSettingsName(name: string): string {
-    const parts = name.split("/");
-    if (parts.length < 1) {
-        return name;
+    const stack = name.slice(name.lastIndexOf("/") + 1);
+    if (stack.includes("\\") || stack === "..") {
+        throw new Error(`invalid stack settings name: ${name}`);
     }
-    return parts[parts.length - 1];
+    return stack;
 }
 
 type StackInitializer = (name: string, workspace: Workspace) => Promise<Stack>;

@@ -58,7 +58,7 @@ def multi_argument_invoke(first: Optional[_builtins.str] = None,
     return AwaitableMultiArgumentInvokeResult(
         result=pulumi.get(__ret__, 'result'))
 def multi_argument_invoke_output(first: pulumi.Input[Optional[_builtins.str]] = None,
-                                 second: pulumi.Input[Optional[Optional[_builtins.str]]] = None,
+                                 second: pulumi.Input[Optional[_builtins.str]] = None,
                                  opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[MultiArgumentInvokeResult]:
     """
     Use this data source to access information about an existing resource.

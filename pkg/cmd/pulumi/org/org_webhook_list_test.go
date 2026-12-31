@@ -153,3 +153,48 @@ func TestOrgWebhookList_DropsEmptyColumns(t *testing.T) {
 	assert.NotContains(t, out, "EVENT GROUPS")
 	assert.NotContains(t, out, "EVENTS")
 }
+
+func TestOrgWebhookList_TableOutput_StripsControlCharacters(t *testing.T) {
+	t.Parallel()
+
+	webhooks := []apitype.Webhook{
+		{
+			OrganizationName: "my-org",
+			Name:             "hook-a",
+			DisplayName:      "\x1b[2K\x1b]0;spoof\x07Hook\rA",
+			PayloadURL:       "https://example.com/\x1b[31mhook",
+			Active:           true,
+		},
+	}
+	mc := &mockOrgWebhookListClient{webhooks: webhooks}
+	olcmd, buf := newTestOrgWebhookListCmd(mc, "my-org")
+	require.NoError(t, olcmd.output.Get()(olcmd, mc.webhooks))
+
+	out := buf.String()
+	require.NotContains(t, out, "\x1b")
+	require.NotContains(t, out, "\x07")
+	require.NotContains(t, out, "\r")
+	require.NotContains(t, out, "spoof")
+	require.Contains(t, out, "HookA")
+	require.Contains(t, out, "https://example.com/hook")
+}
+
+func TestOrgWebhookList_JSONOutput_PreservesControlCharacters(t *testing.T) {
+	t.Parallel()
+
+	webhooks := []apitype.Webhook{
+		{
+			OrganizationName: "my-org",
+			Name:             "hook-a",
+			DisplayName:      "\x1b[31mHook",
+			PayloadURL:       "https://example.com",
+			Active:           true,
+		},
+	}
+	mc := &mockOrgWebhookListClient{webhooks: webhooks}
+	olcmd, buf := newTestOrgWebhookListCmd(mc, "my-org")
+	require.NoError(t, olcmd.output.Set("json"))
+	require.NoError(t, olcmd.output.Get()(olcmd, mc.webhooks))
+
+	require.Contains(t, buf.String(), `"name": "\u001b[31mHook"`)
+}

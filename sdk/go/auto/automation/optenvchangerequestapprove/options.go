@@ -50,6 +50,8 @@ type Options struct {
 	Message string
 	// the organization that owns the change request (defaults to your default organization)
 	Organization string
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// Emit CPU and memory profiles and an execution trace to '[filename].[pid].{cpu,mem,trace}', respectively
@@ -146,6 +148,13 @@ func Message(v string) Option {
 func Organization(v string) Option {
 	return func(o *Options) {
 		o.Organization = v
+	}
+}
+
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
 	}
 }
 

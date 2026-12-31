@@ -46,8 +46,10 @@ import (
 	"unicode"
 
 	"github.com/blang/semver"
+	pkgPlugin "github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
+	sdkenv "github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/slice"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tail"
@@ -73,6 +75,7 @@ import (
 	"google.golang.org/protobuf/types/known/emptypb"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	pcodegen "github.com/pulumi/pulumi/pkg/v3/codegen"
 	hclsyntax "github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/syntax"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/pcl"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/python"
@@ -189,6 +192,11 @@ func main() {
 		}
 	}
 
+	authOpts, err := rpcutil.AuthServerInterceptorsFromEnv()
+	if err != nil {
+		cmdutil.Exit(err)
+	}
+
 	// Fire up a gRPC server, letting the kernel choose a free port.
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: cancelChannel,
@@ -197,7 +205,7 @@ func main() {
 			pulumirpc.RegisterLanguageRuntimeServer(srv, host)
 			return nil
 		},
-		Options: rpcutil.TracingServerInterceptorOptions(nil),
+		Options: append(rpcutil.TracingServerInterceptorOptions(nil), authOpts...),
 	})
 	if err != nil {
 		cmdutil.Exit(fmt.Errorf("could not start language host RPC server: %w", err))
@@ -255,6 +263,8 @@ func parseOptions(
 				pythonOptions.Typechecker = toolchain.TypeCheckerPyright
 			case "pyrefly":
 				pythonOptions.Typechecker = toolchain.TypeCheckerPyrefly
+			case "ty":
+				pythonOptions.Typechecker = toolchain.TypeCheckerTy
 			default:
 				return pythonOptions, fmt.Errorf("unsupported typechecker option: %s", typechecker)
 			}
@@ -314,8 +324,10 @@ func (host *pythonLanguageHost) connectToEngine() (pulumirpc.EngineClient, io.Cl
 
 	conn, err := grpc.NewClient(
 		host.engineAddress,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		rpcutil.GrpcChannelOptions(),
+		append(rpcutil.AuthDialOptions(sdkenv.RPCToken.Value()),
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			rpcutil.GrpcChannelOptions(),
+		)...,
 	)
 	if err != nil {
 		return nil, nil, fmt.Errorf("language host could not make connection to engine: %w", err)
@@ -494,8 +506,10 @@ func (host *pythonLanguageHost) createEngineWriters(ctx context.Context) (io.Wri
 	// Make a connection to the real engine that we will log messages to.
 	conn, err := grpc.NewClient(
 		host.engineAddress,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		rpcutil.GrpcChannelOptions(),
+		append(rpcutil.AuthDialOptions(sdkenv.RPCToken.Value()),
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			rpcutil.GrpcChannelOptions(),
+		)...,
 	)
 	if err != nil {
 		return nil, nil, fmt.Errorf("language host could not make connection to engine: %w", err)
@@ -602,7 +616,7 @@ func readAllPulumiPluginJSONPaths(
 // pulumiPackageInfo holds a Python package together with its parsed pulumi-plugin.json, if any.
 type pulumiPackageInfo struct {
 	DependencyInfo plugin.DependencyInfo
-	PluginJSON     *plugin.PulumiPluginJSON
+	PluginJSON     *pkgPlugin.PulumiPluginJSON
 }
 
 // listPulumiPackageInfos returns the Pulumi packages in the current environment along with their pulumi-plugin.json
@@ -625,13 +639,13 @@ func listPulumiPackageInfos(ctx context.Context, tc toolchain.Toolchain) ([]pulu
 			continue
 		}
 
-		var pluginJSON *plugin.PulumiPluginJSON
+		var pluginJSON *pkgPlugin.PulumiPluginJSON
 		if path := pluginJSONPaths[pkg.Name]; path != "" {
 			data, err := os.ReadFile(path)
 			if err != nil {
 				logging.V(5).Infof("listPulumiPackageInfos: failed to read %s: %v", path, err)
 			} else {
-				pluginJSON = &plugin.PulumiPluginJSON{}
+				pluginJSON = &pkgPlugin.PulumiPluginJSON{}
 				if err := json.Unmarshal(data, pluginJSON); err != nil {
 					return nil, fmt.Errorf("failed to parse pulumi-plugin.json for %s: %w", pkg.Name, err)
 				}
@@ -658,9 +672,10 @@ func listPulumiPackageInfos(ctx context.Context, tc toolchain.Toolchain) ([]pulu
 // file, these values are derived from the package name and version. If the plugin version cannot be determined from the
 // package version, nil is returned.
 func packageDependencyFromPluginJSON(
-	pkg plugin.DependencyInfo, p *plugin.PulumiPluginJSON,
+	pkg plugin.DependencyInfo, p *pkgPlugin.PulumiPluginJSON,
 ) (*pulumirpc.PackageDependency, error) {
 	var name, version, server string
+	var checksums map[string][]byte
 	var parameterization *pulumirpc.PackageParameterization
 	var extension *pulumirpc.PackageParameterization
 	if p != nil {
@@ -688,6 +703,7 @@ func packageDependencyFromPluginJSON(
 		}
 
 		name, version, server = p.Name, p.Version, p.Server
+		checksums = p.Checksums
 	}
 
 	if name == "" {
@@ -720,6 +736,7 @@ func packageDependencyFromPluginJSON(
 		Version:          version,
 		Kind:             "resource",
 		Server:           server,
+		Checksums:        checksums,
 		Parameterization: parameterization,
 		Extension:        extension,
 	}
@@ -1116,6 +1133,9 @@ func (host *pythonLanguageHost) Run(ctx context.Context, req *pulumirpc.RunReque
 	case toolchain.TypeCheckerPyrefly:
 		typechecker = "pyrefly"
 		typecheckerArgs = []string{"check", "--python-interpreter-path", cmd.Path}
+	case toolchain.TypeCheckerTy:
+		typechecker = "ty"
+		typecheckerArgs = []string{"check", "--python", cmd.Path}
 	}
 
 	if typechecker != "" {
@@ -1860,23 +1880,14 @@ func (host *pythonLanguageHost) GeneratePackage(
 		}, nil
 	}
 
-	files, err := codegen.GeneratePackage("pulumi-language-python", pkg, req.ExtraFiles, schema.NewCachedLoader(loader))
+	files, err := codegen.GeneratePackage(
+		"pulumi-language-python", pkg, req.ExtraFiles, schema.NewCachedLoader(loader), req.GetPluginChecksums())
 	if err != nil {
 		return nil, err
 	}
 
-	for filename, data := range files {
-		outPath := filepath.Join(req.Directory, filename)
-
-		err := os.MkdirAll(filepath.Dir(outPath), 0o700)
-		if err != nil {
-			return nil, fmt.Errorf("could not create output directory %s: %w", filepath.Dir(filename), err)
-		}
-
-		err = os.WriteFile(outPath, data, 0o600)
-		if err != nil {
-			return nil, fmt.Errorf("could not write output file %s: %w", filename, err)
-		}
+	if err := pcodegen.WriteFiles(req.Directory, files); err != nil {
+		return nil, err
 	}
 
 	return &pulumirpc.GeneratePackageResponse{

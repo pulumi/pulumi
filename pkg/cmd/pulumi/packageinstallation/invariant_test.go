@@ -272,6 +272,16 @@ func (w invariantWorkspace) LoadBaseProjectFrom(
 	return w.LoadPluginProjectAt(ctx, path)
 }
 
+func (w invariantWorkspace) MarkPluginUsed(ctx context.Context, plugin workspace.PluginDescriptor) {
+	p := filepath.ToSlash(filepath.Join("$HOME", ".pulumi", "plugins", plugin.Dir(), plugin.SubDir()))
+	w.rw.RLock()
+	pl, ok := w.plugins[p]
+	w.rw.RUnlock()
+	if !ok || !pl.downloaded {
+		assert.Failf(w.t, "MarkPluginUsed called on non-present plugin", "%q", p)
+	}
+}
+
 func (w invariantWorkspace) DownloadPlugin(
 	ctx context.Context, plugin workspace.PluginDescriptor,
 ) (string, packageinstallation.MarkInstallationDone, error) {

@@ -6,9 +6,6 @@ name: Create dev release
 permissions:
   contents: read
 
-  # To sign artifacts.
-  id-token: write
-
 on:
   workflow_call:
     inputs:
@@ -36,7 +33,7 @@ jobs:
 
       - name: Git describe
         id: ghd
-        uses: proudust/gh-describe@v1
+        uses: proudust/gh-describe@3daa57135e204a7dd78a519cbe688d35ae85da19 # v1.6.0
       - name: strip prefix
         id: strip-prefix
         # Always prefix the short_sha with a letter to ensure it's a valid semver prerelease,
@@ -56,14 +53,14 @@ jobs:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           ref: ${{ inputs.ref }}
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           cache: true
           cache-dependency-path: pkg/go.sum
           go-version-file: pkg/go.mod
       - uses: ./.github/actions/retry
         with:
-          action: jdx/mise-action@v2
+          action: jdx/mise-action@c37c93293d6b742fc901e1406b8f764f6fb19dac # v2
           with: |
             version: 2026.10.3
             experimental: true
@@ -94,6 +91,9 @@ jobs:
   build-release:
     name: build-release
     needs: [gather-info, matrix]
+    permissions:
+      contents: read
+      id-token: write
     strategy:
       fail-fast: true
       matrix:
@@ -126,6 +126,9 @@ jobs:
   sign:
     name: sign
     needs: [build-release, build-sdks]
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/sign.yml
     with:
       ref: ${{ inputs.ref }}
@@ -163,6 +166,9 @@ jobs:
     needs: [gather-info, build-sdks, sdk-check-release, matrix]
     runs-on: ubuntu-latest
     if: ${{ needs.sdk-check-release.outputs.nodejs-release == 'true' }}
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
@@ -172,7 +178,7 @@ jobs:
       - name: Download artifacts from previous step
         uses: ./.github/actions/retry
         with:
-          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
           with: |
             path: artifacts.tmp
       - name: Move artifacts to the right place
@@ -186,7 +192,7 @@ jobs:
             done
           )
       - name: Set up Node ${{ fromJson(needs.matrix.outputs.version-set).nodejs }}
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ fromJson(needs.matrix.outputs.version-set).nodejs }}
           registry-url: https://registry.npmjs.org
@@ -202,6 +208,9 @@ jobs:
     name: s3 blobs
     runs-on: ubuntu-latest
     needs: [sign, gather-info]
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Authenticate with Pulumi Cloud
         id: pulumi-auth
@@ -212,7 +221,7 @@ jobs:
           export-environment-variables: false
       - name: Fetch secrets from ESC
         id: esc-secrets
-        uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
+        uses: pulumi/esc-action@4860d50a985a7a49af2e27b25ca42a4b8b85372f # v4
         with:
           pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
       - name: Configure AWS Credentials

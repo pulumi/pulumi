@@ -26,6 +26,7 @@ from google.protobuf import empty_pb2
 from pulumi.metadata import get_project
 from pulumi.runtime._serialization import _deserialize
 from pulumi.runtime import configure, proto, rpc, Settings
+from pulumi.runtime._grpc_auth import server_interceptors
 from pulumi.runtime._grpc_settings import _GRPC_CHANNEL_OPTIONS
 from pulumi.runtime.proto import provider_pb2_grpc, ResourceProviderServicer
 from pulumi.dynamic import ResourceProvider, ConfigureRequest, Config
@@ -269,6 +270,7 @@ def main():
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=4),
         options=_GRPC_CHANNEL_OPTIONS,
+        interceptors=server_interceptors(),
     )
     provider_pb2_grpc.add_ResourceProviderServicer_to_server(monitor, server)
     port = server.add_insecure_port(address="127.0.0.1:0")

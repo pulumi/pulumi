@@ -47,10 +47,6 @@ func TestIgnoreSimple(t *testing.T) {
 func TestIgnoreNegate(t *testing.T) {
 	t.Parallel()
 
-	if runtime.GOOS == "windows" {
-		t.Skip("Skipped on Windows: TODO[pulumi/pulumi#8648] handle Windows paths in test logic")
-	}
-
 	doArchiveTest(t, ".",
 		fileContents{name: ".gitignore", contents: []byte("/*\n!/foo\n/foo/*\n!/foo/bar"), shouldRetain: false},
 		fileContents{name: "excluded.txt", shouldRetain: false},
@@ -729,6 +725,72 @@ func TestExtractTGZChainedSymlinkWithin(t *testing.T) {
 	assert.Equal(t, "hello", string(got))
 }
 
+func TestExtractTGZMaxBytes(t *testing.T) {
+	t.Parallel()
+
+	tarball := buildTGZEntries(t, []tarEntry{
+		{name: "a.txt", contents: strings.Repeat("a", 600)},
+		{name: "b.txt", contents: strings.Repeat("b", 600)},
+	}).Bytes()
+	identity := func(path string) string { return path }
+
+	dest := t.TempDir()
+	err := extractTGZ(bytes.NewReader(tarball), dest, identity, 1000, 100)
+	require.ErrorContains(t, err, "archive expands to more than 1000 bytes")
+	got, err := os.ReadFile(filepath.Join(dest, "a.txt"))
+	require.NoError(t, err)
+	require.Len(t, got, 600)
+	assert.NoFileExists(t, filepath.Join(dest, "b.txt"))
+
+	dest = t.TempDir()
+	require.NoError(t, extractTGZ(bytes.NewReader(tarball), dest, identity, 1200, 100))
+	assert.FileExists(t, filepath.Join(dest, "b.txt"))
+}
+
+func TestExtractTGZBomb(t *testing.T) {
+	t.Parallel()
+
+	const size = 64 << 20
+	var buf bytes.Buffer
+	gw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	require.NoError(t, err)
+	tw := tar.NewWriter(gw)
+	require.NoError(t, tw.WriteHeader(&tar.Header{Name: "bomb", Mode: 0o600, Size: size, Typeflag: tar.TypeReg}))
+	_, err = tw.Write(make([]byte, size))
+	require.NoError(t, err)
+	require.NoError(t, tw.Close())
+	require.NoError(t, gw.Close())
+	require.Less(t, buf.Len(), 1<<20)
+
+	dest := t.TempDir()
+	err = extractTGZ(&buf, dest, func(path string) string { return path }, 1<<20, 100)
+	require.ErrorContains(t, err, "archive expands to more than 1048576 bytes")
+	assert.NoFileExists(t, filepath.Join(dest, "bomb"))
+}
+
+func TestExtractTGZMaxEntries(t *testing.T) {
+	t.Parallel()
+
+	entries := make([]tarEntry, 0, 11)
+	for i := range 11 {
+		entries = append(entries, tarEntry{name: fmt.Sprintf("file%d.txt", i), contents: "x"})
+	}
+	tarball := buildTGZEntries(t, entries).Bytes()
+	dropAll := func(string) string { return "" }
+
+	dest := t.TempDir()
+	err := extractTGZ(bytes.NewReader(tarball), dest, func(path string) string { return path }, 1000, 10)
+	require.ErrorContains(t, err, "archive has more than 10 entries")
+	extracted, err := os.ReadDir(dest)
+	require.NoError(t, err)
+	require.Len(t, extracted, 10)
+
+	err = extractTGZ(bytes.NewReader(tarball), t.TempDir(), dropAll, 1000, 10)
+	require.ErrorContains(t, err, "archive has more than 10 entries")
+
+	require.NoError(t, extractTGZ(bytes.NewReader(tarball), t.TempDir(), dropAll, 1000, 11))
+}
+
 func FuzzExtractTGZ(f *testing.F) {
 	if runtime.GOOS == "windows" {
 		f.Skip("Skipped on Windows: symlink creation requires elevated privileges")
@@ -769,4 +831,48 @@ func FuzzExtractTGZ(f *testing.F) {
 		assert.Equal(t, before, snapshotOutside(t, base, dest))
 		requireNoEscapingSymlinks(t, dest)
 	})
+}
+
+func TestExtractTGZStripsSpecialModeBits(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("Skipped on Windows: no setuid, setgid or sticky bits")
+	}
+
+	modes := map[string]int64{
+		"go-special":  0o755 | int64(os.ModeSetuid|os.ModeSetgid|os.ModeSticky),
+		"tar-special": 0o7755,
+		"file-type":   0o100755,
+	}
+	var buf bytes.Buffer
+	gw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gw)
+	for name, mode := range modes {
+		for suffix, content := range map[string]string{"empty": "", "full": "#!/bin/sh\n"} {
+			require.NoError(t, tw.WriteHeader(&tar.Header{
+				Name:     name + "-" + suffix,
+				Mode:     mode,
+				Size:     int64(len(content)),
+				Typeflag: tar.TypeReg,
+			}))
+			_, err := tw.Write([]byte(content))
+			require.NoError(t, err)
+		}
+	}
+	require.NoError(t, tw.Close())
+	require.NoError(t, gw.Close())
+
+	dest := t.TempDir()
+	require.NoError(t, ExtractTGZ(&buf, dest))
+
+	for name := range modes {
+		for _, suffix := range []string{"empty", "full"} {
+			fi, err := os.Stat(filepath.Join(dest, name+"-"+suffix))
+			require.NoError(t, err)
+			require.True(t, fi.Mode().IsRegular(), name)
+			require.Zero(t, fi.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky), name)
+			require.Equal(t, os.FileMode(0o100), fi.Mode().Perm()&0o100, name)
+		}
+	}
 }

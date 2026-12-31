@@ -1,0 +1,10 @@
+{
+  "resource": true,
+  "name": "simple",
+  "version": "67.0.0",
+  "checksums": {
+    "darwin-arm64": "398cDeZlZ123m8y5qShWsWbXk2uz85DYqg9M5F1i/Bs=",
+    "linux-amd64": "ZE5ro0JSzey+q6GCfne3kBziKHK+GpFNGs+VUO3gMqk=",
+    "windows-amd64": "pQQ7Ckzye0VCeubgt/u9M0hCnYK7kQZznoEle1iZPCE="
+  }
+}

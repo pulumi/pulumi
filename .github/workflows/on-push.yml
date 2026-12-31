@@ -54,7 +54,7 @@ jobs:
       - name: Download the wheel
         uses: ./.github/actions/retry
         with:
-          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
           with: |
             name: artifacts-python-sdk
             path: dist
@@ -77,14 +77,14 @@ jobs:
           export-environment-variables: false
       - name: Fetch secrets from ESC
         id: esc-secrets
-        uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
+        uses: pulumi/esc-action@4860d50a985a7a49af2e27b25ca42a4b8b85372f # v4
         with:
           pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
         with:
           ref: ${{ github.ref }}
       - name: Install Pulumictl
-        uses: jaxxstorm/action-install-gh-release@v3.0.0
+        uses: jaxxstorm/action-install-gh-release@25e24d2d23ae098373794ef1d6faecb48ee52da8 # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -93,7 +93,7 @@ jobs:
           cache: enable
       - name: Git describe
         id: ghd
-        uses: proudust/gh-describe@v1
+        uses: proudust/gh-describe@3daa57135e204a7dd78a519cbe688d35ae85da19 # v1.6.0
       - name: Dispatch event to docs repo
         env:
           GITHUB_TOKEN: ${{ steps.esc-secrets.outputs.PULUMI_BOT_TOKEN }}
@@ -143,13 +143,13 @@ jobs:
       - name: Fetch secrets from ESC
         if: steps.freeze.outputs.version != ''
         id: esc-secrets
-        uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
+        uses: pulumi/esc-action@4860d50a985a7a49af2e27b25ca42a4b8b85372f # v4
         with:
           pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
       - name: Git describe
         if: steps.freeze.outputs.version != ''
         id: ghd
-        uses: proudust/gh-describe@v1
+        uses: proudust/gh-describe@3daa57135e204a7dd78a519cbe688d35ae85da19 # v1.6.0
       - name: Check the draft release
         if: steps.freeze.outputs.version != ''
         env:
@@ -178,7 +178,31 @@ jobs:
           RUN="${URL##*/}"
 
           echo "Testing ${DEV_VERSION}: ${URL}"
-          gh run watch "$RUN" --repo pulumi/templates --exit-status --interval 60
+          retry() {
+            for attempt in 1 2 3; do
+              "$@" && return
+              echo "::warning::'$*' failed (attempt ${attempt} of 3)" >&2
+              sleep $((attempt * 30))
+            done
+            return 1
+          }
+
+          for run_attempt in 1 2 3; do
+            retry gh run watch "$RUN" --repo pulumi/templates --interval 60
+            CONCLUSION=$(retry gh run view "$RUN" --repo pulumi/templates --json conclusion --jq .conclusion)
+            if [ "$CONCLUSION" = "success" ]; then
+              exit 0
+            fi
+
+            echo "::warning::Template tests finished with '${CONCLUSION}' (attempt ${run_attempt} of 3)"
+            if [ "$run_attempt" -lt 3 ]; then
+              retry gh run rerun "$RUN" --repo pulumi/templates --failed
+              sleep 30
+            fi
+          done
+
+          echo "::error::Template tests did not pass: ${URL}"
+          exit 1
       - name: Publish the release
         if: steps.freeze.outputs.version != ''
         env:
@@ -189,7 +213,7 @@ jobs:
             --discussion-category Releases
       - name: Notify Slack
         if: always() && steps.freeze.outputs.version != '' && steps.esc-secrets.outcome == 'success'
-        uses: slackapi/slack-github-action@v2
+        uses: slackapi/slack-github-action@91efab103c0de0a537f72a35f6b8cda0ee76bf0a # v2
         with:
           method: chat.postMessage
           token: ${{ steps.esc-secrets.outputs.RELEASE_BOT_TOKEN }}

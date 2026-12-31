@@ -80,6 +80,8 @@ type PulumiPluginJSON struct {
 	Version string `json:"version,omitempty"`
 	// Optional plugin server. If not set, the default server is used when installing the plugin.
 	Server string `json:"server,omitempty"`
+	// Optional SHA-256 digests of the provider archives as 32-byte values, keyed by platform and architecture.
+	Checksums map[string][]byte `json:"checksums,omitempty"`
 	// Replacement parameterization for the package.
 	Parameterization *PulumiParameterizationJSON `json:"parameterization,omitempty"`
 	// Extension parameterization for the package. The package extends the base
@@ -524,6 +526,7 @@ func ExecPlugin(ctx *Context, bin, prefix string, kind apitype.PluginKind,
 	}
 	// Appended last to win over ambient values.
 	environment = append(environment, cloudCredentialEnvVars(ctx)...)
+	environment = append(environment, "PULUMI_RPC_TOKEN="+ctx.RunToken())
 
 	// Check to see if we have a binary we can invoke directly
 	stat, err := os.Stat(bin)

@@ -28,6 +28,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/user"
@@ -305,7 +306,7 @@ func InitLogging(logToStderr bool, verbose int, logFlow bool) {
 		// stderr would leak them into the engine's display of our output.
 		primary = discardHandler{}
 	case LogToStderr:
-		primary = slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{
+		primary = slog.NewJSONHandler(filteringWriter{w: os.Stderr}, &slog.HandlerOptions{
 			Level: verbosityLevel(Verbose),
 		})
 	case Verbose > 0:
@@ -315,13 +316,26 @@ func InitLogging(logToStderr bool, verbose int, logFlow bool) {
 		if err == nil {
 			logFilePath = f.Name()
 			logFile = f
-			primary = slog.NewJSONHandler(f, &slog.HandlerOptions{
+			primary = slog.NewJSONHandler(filteringWriter{w: f}, &slog.HandlerOptions{
 				Level: verbosityLevel(Verbose),
 			})
 		}
 	}
 	rebuildLogger()
 	handlerMu.Unlock()
+}
+
+// filteringWriter applies FilterString to the rendered primary log output, catching secrets carried
+// by attribute values the record-level filter cannot inspect, such as errors, structs and groups.
+type filteringWriter struct {
+	w io.Writer
+}
+
+func (f filteringWriter) Write(p []byte) (int, error) {
+	if _, err := io.WriteString(f.w, FilterString(string(p))); err != nil {
+		return 0, err
+	}
+	return len(p), nil
 }
 
 // logFileName returns a log file path matching the glog naming convention:
@@ -445,7 +459,7 @@ func (f formattingHandler) Handle(ctx context.Context, r slog.Record) error {
 
 	msg := r.Message
 	if len(fmtArgs) > 0 {
-		msg = fmt.Sprintf(r.Message, fmtArgs...)
+		msg = FilterString(fmt.Sprintf(r.Message, fmtArgs...))
 	}
 
 	newRec := slog.NewRecord(r.Time, r.Level, msg, r.PC)

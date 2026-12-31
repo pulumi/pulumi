@@ -37,6 +37,7 @@ import (
 	"github.com/blang/semver"
 	cloudapitype "github.com/pulumi/pulumi-cloud-sdk/go/apitype"
 	"github.com/pulumi/pulumi-cloud-sdk/go/apitype/jsonvalue"
+	"github.com/pulumi/pulumi/pkg/v3/backend/backenderr"
 	"github.com/pulumi/pulumi/pkg/v3/engine"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
@@ -1926,6 +1927,38 @@ func TestStreamNeoTaskEvents(t *testing.T) {
 	})
 }
 
+// lockedOAuthErrorBody is what Pulumi Cloud's OAuth token endpoint returns for a locked account.
+const lockedOAuthErrorBody = `{"error":"access_denied",` +
+	`"error_description":"Your account is locked. Please contact support.","error_type":"account_locked"}`
+
+func TestExchangeOidcToken_AccountLocked(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+		rw.WriteHeader(http.StatusUnauthorized)
+		_, err := rw.Write([]byte(lockedOAuthErrorBody))
+		require.NoError(t, err)
+	}))
+	defer server.Close()
+
+	_, err := NewClient(server.URL, "", true, nil).
+		ExchangeOidcToken(t.Context(), "oidc-token", "org", "user:locked-user", time.Hour)
+
+	var lockedErr backenderr.AccountLockedError
+	require.ErrorAs(t, err, &lockedErr)
+	assert.Equal(t, "Your account is locked. Please contact support.", err.Error())
+}
+
+func TestAccountLockedOAuthError(t *testing.T) {
+	t.Parallel()
+
+	err := accountLockedOAuthError([]byte(lockedOAuthErrorBody))
+	var lockedErr backenderr.AccountLockedError
+	require.ErrorAs(t, err, &lockedErr)
+	assert.Equal(t, "Your account is locked. Please contact support.", err.Error())
+
+	require.NoError(t, accountLockedOAuthError([]byte(`{"error":"access_denied","error_description":"Unauthorized"}`)))
+}
+
 func TestRefreshAccessToken(t *testing.T) {
 	t.Parallel()
 
@@ -1999,6 +2032,38 @@ func TestRefreshAccessToken(t *testing.T) {
 		assert.Contains(t, err.Error(), "400")
 		assert.Contains(t, err.Error(), "invalid_grant")
 		assert.Contains(t, err.Error(), "refresh token is not valid")
+	})
+
+	t.Run("turns an account_locked error into AccountLockedError", func(t *testing.T) {
+		t.Parallel()
+		server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+			rw.WriteHeader(http.StatusUnauthorized)
+			_, err := rw.Write([]byte(lockedOAuthErrorBody))
+			require.NoError(t, err)
+		}))
+		defer server.Close()
+
+		_, err := NewClient(server.URL, "", true, nil).RefreshAccessToken(t.Context(), "rt-value")
+
+		var lockedErr backenderr.AccountLockedError
+		require.ErrorAs(t, err, &lockedErr)
+		assert.Equal(t, "Your account is locked. Please contact support.", err.Error())
+	})
+
+	t.Run("keeps access_denied without the account_locked marker generic", func(t *testing.T) {
+		t.Parallel()
+		server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
+			rw.WriteHeader(http.StatusUnauthorized)
+			_, err := rw.Write([]byte(`{"error":"access_denied","error_description":"denied"}`))
+			require.NoError(t, err)
+		}))
+		defer server.Close()
+
+		_, err := NewClient(server.URL, "", true, nil).RefreshAccessToken(t.Context(), "rt-value")
+
+		require.ErrorContains(t, err, "access_denied")
+		_, isLocked := errors.AsType[backenderr.AccountLockedError](err)
+		assert.False(t, isLocked)
 	})
 
 	t.Run("rejects an empty access_token in the response", func(t *testing.T) {

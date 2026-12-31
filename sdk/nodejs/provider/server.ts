@@ -21,6 +21,7 @@ import * as log from "../log";
 import { Inputs, Output, output } from "../output";
 import * as resource from "../resource";
 import * as config from "../runtime/config";
+import { runTokenServerInterceptors } from "../runtime/grpcAuth";
 import { hookBindingFromProto } from "../runtime/resource";
 import * as rpc from "../runtime/rpc";
 import * as settings from "../runtime/settings";
@@ -795,6 +796,7 @@ export async function main(provider: Provider, args: string[]) {
     // Finally connect up the gRPC client/server and listen for incoming requests.
     const server = new grpc.Server({
         ...settings.grpcChannelOptions,
+        interceptors: runTokenServerInterceptors(),
     });
 
     // The program receives a single optional argument: the address of the RPC endpoint for the engine.  It

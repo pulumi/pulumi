@@ -61,7 +61,11 @@ func initExportHandler(serviceName string) {
 		return
 	}
 
-	exporter, err := otlploggrpc.New(ctx, otlploggrpc.WithGRPCConn(conn))
+	opts := []otlploggrpc.Option{otlploggrpc.WithGRPCConn(conn)}
+	if token := os.Getenv("PULUMI_RPC_TOKEN"); token != "" {
+		opts = append(opts, otlploggrpc.WithHeaders(map[string]string{"authorization": "Bearer " + token}))
+	}
+	exporter, err := otlploggrpc.New(ctx, opts...)
 	if err != nil {
 		return
 	}

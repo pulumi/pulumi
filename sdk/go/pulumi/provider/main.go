@@ -106,6 +106,12 @@ func MainContext(
 		serverOpts = rpcutil.OpenTracingServerInterceptorOptions(nil)
 	}
 
+	authOpts, err := rpcutil.AuthServerInterceptorsFromEnv()
+	if err != nil {
+		return fmt.Errorf("fatal: %w", err)
+	}
+	serverOpts = append(serverOpts, authOpts...)
+
 	// When the engine is done with this provider it sends SIGINT. We catch the signalhere to trigger a graceful
 	// shutdown: we cancel the ctx, the cancelChannel closes, the gRPC server calls GracefulStop, handle.Done at the
 	// bottom of this function unblocks and returns, and finally the deferred CloseOtelTracing flushes any buffered

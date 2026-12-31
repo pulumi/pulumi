@@ -4,6 +4,7 @@
         "enabled": false
     },
     "files": {
+        "maxSize": 4194304,
         "ignore": [
             "bin/",
             "proto/",

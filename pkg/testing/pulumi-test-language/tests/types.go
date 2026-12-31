@@ -222,6 +222,9 @@ var (
 type LanguageTest struct {
 	Providers []func() plugin.Provider
 
+	// SDKPluginChecksums supplies the checksums to embed and expect from GetRequiredPackages, keyed by package name.
+	SDKPluginChecksums map[string]map[string][]byte
+
 	// A list of provider names that should be loaded from the languages providers directory.
 	LanguageProviders []string
 

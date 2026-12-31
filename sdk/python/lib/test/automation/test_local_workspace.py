@@ -30,6 +30,7 @@ from pulumi.automation import (
     CommandError,
     ConfigMap,
     ConfigValue,
+    Deployment,
     EngineEvent,
     InvalidVersionError,
     InlineSourceRuntimeError,
@@ -127,6 +128,24 @@ class TestLocalWorkspace(unittest.TestCase):
         settings_with_only_config = StackSettings(config=config)
         self.assertEqual(settings_with_only_config._serialize(), {"config": config})
 
+    def test_stack_settings_reject_path_segments(self):
+        with tempfile.TemporaryDirectory() as work_dir:
+            ws = LocalWorkspace(work_dir=work_dir)
+            settings = StackSettings(secrets_provider="abc")
+            ws.save_stack_settings("org/project/dev..blue", settings)
+            self.assertEqual(ws.stack_settings("dev..blue").secrets_provider, "abc")
+
+            for name in (r"a\..\..\x", r"org/project/a\b", ".."):
+                with self.subTest(name=name):
+                    with self.assertRaises(ValueError):
+                        ws.stack_settings(name)
+                    with self.assertRaises(ValueError):
+                        ws.save_stack_settings(name, settings)
+                    with self.assertRaises(ValueError):
+                        LocalWorkspace(
+                            work_dir=work_dir, stack_settings={name: settings}
+                        )
+
     def test_plugin_functions(self):
         ws = LocalWorkspace()
         # Install aws 6.1.0 plugin
@@ -151,43 +170,46 @@ class TestLocalWorkspace(unittest.TestCase):
 
         # Create a stack
         ws.create_stack(stack_1_name)
-        stacks = ws.list_stacks()
-        stack_1 = get_stack(stacks, stack_1_name)
+        try:
+            stacks = ws.list_stacks()
+            stack_1 = get_stack(stacks, stack_1_name)
 
-        # Check the stack exists
-        self.assertIsNotNone(stack_1)
-        # Check that it's current
-        self.assertTrue(stack_1.current)
+            # Check the stack exists
+            self.assertIsNotNone(stack_1)
+            # Check that it's current
+            self.assertTrue(stack_1.current)
 
-        # Create another stack
-        ws.create_stack(stack_2_name)
-        stacks = ws.list_stacks()
-        stack_1 = get_stack(stacks, stack_1_name)
-        stack_2 = get_stack(stacks, stack_2_name)
+            # Create another stack
+            ws.create_stack(stack_2_name)
+            try:
+                stacks = ws.list_stacks()
+                stack_1 = get_stack(stacks, stack_1_name)
+                stack_2 = get_stack(stacks, stack_2_name)
 
-        # Check the second stack exists
-        self.assertIsNotNone(stack_2)
-        # Check that second stack is current but the first is not
-        self.assertFalse(stack_1.current)
-        self.assertTrue(stack_2.current)
+                # Check the second stack exists
+                self.assertIsNotNone(stack_2)
+                # Check that second stack is current but the first is not
+                self.assertFalse(stack_1.current)
+                self.assertTrue(stack_2.current)
 
-        # Select the first stack again
-        ws.select_stack(stack_1_name)
-        stacks = ws.list_stacks()
-        stack_1 = get_stack(stacks, stack_1_name)
+                # Select the first stack again
+                ws.select_stack(stack_1_name)
+                stacks = ws.list_stacks()
+                stack_1 = get_stack(stacks, stack_1_name)
 
-        # Check the first stack is now current
-        self.assertTrue(stack_1.current)
+                # Check the first stack is now current
+                self.assertTrue(stack_1.current)
 
-        # Get the current stack info
-        current_stack = ws.stack()
+                # Get the current stack info
+                current_stack = ws.stack()
 
-        # Check that the name matches stack 1
-        self.assertEqual(current_stack.name, stack_1_name)
+                # Check that the name matches stack 1
+                self.assertEqual(current_stack.name, stack_1_name)
+            finally:
+                ws.remove_stack(stack_2_name, force=True)
+        finally:
+            ws.remove_stack(stack_1_name, force=True)
 
-        # Remove both stacks
-        ws.remove_stack(stack_1_name)
-        ws.remove_stack(stack_2_name)
         stacks = ws.list_stacks()
         stack_1 = get_stack(stacks, stack_1_name)
         stack_2 = get_stack(stacks, stack_2_name)
@@ -1249,6 +1271,21 @@ class TestLocalWorkspace(unittest.TestCase):
             outputs_after_destroy = stack.outputs()
             self.assertEqual(len(outputs_after_destroy), 0)
 
+    def test_stack_outputs_nested_secret(self):
+        def program():
+            export("exp_nested", {"inner": Config().get_secret("buzz")})
+
+        project_name = "inline_python"
+        stack_name = stack_namer(project_name)
+        stack = create_stack(stack_name, program=program, project_name=project_name)
+
+        with stack_cleanup(stack):
+            stack.set_config("buzz", ConfigValue(value="secret", secret=True))
+
+            up_res = stack.up()
+            self.assertEqual(up_res.outputs["exp_nested"].value, {"inner": "secret"})
+            self.assertTrue(up_res.outputs["exp_nested"].secret)
+
     def test_pulumi_version(self):
         ws = LocalWorkspace()
         self.assertIsNotNone(ws.pulumi_version)
@@ -1838,3 +1875,22 @@ def test_no_logs(caplog):
     with stack_cleanup(stack, destroy=False):
         stack.preview()
         assert len(caplog.records) == 0, "Nothing should be logged"
+
+
+def test_import_stack_removes_temp_file_on_failure():
+    workspace = LocalWorkspace.__new__(LocalWorkspace)
+    paths = []
+
+    def fail(args):
+        path = args[args.index("--file") + 1]
+        assert os.path.exists(path)
+        paths.append(path)
+        raise RuntimeError("import failed")
+
+    workspace._run_pulumi_cmd_sync = fail
+
+    with pytest.raises(RuntimeError, match="import failed"):
+        workspace.import_stack("dev", Deployment(version=3, deployment={}))
+
+    assert len(paths) == 1
+    assert not os.path.exists(paths[0])

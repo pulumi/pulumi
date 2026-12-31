@@ -229,8 +229,21 @@ func (err LoginRequiredError) Error() string {
 	return "this command requires logging in; try running `pulumi login` first"
 }
 
-// BrowserLoginIncompleteError is returned when a browser login started by a coding agent cannot finish, because
-// the browser could not be opened or nobody completed the login in time. It is an authentication error, but not a
+// AccountLockedError is returned when Pulumi Cloud rejects a request because the user's account is locked.
+type AccountLockedError struct {
+	// Message is the message from Pulumi Cloud, which says whom to contact about the lock.
+	Message string
+}
+
+func (err AccountLockedError) Error() string {
+	if err.Message == "" {
+		return "your account is locked; please contact support"
+	}
+	return err.Message
+}
+
+// BrowserLoginIncompleteError is returned when a browser login cannot finish, because the browser could not be
+// opened for a coding agent or nobody completed the login in time. It is an authentication error, but not a
 // [LoginRequiredError]: its message already says how to log in.
 type BrowserLoginIncompleteError struct {
 	Message string
@@ -277,12 +290,13 @@ func (LoginRequiredError) Is(other error) bool {
 }
 
 // IsAuthError reports whether err represents an authentication or
-// authorization failure (login required, forbidden, a missing env var
-// required for non-interactive auth, or an incomplete agent browser login).
+// authorization failure (login required, forbidden, a locked account, a missing
+// env var required for non-interactive auth, or a browser login nobody finished).
 func IsAuthError(err error) bool {
 	_, isLoginRequired := errors.AsType[LoginRequiredError](err)
 	_, isForbidden := errors.AsType[ForbiddenError](err)
 	_, isMissingEnvVar := errors.AsType[MissingEnvVarForNonInteractiveError](err)
+	_, isAccountLocked := errors.AsType[AccountLockedError](err)
 	_, isBrowserLoginIncomplete := errors.AsType[BrowserLoginIncompleteError](err)
-	return isLoginRequired || isForbidden || isMissingEnvVar || isBrowserLoginIncomplete
+	return isLoginRequired || isForbidden || isMissingEnvVar || isAccountLocked || isBrowserLoginIncomplete
 }

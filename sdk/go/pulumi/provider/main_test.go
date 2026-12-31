@@ -16,11 +16,16 @@ package provider
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/rpcutil"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func TestMainContext(t *testing.T) {
@@ -37,4 +42,32 @@ func TestMainContext(t *testing.T) {
 
 	// The provider should have respected our context's timeout.
 	require.NoError(t, err)
+}
+
+func TestNewHostClientSendsRunToken(t *testing.T) {
+	cancel := make(chan bool)
+	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
+		Cancel: cancel,
+		Init: func(srv *grpc.Server) error {
+			pulumirpc.RegisterEngineServer(srv, pulumirpc.UnimplementedEngineServer{})
+			return nil
+		},
+		Options: rpcutil.AuthServerInterceptors("run-token", rpcutil.AuthModeRequire),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { close(cancel); <-handle.Done })
+	addr := fmt.Sprintf("127.0.0.1:%d", handle.Port)
+
+	call := func() error {
+		host, err := NewHostClient(addr)
+		require.NoError(t, err)
+		defer func() { require.NoError(t, host.Close()) }()
+		_, err = host.client.GetRootResource(t.Context(), &pulumirpc.GetRootResourceRequest{})
+		return err
+	}
+
+	t.Setenv("PULUMI_RPC_TOKEN", "run-token")
+	require.Equal(t, codes.Unimplemented, status.Code(call()))
+	t.Setenv("PULUMI_RPC_TOKEN", "")
+	require.Equal(t, codes.Unauthenticated, status.Code(call()))
 }

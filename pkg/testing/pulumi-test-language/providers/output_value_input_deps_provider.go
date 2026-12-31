@@ -186,8 +186,10 @@ func (p *OutputValueInputDepsProvider) Construct(
 
 	conn, err := grpc.NewClient(
 		req.Info.MonitorAddress,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		rpcutil.GrpcChannelOptions(),
+		append(rpcutil.AuthDialOptions(rpcutil.ProcessRunToken()),
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			rpcutil.GrpcChannelOptions(),
+		)...,
 	)
 	if err != nil {
 		return plugin.ConstructResponse{}, fmt.Errorf("connect monitor: %w", err)

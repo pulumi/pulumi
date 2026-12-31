@@ -125,3 +125,35 @@ func TestStateRename_updatesChildren(t *testing.T) {
 	}
 	assert.True(t, sawChild, "child resource not found in snapshot")
 }
+
+func TestStateRename_keepsReplaceWith(t *testing.T) {
+	t.Parallel()
+
+	target := resource.URN("urn:pulumi:dev::pets::random:index/randomPet:RandomPet::target")
+	other := resource.URN("urn:pulumi:dev::pets::random:index/randomPet:RandomPet::other")
+	dependent := resource.URN("urn:pulumi:dev::pets::random:index/randomPet:RandomPet::dependent")
+
+	snap := deploy.Snapshot{
+		Resources: []*pkgresource.State{
+			{URN: target, ID: "target-id", Type: "random:index/randomPet:RandomPet", Custom: true},
+			{URN: other, ID: "other-id", Type: "random:index/randomPet:RandomPet", Custom: true},
+			{
+				URN:         dependent,
+				ID:          "dependent-id",
+				Type:        "random:index/randomPet:RandomPet",
+				Custom:      true,
+				ReplaceWith: []resource.URN{target},
+			},
+		},
+	}
+	require.NoError(t, snap.VerifyIntegrity())
+
+	// A rename that does not involve the dependency at all.
+	require.NoError(t, stateRenameOperation(other, "renamed-other", display.Options{}, &snap))
+	assert.Equal(t, []resource.URN{target}, snap.Resources[2].ReplaceWith)
+
+	// A rename of the dependency itself.
+	require.NoError(t, stateRenameOperation(target, "renamed-target", display.Options{}, &snap))
+	assert.Equal(t, []resource.URN{snap.Resources[0].URN}, snap.Resources[2].ReplaceWith)
+	require.NoError(t, snap.VerifyIntegrity())
+}

@@ -2048,3 +2048,29 @@ func TestByteStringMalformed(t *testing.T) {
 		})
 	}
 }
+
+// BenchmarkUnmarshalNestedObject unmarshals objects nested to growing depths, as in the OpenAPI schema of a
+// Kubernetes CustomResourceDefinition. Its time should grow linearly with the depth.
+func BenchmarkUnmarshalNestedObject(b *testing.B) {
+	for _, depth := range []int{8, 16, 32, 64} {
+		b.Run(fmt.Sprintf("depth-%d", depth), func(b *testing.B) {
+			obj := resource.PropertyMap{"type": resource.NewProperty("string")}
+			for range depth {
+				obj = resource.PropertyMap{
+					"description": resource.NewProperty("a nested object"),
+					"type":        resource.NewProperty("object"),
+					"properties":  resource.NewProperty(obj),
+				}
+			}
+			value, err := MarshalPropertyValue("", resource.NewProperty(obj), MarshalOptions{})
+			require.NoError(b, err)
+
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := UnmarshalPropertyValue("", value, MarshalOptions{}); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}

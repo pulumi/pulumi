@@ -113,7 +113,7 @@ jobs:
           CACHE_KEY: "matrix-setup"
         run: echo "$CACHE_KEY" > .gocache.tmp
       - name: Setup Go Caching
-        uses: actions/setup-go@v6
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version: '>=1.19.0' # decoupled from version sets, used for test discovery
           cache: true
@@ -504,7 +504,7 @@ jobs:
       - name: Fetch secrets from ESC
         id: esc-secrets
         if: ${{ !github.event.pull_request.head.repo.fork }}
-        uses: pulumi/esc-action@eec71a90d9989af7ff14bd700b83fc72fae36119 # v4
+        uses: pulumi/esc-action@4860d50a985a7a49af2e27b25ca42a4b8b85372f # v4
         with:
           pulumi-access-token: ${{ steps.pulumi-auth.outputs.pulumi-access-token }}
       # Check that there are no failed tests.
@@ -524,7 +524,7 @@ jobs:
       - name: Retrieve code coverage reports
         uses: ./.github/actions/retry
         with:
-          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
           with: |
             pattern: coverage-*
             merge-multiple: true
@@ -533,7 +533,9 @@ jobs:
       - name: Set codecov PR base
         if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork
         run: |
-          curl -Os https://cli.codecov.io/latest/linux/codecov
+          curl -Os https://cli.codecov.io/v10.0.1/linux/codecov
+          # From the GPG-signed https://cli.codecov.io/v10.0.1/linux/codecov.SHA256SUM
+          echo "6173049febd47f2acfe2eedf7702d38b50111a6359614deab158979cd723babe  codecov" | sha256sum -c -
           sudo chmod +x codecov
           ./codecov pr-base-picking --base-sha "$(git merge-base origin/master HEAD)" --pr ${{ github.event.number }} --slug pulumi/pulumi --token ${{ steps.esc-secrets.outputs.CODECOV_TOKEN }} --service github
       - name: Upload code coverage

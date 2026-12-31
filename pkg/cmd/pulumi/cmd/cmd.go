@@ -80,7 +80,8 @@ func processCmdErrors(ctx context.Context, err error, stderr io.Writer) error {
 		return result.BailError(err)
 	}
 
-	if isAuthRequiredError(err) {
+	_, envTokenRejected := errors.AsType[httpstate.AccessTokenRejectedError](err)
+	if isAuthRequiredError(err) && !envTokenRejected {
 		if message := agentauth.AuthRequiredMessage(ctx, time.Now()); message != "" {
 			_, printErr := fmt.Fprint(stderr, message)
 			contract.IgnoreError(printErr)
@@ -173,7 +174,8 @@ operation, please include them in your report as well.
 	}
 
 	fmt.Fprintf(&message, `
-Please provide all of the text below in your report.
+Please provide all of the text below in your report. The commands below are
+shown with all of their arguments, so redact any secret values before sharing.
 ================================================================================
 Go Version:        %s
 Go Compiler:       %s

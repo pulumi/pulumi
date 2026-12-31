@@ -39,7 +39,7 @@ jobs:
       - name: Download all artifacts
         uses: ./.github/actions/retry
         with:
-          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+          action: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
           with: |
             path: artifacts.tmp
       - name: Remove performance test artifacts
@@ -129,7 +129,7 @@ jobs:
 
       - uses: ./.github/actions/retry
         with:
-          action: actions/upload-artifact@v7
+          action: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
           with: |
             name: artifacts-signatures
             overwrite: true

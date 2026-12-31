@@ -23,6 +23,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/backend/display"
 	"github.com/pulumi/pulumi/pkg/v3/backend/diy"
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
+	pulumiclient "github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/esc/cli/client"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
@@ -98,7 +99,7 @@ func (esc *escCommand) getCachedClient(ctx context.Context) error {
 			return err
 		}
 		esc.account = Account{Account: *account, BackendURL: backendURL}
-		esc.client = client.NewWithCredentials(esc.userAgent, backendURL, "", account.Insecure, helper)
+		esc.client = client.NewWithCredentials(pulumiclient.UserAgent(), backendURL, "", account.Insecure, helper)
 		org, err := esc.lookupDefaultOrg(ctx, backendURL, account.Username)
 		if err != nil {
 			return err
@@ -156,7 +157,7 @@ func (esc *escCommand) getCachedClient(ctx context.Context) error {
 		return fmt.Errorf("no credentials, please run `%v login` to log in", esc.command)
 	}
 
-	esc.client = esc.newClient(esc.userAgent, acct.BackendURL, acct.AccessToken, acct.Insecure)
+	esc.client = esc.newClient(pulumiclient.UserAgent(), acct.BackendURL, acct.AccessToken, acct.Insecure)
 
 	defaultOrg, err := esc.lookupDefaultOrg(ctx, backendURL, acct.Username)
 	if err != nil {

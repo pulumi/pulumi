@@ -17,16 +17,16 @@ __all__ = [
 @pulumi.input_type
 class Entry:
     def __init__(__self__, *,
-                 value: _builtins.str):
+                 value: pulumi.Input[_builtins.str]):
         pulumi.set(__self__, "value", value)
 
     @_builtins.property
     @pulumi.getter
-    def value(self) -> _builtins.str:
+    def value(self) -> pulumi.Input[_builtins.str]:
         return pulumi.get(self, "value")
 
     @value.setter
-    def value(self, value: _builtins.str):
+    def value(self, value: pulumi.Input[_builtins.str]):
         pulumi.set(self, "value", value)
 
 

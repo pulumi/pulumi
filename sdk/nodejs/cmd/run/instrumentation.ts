@@ -36,30 +36,6 @@ if (process.env.TRACEPARENT) {
     const { ATTR_SERVICE_NAME } = require("@opentelemetry/semantic-conventions");
 
     const otlpEndpoint = process.env.PULUMI_OTEL_EXPORTER_OTLP_ENDPOINT;
-    const spanProcessors: any[] = [];
-    if (otlpEndpoint) {
-        const { OTLPTraceExporter } = require("@opentelemetry/exporter-trace-otlp-grpc");
-        process.env.OTEL_EXPORTER_OTLP_INSECURE = "true";
-        const exporter = new OTLPTraceExporter({
-            url: otlpEndpoint,
-        });
-        spanProcessors.push(new BatchSpanProcessor(exporter));
-    }
-
-    const provider = new NodeTracerProvider({
-        resource: defaultResource().merge(
-            resourceFromAttributes({
-                [ATTR_SERVICE_NAME]: "pulumi-sdk-nodejs",
-            }),
-        ),
-        spanProcessors,
-    });
-
-    provider.register();
-    tracerProvider = provider;
-
-    const propagator = new W3CTraceContextPropagator();
-    opentelemetry.propagation.setGlobalPropagator(propagator);
 
     function captureStackTrace(): string {
         const err = new Error();
@@ -83,6 +59,33 @@ if (process.env.TRACEPARENT) {
             ],
         });
     }
+
+    const spanProcessors: any[] = [];
+    if (otlpEndpoint) {
+        const { OTLPTraceExporter } = require("@opentelemetry/exporter-trace-otlp-grpc");
+        const { runTokenMetadata } = require("../../runtime/grpcAuth");
+        process.env.OTEL_EXPORTER_OTLP_INSECURE = "true";
+        const exporter = new OTLPTraceExporter({
+            url: otlpEndpoint,
+            metadata: runTokenMetadata(),
+        });
+        spanProcessors.push(new BatchSpanProcessor(exporter));
+    }
+
+    const provider = new NodeTracerProvider({
+        resource: defaultResource().merge(
+            resourceFromAttributes({
+                [ATTR_SERVICE_NAME]: "pulumi-sdk-nodejs",
+            }),
+        ),
+        spanProcessors,
+    });
+
+    provider.register();
+    tracerProvider = provider;
+
+    const propagator = new W3CTraceContextPropagator();
+    opentelemetry.propagation.setGlobalPropagator(propagator);
 
     const envCarrier: Record<string, string> = {};
     envCarrier["traceparent"] = process.env.TRACEPARENT;

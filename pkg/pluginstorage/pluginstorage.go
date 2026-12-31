@@ -77,7 +77,7 @@ type defaultContext struct{}
 // through PULUMI_DEBUG_PROVIDERS is already running, so it is available but it has no
 // directory in the plugin cache.
 func (defaultContext) HasPlugin(_ context.Context, spec workspace.PluginDescriptor) InstallState {
-	if spec.Kind == apitype.ResourcePlugin {
+	if spec.Kind == apitype.ResourcePlugin && !spec.RequireExactCacheMatch {
 		if port, err := plugin.GetProviderAttachPort(tokens.Package(spec.Name)); err == nil && port != nil {
 			return PluginAttached
 		}

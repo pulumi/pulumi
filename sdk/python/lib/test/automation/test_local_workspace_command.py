@@ -53,6 +53,21 @@ def _mock_pulumi_command(
 
 
 class TestLocalWorkspaceCommand(unittest.TestCase):
+    def test_workspace_and_stack_hide_env_var_values(self):
+        env_vars = {"PULUMI_ACCESS_TOKEN": "fake-token", "CUSTOM": "private-value"}
+        with tempfile.TemporaryDirectory() as work_dir:
+            workspace = LocalWorkspace(
+                work_dir=work_dir,
+                env_vars=env_vars,
+                pulumi_command=_mock_pulumi_command([]),
+            )
+            stack = Stack("dev", workspace, StackInitMode.SELECT)
+
+            for text in (repr(workspace), str(workspace), repr(stack), str(stack)):
+                for name, value in env_vars.items():
+                    self.assertIn(name, text)
+                    self.assertNotIn(value, text)
+
     def test_workspace_separates_positionals_from_flags(self):
         recorded: list[list[str]] = []
         pulumi_command = _mock_pulumi_command(recorded)

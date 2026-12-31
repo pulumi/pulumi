@@ -38,6 +38,7 @@ import * as eventsrpc from "../proto/events_grpc_pb";
 import * as events from "../proto/events_pb";
 import * as langrpc from "../proto/language_grpc_pb";
 import { grpcChannelOptions } from "../runtime";
+import { processRunToken, runTokenServerInterceptors } from "../runtime/grpcAuth";
 
 /**
  * {@link Stack} is an isolated, independently configurable instance of a Pulumi
@@ -141,6 +142,7 @@ export class Stack {
         if (semver.gt(ver, "3.205.0")) {
             const eventsServer = new grpc.Server({
                 ...grpcChannelOptions,
+                interceptors: automationServerInterceptors(),
             });
             const eventsService = new EventsServer(onEvent);
             eventsServer.addService(eventsrpc.EventsService, eventsService);
@@ -284,6 +286,7 @@ Event: ${line}\n${e.toString()}`);
             kind = execKind.inline;
             const server = new grpc.Server({
                 ...grpcChannelOptions,
+                interceptors: automationServerInterceptors(),
             });
             const languageServer = new LanguageServer(program);
             server.addService(langrpc.LanguageRuntimeService, languageServer);
@@ -438,6 +441,7 @@ Event: ${line}\n${e.toString()}`);
             kind = execKind.inline;
             const server = new grpc.Server({
                 ...grpcChannelOptions,
+                interceptors: automationServerInterceptors(),
             });
             const languageServer = new LanguageServer(program);
             server.addService(langrpc.LanguageRuntimeService, languageServer);
@@ -603,6 +607,7 @@ Event: ${line}\n${e.toString()}`);
             kind = execKind.inline;
             const server = new grpc.Server({
                 ...grpcChannelOptions,
+                interceptors: automationServerInterceptors(),
             });
             const languageServer = new LanguageServer(this.workspace.program);
             server.addService(langrpc.LanguageRuntimeService, languageServer);
@@ -714,6 +719,7 @@ Event: ${line}\n${e.toString()}`);
             kind = execKind.inline;
             const server = new grpc.Server({
                 ...grpcChannelOptions,
+                interceptors: automationServerInterceptors(),
             });
             const languageServer = new LanguageServer(this.workspace.program);
             server.addService(langrpc.LanguageRuntimeService, languageServer);
@@ -873,6 +879,7 @@ Event: ${line}\n${e.toString()}`);
             kind = execKind.inline;
             const server = new grpc.Server({
                 ...grpcChannelOptions,
+                interceptors: automationServerInterceptors(),
             });
             const languageServer = new LanguageServer(this.workspace.program);
             server.addService(langrpc.LanguageRuntimeService, languageServer);
@@ -996,6 +1003,7 @@ Event: ${line}\n${e.toString()}`);
             kind = execKind.inline;
             const server = new grpc.Server({
                 ...grpcChannelOptions,
+                interceptors: automationServerInterceptors(),
             });
             const languageServer = new LanguageServer(this.workspace.program);
             server.addService(langrpc.LanguageRuntimeService, languageServer);
@@ -1533,6 +1541,14 @@ Event: ${line}\n${e.toString()}`);
 interface ReadlineResult {
     tail: TailFile;
     rl: readline.Interface;
+}
+
+/**
+ * The CLIs this process starts and the inline programs it runs pick up the process run token from the environment.
+ */
+function automationServerInterceptors(): grpc.ServerInterceptor[] {
+    processRunToken();
+    return runTokenServerInterceptors();
 }
 
 function applyGlobalOpts(opts: GlobalOpts, args: string[]) {

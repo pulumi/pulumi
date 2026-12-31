@@ -22,9 +22,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -48,6 +50,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/httputil"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/version"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
 const (
@@ -115,18 +118,17 @@ func SetUserAgentAIAgent(agent string) {
 }
 
 func sanitizeUserAgentToken(s string) string {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return ""
-	}
-	replacer := strings.NewReplacer(
-		" ", "-",
-		"\t", "-",
-		"(", "",
-		")", "",
-		";", "",
-	)
-	return replacer.Replace(s)
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == ' ' || r == '\t':
+			return '-'
+		case r == '(' || r == ')' || r == ';':
+			return -1
+		case r < '!' || r > '~':
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(s))
 }
 
 func UserAgent() string {
@@ -592,6 +594,11 @@ func pulumiAPICall(ctx context.Context,
 			loginErr := backenderr.LoginRequiredError{}
 			if errResp, ok := errors.AsType[*apitype.ErrorResponse](err); ok {
 				for _, e := range errResp.Errors {
+					if e.ErrorType == errorTypeAccountLocked {
+						return "", nil, backenderr.AccountLockedError{Message: errResp.Message}
+					}
+				}
+				for _, e := range errResp.Errors {
 					if (e.ErrorType == "saml_reauth_required" || e.ErrorType == "saml_login_required") && e.Attribute != nil {
 						if u := CloudConsoleURL(cloudAPI, "signin", "sso", *e.Attribute, "reauth"); u != "" {
 							loginErr.ReauthURL = u
@@ -607,6 +614,32 @@ func pulumiAPICall(ctx context.Context,
 	}
 
 	return url, resp, nil
+}
+
+// errorTypeAccountLocked is the ErrorType Pulumi Cloud sends with a 401 for a user whose account is locked.
+const errorTypeAccountLocked apitype.ErrorType = "account_locked"
+
+// forgetLockedAccount removes the stored credentials for cloudURL, as `pulumi logout` does, if they hold one of
+// accessTokens: the token Pulumi Cloud just rejected because its user's account is locked, or the token it was
+// refreshed from.
+func forgetLockedAccount(cloudURL string, accessTokens ...string) {
+	holds := func(account workspace.Account, err error) bool {
+		return err == nil && account.AccessToken != "" && slices.Contains(accessTokens, account.AccessToken)
+	}
+	var err error
+	switch {
+	case holds(workspace.GetAccount(cloudURL)):
+		err = workspace.DeleteAccount(cloudURL)
+	case workspace.AgentCredentialsFallbackEnabled() && holds(workspace.GetAgentAccount(cloudURL)):
+		err = workspace.DeleteAgentAccount(cloudURL)
+	default:
+		return
+	}
+	if err != nil {
+		slog.Info("removing credentials for locked account", "cloudURL", cloudURL, "err", err)
+		return
+	}
+	slog.Info("removed credentials for locked account", "cloudURL", cloudURL)
 }
 
 func decodeError(respBody []byte, statusCode int, opts httpCallOptions, reqID string) error {
@@ -704,15 +737,23 @@ func (c *defaultRESTClient) Call(ctx context.Context, diag diag.Sink, cloudAPI, 
 	// the send so we can tell Refresh which one we used; concurrent 401s thereby dedupe to one
 	// refresh instead of N.
 	sentAccessToken, _ := tok.Get(ctx)
+	initialAccessToken := sentAccessToken
 	url, resp, err := pulumiAPICall(
 		ctx, requestSpan, diag, c.client, cloudAPI, method, path+querystring, reqBody, tok, opts)
 	if err != nil && errors.Is(err, backenderr.LoginRequiredError{}) {
 		if r, ok := tok.(refreshable); ok {
-			if refreshErr := r.Refresh(ctx, sentAccessToken); refreshErr == nil {
+			refreshErr := r.Refresh(ctx, sentAccessToken)
+			if refreshErr == nil {
+				sentAccessToken, _ = tok.Get(ctx)
 				url, resp, err = pulumiAPICall(
 					ctx, requestSpan, diag, c.client, cloudAPI, method, path+querystring, reqBody, tok, opts)
+			} else if _, locked := errors.AsType[backenderr.AccountLockedError](refreshErr); locked {
+				err = refreshErr
 			}
 		}
+	}
+	if _, ok := errors.AsType[backenderr.AccountLockedError](err); ok && tok.Kind() == accessTokenKindAPIToken {
+		forgetLockedAccount(cloudAPI, initialAccessToken, sentAccessToken)
 	}
 	if err != nil {
 		otelSpan.RecordError(err)

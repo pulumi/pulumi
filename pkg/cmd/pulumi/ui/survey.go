@@ -133,8 +133,7 @@ func PromptForValue(
 				continue
 			} else if validationError != nil {
 				// Authentication errors should not be treated as validation failures.
-				if errors.Is(validationError, backenderr.LoginRequiredError{}) ||
-					errors.Is(validationError, backenderr.ErrForbidden) {
+				if backenderr.IsAuthError(validationError) {
 					return "", validationError
 				}
 				// If validation failed, let the user know. If interactive, we will print the error and

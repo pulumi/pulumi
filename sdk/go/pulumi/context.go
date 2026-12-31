@@ -33,6 +33,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/promise"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/resource/plugin"
@@ -131,6 +132,7 @@ func NewContext(ctx context.Context, info RunInfo) (*Context, error) {
 			}),
 			rpcutil.GrpcChannelOptions(),
 		)
+		dialOpts = append(dialOpts, rpcutil.AuthDialOptions(env.RPCToken.Value())...)
 		conn, err := grpc.NewClient(info.MonitorAddr, dialOpts...)
 		if err != nil {
 			return nil, fmt.Errorf("connecting to resource monitor over RPC: %w", err)
@@ -150,6 +152,7 @@ func NewContext(ctx context.Context, info RunInfo) (*Context, error) {
 			grpc.WithTransportCredentials(insecure.NewCredentials()),
 			rpcutil.GrpcChannelOptions(),
 		)
+		dialOpts = append(dialOpts, rpcutil.AuthDialOptions(env.RPCToken.Value())...)
 		conn, err := grpc.NewClient(info.EngineAddr, dialOpts...)
 		if err != nil {
 			return nil, fmt.Errorf("connecting to engine over RPC: %w", err)

@@ -68,11 +68,12 @@ var azureResourceNames = map[string]string{
 	azuresetup.ResourceTypeAzureRoleAssignment:      "Role Assignment",
 }
 
-// armScope is the ARM resource scope used to probe whether existing credentials work.
+// azureOIDCAppDisplayName returns the display name used to preview and register the Azure OIDC app.
 func azureOIDCAppDisplayName(orgID, escEnvironmentName string) string {
 	return fmt.Sprintf("pulumi-esc-oidc-app-%s-%s", orgIDPrefix(orgID), escEnvironmentName)
 }
 
+// armScope is the ARM resource scope used to probe whether existing credentials work.
 const armScope = "https://management.azure.com/.default"
 
 // newAzureDeviceCodeCredential returns a credential that signs the user in through the browser

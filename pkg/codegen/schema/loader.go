@@ -59,6 +59,8 @@ type PackageDescriptor struct {
 	Version *semver.Version `json:"version,omitempty" yaml:"version,omitempty"`
 	// DownloadURL is the optional URL to use when downloading the provider plugin binary.
 	DownloadURL string `json:"downloadURL,omitempty" yaml:"downloadURL,omitempty"`
+	// Checksums contains the expected SHA-256 digests of the provider archives by platform and architecture.
+	Checksums map[string][]byte `json:"checksums,omitempty" yaml:"checksums,omitempty"`
 	// Parameterization is the optional parameterization of the package.
 	Parameterization *ParameterizationDescriptor `json:"parameterization,omitempty" yaml:"parameterization,omitempty"`
 }
@@ -469,6 +471,7 @@ func pluginSpecFromPackageDescriptor(descriptor *PackageDescriptor) workspace.Pl
 func (l *pluginLoader) loadSchemaBytes(
 	ctx context.Context, descriptor *PackageDescriptor,
 ) ([]byte, *semver.Version, error) {
+	providerDescriptor := pluginSpecFromPackageDescriptor(descriptor)
 	attachPort, err := plugin.GetProviderAttachPort(tokens.Package(descriptor.Name))
 	if err != nil {
 		return nil, nil, err
@@ -477,7 +480,7 @@ func (l *pluginLoader) loadSchemaBytes(
 	// If PULUMI_DEBUG_PROVIDERS requested an attach port, skip caching and workspace
 	// interaction and load the schema directly from the given port.
 	if attachPort != nil {
-		schemaBytes, provider, err := l.loadPluginSchemaBytes(ctx, descriptor)
+		schemaBytes, provider, err := l.loadPluginSchemaBytes(ctx, descriptor, providerDescriptor)
 		if err != nil {
 			return nil, nil, fmt.Errorf("Error loading schema from plugin: %w", err)
 		}
@@ -491,7 +494,7 @@ func (l *pluginLoader) loadSchemaBytes(
 		return schemaBytes, pluginVersion, nil
 	}
 
-	pluginInfo, err := l.pctx.Host.ResolvePlugin(l.pctx, pluginSpecFromPackageDescriptor(descriptor))
+	pluginInfo, err := l.pctx.Host.ResolvePlugin(l.pctx, providerDescriptor)
 	if err != nil {
 		// Try and install the plugin if it was missing and try again, unless auto plugin installs are turned off.
 		_, ok := errors.AsType[*workspace.MissingError](err)
@@ -499,23 +502,17 @@ func (l *pluginLoader) loadSchemaBytes(
 			return nil, nil, err
 		}
 
-		spec := workspace.PluginDescriptor{
-			Kind:              apitype.ResourcePlugin,
-			Name:              descriptor.Name,
-			Version:           descriptor.Version,
-			PluginDownloadURL: descriptor.DownloadURL,
-		}
-
 		log := func(sev diag.Severity, msg string) {
 			l.pctx.Host.Log(sev, "", msg, 0)
 		}
 
-		_, err = pkgWorkspace.InstallPlugin(ctx, spec, log, NewLoaderServerFromContext, l.pctx.CloudCredentialEnv)
+		_, err = pkgWorkspace.InstallPlugin(
+			ctx, providerDescriptor, log, NewLoaderServerFromContext, l.pctx.CloudCredentialEnv)
 		if err != nil {
 			return nil, nil, err
 		}
 
-		pluginInfo, err = l.pctx.Host.ResolvePlugin(l.pctx, pluginSpecFromPackageDescriptor(descriptor))
+		pluginInfo, err = l.pctx.Host.ResolvePlugin(l.pctx, providerDescriptor)
 		if err != nil {
 			return nil, descriptor.Version, err
 		}
@@ -552,7 +549,7 @@ func (l *pluginLoader) loadSchemaBytes(
 		}
 	}
 
-	schemaBytes, provider, err := l.loadPluginSchemaBytes(ctx, descriptor)
+	schemaBytes, provider, err := l.loadPluginSchemaBytes(ctx, descriptor, providerDescriptor)
 	if err != nil {
 		return nil, nil, fmt.Errorf("Error loading schema from plugin: %w", err)
 	}
@@ -578,16 +575,9 @@ func (l *pluginLoader) loadSchemaBytes(
 }
 
 func (l *pluginLoader) loadPluginSchemaBytes(
-	ctx context.Context, descriptor *PackageDescriptor,
+	ctx context.Context, descriptor *PackageDescriptor, providerDescriptor workspace.PluginDescriptor,
 ) ([]byte, plugin.Provider, error) {
-	wsDescriptor := workspace.PluginDescriptor{
-		Name:              descriptor.Name,
-		Version:           descriptor.Version,
-		PluginDownloadURL: descriptor.DownloadURL,
-		Kind:              apitype.ResourcePlugin,
-	}
-
-	provider, err := l.pctx.Host.Provider(l.pctx.WithoutProviderDebugging(), wsDescriptor, env.Global())
+	provider, err := l.pctx.Host.Provider(l.pctx.WithoutProviderDebugging(), providerDescriptor, env.Global())
 	if err != nil {
 		return nil, nil, err
 	}

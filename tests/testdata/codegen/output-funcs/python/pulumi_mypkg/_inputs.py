@@ -23,7 +23,7 @@ class BastionShareableLinkDict(TypedDict):
     """
     Bastion Shareable Link.
     """
-    vm: _builtins.str
+    vm: pulumi.Input[_builtins.str]
     """
     Reference of the virtual machine resource.
     """
@@ -31,24 +31,24 @@ class BastionShareableLinkDict(TypedDict):
 @pulumi.input_type
 class BastionShareableLink:
     def __init__(__self__, *,
-                 vm: _builtins.str):
+                 vm: pulumi.Input[_builtins.str]):
         """
         Bastion Shareable Link.
 
-        :param _builtins.str vm: Reference of the virtual machine resource.
+        :param pulumi.Input[_builtins.str] vm: Reference of the virtual machine resource.
         """
         pulumi.set(__self__, "vm", vm)
 
     @_builtins.property
     @pulumi.getter
-    def vm(self) -> _builtins.str:
+    def vm(self) -> pulumi.Input[_builtins.str]:
         """
         Reference of the virtual machine resource.
         """
         return pulumi.get(self, "vm")
 
     @vm.setter
-    def vm(self, value: _builtins.str):
+    def vm(self, value: pulumi.Input[_builtins.str]):
         pulumi.set(self, "vm", value)
 
 

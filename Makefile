@@ -228,7 +228,7 @@ define lint_golang_pkg
 			--config $(GOLANGCI_LINT_CONFIG) \
 			--max-same-issues 0 \
 			--max-issues-per-linter 0 \
-			--timeout 5m)
+			--timeout 15m)
 
 endef
 
@@ -308,7 +308,7 @@ tidy_fix::
 	./scripts/tidy.sh
 
 renovate: tidy_fix
-	./scripts/renovate-changelog.py
+	mise exec --yes --locked python -- ./scripts/renovate-changelog.py
 
 validate_codecov_yaml::
 	curl --data-binary @codecov.yml https://codecov.io/validate

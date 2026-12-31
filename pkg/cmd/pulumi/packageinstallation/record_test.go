@@ -128,6 +128,12 @@ func (w *recordingWorkspace) GetPluginPath(ctx context.Context, plugin workspace
 	return path, err
 }
 
+func (w *recordingWorkspace) MarkPluginUsed(ctx context.Context, plugin workspace.PluginDescriptor) {
+	w.start("MarkPluginUsed", ctx, plugin)
+	w.w.MarkPluginUsed(ctx, plugin)
+	w.finish()
+}
+
 func (w *recordingWorkspace) InstallPluginAt(
 	ctx context.Context, dirPath string, project *workspace.PluginProject,
 ) error {

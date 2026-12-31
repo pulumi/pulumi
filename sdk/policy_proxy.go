@@ -76,12 +76,18 @@ func NewPolicyProxy(ctx context.Context, stdout io.Writer) (*PolicyProxy, io.Wri
 		}()
 	}
 
+	authOpts, err := rpcutil.AuthServerInterceptorsFromEnv()
+	if err != nil {
+		return nil, nil, err
+	}
+
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: cancel,
 		Init: func(srv *grpc.Server) error {
 			pulumirpc.RegisterAnalyzerServer(srv, analyzer)
 			return nil
 		},
+		Options: authOpts,
 	})
 	if err != nil {
 		return nil, nil, err
@@ -96,7 +102,8 @@ func (p *PolicyProxy) AwaitConfiguration(ctx context.Context) (*pulumirpc.Analyz
 	logging.V(9).Infof("Awaiting policy pack configuration on port %d", p.port)
 	fmt.Fprintf(p.stdout, "%d\n", p.port)
 	config, err := p.stackConfiguration.Promise().Result(ctx)
-	logging.V(9).Infof("Awaited policy pack configuration %v", config)
+	logging.V(9).Infof("Awaited policy pack configuration for stack %s/%s/%s (dry run: %v)",
+		config.GetOrganization(), config.GetProject(), config.GetStack(), config.GetDryRun())
 	return config, err
 }
 

@@ -46,14 +46,9 @@ func TestConcurrentUpdateError(t *testing.T) {
 	pDir := filepath.Join(".", "test", "errors", "conflict_error")
 	s, err := NewStackLocalSource(ctx, stackName, pDir)
 	require.NoErrorf(t, err, "failed to initialize stack")
+	removeStackOnCleanup(t, &s)
 
 	s.Workspace().SetEnvVar("PULUMI_TEST_BLOCK_FILE", block)
-
-	defer func() {
-		// -- pulumi stack rm --
-		err = s.Workspace().RemoveStack(ctx, s.Name())
-		assert.Nil(t, err, "failed to remove stack. Resources have leaked.")
-	}()
 
 	c := make(chan error)
 
@@ -93,12 +88,7 @@ func TestInlineConcurrentUpdateError(t *testing.T) {
 		return nil
 	})
 	require.NoErrorf(t, err, "failed to initialize stack")
-
-	defer func() {
-		// -- pulumi stack rm --
-		err = s.Workspace().RemoveStack(ctx, s.Name())
-		assert.Nil(t, err, "failed to remove stack. Resources have leaked.")
-	}()
+	removeStackOnCleanup(t, &s)
 
 	c := make(chan error)
 

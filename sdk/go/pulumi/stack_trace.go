@@ -24,7 +24,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/pulumi-internal/gsync"
 	pulumirpc "github.com/pulumi/pulumi/sdk/v3/proto/go"
+	"google.golang.org/protobuf/proto"
 )
 
 const pulumiSDKModule = "github.com/pulumi/pulumi/sdk/v3"
@@ -118,19 +120,44 @@ func (ctx *Context) getStackTrace(skip int) *pulumirpc.StackTrace {
 		pcs = make([]uintptr, len(pcs)*2)
 	}
 	trace := &pulumirpc.StackTrace{}
-	if count == 0 {
-		return trace
+	for _, pc := range pcs[:count] {
+		frames, ok := stackTraceFrames.Load(pc)
+		if !ok {
+			frames = ctx.getStackFrames(pc)
+			if runtime.FuncForPC(pc) != nil {
+				frames, _ = stackTraceFrames.LoadOrStore(pc, frames)
+			}
+		}
+		for _, frame := range frames {
+			trace.Frames = append(trace.Frames, proto.CloneOf(frame))
+		}
 	}
-	frames := runtime.CallersFrames(pcs[:count])
+	return trace
+}
+
+// stackTraceFrames holds the frames of each Go program counter that getStackTrace has captured. They depend on the
+// program counter alone, so getStackTrace converts them on the first capture. Each trace gets its own copies, because
+// mocks hand the request that holds the trace to user code. A program counter in C code is not kept: a cgo symbolizer
+// may report other frames for it later.
+var stackTraceFrames gsync.Map[uintptr, []*pulumirpc.StackFrame]
+
+// getStackFrames converts the frames of one program counter from runtime.Callers. A Go program counter has one frame;
+// one in C code has the frames that a cgo symbolizer reports, or none without a symbolizer.
+func (ctx *Context) getStackFrames(pc uintptr) []*pulumirpc.StackFrame {
+	var result []*pulumirpc.StackFrame
+	frames := runtime.CallersFrames([]uintptr{pc})
 	for {
 		frame, more := frames.Next()
+		if frame.PC == 0 {
+			break
+		}
 		module, origin := stackFrameIdentity(frame, stackTraceModules())
-		trace.Frames = append(trace.Frames, &pulumirpc.StackFrame{
+		result = append(result, &pulumirpc.StackFrame{
 			Pc: ctx.getSourcePositionForFrame(frame), Module: module, Origin: origin,
 		})
 		if !more {
 			break
 		}
 	}
-	return trace
+	return result
 }

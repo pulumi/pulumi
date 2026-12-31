@@ -1,0 +1,4 @@
+component: backend/diy
+kind: fix
+body: Reject invalid table names in PostgreSQL backend URLs
+time: 2026-12-29T16:14:05.268465+01:00

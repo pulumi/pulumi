@@ -33,7 +33,6 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
 	"github.com/pulumi/pulumi/pkg/v3/pluginstorage"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
-	"github.com/pulumi/pulumi/pkg/v3/util"
 	"github.com/pulumi/pulumi/pkg/v3/util/cmdutil"
 	"github.com/pulumi/pulumi/pkg/v3/util/progress"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
@@ -102,6 +101,10 @@ func (Workspace) GetPluginPath(ctx context.Context, spec workspace.PluginDescrip
 	return filepath.Join(path, spec.SubDir()), nil
 }
 
+func (Workspace) MarkPluginUsed(ctx context.Context, spec workspace.PluginDescriptor) {
+	workspace.MarkPluginUsed(spec)
+}
+
 // Install an already downloaded plugin at a specific path.
 //
 // InstallPlugin should assume that all dependencies of the plugin are already
@@ -161,7 +164,7 @@ func (Workspace) IsExecutable(ctx context.Context, binaryPath string) (bool, err
 	return info.Mode()&0o111 != 0 && !info.IsDir(), nil
 }
 
-// Download a plugin onto disk, returning the path the plugin was downloaded to.
+// DownloadPlugin downloads a resolved plugin onto disk.
 func (w Workspace) DownloadPlugin(
 	ctx context.Context, pluginSpec workspace.PluginDescriptor,
 ) (string, func(done bool) error, error) {
@@ -169,15 +172,6 @@ func (w Workspace) DownloadPlugin(
 	ctx, span := diagutils.StartSpan(ctx, tracer, "download-plugin",
 		trace.WithAttributes(attribute.String("plugin", pluginSpec.Name)))
 	defer span.End()
-
-	util.SetKnownPluginDownloadURL(&pluginSpec)
-	if pluginSpec.Version == nil {
-		var err error
-		pluginSpec.Version, err = pluginstorage.Instance.GetLatestVersion(ctx, pluginSpec)
-		if err != nil {
-			return "", nil, fmt.Errorf("could not find latest version for provider %s: %w", pluginSpec.Name, err)
-		}
-	}
 
 	wrapper := func(stream io.ReadCloser, size int64) io.ReadCloser {
 		// Renders a progress bar to stderr in interactive terminals and prints a plain message otherwise.
@@ -445,7 +439,9 @@ func (w Workspace) genSDK(ctx context.Context, language string, pkg *schema.Pack
 		return "", errors.Join(err, os.RemoveAll(tmpDir))
 	}
 
-	diags, err := s.lang.GeneratePackage(ctx, tmpDir, string(jsonBytes), nil, s.pctx.LoaderAddr(), nil, true /* local */)
+	diags, err := s.lang.GeneratePackage(
+		ctx, tmpDir, string(jsonBytes), nil, s.pctx.LoaderAddr(), nil, true /* local */, nil,
+	)
 	if err != nil {
 		return "", errors.Join(err, s.Close(), os.RemoveAll(tmpDir))
 	}

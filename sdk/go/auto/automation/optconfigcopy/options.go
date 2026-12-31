@@ -40,8 +40,6 @@ type Options struct {
 	DisableIntegrityChecking bool
 	// Show fully-qualified stack names
 	FullyQualifyStackNames bool
-	// Emit output as JSON
-	Json bool
 	// Flow log settings to child processes (like plugins)
 	Logflow bool
 	// Log to stderr instead of to files
@@ -50,6 +48,8 @@ type Options struct {
 	Memprofilerate int
 	// Open and resolve any environments listed in the stack configuration. Defaults to true if --show-secrets is set, false otherwise
 	Open bool
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// The key contains a path to a property in a map or list to set
@@ -120,13 +120,6 @@ func FullyQualifyStackNames(v bool) Option {
 	}
 }
 
-// Json returns an Option that sets Json.
-func Json(v bool) Option {
-	return func(o *Options) {
-		o.Json = v
-	}
-}
-
 // Logflow returns an Option that sets Logflow.
 func Logflow(v bool) Option {
 	return func(o *Options) {
@@ -152,6 +145,13 @@ func Memprofilerate(v int) Option {
 func Open(v bool) Option {
 	return func(o *Options) {
 		o.Open = v
+	}
+}
+
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
 	}
 }
 

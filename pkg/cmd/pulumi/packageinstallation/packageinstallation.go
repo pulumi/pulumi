@@ -32,6 +32,7 @@ import (
 	"github.com/pulumi/pulumi/pkg/v3/pluginstorage"
 	"github.com/pulumi/pulumi/pkg/v3/registry"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
+	"github.com/pulumi/pulumi/pkg/v3/util"
 	"github.com/pulumi/pulumi/pkg/v3/util/pdag"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
@@ -66,7 +67,7 @@ type Context interface {
 	// returned.
 	IsExecutable(ctx context.Context, binaryPath string) (bool, error)
 
-	// Download a plugin onto disk, returning the path the plugin was downloaded to.
+	// DownloadPlugin downloads a resolved plugin onto disk.
 	DownloadPlugin(ctx context.Context, plugin workspace.PluginDescriptor) (string, MarkInstallationDone, error)
 
 	// Generate a local SDK in preparation for linking.
@@ -87,6 +88,9 @@ type Context interface {
 		project *workspace.ProjectRuntimeInfo, projectDir string,
 		packageDescriptors []workspace.LinkablePackageDescriptor,
 	) error
+
+	// MarkPluginUsed records that the plugin for descriptor, which is in the plugin cache, is about to run.
+	MarkPluginUsed(ctx context.Context, plugin workspace.PluginDescriptor)
 
 	// Run a package from a directory, parameterized by params.
 	//
@@ -112,6 +116,15 @@ type State struct {
 
 	// A map from projecDirs to plugin path params
 	links map[string]map[string][]plugin.ParameterizeParameters
+}
+
+// PluginDescriptors returns the plugins used by a successful installation.
+func (s State) PluginDescriptors() []workspace.PluginDescriptor {
+	descriptors := make([]workspace.PluginDescriptor, 0, len(s.seen))
+	for _, info := range s.seen {
+		descriptors = append(descriptors, info.descriptor)
+	}
+	return descriptors
 }
 
 type Options struct {
@@ -171,9 +184,18 @@ func InstallPlugin(
 	}
 
 	return func(ctx context.Context, wd string) (plugin.Provider, error) {
-		return ws.RunPackage(ctx, wd, runBundle.info.pluginPath,
-			runBundle.params, resolvedSpec)
+		return runPackage(ctx, ws, wd, runBundle, resolvedSpec)
 	}, resolvedSpec, token, nil
+}
+
+// runPackage runs the package of bundle. If the plugin of bundle is in the plugin cache, runPackage records its use.
+func runPackage(
+	ctx context.Context, ws Context, rootDir string, bundle runBundle, spec workspace.PackageSpec,
+) (plugin.Provider, error) {
+	if bundle.info.cached {
+		ws.MarkPluginUsed(ctx, bundle.info.descriptor)
+	}
+	return ws.RunPackage(ctx, rootDir, bundle.info.pluginPath, bundle.params, spec)
 }
 
 // InstallPluginSet installs the plugins for the descriptors, and installs + links the packages descried by specs.
@@ -357,11 +379,11 @@ func hashPluginSpec(spec workspace.PluginDescriptor) pluginHash {
 		write([]byte(spec.Version.String()))
 		write([]byte{'v', 'e'}) // end version
 	}
-	for k, v := range spec.Checksums {
+	for _, k := range slices.Sorted(maps.Keys(spec.Checksums)) {
 		write([]byte{'k', 's'}) // start key
 		write([]byte(k))
 		write([]byte{'k', 'e'}) // end key
-		write(v)
+		write(spec.Checksums[k])
 	}
 	return pluginHash(h.Sum64())
 }
@@ -395,6 +417,8 @@ type runBundle struct {
 // pluginInfo holds the plugin-level state shared across packages that resolve
 // to the same underlying plugin.
 type pluginInfo struct {
+	descriptor workspace.PluginDescriptor
+
 	// The name of the plugin.
 	//
 	// Name is provided on a best-effort basis.
@@ -403,6 +427,8 @@ type pluginInfo struct {
 	//
 	// This field is required.
 	pluginPath string
+	// Whether pluginPath is in the plugin cache.
+	cached bool
 }
 
 // A step in the install/build graph.
@@ -665,6 +691,7 @@ func enqueueResolvedProjectDescriptor(
 		if err != nil {
 			return err
 		}
+		runBundleOut.info.cached = true
 		// If it's already installed in it's Pulumi managed location, then assuming it was installed
 		// successfully we shouldn't need to do anything else.
 		_, err = ensureProjectDir(
@@ -719,9 +746,7 @@ func (step generateLocalSDKStep) run(ctx context.Context, p state) error {
 	linked[step.runBundle.info.pluginPath] = append(linked[step.runBundle.info.pluginPath], step.runBundle.params)
 	p.linksM.Unlock()
 
-	provider, err := p.ws.RunPackage(ctx,
-		step.project.projectDir, step.runBundle.info.pluginPath,
-		step.runBundle.params, step.specSource)
+	provider, err := runPackage(ctx, p.ws, step.project.projectDir, *step.runBundle, step.specSource)
 	if err != nil {
 		return err
 	}
@@ -818,7 +843,7 @@ func newSpecNode(
 		return n.node, func() {}, true, state.dag.NewEdge(n.node, specReady)
 	}
 
-	runBundleOut.info = new(pluginInfo)
+	runBundleOut.info = &pluginInfo{descriptor: spec}
 	err := state.dag.NewEdge(specReady, parent)
 	if err != nil {
 		ready()
@@ -971,9 +996,27 @@ type downloadCleanup struct {
 	called bool
 }
 
+func resolveDownloadDescriptor(
+	ctx context.Context, ws pluginstorage.Context, spec workspace.PluginDescriptor,
+) (workspace.PluginDescriptor, error) {
+	util.SetKnownPluginDownloadURL(&spec)
+	if spec.Version == nil {
+		version, err := ws.GetLatestVersion(ctx, spec)
+		if err != nil {
+			return workspace.PluginDescriptor{}, fmt.Errorf("could not find latest version for provider %s: %w", spec.Name, err)
+		}
+		spec.Version = version
+	}
+	return spec, nil
+}
+
 func (step downloadStep) run(ctx context.Context, p state) error {
 	defer step.done()
-	pluginDir, doneF, err := p.ws.DownloadPlugin(ctx, step.spec)
+	resolved, err := resolveDownloadDescriptor(ctx, p.ws, step.spec)
+	if err != nil {
+		return err
+	}
+	pluginDir, doneF, err := p.ws.DownloadPlugin(ctx, resolved)
 	if err != nil {
 		return err
 	}
@@ -989,7 +1032,9 @@ func (step downloadStep) run(ctx context.Context, p state) error {
 	})
 	p.cleanupM.Unlock()
 
+	step.runBundleOut.info.descriptor = resolved
 	step.runBundleOut.info.pluginPath = pluginDir
+	step.runBundleOut.info.cached = true
 	return enqueueDownloadedPluginDirHasDependenciesAndIsInstalled(
 		ctx, p, step.parent, step.spec.Name, pluginDir, step.downloadCleanup, step.runBundleOut)
 }

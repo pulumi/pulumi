@@ -36,24 +36,18 @@ func InitPprofServer(ctx context.Context) {
 
 		<-sigusr
 
-		listener, err := net.Listen("tcp", "localhost:0")
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
 			logging.Errorf("could not start listener for pprof server: %s", err)
 			return
 		}
-		mux := http.NewServeMux()
-		mux.Handle("/debug/pprof/", http.HandlerFunc(netpprof.Index))
-		mux.Handle("/debug/pprof/cmdline", http.HandlerFunc(netpprof.Cmdline))
-		mux.Handle("/debug/pprof/profile", http.HandlerFunc(netpprof.Profile))
-		mux.Handle("/debug/pprof/symbol", http.HandlerFunc(netpprof.Symbol))
-		mux.Handle("/debug/pprof/trace", http.HandlerFunc(netpprof.Trace))
-
+		addr := listener.Addr().(*net.TCPAddr)
 		serverErr := make(chan error, 1)
 		go func() {
-			serverErr <- http.Serve(listener, mux) //nolint:gosec // G114
+			serverErr <- http.Serve(listener, pprofHandler(addr)) //nolint:gosec // G114
 		}()
 
-		u := fmt.Sprintf("http://localhost:%d/debug/pprof/", listener.Addr().(*net.TCPAddr).Port)
+		u := fmt.Sprintf("http://localhost:%d/debug/pprof/", addr.Port)
 		// Don't use logging.V here, we always want to create & write a log file here.
 		logging.Infof("pprof server running on %s", u)
 		logging.Flush() // Immediately flush after logging the URL so we don't have to wait for the periodic flush.
@@ -68,4 +62,23 @@ func InitPprofServer(ctx context.Context) {
 		}
 	}()
 	signal.Notify(sigusr, syscall.SIGUSR1)
+}
+
+func pprofHandler(addr *net.TCPAddr) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/debug/pprof/", netpprof.Index)
+	mux.HandleFunc("/debug/pprof/cmdline", netpprof.Cmdline)
+	mux.HandleFunc("/debug/pprof/profile", netpprof.Profile)
+	mux.HandleFunc("/debug/pprof/symbol", netpprof.Symbol)
+	mux.HandleFunc("/debug/pprof/trace", netpprof.Trace)
+
+	loopback := addr.String()
+	localhost := fmt.Sprintf("localhost:%d", addr.Port)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != loopback && r.Host != localhost {
+			http.Error(w, "invalid Host", http.StatusForbidden)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
 }

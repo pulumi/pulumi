@@ -103,6 +103,11 @@ func newResourceStatusServer(deployment *Deployment) (*resourceStatusServer, err
 		tokens:     gsync.Map[string, *tokenInfo]{},
 	}
 
+	authOpts, err := deployment.ctx.AuthServerOptions()
+	if err != nil {
+		return nil, err
+	}
+
 	// Fire up a gRPC server and start listening for incomings.
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: cancel,
@@ -110,7 +115,7 @@ func newResourceStatusServer(deployment *Deployment) (*resourceStatusServer, err
 			pulumirpc.RegisterResourceStatusServer(srv, rs)
 			return nil
 		},
-		Options: resourceStatusServeOptions(deployment.ctx, env.DebugGRPC.Value()),
+		Options: append(resourceStatusServeOptions(deployment.ctx, env.DebugGRPC.Value()), authOpts...),
 	})
 	if err != nil {
 		return nil, err

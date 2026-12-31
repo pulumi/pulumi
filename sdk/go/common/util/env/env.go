@@ -278,7 +278,7 @@ func (v value) Underlying() (string, bool) {
 
 func (v value) missingPrerequs() string {
 	for _, p := range v.variable.options.prerequs {
-		if !p.Value() {
+		if !(BoolValue{p.withStore(v.store)}).Value() {
 			return p.Var().Name()
 		}
 	}
@@ -470,8 +470,8 @@ func (js joinStore) Raw(key string) (string, bool) {
 }
 
 func (js joinStore) Values() iter.Seq2[string, string] {
-	seen := map[string]struct{}{}
 	return func(yield func(string, string) bool) {
+		seen := map[string]struct{}{}
 		for _, store := range js.stores {
 			for k, v := range store.Values() {
 				_, duplicate := seen[k]

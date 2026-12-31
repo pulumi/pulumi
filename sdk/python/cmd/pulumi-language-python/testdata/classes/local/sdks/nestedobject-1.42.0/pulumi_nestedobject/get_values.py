@@ -50,7 +50,7 @@ def get_values(names: Optional[Sequence[_builtins.str]] = None,
 
     return AwaitableGetValuesResult(
         results=pulumi.get(__ret__, 'results'))
-def get_values_output(names: pulumi.Input[Optional[Sequence[_builtins.str]]] = None,
+def get_values_output(names: pulumi.Input[Optional[Sequence[pulumi.Input[_builtins.str]]]] = None,
                       opts: Optional[Union[pulumi.InvokeOptions, pulumi.InvokeOutputOptions]] = None) -> pulumi.Output[GetValuesResult]:
     """
     Use this data source to access information about an existing resource.

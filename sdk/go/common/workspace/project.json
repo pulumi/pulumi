@@ -288,7 +288,7 @@
                 },
                 "checksums":{
                     "type": "object",
-                    "description":"The checksums of the downloaded plugin, by os-arch",
+                    "description":"Base64-encoded SHA-256 digests of the provider archives, keyed by OS and architecture (for example, linux-amd64).",
                     "additionalProperties": {
                         "type": "string"
                     }

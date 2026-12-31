@@ -96,7 +96,7 @@ func newStackExportCmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager, sp s
 			// Read from stdin or a specified file.
 			writer := cmd.OutOrStdout()
 			if file != "" {
-				f, err := os.Create(file)
+				f, err := os.OpenFile(file, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 				if err != nil {
 					return fmt.Errorf("could not open file: %w", err)
 				}

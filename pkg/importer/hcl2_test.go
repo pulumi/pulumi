@@ -1400,6 +1400,31 @@ func TestGenerateValuePreservesProviderDiscriminators(t *testing.T) {
 	assert.Contains(t, formatted, `"__type" = "PermissionDescriptorCondition"`)
 }
 
+func TestGenerateValueWrapsSecretNonStrings(t *testing.T) {
+	t.Parallel()
+
+	values := map[string]property.Value{
+		"bool":   property.New(true),
+		"number": property.New(42.0),
+		"array":  property.New([]property.Value{property.New("a")}),
+		"map":    property.New(map[string]property.Value{"k": property.New("v")}),
+		"string": property.New("s"),
+		"null":   property.New(property.Null),
+	}
+	for name, value := range values {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			expr, err := generateValue(schema.AnyType, value.WithSecret(true), ImportState{}, func(string) {})
+			require.NoError(t, err)
+
+			call, ok := expr.(*model.FunctionCallExpression)
+			require.True(t, ok, "expected a secret(...) call, got %v", expr)
+			assert.Equal(t, "secret", call.Name)
+		})
+	}
+}
+
 func TestGenerateValueDropsNonConformingMapEntries(t *testing.T) {
 	t.Parallel()
 

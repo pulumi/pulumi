@@ -726,3 +726,155 @@ func TestReplacementTriggerInputConversion(t *testing.T) {
 		})
 	}
 }
+
+// Logical names are arbitrary strings, so they must not be able to add code to the generated program.
+func TestLogicalNamesAreEscaped(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	componentDir := filepath.Join(dir, "comp")
+	require.NoError(t, os.Mkdir(componentDir, 0o700))
+	require.NoError(t, os.WriteFile(filepath.Join(componentDir, "main.pp"), []byte(`
+config "in" "string" {
+  __logicalName = "in\"; x {}"
+  default = "d"
+}
+resource "single" "random:index/randomPet:RandomPet" {
+  __logicalName = "s\"%d"
+  prefix = in
+}
+resource "ranged" "random:index/randomPet:RandomPet" {
+  __logicalName = "\"%d"
+  options { range = 2 }
+}
+output "out" {
+  __logicalName = "out\": evil(), \""
+  value = "v"
+}
+`), 0o600))
+
+	source := `
+config "required" "string" {
+  __logicalName = "a\"); panic(\"injected\"); _ = (\""
+}
+config "optional" "string" {
+  __logicalName = "b\nc;\""
+  default = "x"
+}
+component "c" "./comp" {
+  __logicalName = "c\", evil(), \""
+}
+resource "ranged" "random:index/randomPet:RandomPet" {
+  __logicalName = "r\", evil(), \"%d"
+  options { range = 2 }
+}
+output "required" {
+  __logicalName = "o\"x"
+  value = required
+}
+output "optional" {
+  value = optional
+}
+`
+
+	program, diags, err := parseAndBindProgram(t, source, "main.pp",
+		pcl.DirPath(dir), pcl.ComponentBinder(pcl.ComponentProgramBinderFromFileSystem()))
+	require.NoError(t, err)
+	require.False(t, diags.HasErrors(), "failed to bind program: %v", diags)
+
+	files, diags, err := GenerateProgram(program)
+	require.NoError(t, err)
+	require.Empty(t, diags)
+
+	assert.Equal(t, `package main
+
+import (
+	"fmt"
+
+	"github.com/pulumi/pulumi-random/sdk/v4/go/random"
+	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+	"github.com/pulumi/pulumi/sdk/v3/go/pulumi/config"
+)
+
+func main() {
+	pulumi.Run(func(ctx *pulumi.Context) error {
+		cfg := config.New(ctx, "")
+		required := cfg.Require("a\"); panic(\"injected\"); _ = (\"")
+		optional := "x"
+		if param := cfg.Get("b\nc;\""); param != "" {
+			optional = param
+		}
+		_, err := NewComp(ctx, "c\", evil(), \"", nil)
+		if err != nil {
+			return err
+		}
+		var ranged []*random.RandomPet
+		for index := 0; index < 2; index++ {
+			key0 := index
+			__res, err := random.NewRandomPet(ctx, fmt.Sprintf("r\", evil(), \"%%d-%v", key0), nil)
+			if err != nil {
+				return err
+			}
+			ranged = append(ranged, __res)
+		}
+		ctx.Export("o\"x", pulumi.String(required))
+		ctx.Export("optional", pulumi.String(optional))
+		return nil
+	})
+}
+`, string(files["main.go"]))
+	assert.Equal(t, `package main
+
+import (
+	"fmt"
+
+	"github.com/pulumi/pulumi-random/sdk/v4/go/random"
+	"github.com/pulumi/pulumi/sdk/v3/go/pulumi"
+)
+
+type CompArgs struct {
+	In___x___ pulumi.StringInput
+}
+
+type Comp struct {
+	pulumi.ResourceState
+	Out___evil_____ pulumi.AnyOutput
+}
+
+func NewComp(
+	ctx *pulumi.Context,
+	name string,
+	args *CompArgs,
+	opts ...pulumi.ResourceOption,
+) (*Comp, error) {
+	var componentResource Comp
+	err := ctx.RegisterComponentResource("components:index:Comp", name, &componentResource, opts...)
+	if err != nil {
+		return nil, err
+	}
+	_, err = random.NewRandomPet(ctx, fmt.Sprintf("%s-s\"%%d", name), &random.RandomPetArgs{
+		Prefix: args.In___x___,
+	}, pulumi.Parent(&componentResource))
+	if err != nil {
+		return nil, err
+	}
+	var ranged []*random.RandomPet
+	for index := 0; index < 2; index++ {
+		key0 := index
+		__res, err := random.NewRandomPet(ctx, fmt.Sprintf("%s-\"%%d-%v", name, key0), nil, pulumi.Parent(&componentResource))
+		if err != nil {
+			return nil, err
+		}
+		ranged = append(ranged, __res)
+	}
+	err = ctx.RegisterResourceOutputs(&componentResource, pulumi.Map{
+		"out\": evil(), \"": pulumi.String("v"),
+	})
+	if err != nil {
+		return nil, err
+	}
+	componentResource.Out___evil_____ = pulumi.Any(pulumi.String("v"))
+	return &componentResource, nil
+}
+`, string(files["comp.go"]))
+}

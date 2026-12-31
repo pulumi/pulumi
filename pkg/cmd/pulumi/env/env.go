@@ -19,7 +19,6 @@ import (
 
 	"github.com/pulumi/pulumi/pkg/v3/auth/credentialhelper"
 	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
-	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate/client"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/esc/cli"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/cmdutil"
 )
@@ -30,7 +29,6 @@ func NewEnvCmd(helpers *credentialhelper.Session) *cobra.Command {
 		Colors:            cmdutil.GetGlobalColorization(),
 		CredentialHelpers: helpers,
 		Login:             httpstate.NewLoginManager(),
-		UserAgent:         client.UserAgent(),
 	})
 
 	// Add the `env` command to the root. We'll add an alias so that users can also use `pulumi esc` to run the command.

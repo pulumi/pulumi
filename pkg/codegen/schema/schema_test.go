@@ -3848,6 +3848,24 @@ func TestRequiredObjectCycles(t *testing.T) {
 		assert.Empty(t, diags)
 	})
 
+	// The number of paths through this graph is exponential in its depth, so this
+	// test only terminates if each type is explored once.
+	t.Run("DeepAcyclicDiamondChainIsAllowed", func(t *testing.T) {
+		t.Parallel()
+		const depth = 100
+		token := func(i int) string { return fmt.Sprintf("test:index:T%d", i) }
+		types := map[string]ComplexTypeSpec{token(depth): objType(nil)}
+		for i := range depth {
+			types[token(i)] = objType(map[string]PropertySpec{
+				"a": {TypeSpec: refSpec(token(i + 1))},
+				"b": {TypeSpec: refSpec(token(i + 1))},
+			}, "a", "b")
+		}
+		_, diags, err := BindSpec(pkgWithTypes(types), NewNullLoader(), ValidationOptions{AllowDanglingReferences: true})
+		require.NoError(t, err)
+		assert.Empty(t, diags)
+	})
+
 	t.Run("DisjointCyclesAreReportedSeparately", func(t *testing.T) {
 		t.Parallel()
 		spec := pkgWithTypes(map[string]ComplexTypeSpec{

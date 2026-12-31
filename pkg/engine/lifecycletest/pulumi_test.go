@@ -46,6 +46,7 @@ import (
 	pkgresource "github.com/pulumi/pulumi/pkg/v3/resource"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy"
 	"github.com/pulumi/pulumi/pkg/v3/resource/deploy/deploytest"
+	deployproviders "github.com/pulumi/pulumi/pkg/v3/resource/deploy/providers"
 	"github.com/pulumi/pulumi/pkg/v3/resource/plugin"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/apitype"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
@@ -4842,6 +4843,9 @@ func TestProviderChecksums(t *testing.T) {
 	assert.Equal(t, tokens.Type("pulumi:providers:pkgA"), snap.Resources[0].Type)
 	checksums := snap.Resources[0].Inputs["__internal"].ObjectValue()["pluginChecksums"].ObjectValue()
 	assert.Equal(t, "0001020304", checksums["windows-x64"].StringValue())
+	restored, err := deployproviders.GetProviderChecksums(resource.FromResourcePropertyMap(snap.Resources[0].Inputs))
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]byte{"windows-x64": {0, 1, 2, 3, 4}}, restored)
 
 	// Delete the resource and ensure the checksums are passed to EnsurePlugins
 	createResource = false

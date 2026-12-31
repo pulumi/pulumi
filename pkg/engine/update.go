@@ -786,6 +786,16 @@ func installPlugins(
 	}
 
 	allPackages := languagePackages.Union(snapshotPackages)
+	// Backfill missing checksums for plugins recorded in the snapshot.
+	for key, saved := range snapshotPackages {
+		if discovered, ok := languagePackages[key]; ok && len(saved.Checksums) == 0 &&
+			saved.Name == discovered.Name && saved.Kind == discovered.Kind &&
+			saved.Version != nil && discovered.Version != nil && saved.Version.String() == discovered.Version.String() &&
+			saved.PluginDownloadURL == discovered.PluginDownloadURL {
+			saved.Checksums = discovered.Checksums
+			allPackages[key] = saved
+		}
+	}
 	allPlugins := allPackages.ToPluginSet().Deduplicate()
 
 	var waitNeeded bool

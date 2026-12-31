@@ -956,8 +956,8 @@ func (p *propertyPrinter) printPropertyValueDiff(titleFunc func(*propertyPrinter
 		shouldPrintNew := shouldPrintPropertyValue(diff.New, false)
 
 		if shouldPrintOld && shouldPrintNew {
-			if diff.Old.IsArchive() &&
-				diff.New.IsArchive() {
+			if !diff.Old.IsSecret() && !diff.New.IsSecret() &&
+				diff.Old.IsArchive() && diff.New.IsArchive() {
 				p.printArchiveDiff(titleFunc, diff.Old.AsArchive(), diff.New.AsArchive())
 				return
 			}
@@ -1573,9 +1573,15 @@ func (p *propertyPrinter) truncatePropertyString(propertyString string) string {
 	}
 
 	for i := range numLines {
-		if len(lines[i]) > maxLineLength {
-			lines[i] = lines[i][:maxLineLength] + "..."
-			isTruncated = true
+		// Count characters rather than bytes, so that a multi-byte character is never cut in half.
+		chars := 0
+		for end := range lines[i] {
+			if chars == maxLineLength {
+				lines[i] = lines[i][:end] + "..."
+				isTruncated = true
+				break
+			}
+			chars++
 		}
 	}
 

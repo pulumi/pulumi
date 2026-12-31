@@ -34,23 +34,28 @@ func init() {
 			{
 				Assert: func(l *L, res AssertArgs) {
 					RequireStackResource(l, res.Err, res.Changes)
-					require.Len(l, res.Snap.Resources, 4)
+					require.Len(l, res.Snap.Resources, 5)
 
-					RequireSingleResource(l, res.Snap.Resources, "pulumi:providers:quoted-names")
+					prov := RequireSingleNamedResource(l, res.Snap.Resources, "prov")
+					assert.Equal(l, resource.NewProperty("east"), prov.Inputs["re.gion/x"])
 					first := RequireSingleNamedResource(l, res.Snap.Resources, "first res.v1/a")
 					second := RequireSingleNamedResource(l, res.Snap.Resources, "second res.v1/b")
 
 					want := resource.PropertyMap{
 						"plain": resource.NewProperty("plain"),
 						"@top!": resource.NewProperty(resource.PropertyMap{
-							"@in.ner/x": resource.NewProperty("inner"),
+							"@in.ner/x":   resource.NewProperty("inner"),
+							"@de.fault/x": resource.NewProperty("set"),
 						}),
-						"a.b/c": resource.NewProperty("top"),
+						"a.b/c":   resource.NewProperty("top"),
+						"e.num/x": resource.NewProperty("o.ne/x"),
 					}
+					wantResource := want.Copy()
+					wantResource["de.fault/x"] = resource.NewProperty("default")
 					for _, r := range []*pkgresource.State{first, second} {
 						assert.Equal(l, tokens.Type("quoted-names:_my-module.v2/sub_3:-Resource_v1.x/thing-2"), r.Type)
-						assert.Equal(l, want, r.Inputs)
-						assert.Equal(l, want, r.Outputs)
+						assert.Equal(l, wantResource, r.Inputs)
+						assert.Equal(l, wantResource, r.Outputs)
 					}
 					assert.Equal(l, []resource.URN{first.URN}, second.Dependencies)
 
@@ -69,6 +74,8 @@ func init() {
 					assert.Equal(l, resource.PropertyMap{
 						"invoked":      resource.NewProperty(want),
 						"invokedInner": resource.NewProperty("inner"),
+						"positional":   resource.NewProperty("plain second"),
+						"called":       resource.NewProperty("input"),
 					}, stack.Outputs)
 				},
 			},

@@ -52,6 +52,8 @@ type Options struct {
 	Memprofilerate int
 	// The name to use for the converted project; defaults to the directory of the source project
 	Name string
+	// Export CLI and descendant RSS as OpenTelemetry metrics (file:// for OTLP JSONL, grpc:// or https:// for collectors)
+	OtelMetrics string
 	// Export OpenTelemetry traces to the specified endpoint. Use file:// for local JSON files, grpc:// or https:// for remote collectors
 	OtelTraces string
 	// The output directory to write the converted project to
@@ -159,6 +161,13 @@ func Memprofilerate(v int) Option {
 func Name(v string) Option {
 	return func(o *Options) {
 		o.Name = v
+	}
+}
+
+// OtelMetrics returns an Option that sets OtelMetrics.
+func OtelMetrics(v string) Option {
+	return func(o *Options) {
+		o.OtelMetrics = v
 	}
 }
 

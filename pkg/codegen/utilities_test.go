@@ -16,7 +16,10 @@ package codegen
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
@@ -325,4 +328,59 @@ func TestStringSetSubtract(t *testing.T) {
 	assert.Equal(t, set34, set1234.Subtract(set125))
 	assert.Equal(t, setEmpty, set1234.Subtract(set1234))
 	assert.Equal(t, set1234, set1234.Subtract(setEmpty))
+}
+
+func TestWriteFiles(t *testing.T) {
+	t.Parallel()
+
+	dir := filepath.Join(t.TempDir(), "out")
+	err := WriteFiles(dir, map[string][]byte{
+		"README.md":         []byte("readme"),
+		"pkg/sub/module.go": []byte("module"),
+	})
+	require.NoError(t, err)
+
+	data, err := os.ReadFile(filepath.Join(dir, "README.md"))
+	require.NoError(t, err)
+	require.Equal(t, "readme", string(data))
+	data, err = os.ReadFile(filepath.Join(dir, "pkg", "sub", "module.go"))
+	require.NoError(t, err)
+	require.Equal(t, "module", string(data))
+}
+
+func TestWriteFilesRejectsEscapes(t *testing.T) {
+	t.Parallel()
+
+	outside := t.TempDir()
+	for _, filename := range []string{
+		"../escaped/README.md",
+		"a/../../escaped.ts",
+		"../../../escaped/init.go",
+		filepath.ToSlash(filepath.Join(outside, "absolute.py")),
+		"link/escaped.py",
+	} {
+		t.Run(filename, func(t *testing.T) {
+			t.Parallel()
+
+			base := t.TempDir()
+			dir := filepath.Join(base, "a", "b", "out")
+			require.NoError(t, os.MkdirAll(dir, 0o700))
+			if strings.HasPrefix(filename, "link/") {
+				if runtime.GOOS == "windows" {
+					t.Skip("symlinks require elevated privileges on Windows")
+				}
+				require.NoError(t, os.Symlink(outside, filepath.Join(dir, "link")))
+			}
+
+			err := WriteFiles(dir, map[string][]byte{filename: []byte("escaped")})
+			require.ErrorContains(t, err, "could not")
+
+			entries, err := os.ReadDir(outside)
+			require.NoError(t, err)
+			require.Empty(t, entries)
+			require.NoDirExists(t, filepath.Join(base, "escaped"))
+			require.NoDirExists(t, filepath.Join(base, "a", "escaped"))
+			require.NoFileExists(t, filepath.Join(base, "a", "b", "escaped.ts"))
+		})
+	}
 }

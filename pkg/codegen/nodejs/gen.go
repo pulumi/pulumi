@@ -2545,12 +2545,12 @@ func (mod *modContext) genEnums(buffer *bytes.Buffer, enums []*schema.EnumType) 
 // genPackageMetadata generates all the non-code metadata required by a Pulumi package.
 func genPackageMetadata(
 	pkg *schema.Package, info NodePackageInfo, fs codegen.Fs, localDependencies map[string]string, localSDK bool,
-	loader schema.ReferenceLoader,
+	loader schema.ReferenceLoader, pluginChecksums map[string][]byte,
 ) error {
 	// The generator already emitted Pulumi.yaml, so that leaves three more files to write out:
 	//     1) package.json: minimal NPM package metadata
 	//     2) tsconfig.json: instructions for TypeScript compilation
-	packageJSON, err := genNPMPackageMetadata(pkg, info, localDependencies, localSDK, loader)
+	packageJSON, err := genNPMPackageMetadata(pkg, info, localDependencies, localSDK, loader, pluginChecksums)
 	if err != nil {
 		return err
 	}
@@ -2584,7 +2584,7 @@ type npmPackage struct {
 
 func genNPMPackageMetadata(
 	pkg *schema.Package, info NodePackageInfo, localDependencies map[string]string, localSDK bool,
-	loader schema.ReferenceLoader,
+	loader schema.ReferenceLoader, pluginChecksums map[string][]byte,
 ) (string, error) {
 	packageName := info.PackageName
 	if packageName == "" {
@@ -2659,6 +2659,12 @@ func genNPMPackageMetadata(
 			Version:  pluginVersion,
 		}
 	}
+	resolvedVersion, err := codegen.PluginVersionForChecksums(pulumiPlugin.Version, pkg.Version, pluginChecksums)
+	if err != nil {
+		return "", err
+	}
+	pulumiPlugin.Version = resolvedVersion
+	pulumiPlugin.Checksums = pluginChecksums
 
 	// Create info that will get serialized into an NPM package.json.
 	npminfo := npmPackage{
@@ -3084,6 +3090,7 @@ func LanguageResources(pkg *schema.Package) (map[string]LanguageResource, error)
 func GeneratePackage(tool string, pkg *schema.Package,
 	extraFiles map[string][]byte, localDependencies map[string]string, localSDK bool,
 	loader schema.ReferenceLoader,
+	pluginChecksums map[string][]byte,
 ) (map[string][]byte, error) {
 	modules, info, err := generateModuleContextMap(tool, pkg, extraFiles)
 	if err != nil {
@@ -3102,7 +3109,7 @@ func GeneratePackage(tool string, pkg *schema.Package,
 	}
 
 	// Finally emit the package metadata (NPM, TypeScript, and so on).
-	if err = genPackageMetadata(pkg, info, files, localDependencies, localSDK, loader); err != nil {
+	if err = genPackageMetadata(pkg, info, files, localDependencies, localSDK, loader, pluginChecksums); err != nil {
 		return nil, err
 	}
 	return files, nil

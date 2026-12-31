@@ -103,11 +103,14 @@ func (d *defaultProviders) normalizeProviderRequest(req providers.ProviderReques
 		logging.V(5).Infof("normalizeProviderRequest(%s): using pluginChecksums %v from request",
 			req, req.PluginChecksums())
 	} else {
-		if pluginChecksums := d.defaultProviderInfo[req.Package()].Checksums; pluginChecksums != nil {
+		info := d.defaultProviderInfo[req.Package()]
+		if len(info.Checksums) != 0 && req.Version() != nil && info.Version != nil &&
+			req.Version().String() == info.Version.String() &&
+			req.PluginDownloadURL() == strings.TrimSuffix(info.PluginDownloadURL, "/") {
 			logging.V(5).Infof("normalizeProviderRequest(%s): default pluginChecksums hit on %v",
-				req, pluginChecksums)
+				req, info.Checksums)
 			req = providers.NewProviderRequest(
-				req.Package(), req.Version(), req.PluginDownloadURL(), pluginChecksums, req.Parameterization())
+				req.Package(), req.Version(), req.PluginDownloadURL(), info.Checksums, req.Parameterization())
 		} else {
 			logging.V(5).Infof(
 				"normalizeProviderRequest(%s): default pluginChecksums miss, sending empty map to engine", req)

@@ -1762,6 +1762,16 @@ func isNestedInvocation() bool {
 	}
 }
 
+// authServerOptions authenticates requests from the CLIs this process starts. They inherit the process run token
+// from the environment, as do inline programs running in this process.
+func authServerOptions() ([]grpc.ServerOption, error) {
+	mode, err := rpcutil.AuthModeFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	return rpcutil.AuthServerInterceptors(rpcutil.ProcessRunToken(), mode), nil
+}
+
 func startLanguageRuntimeServer(fn pulumi.RunFunc) (*languageRuntimeServer, error) {
 	if isNestedInvocation() {
 		return nil, errors.New("nested stack operations are not supported https://github.com/pulumi/pulumi/issues/5058")
@@ -1773,13 +1783,18 @@ func startLanguageRuntimeServer(fn pulumi.RunFunc) (*languageRuntimeServer, erro
 	}
 	s.c = sync.NewCond(&s.m)
 
+	authOpts, err := authServerOptions()
+	if err != nil {
+		return nil, err
+	}
+
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Cancel: s.cancel,
 		Init: func(srv *grpc.Server) error {
 			pulumirpc.RegisterLanguageRuntimeServer(srv, s)
 			return nil
 		},
-		Options: rpcutil.TracingServerInterceptorOptions(nil),
+		Options: append(rpcutil.TracingServerInterceptorOptions(nil), authOpts...),
 	})
 	if err != nil {
 		return nil, err
@@ -1977,6 +1992,10 @@ func tailLogs(command string, receivers []chan<- events.EngineEvent, version sem
 
 		return t, nil
 	} else {
+		authOpts, err := authServerOptions()
+		if err != nil {
+			return nil, err
+		}
 		host := newEventsServer(receivers)
 		cancel := make(chan bool)
 		handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
@@ -1985,7 +2004,7 @@ func tailLogs(command string, receivers []chan<- events.EngineEvent, version sem
 				return nil
 			},
 			Cancel:  cancel,
-			Options: rpcutil.TracingServerInterceptorOptions(nil),
+			Options: append(rpcutil.TracingServerInterceptorOptions(nil), authOpts...),
 		})
 		if err != nil {
 			return nil, err

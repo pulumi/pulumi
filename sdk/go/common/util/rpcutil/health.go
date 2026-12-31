@@ -18,6 +18,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/pulumi/pulumi/sdk/v3/go/common/env"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -32,6 +33,7 @@ func Healthcheck(context context.Context, addr string, duration time.Duration, c
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		GrpcChannelOptions(),
 	)
+	dialOpts = append(dialOpts, AuthDialOptions(env.RPCToken.Value())...)
 	conn, err := grpc.NewClient(addr, dialOpts...)
 	if err != nil {
 		return err

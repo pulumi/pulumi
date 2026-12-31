@@ -106,7 +106,7 @@ func StartLogging(
 	name += ".log"
 	filePath := filepath.Join(logsDir, name)
 
-	f, err := os.Create(filePath)
+	f, err := os.OpenFile(filePath, os.O_RDWR|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("creating log file: %w", err)
 	}

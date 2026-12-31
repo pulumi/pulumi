@@ -33,15 +33,15 @@ class HelmReleaseSettingsDict(TypedDict):
     """
     BETA FEATURE - Options to configure the Helm Release resource.
     """
-    required_arg: _builtins.str
+    required_arg: pulumi.Input[_builtins.str]
     """
     to test required args
     """
-    driver: NotRequired[_builtins.str]
+    driver: NotRequired[pulumi.Input[Optional[_builtins.str]]]
     """
     The backend storage driver for Helm. Values are: configmap, secret, memory, sql.
     """
-    plugins_path: NotRequired[_builtins.str]
+    plugins_path: NotRequired[pulumi.Input[Optional[_builtins.str]]]
     """
     The path to the helm plugins directory.
     """
@@ -49,15 +49,15 @@ class HelmReleaseSettingsDict(TypedDict):
 @pulumi.input_type
 class HelmReleaseSettings:
     def __init__(__self__, *,
-                 required_arg: _builtins.str,
-                 driver: Optional[_builtins.str] = None,
-                 plugins_path: Optional[_builtins.str] = None):
+                 required_arg: pulumi.Input[_builtins.str],
+                 driver: pulumi.Input[Optional[_builtins.str]] = None,
+                 plugins_path: pulumi.Input[Optional[_builtins.str]] = None):
         """
         BETA FEATURE - Options to configure the Helm Release resource.
 
-        :param _builtins.str required_arg: to test required args
-        :param _builtins.str driver: The backend storage driver for Helm. Values are: configmap, secret, memory, sql.
-        :param _builtins.str plugins_path: The path to the helm plugins directory.
+        :param pulumi.Input[_builtins.str] required_arg: to test required args
+        :param pulumi.Input[_builtins.str] driver: The backend storage driver for Helm. Values are: configmap, secret, memory, sql.
+        :param pulumi.Input[_builtins.str] plugins_path: The path to the helm plugins directory.
         """
         pulumi.set(__self__, "required_arg", required_arg)
         if driver is None:
@@ -71,38 +71,38 @@ class HelmReleaseSettings:
 
     @_builtins.property
     @pulumi.getter(name="requiredArg")
-    def required_arg(self) -> _builtins.str:
+    def required_arg(self) -> pulumi.Input[_builtins.str]:
         """
         to test required args
         """
         return pulumi.get(self, "required_arg")
 
     @required_arg.setter
-    def required_arg(self, value: _builtins.str):
+    def required_arg(self, value: pulumi.Input[_builtins.str]):
         pulumi.set(self, "required_arg", value)
 
     @_builtins.property
     @pulumi.getter
-    def driver(self) -> Optional[_builtins.str]:
+    def driver(self) -> pulumi.Input[Optional[_builtins.str]]:
         """
         The backend storage driver for Helm. Values are: configmap, secret, memory, sql.
         """
         return pulumi.get(self, "driver")
 
     @driver.setter
-    def driver(self, value: Optional[_builtins.str]):
+    def driver(self, value: pulumi.Input[Optional[_builtins.str]]):
         pulumi.set(self, "driver", value)
 
     @_builtins.property
     @pulumi.getter(name="pluginsPath")
-    def plugins_path(self) -> Optional[_builtins.str]:
+    def plugins_path(self) -> pulumi.Input[Optional[_builtins.str]]:
         """
         The path to the helm plugins directory.
         """
         return pulumi.get(self, "plugins_path")
 
     @plugins_path.setter
-    def plugins_path(self, value: Optional[_builtins.str]):
+    def plugins_path(self, value: pulumi.Input[Optional[_builtins.str]]):
         pulumi.set(self, "plugins_path", value)
 
 

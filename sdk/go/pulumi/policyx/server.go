@@ -173,6 +173,11 @@ func convertAnalyzerResource(r plugin.AnalyzerResource) AnalyzerResource {
 
 // Main starts the analyzer server with the provided policy pack factory function.
 func Main(policyPack func(*pulumi.Context) (PolicyPack, error)) error {
+	authOpts, err := rpcutil.AuthServerInterceptorsFromEnv()
+	if err != nil {
+		return fmt.Errorf("fatal: %v", err)
+	}
+
 	// Fire up a gRPC server, letting the kernel choose a free port for us.
 	handle, err := rpcutil.ServeWithOptions(rpcutil.ServeOptions{
 		Init: func(srv *grpc.Server) error {
@@ -182,6 +187,7 @@ func Main(policyPack func(*pulumi.Context) (PolicyPack, error)) error {
 			pulumirpc.RegisterAnalyzerServer(srv, analyzer)
 			return nil
 		},
+		Options: authOpts,
 	})
 	if err != nil {
 		return fmt.Errorf("fatal: %v", err)

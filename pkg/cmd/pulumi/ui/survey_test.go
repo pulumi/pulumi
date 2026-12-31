@@ -72,27 +72,33 @@ func TestConfirmDeletion(t *testing.T) {
 }
 
 //nolint:paralleltest // replaces os.Stdin and os.Stdout
-func TestPromptForValueBailsOnForbiddenError(t *testing.T) {
-	r, w, err := os.Pipe()
-	require.NoError(t, err)
-	_, err = w.WriteString("some-project\n")
-	require.NoError(t, err)
-	require.NoError(t, w.Close())
-	outR, outW, err := os.Pipe()
-	require.NoError(t, err)
-	oldStdin, oldStdout := os.Stdin, os.Stdout
-	os.Stdin, os.Stdout = r, outW
-	t.Cleanup(func() {
-		os.Stdin, os.Stdout = oldStdin, oldStdout
-		require.NoError(t, outW.Close())
-		require.NoError(t, outR.Close())
-	})
+func TestPromptForValueBailsOnAuthError(t *testing.T) {
+	for _, authErr := range []error{
+		backenderr.ForbiddenError{Err: errors.New("access to org denied")},
+		backenderr.AccountLockedError{Message: "Your account is locked. Please contact support."},
+	} {
+		t.Run(authErr.Error(), func(t *testing.T) {
+			r, w, err := os.Pipe()
+			require.NoError(t, err)
+			_, err = w.WriteString("some-project\n")
+			require.NoError(t, err)
+			require.NoError(t, w.Close())
+			outR, outW, err := os.Pipe()
+			require.NoError(t, err)
+			oldStdin, oldStdout := os.Stdin, os.Stdout
+			os.Stdin, os.Stdout = r, outW
+			t.Cleanup(func() {
+				os.Stdin, os.Stdout = oldStdin, oldStdout
+				require.NoError(t, outW.Close())
+				require.NoError(t, outR.Close())
+			})
 
-	forbidden := backenderr.ForbiddenError{Err: errors.New("access to org denied")}
-	_, err = PromptForValue(false /*yes*/, "Project name", "default-name", false, /*secret*/
-		func(value string) error { return forbidden },
-		display.Options{Color: colors.Never})
-	require.ErrorIs(t, err, backenderr.ErrForbidden)
+			_, err = PromptForValue(false /*yes*/, "Project name", "default-name", false, /*secret*/
+				func(value string) error { return authErr },
+				display.Options{Color: colors.Never})
+			require.ErrorIs(t, err, authErr)
+		})
+	}
 }
 
 // failingReader fails the test if anything tries to read from it

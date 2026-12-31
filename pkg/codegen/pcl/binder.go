@@ -18,6 +18,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/hex"
+	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
@@ -26,11 +28,13 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strings"
 
 	"github.com/blang/semver"
 
 	"github.com/hashicorp/hcl/v2"
 	"github.com/hashicorp/hcl/v2/hclsyntax"
+	"github.com/pulumi/pulumi/pkg/v3/codegen"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/model"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/hcl2/syntax"
 	"github.com/pulumi/pulumi/pkg/v3/codegen/schema"
@@ -620,7 +624,7 @@ func packageDescriptorsEqual(a, b *schema.PackageDescriptor) bool {
 	if a == nil || b == nil {
 		return a == b
 	}
-	if a.Name != b.Name || a.DownloadURL != b.DownloadURL {
+	if a.Name != b.Name || a.DownloadURL != b.DownloadURL || !maps.EqualFunc(a.Checksums, b.Checksums, bytes.Equal) {
 		return false
 	}
 	if (a.Version == nil) != (b.Version == nil) {
@@ -958,6 +962,33 @@ func readParameterizationDescriptor(
 	return descriptor, nil
 }
 
+func readBaseProviderChecksums(expr hclsyntax.Expression) (map[string][]byte, error) {
+	value, diags := expr.Value(nil)
+	if diags.HasErrors() {
+		return nil, diags
+	}
+	if value.IsNull() || !value.Type().IsObjectType() {
+		return nil, errors.New("expected an object mapping platforms to digests")
+	}
+
+	checksums := make(map[string][]byte, value.LengthInt())
+	for platform, digest := range value.AsValueMap() {
+		if digest.IsNull() || digest.Type() != cty.String {
+			return nil, fmt.Errorf("expected a SHA-256 digest string for %q", platform)
+		}
+		digestHex, ok := strings.CutPrefix(digest.AsString(), "sha256:")
+		if !ok {
+			return nil, fmt.Errorf("expected a sha256: prefix for %q", platform)
+		}
+		decoded, err := hex.DecodeString(digestHex)
+		if err != nil {
+			return nil, fmt.Errorf("invalid digest for %q: %w", platform, err)
+		}
+		checksums[platform] = decoded
+	}
+	return checksums, nil
+}
+
 // ReadPackageDescriptors reads the package blocks in the given file and returns a map of package names to the package.
 // The descriptors blocks are top-level program blocks have the following format:
 //
@@ -965,6 +996,7 @@ func readParameterizationDescriptor(
 //	  baseProviderName = <name>
 //	  baseProviderVersion = <version>
 //	  baseProviderDownloadUrl = <url>
+//	  baseProviderChecksums = { "linux-amd64" = "sha256:<hex digest>" }
 //	  parameterization {
 //	      name = <name>
 //	      version = <version>
@@ -1052,6 +1084,19 @@ func ReadPackageDescriptors(file *syntax.File) (map[string]*schema.PackageDescri
 					}
 					packageDescriptor.DownloadURL = downloadURLValue
 				}
+			}
+
+			if attribute, ok := node.Body.Attributes["baseProviderChecksums"]; ok {
+				checksums, err := readBaseProviderChecksums(attribute.Expr)
+				if err != nil {
+					diagnostics = append(diagnostics, errorf(attribute.Range(), "invalid base provider checksums: %v", err))
+					continue
+				}
+				if _, err = codegen.PluginVersionForChecksums("", packageDescriptor.Version, checksums); err != nil {
+					diagnostics = append(diagnostics, errorf(attribute.Range(), "%v", err))
+					continue
+				}
+				packageDescriptor.Checksums = checksums
 			}
 
 			if packageDescriptor.Name == "" && len(labels) == 1 {

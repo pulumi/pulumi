@@ -22,6 +22,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"pgregory.net/rapid"
 
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/property"
@@ -126,4 +127,49 @@ func TestSecretsRedactedFromPlaintextLogs(t *testing.T) {
 	assert.Contains(t, string(out), "[secret]")
 	assert.Contains(t, string(out), "web")
 	assert.NotContains(t, string(out), "hunter2")
+}
+
+func TestRedactSecretValuesRemovesAllSecrets(t *testing.T) {
+	t.Parallel()
+
+	pg := propertyValueGenerator(4)
+	rapid.Check(t, func(t *rapid.T) {
+		v := pg.Draw(t, "v")
+		assert.False(t, redactSecretValues(v).ContainsSecrets())
+	})
+}
+
+// propertyValueGenerator generates PropertyValues of every shape that ContainsSecrets inspects,
+// including computed values with arbitrary elements.
+func propertyValueGenerator(maxDepth int) *rapid.Generator[PropertyValue] {
+	leaf := rapid.OneOf(
+		rapid.Just(NewNullProperty()),
+		rapid.Map(rapid.Bool(), NewProperty[bool]),
+		rapid.Map(rapid.Float64(), NewProperty[float64]),
+		rapid.Map(rapid.String(), NewProperty[string]),
+	)
+	if maxDepth <= 0 {
+		return leaf
+	}
+	elem := rapid.Deferred(func() *rapid.Generator[PropertyValue] { return propertyValueGenerator(maxDepth - 1) })
+	return rapid.OneOf(
+		leaf,
+		rapid.Map(elem, MakeSecret),
+		rapid.Map(elem, MakeComputed),
+		rapid.Custom(func(t *rapid.T) PropertyValue {
+			return NewProperty(Output{
+				Element: elem.Draw(t, "element"),
+				Known:   rapid.Bool().Draw(t, "known"),
+				Secret:  rapid.Bool().Draw(t, "secret"),
+			})
+		}),
+		rapid.Map(rapid.SliceOfN(elem, 0, 3), NewProperty[[]PropertyValue]),
+		rapid.Map(rapid.MapOfN(rapid.String(), elem, 0, 3), func(m map[string]PropertyValue) PropertyValue {
+			obj := make(PropertyMap, len(m))
+			for k, v := range m {
+				obj[PropertyKey(k)] = v
+			}
+			return NewProperty(obj)
+		}),
+	)
 }

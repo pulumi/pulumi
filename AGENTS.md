@@ -100,6 +100,7 @@ Fix Go SDKs for packages with a dash in their name failing to build
 - Copyright headers for new files should always be stamped with the current year.
 - Use comments judiciously, only add them where they are necessary to explain why something is happening, and for exported methods.
 - Split changes into multiple PRs if possible, smaller PRs are preferred for reviewability. If a PR has more than one changelog it's doing too many things at once and should be split up.
+- For logging, use `slog.InfoContext` (or `Debug`, `Warn`, `Trace` as appropriate), instead of `logging.V(<n>).Info`.
 
 ## Forbidden actions
 

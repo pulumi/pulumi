@@ -127,10 +127,36 @@ type dummySecretsKeeper struct {
 	driver.Keeper
 }
 
-func (k dummySecretsKeeper) Decrypt(ctx context.Context, ciphertext []byte) ([]byte, error) {
+func (k dummySecretsKeeper) Decrypt(
+	ctx context.Context, ciphertext []byte, opts *driver.DecryptOptions,
+) ([]byte, error) {
 	return ciphertext, nil
 }
 
-func (k dummySecretsKeeper) Encrypt(ctx context.Context, plaintext []byte) ([]byte, error) {
+func (k dummySecretsKeeper) Encrypt(
+	ctx context.Context, plaintext []byte, opts *driver.EncryptOptions,
+) ([]byte, error) {
 	return plaintext, nil
+}
+
+func TestWithDefaultAzureKeyWrapAlgorithm(t *testing.T) {
+	t.Parallel()
+
+	const base = "azurekeyvault://v.vault.azure.net/keys/k"
+	tests := []struct {
+		url  string
+		want string
+		ok   bool
+	}{
+		{url: base, want: base + "?algorithm=A256KW", ok: true},
+		{url: base + "/abc", want: base + "/abc?algorithm=A256KW", ok: true},
+		{url: base + "?algorithm=RSA-OAEP-256", want: base + "?algorithm=RSA-OAEP-256"},
+		{url: base + "?algorithm=A128KW", want: base + "?algorithm=A128KW"},
+		{url: "awskms://alias/k", want: "awskms://alias/k"},
+	}
+	for _, tt := range tests {
+		got, ok := withDefaultAzureKeyWrapAlgorithm(tt.url)
+		require.Equal(t, tt.want, got, tt.url)
+		require.Equal(t, tt.ok, ok, tt.url)
+	}
 }

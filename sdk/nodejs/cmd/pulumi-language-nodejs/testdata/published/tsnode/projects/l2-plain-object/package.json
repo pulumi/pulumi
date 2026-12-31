@@ -1,0 +1,11 @@
+{
+	"name": "l2-plain-object",
+	"devDependencies": {
+		"@types/node": "^20"
+	},
+	"dependencies": {
+		"typescript": "^4.7.0",
+		"@pulumi/pulumi": "ROOT/artifacts/pulumi-pulumi-CORE.VERSION.tgz",
+		"@pulumi/plainobject": "ROOT/artifacts/pulumi-plainobject-66.0.0.tgz"
+	}
+}

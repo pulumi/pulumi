@@ -873,13 +873,12 @@ func ExcludeDroppedReplaceDependentTargetedUpdate(
 
 	dependedOn := make(map[resource.URN]bool)
 	for _, res := range snap.Resources {
-		for _, dep := range res.Dependencies {
-			dependedOn[dep] = true
+		provider, allDeps := res.AsResource().GetAllDependencies()
+		if ref, err := providers.ParseReference(provider); err == nil {
+			dependedOn[ref.URN()] = true
 		}
-		for _, deps := range res.PropertyDependencies {
-			for _, dep := range deps {
-				dependedOn[dep] = true
-			}
+		for _, dep := range allDeps {
+			dependedOn[dep.URN] = true
 		}
 	}
 

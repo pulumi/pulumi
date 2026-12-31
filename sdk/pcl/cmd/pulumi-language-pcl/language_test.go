@@ -18,6 +18,7 @@ import (
 	"bufio"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"sync"
@@ -33,6 +34,15 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
+
+// TestMain runs the language conformance tests with gRPC authentication enforced. The token reaches the
+// pulumi-test-language process and the programs started by the language host through the environment.
+func TestMain(m *testing.M) {
+	//nolint:forbidigo // the conformance tests run in parallel, so they cannot use t.Setenv
+	contract.IgnoreError(os.Setenv("PULUMI_GRPC_AUTH", "require"))
+	rpcutil.ProcessRunToken()
+	os.Exit(m.Run())
+}
 
 func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
 	// We can't just go run the pulumi-test-language package because of
@@ -73,10 +83,12 @@ func runTestingHost(t *testing.T) (string, testingrpc.LanguageTestClient) {
 
 	conn, err := grpc.NewClient(
 		address,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithUnaryInterceptor(rpcutil.OpenTracingClientInterceptor()),
-		grpc.WithStreamInterceptor(rpcutil.OpenTracingStreamClientInterceptor()),
-		rpcutil.GrpcChannelOptions(),
+		append(rpcutil.AuthDialOptions(rpcutil.ProcessRunToken()),
+			grpc.WithTransportCredentials(insecure.NewCredentials()),
+			grpc.WithUnaryInterceptor(rpcutil.OpenTracingClientInterceptor()),
+			grpc.WithStreamInterceptor(rpcutil.OpenTracingStreamClientInterceptor()),
+			rpcutil.GrpcChannelOptions(),
+		)...,
 	)
 	require.NoError(t, err)
 
@@ -121,7 +133,8 @@ func TestLanguage(t *testing.T) {
 			pulumirpc.RegisterConverterServer(srv, converter)
 			return nil
 		},
-		Cancel: cancel,
+		Cancel:  cancel,
+		Options: rpcutil.AuthServerInterceptors(rpcutil.ProcessRunToken(), rpcutil.AuthModeRequire),
 	})
 	require.NoError(t, err)
 

@@ -158,7 +158,7 @@ func (p *provider) getPluginConfig(ctx context.Context) (pluginProtocol, pluginC
 func GetProviderAttachPort(pkg tokens.Package) (*int, error) {
 	var optAttach string
 
-	if providersEnvVar, has := os.LookupEnv("PULUMI_DEBUG_PROVIDERS"); has {
+	if providersEnvVar := env.DebugProviders.Value(); providersEnvVar != "" {
 		for provider := range strings.SplitSeq(providersEnvVar, ",") {
 			parts := strings.SplitN(provider, ":", 2)
 
@@ -175,8 +175,8 @@ func GetProviderAttachPort(pkg tokens.Package) (*int, error) {
 
 	port, err := strconv.Atoi(optAttach)
 	if err != nil {
-		return nil, fmt.Errorf("Expected a numeric port, got %s in PULUMI_DEBUG_PROVIDERS: %w",
-			optAttach, err)
+		return nil, fmt.Errorf("expected a numeric port in %s, got %q: %w",
+			env.DebugProviders.Var().Name(), optAttach, err)
 	}
 	return &port, nil
 }
@@ -196,6 +196,9 @@ func NewProvider(host Host, ctx *Context, spec workspace.PluginDescriptor,
 	attachPort, err := GetProviderAttachPort(pkg)
 	if err != nil {
 		return nil, err
+	}
+	if attachPort != nil && spec.RequireExactCacheMatch {
+		return nil, fmt.Errorf("cannot attach to provider %q when selecting an exact version from the plugin cache", pkg)
 	}
 
 	prefix := fmt.Sprintf("%v (resource)", pkg)
@@ -435,6 +438,7 @@ func providerPluginDialOptions(ctx *Context, pkg tokens.Package, path string) []
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		rpcutil.GrpcChannelOptions(),
 	)
+	dialOpts = append(dialOpts, rpcutil.AuthDialOptions(ctx.RunToken())...)
 
 	if ctx.DialOptions != nil {
 		metadata := map[string]any{
@@ -2060,8 +2064,10 @@ func (p *provider) Construct(ctx context.Context, req ConstructRequest) (Constru
 		// Connect to the resource monitor and create an appropriate client.
 		conn, err := grpc.NewClient(
 			req.Info.MonitorAddress,
-			grpc.WithTransportCredentials(insecure.NewCredentials()),
-			rpcutil.GrpcChannelOptions(),
+			append(rpcutil.AuthDialOptions(RunToken()),
+				grpc.WithTransportCredentials(insecure.NewCredentials()),
+				rpcutil.GrpcChannelOptions(),
+			)...,
 		)
 		if err != nil {
 			return ConstructResult{}, fmt.Errorf("could not connect to resource monitor: %w", err)

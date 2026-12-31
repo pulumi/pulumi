@@ -18,9 +18,9 @@ __all__ = [
 @pulumi.input_type
 class MyType:
     def __init__(__self__, *,
-                 my_prop: _builtins.str,
-                 external_prop: Optional['pulumi_other.module.Config'] = None,
-                 my_other_prop: Optional[_builtins.float] = None):
+                 my_prop: pulumi.Input[_builtins.str],
+                 external_prop: pulumi.Input[Optional['pulumi_other.module.Config']] = None,
+                 my_other_prop: pulumi.Input[Optional[_builtins.float]] = None):
         pulumi.set(__self__, "my_prop", my_prop)
         if external_prop is not None:
             pulumi.set(__self__, "external_prop", external_prop)
@@ -29,29 +29,29 @@ class MyType:
 
     @_builtins.property
     @pulumi.getter(name="myProp")
-    def my_prop(self) -> _builtins.str:
+    def my_prop(self) -> pulumi.Input[_builtins.str]:
         return pulumi.get(self, "my_prop")
 
     @my_prop.setter
-    def my_prop(self, value: _builtins.str):
+    def my_prop(self, value: pulumi.Input[_builtins.str]):
         pulumi.set(self, "my_prop", value)
 
     @_builtins.property
     @pulumi.getter(name="externalProp")
-    def external_prop(self) -> Optional['pulumi_other.module.Config']:
+    def external_prop(self) -> pulumi.Input[Optional['pulumi_other.module.Config']]:
         return pulumi.get(self, "external_prop")
 
     @external_prop.setter
-    def external_prop(self, value: Optional['pulumi_other.module.Config']):
+    def external_prop(self, value: pulumi.Input[Optional['pulumi_other.module.Config']]):
         pulumi.set(self, "external_prop", value)
 
     @_builtins.property
     @pulumi.getter(name="myOtherProp")
-    def my_other_prop(self) -> Optional[_builtins.float]:
+    def my_other_prop(self) -> pulumi.Input[Optional[_builtins.float]]:
         return pulumi.get(self, "my_other_prop")
 
     @my_other_prop.setter
-    def my_other_prop(self, value: Optional[_builtins.float]):
+    def my_other_prop(self, value: pulumi.Input[Optional[_builtins.float]]):
         pulumi.set(self, "my_other_prop", value)
 
 
