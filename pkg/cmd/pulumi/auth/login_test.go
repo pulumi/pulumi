@@ -537,11 +537,11 @@ func TestLoginEnvConflict(t *testing.T) {
 }
 
 //nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
-func TestLoginWaitFlag(t *testing.T) {
+func TestLoginTimeoutFlag(t *testing.T) {
 	ptesting.IsolateCredentials(t)
 
-	var wait time.Duration
-	var waitSet bool
+	var timeout time.Duration
+	var timeoutSet bool
 	lm := &backend.MockLoginManager{
 		LoginF: func(
 			ctx context.Context,
@@ -553,7 +553,7 @@ func TestLoginWaitFlag(t *testing.T) {
 			insecure bool,
 			color colors.Colorization, _ ...backend.LoginOption,
 		) (pkgBackend.Backend, error) {
-			wait, waitSet = httpstate.BrowserLoginWaitFromContext(ctx)
+			timeout, timeoutSet = httpstate.BrowserLoginTimeoutFromContext(ctx)
 			return &pkgBackend.MockBackend{
 				URLF:  func() string { return url },
 				NameF: func() string { return "test-backend" },
@@ -572,14 +572,19 @@ func TestLoginWaitFlag(t *testing.T) {
 		return cmd.Execute()
 	}
 
-	require.NoError(t, run("https://example.com", "--wait", "3m"))
-	require.True(t, waitSet)
-	require.Equal(t, 3*time.Minute, wait)
+	require.NoError(t, run("https://example.com", "--timeout", "3m"))
+	require.True(t, timeoutSet)
+	require.Equal(t, 3*time.Minute, timeout)
 
 	require.NoError(t, run("https://example.com"))
-	require.False(t, waitSet)
+	require.False(t, timeoutSet)
 
-	require.EqualError(t, run("https://example.com", "--wait", "-1s"), "--wait must not be negative")
+	for _, zeroOrLess := range []string{"0", "-1s"} {
+		require.EqualError(t, run("https://example.com", "--timeout", zeroOrLess), "--timeout must be greater than zero")
+	}
+	require.ErrorContains(t, run("--local", "--timeout", "3m"), "--timeout is not supported for this type of backend")
+	require.ErrorContains(t, run("file://~", "--timeout", "3m"), "--timeout is not supported for this type of backend")
+	require.ErrorContains(t, run("--oidc-token", "tok", "--timeout", "3m"), "[oidc-token timeout] were all set")
 }
 
 //nolint:paralleltest // IsolateCredentials changes process-wide environment variables.

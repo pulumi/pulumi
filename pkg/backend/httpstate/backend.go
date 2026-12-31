@@ -146,18 +146,18 @@ func commandNameFromContext(ctx context.Context) (string, bool) {
 	return name, ok
 }
 
-type browserLoginWaitContextKey struct{}
+type browserLoginTimeoutContextKey struct{}
 
-// ContextWithBrowserLoginWait returns a context in which a browser login started by a coding agent waits up to wait
-// for the person to finish, even when the browser cannot be opened, for use by `pulumi login --wait`.
-func ContextWithBrowserLoginWait(ctx context.Context, wait time.Duration) context.Context {
-	return context.WithValue(ctx, browserLoginWaitContextKey{}, wait)
+// ContextWithBrowserLoginTimeout returns a context in which a browser login gives up after timeout, and waits that
+// long even when the browser cannot be opened, for use by `pulumi login --timeout`.
+func ContextWithBrowserLoginTimeout(ctx context.Context, timeout time.Duration) context.Context {
+	return context.WithValue(ctx, browserLoginTimeoutContextKey{}, timeout)
 }
 
-// BrowserLoginWaitFromContext returns the wait set by ContextWithBrowserLoginWait, if any.
-func BrowserLoginWaitFromContext(ctx context.Context) (time.Duration, bool) {
-	wait, ok := ctx.Value(browserLoginWaitContextKey{}).(time.Duration)
-	return wait, ok && wait > 0
+// BrowserLoginTimeoutFromContext returns the timeout set by ContextWithBrowserLoginTimeout, if any.
+func BrowserLoginTimeoutFromContext(ctx context.Context) (time.Duration, bool) {
+	timeout, ok := ctx.Value(browserLoginTimeoutContextKey{}).(time.Duration)
+	return timeout, ok && timeout > 0
 }
 
 // MarkAgentCredentialsUsed records that this CLI command selected shared
@@ -385,7 +385,10 @@ func storeUserAccount(cloudURL string, account workspace.Account, setCurrent boo
 
 // agentBrowserLoginTimeout bounds how long a browser login started by a coding agent, with no person at a prompt,
 // waits for its callback.
-var agentBrowserLoginTimeout = 90 * time.Second
+var agentBrowserLoginTimeout = 5 * time.Minute
+
+// browserOpenGrace is how long a login with a timeout waits for the browser opener before printing the login URL.
+var browserOpenGrace = 3 * time.Second
 
 // openBrowser opens a URL in the user's web browser. Tests replace it to avoid launching a real browser.
 var openBrowser = browser.OpenURL
@@ -396,7 +399,8 @@ var (
 	readConsoleNoEcho = cmdutil.ReadConsoleNoEcho
 )
 
-func newBrowserLoginIncompleteError(cloudURL, command, reason, retry string) error {
+// newAgentLoginIncompleteError tells a coding agent how the person it works with can log in instead.
+func newAgentLoginIncompleteError(cloudURL, command, reason, retry string) error {
 	return backenderr.BrowserLoginIncompleteError{Message: fmt.Sprintf(
 		"%s.\n\nAsk the person you are working with to run `%s login` in their own terminal, "+
 			"or to set %s in this environment to an access token created at:\n\n    %s\n\n%s",
@@ -404,10 +408,21 @@ func newBrowserLoginIncompleteError(cloudURL, command, reason, retry string) err
 		retry)}
 }
 
-// loginWithBrowser uses a web-browser to log into the cloud and returns the cloud backend for it. When bounded is
-// set, as it is for a coding agent with no person at a prompt, it fails at once if the browser cannot be opened and
-// gives up after agentBrowserLoginTimeout. A wait from ContextWithBrowserLoginWait replaces that timeout and keeps
-// waiting when the browser cannot be opened.
+// formatTimeout formats a duration without trailing zero units, such as "5m" for five minutes.
+func formatTimeout(d time.Duration) string {
+	s := d.String()
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
+}
+
+// loginWithBrowser uses a web-browser to log into the cloud and returns the cloud backend for it. A timeout from
+// ContextWithBrowserLoginTimeout bounds the whole login. Without one, a login for a coding agent with no person at a
+// prompt is bounded by agentBrowserLoginTimeout, and fails at once if the browser cannot be opened.
 func loginWithBrowser(
 	ctx context.Context,
 	cloudURL string,
@@ -416,7 +431,7 @@ func loginWithBrowser(
 	welcome func(display.Options),
 	current bool,
 	opts display.Options,
-	bounded bool,
+	agent bool,
 ) (*workspace.Account, error) {
 	// Locally, we generate a nonce and spin up a web server listening on a random port on localhost. We then open a
 	// browser to a special endpoint on the Pulumi.com console, passing the generated nonce as well as the port of the
@@ -479,54 +494,92 @@ func loginWithBrowser(
 	// Start the webserver to listen to handle the response
 	go serveBrowserLoginServer(l, nonce, finalWelcomeURL, c)
 
-	wait, waitRequested := BrowserLoginWaitFromContext(ctx)
-	if !waitRequested {
-		wait = agentBrowserLoginTimeout
+	timeout, timeoutRequested := BrowserLoginTimeoutFromContext(ctx)
+	if agent && !timeoutRequested {
+		timeout = agentBrowserLoginTimeout
 	}
-
-	// Launch the web browser and navigate to the login URL.
-	if openErr := openBrowser(u.String()); openErr != nil {
-		if bounded && !waitRequested {
-			return nil, newBrowserLoginIncompleteError(cloudURL, command, "could not open a web browser to log in",
-				"If they can open a link on this machine, run this login again with `--wait 3m`. It prints a URL "+
-					"straight away and keeps waiting, so run it in the background and give them the URL.")
+	loginCtx := ctx
+	var openIsSlow <-chan time.Time
+	waiting := "Waiting for login to complete..."
+	if timeout > 0 {
+		var cancel context.CancelFunc
+		loginCtx, cancel = context.WithTimeout(ctx, timeout)
+		defer cancel()
+		openIsSlow = time.After(browserOpenGrace)
+		waiting = fmt.Sprintf("Waiting up to %s for login to complete.", formatTimeout(timeout))
+		if agent {
+			waiting += " If it is not done by then, check with the person before running this login again."
 		}
-		fmt.Printf("We couldn't launch your web browser for some reason. Please visit:\n\n%s\n\n"+
-			"to finish the login process.", u)
-	} else {
-		fmt.Println("We've launched your web browser to complete the login process.")
 	}
 
-	var timeout <-chan time.Time
-	if bounded {
-		fmt.Printf("\nWaiting up to %v for login to complete. If it is not done by then, "+
-			"check with the person before running this login again.\n", wait)
-		timer := time.NewTimer(wait)
-		defer timer.Stop()
-		timeout = timer.C
-	} else {
-		fmt.Println("\nWaiting for login to complete...")
+	if agent {
+		// A browser that outlives this process would otherwise hold its output open, and the agent with it.
+		browser.Stdout, browser.Stderr = nil, nil
 	}
 
-	longerWait := "Add `--wait 5m` to wait longer."
-	if waitRequested {
-		longerWait = "Pass a longer `--wait` to wait longer."
-	}
+	// Launch the web browser and navigate to the login URL. Some openers only return once the browser is closed.
+	opened := make(chan error, 1)
+	go func(open func(string) error) { opened <- open(u.String()) }(openBrowser)
 
 	var accessToken string
-	select {
-	case accessToken = <-c:
-	case <-timeout:
-		return nil, newBrowserLoginIncompleteError(cloudURL, command,
-			fmt.Sprintf("login in the browser did not complete within %v", wait),
-			"The person may still be signing in or signing up in the browser. Check with them before running "+
-				"this login again: a new login starts over, and the earlier link will not finish it. "+longerWait)
-	case <-ctx.Done():
-		return nil, ctx.Err()
+	urlPrinted := false
+	for accessToken == "" {
+		select {
+		case openErr := <-opened:
+			openIsSlow = nil
+			switch {
+			case urlPrinted && openErr == nil:
+			case urlPrinted && agent:
+				fmt.Println("The web browser command failed. If the person can't see the login page, " +
+					"give them the link above.")
+			case urlPrinted:
+				fmt.Println("The web browser command failed. If you can't see the login page, use the link above.")
+			case openErr != nil && agent && !timeoutRequested:
+				return nil, newAgentLoginIncompleteError(cloudURL, command, "could not open a web browser to log in",
+					"If they can open a link on this machine, run this login again with `--timeout 5m`. It prints a "+
+						"URL straight away and keeps waiting, so run it in the background and give them the URL.")
+			case openErr != nil:
+				fmt.Printf("We couldn't launch your web browser for some reason. Please visit:\n\n%s\n\n"+
+					"to finish the login process.\n%s\n", u, waiting)
+			case agent:
+				fmt.Printf("We've launched your web browser to complete the login process. "+
+					"If the person can't see it, give them this link to open on this machine:\n\n%s\n\n%s\n", u, waiting)
+			default:
+				fmt.Printf("We've launched your web browser to complete the login process.\n\n%s\n", waiting)
+			}
+		case <-openIsSlow:
+			urlPrinted = true
+			if agent {
+				fmt.Printf("Your web browser is taking a while to launch. "+
+					"If the person can't see it, give them this link to open on this machine:\n\n%s\n\n%s\n", u, waiting)
+			} else {
+				fmt.Printf("Your web browser is taking a while to launch. If it doesn't appear, please visit:\n\n%s\n\n"+
+					"to finish the login process.\n%s\n", u, waiting)
+			}
+		case accessToken = <-c:
+		case <-loginCtx.Done():
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			reason := "login in the browser did not complete within " + formatTimeout(timeout)
+			if !agent {
+				return nil, backenderr.BrowserLoginIncompleteError{Message: reason +
+					"; run the login again, with a longer `--timeout` if you need more time"}
+			}
+			return nil, newAgentLoginIncompleteError(cloudURL, command, reason,
+				"The person may still be signing in or signing up in the browser. Check with them before running "+
+					"this login again: a new login starts over, and the earlier link will not finish it. "+
+					"Pass a longer `--timeout` to wait longer.")
+		}
 	}
 
-	username, organizations, tokenInfo, err := getAccountDetails(ctx, cloudURL, insecure, accessToken, "", nil)
+	username, organizations, tokenInfo, err := getAccountDetails(loginCtx, cloudURL, insecure, accessToken, "", nil)
 	if err != nil {
+		if loginCtx.Err() != nil && ctx.Err() == nil {
+			return nil, backenderr.BrowserLoginIncompleteError{Message: fmt.Sprintf(
+				"the browser login finished, but the account details did not load before the %s timeout; "+
+					"run the login again", formatTimeout(timeout))}
+		}
 		return nil, err
 	}
 

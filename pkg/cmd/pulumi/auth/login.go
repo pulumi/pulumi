@@ -64,7 +64,7 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 	var localMode bool
 	var insecure bool
 	var interactive bool
-	var wait time.Duration
+	var timeout time.Duration
 
 	var oidcToken string
 	var oidcOrg string
@@ -119,11 +119,11 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 			"Set PULUMI_CREDENTIAL_HELPER=none to disable saved and automatically discovered helpers.\n",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			if wait < 0 {
-				return errors.New("--wait must not be negative")
-			}
-			if wait > 0 {
-				ctx = httpstate.ContextWithBrowserLoginWait(ctx, wait)
+			if cmd.Flags().Changed("timeout") {
+				if timeout <= 0 {
+					return errors.New("--timeout must be greater than zero")
+				}
+				ctx = httpstate.ContextWithBrowserLoginTimeout(ctx, timeout)
 			}
 			isInteractive, choose := c.interactive, c.chooseAccount
 			if choose == nil {
@@ -298,6 +298,10 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 			}
 
 			if diy.IsDIYBackendURL(cloudURL) {
+				if timeout != 0 {
+					return errors.New("--timeout is not supported for this type of backend: " +
+						"it has no browser login to wait for")
+				}
 				if oidcToken != "" || oidcOrg != "" || oidcTeam != "" || oidcUser != "" || oidcExpiration != "" {
 					return errors.New("oidc-token, oidc-org, oidc-team, oidc-user, " +
 						"and oidc-expiration flags are not supported for this type of backend")
@@ -395,10 +399,10 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 	cmd.PersistentFlags().BoolVar(&insecure, "insecure", false, "Allow insecure server connections when using SSL")
 	cmd.PersistentFlags().BoolVar(&interactive, "interactive", false,
 		"Show interactive login options based on known accounts")
-	cmd.PersistentFlags().DurationVar(&wait, "wait", 0,
-		"How long a browser login started by a coding agent waits for the person to finish, such as 3m. "+
-			"With this flag the login also waits when the browser cannot be opened: it prints the URL to visit "+
-			"straight away and keeps running until the login completes or the time is up")
+	cmd.PersistentFlags().DurationVar(&timeout, "timeout", 0,
+		"How long to wait for a browser login to finish, such as 10m. If the browser cannot be opened, the login "+
+			"prints the URL to visit and keeps waiting. The default is 5m when a coding agent runs the login, and "+
+			"no limit otherwise")
 	cmd.PersistentFlags().StringVar(&oidcToken, "oidc-token", "",
 		"An OIDC token to exchange for a cloud backend access token. Can be either a raw token or a file path "+
 			"prefixed with 'file://'.")
@@ -411,6 +415,7 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 	)
 
 	cmd.MarkFlagsMutuallyExclusive("oidc-token", "credential-helper")
+	cmd.MarkFlagsMutuallyExclusive("oidc-token", "timeout")
 	return cmd
 }
 
