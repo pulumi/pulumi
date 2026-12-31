@@ -26,9 +26,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	pkgauth "github.com/pulumi/pulumi/pkg/v3/auth"
 	pkgBackend "github.com/pulumi/pulumi/pkg/v3/backend"
+	"github.com/pulumi/pulumi/pkg/v3/backend/httpstate"
 	"github.com/pulumi/pulumi/pkg/v3/cmd/pulumi/backend"
 	pkgWorkspace "github.com/pulumi/pulumi/pkg/v3/workspace"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/diag"
@@ -532,6 +534,57 @@ func TestLoginEnvConflict(t *testing.T) {
 		"Warning: The PULUMI_BACKEND_URL environment variable is set to "+
 			"'https://env-backend.example.com', which conflicts with the login URL "+
 			"'https://example.com'.")
+}
+
+//nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
+func TestLoginTimeoutFlag(t *testing.T) {
+	ptesting.IsolateCredentials(t)
+
+	var timeout time.Duration
+	var timeoutSet bool
+	lm := &backend.MockLoginManager{
+		LoginF: func(
+			ctx context.Context,
+			ws pkgWorkspace.Context,
+			sink diag.Sink,
+			url string,
+			project *workspace.Project,
+			setCurrent bool,
+			insecure bool,
+			color colors.Colorization, _ ...backend.LoginOption,
+		) (pkgBackend.Backend, error) {
+			timeout, timeoutSet = httpstate.BrowserLoginTimeoutFromContext(ctx)
+			return &pkgBackend.MockBackend{
+				URLF:  func() string { return url },
+				NameF: func() string { return "test-backend" },
+				CurrentUserF: func() (string, []string, *workspace.TokenInformation, error) {
+					return "test-user", nil, nil, nil
+				},
+			}, nil
+		},
+	}
+	run := func(args ...string) error {
+		cmd := NewLoginCmd(&pkgWorkspace.MockContext{}, lm, env.NewEnv(env.MapStore{}))
+		cmd.SetOut(io.Discard)
+		cmd.SetErr(io.Discard)
+		cmd.SetContext(t.Context())
+		cmd.SetArgs(args)
+		return cmd.Execute()
+	}
+
+	require.NoError(t, run("https://example.com", "--timeout", "3m"))
+	require.True(t, timeoutSet)
+	require.Equal(t, 3*time.Minute, timeout)
+
+	require.NoError(t, run("https://example.com"))
+	require.False(t, timeoutSet)
+
+	for _, zeroOrLess := range []string{"0", "-1s"} {
+		require.EqualError(t, run("https://example.com", "--timeout", zeroOrLess), "--timeout must be greater than zero")
+	}
+	require.ErrorContains(t, run("--local", "--timeout", "3m"), "--timeout is not supported for this type of backend")
+	require.ErrorContains(t, run("file://~", "--timeout", "3m"), "--timeout is not supported for this type of backend")
+	require.ErrorContains(t, run("--oidc-token", "tok", "--timeout", "3m"), "[oidc-token timeout] were all set")
 }
 
 //nolint:paralleltest // IsolateCredentials changes process-wide environment variables.
