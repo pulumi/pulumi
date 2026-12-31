@@ -32,6 +32,9 @@ type diySnapshotPersister struct {
 }
 
 func (sp *diySnapshotPersister) Save(deployment apitype.TypedDeployment) error {
+	if err := sp.backend.checkOwnLock(sp.ctx, sp.ref); err != nil {
+		return err
+	}
 	_, err := sp.backend.saveStack(sp.ctx, sp.ref, deployment)
 	return err
 }

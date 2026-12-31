@@ -33,6 +33,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/tokens"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/util/fsutil"
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/logging"
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
@@ -161,6 +162,29 @@ func (b *diyBackend) Unlock(ctx context.Context, stackRef backend.StackReference
 			b.lockURLForError(b.lockPath(stackRef)),
 			err)
 	}
+}
+
+// checkOwnLock verifies that this backend instance's lock file still exists
+// for the given stack. If the lock was removed -- for example by
+// `pulumi cancel` -- a subsequent save would race with (and could silently
+// overwrite) a newer update that now owns the lock, so callers should refuse
+// to save. Errors from the existence check itself are tolerated (logged) so
+// that a flaky bucket does not block saves.
+func (b *diyBackend) checkOwnLock(
+	ctx context.Context, ref backend.StackReference,
+) error {
+	lockPath := b.lockPath(ref)
+	exists, err := b.bucket.Exists(ctx, lockPath)
+	if err != nil {
+		logging.V(5).Infof("could not check own lock %v, allowing save: %v", lockPath, err)
+		return nil
+	}
+	if !exists {
+		return fmt.Errorf("the lock for stack %v was removed, probably by pulumi cancel. "+
+			"This update stops without saving, so its last operation may be missing from the state",
+			ref.Name())
+	}
+	return nil
 }
 
 func lockDir() string {
