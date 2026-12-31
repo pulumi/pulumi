@@ -768,6 +768,48 @@ func TestExtractTGZBomb(t *testing.T) {
 	assert.NoFileExists(t, filepath.Join(dest, "bomb"))
 }
 
+// buildTGZDeclaredDirSize builds an archive whose leading directory entry declares
+// dirSize without carrying a body, followed by a regular file of contents.
+func buildTGZDeclaredDirSize(t *testing.T, dirSize int64, contents string) []byte {
+	t.Helper()
+
+	var buffer bytes.Buffer
+	gw := gzip.NewWriter(&buffer)
+	tw := tar.NewWriter(gw)
+	require.NoError(t, tw.WriteHeader(&tar.Header{
+		Name: "dir/", Typeflag: tar.TypeDir, Mode: 0o700, Size: dirSize,
+	}))
+	require.NoError(t, tw.WriteHeader(&tar.Header{
+		Name: "dir/file.txt", Typeflag: tar.TypeReg, Mode: 0o600, Size: int64(len(contents)),
+	}))
+	_, err := tw.Write([]byte(contents))
+	require.NoError(t, err)
+	require.NoError(t, tw.Close())
+	require.NoError(t, gw.Close())
+	return buffer.Bytes()
+}
+
+func TestExtractTGZDeclaredDirSize(t *testing.T) {
+	t.Parallel()
+
+	identity := func(path string) string { return path }
+
+	// A negative declared size must not raise the remaining byte budget.
+	dest := t.TempDir()
+	tarball := buildTGZDeclaredDirSize(t, -(8 << 30), strings.Repeat("a", 600))
+	err := extractTGZ(bytes.NewReader(tarball), dest, identity, 500, 100)
+	require.ErrorContains(t, err, "archive expands to more than 500 bytes")
+	assert.NoFileExists(t, filepath.Join(dest, "dir", "file.txt"))
+
+	// A size the entry does not carry must not consume the budget either.
+	dest = t.TempDir()
+	tarball = buildTGZDeclaredDirSize(t, 1<<40, strings.Repeat("a", 600))
+	require.NoError(t, extractTGZ(bytes.NewReader(tarball), dest, identity, 1000, 100))
+	got, err := os.ReadFile(filepath.Join(dest, "dir", "file.txt"))
+	require.NoError(t, err)
+	require.Len(t, got, 600)
+}
+
 func TestExtractTGZMaxEntries(t *testing.T) {
 	t.Parallel()
 
