@@ -230,8 +230,8 @@ func (err LoginRequiredError) Error() string {
 	}
 	msg := "this command requires logging in; try running `pulumi login` first"
 	if err.SuggestEphemeral {
-		msg += "\nIf your user has no Pulumi account, ask them. They can create one with `pulumi login`, or you can add " +
-			"`--ephemeral`\nto a command such as `pulumi up` to use a temporary account, and give them the claim link it prints."
+		msg += "\nIf your user has no Pulumi account, ask them. They can create one with `pulumi login`, or you can run\n" +
+			"`pulumi login --ephemeral` to use a temporary account, and give them the claim link it prints."
 	}
 	return msg
 }
@@ -242,8 +242,8 @@ type EphemeralAccountUnavailableError struct {
 }
 
 func (err EphemeralAccountUnavailableError) Error() string {
-	return fmt.Sprintf("temporary accounts are not available on %s right now; ask your user to run `pulumi login`, "+
-		"then run this command again without `--ephemeral`", err.CloudURL)
+	return fmt.Sprintf("temporary accounts are not available on %s right now; ask your user to run `pulumi login`",
+		err.CloudURL)
 }
 
 // AccountLockedError is returned when Pulumi Cloud rejects a request because the user's account is locked.

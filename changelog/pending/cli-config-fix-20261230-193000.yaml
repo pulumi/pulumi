@@ -1,4 +1,0 @@
-component: cli/config
-kind: fix
-body: Make the `pulumi config env` commands respect global flags such as `--cwd`
-time: 2026-12-30T19:30:00.000000+01:00

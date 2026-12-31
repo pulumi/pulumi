@@ -130,14 +130,13 @@ func skipNewAgentAccount(ctx context.Context) bool {
 
 type ephemeralAccountContextKey struct{}
 
-// ContextWithEphemeralAccount returns a context that sets whether a coding agent that isn't logged in gets a
-// temporary Pulumi Cloud account, for commands run with `--ephemeral`.
-func ContextWithEphemeralAccount(ctx context.Context, requested bool) context.Context {
-	return context.WithValue(ctx, ephemeralAccountContextKey{}, requested)
+// ContextWithEphemeralAccount returns a context in which a coding agent that isn't logged in gets a temporary
+// Pulumi Cloud account, for `pulumi login --ephemeral`.
+func ContextWithEphemeralAccount(ctx context.Context) context.Context {
+	return context.WithValue(ctx, ephemeralAccountContextKey{}, true)
 }
 
-// EphemeralAccountRequested reports whether the command was run with `--ephemeral`.
-func EphemeralAccountRequested(ctx context.Context) bool {
+func ephemeralAccountRequested(ctx context.Context) bool {
 	requested, _ := ctx.Value(ephemeralAccountContextKey{}).(bool)
 	return requested
 }
@@ -690,11 +689,12 @@ func (m defaultLoginManager) Current(
 	// doesn't match what we have saved.  Prefer the new
 	// PULUMI_ACCESS_TOKEN.
 	if accessToken == "" {
-		if EphemeralAccountRequested(ctx) {
+		if ephemeralAccountRequested(ctx) {
 			// The user has an account whose login stopped working, so they need to log in again. The backend would
 			// also keep opening with the stored login, not the temporary account.
 			if hasStoredLogin {
-				return nil, backenderr.LoginRequiredError{}
+				return nil, fmt.Errorf("your user has a Pulumi account, but its login has expired or been revoked: %w",
+					backenderr.LoginRequiredError{})
 			}
 			if err := checkEphemeralAccountUsable(); err != nil {
 				return nil, err
@@ -740,7 +740,7 @@ func (m defaultLoginManager) Current(
 
 // currentOrSignupAgentAccount returns valid credentials from the shared agent
 // cache, reports active claim state when cached credentials cannot
-// authenticate, or, when the command asked for a temporary account or automatic
+// authenticate, or, when a temporary account was asked for or automatic
 // agent signup is enabled, creates a new agent account when no usable state remains.
 func (m defaultLoginManager) currentOrSignupAgentAccount(
 	ctx context.Context,
@@ -829,7 +829,7 @@ func (m defaultLoginManager) currentOrSignupAgentAccount(
 		return nil, nil
 	}
 
-	if !EphemeralAccountRequested(ctx) && !env.EnableAutomaticAgentSignup.Value() {
+	if !ephemeralAccountRequested(ctx) && !env.EnableAutomaticAgentSignup.Value() {
 		logging.V(7).Infof("No temporary account requested; not creating an agent account for %q", cloudURL)
 		return nil, nil
 	}

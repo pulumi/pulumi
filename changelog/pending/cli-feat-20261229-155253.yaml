@@ -1,4 +1,4 @@
 component: cli
 kind: feat
-body: Add `--ephemeral`, which lets a coding agent that is not logged in use a temporary Pulumi Cloud account
+body: Add `pulumi login --ephemeral`, which lets a coding agent whose user has no account use a temporary Pulumi Cloud account
 time: 2026-12-29T15:52:53.60249+01:00

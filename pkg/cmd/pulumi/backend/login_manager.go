@@ -147,11 +147,6 @@ func (f *lm) CredentialHelperSession() *credentialhelper.Session {
 	return f.session
 }
 
-func ephemeralNeedsCloudError(url string) error {
-	return fmt.Errorf("--ephemeral uses a temporary Pulumi Cloud account, but the current backend is %s; "+
-		"run `pulumi logout` first, or leave out --ephemeral", url)
-}
-
 func (f *lm) Current(
 	ctx context.Context, ws pkgWorkspace.Context, sink diag.Sink, url string, project *workspace.Project, setCurrent bool,
 ) (backend.Backend, error) {
@@ -162,9 +157,6 @@ func (f *lm) Current(
 		return nil, err
 	}
 	if diy.IsDIYBackendURL(url) {
-		if httpstate.EphemeralAccountRequested(ctx) {
-			return nil, ephemeralNeedsCloudError(url)
-		}
 		be, err := diy.New(ctx, sink, url, project)
 		if err == nil && setCurrent {
 			err = credentialhelper.SetCurrent(url)
@@ -197,9 +189,6 @@ func (f *lm) Login(
 		return nil, err
 	}
 	if diy.IsDIYBackendURL(url) {
-		if httpstate.EphemeralAccountRequested(ctx) {
-			return nil, ephemeralNeedsCloudError(url)
-		}
 		if setCurrent {
 			return diy.Login(ctx, sink, url, project)
 		}

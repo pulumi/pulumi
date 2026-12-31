@@ -63,6 +63,7 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 	var localMode bool
 	var insecure bool
 	var interactive bool
+	var ephemeral bool
 
 	var oidcToken string
 	var oidcOrg string
@@ -81,6 +82,11 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 			"\n" +
 			"If `PULUMI_ACCESS_TOKEN` is set, that token is used. Otherwise, the command prompts for an\n" +
 			"access token and offers to open a browser where you can create one.\n" +
+			"\n" +
+			"A coding agent whose user has no account can log in to a temporary one instead. The command prints\n" +
+			"a link that the user can open to claim the account and keep its stacks and environments:\n" +
+			"\n" +
+			"    $ pulumi login --ephemeral\n" +
 			"\n" +
 			"To log in to a self-hosted Pulumi Cloud, pass its API URL:\n" +
 			"\n" +
@@ -123,10 +129,6 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 			}
 			session := lm.CredentialHelperSession()
 
-			if httpstate.EphemeralAccountRequested(ctx) {
-				return errors.New("`pulumi login` logs in to an existing or new Pulumi account; to use a temporary account, " +
-					"add --ephemeral to the command that needs it, such as `pulumi up`")
-			}
 			if cmd.Flags().Changed("credential-helper-arg") && helperPath == "" {
 				return errors.New("--credential-helper-arg requires --credential-helper")
 			}
@@ -161,7 +163,9 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 			// provider that holds the key — so ask before destroying it.
 			// Automation cannot answer and needs login to succeed, so
 			// non-interactive runs replace the file as before.
-			if _, err := workspace.GetStoredCredentials(); workspace.IsUndecryptableCredentials(err) {
+			//
+			// A temporary account is stored elsewhere, so it is no reason to replace the file.
+			if _, err := workspace.GetStoredCredentials(); workspace.IsUndecryptableCredentials(err) && !ephemeral {
 				fmt.Fprintf(cmd.ErrOrStderr(),
 					"warning: existing stored credentials can no longer be decrypted: %v\n", err)
 				if cmdutil.Interactive() {
@@ -256,7 +260,8 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 			if cloudURL == "" {
 				var err error
 				cloudURL, urlSource, err = pkgWorkspace.GetCurrentCloudURLWithSource(ws, store, project)
-				if err != nil {
+				// checkEphemeralBackend decides whether a temporary account works without the user's credentials.
+				if err != nil && !ephemeral {
 					return fmt.Errorf("could not determine current cloud: %w", err)
 				}
 				// If still no URL and using OIDC token, default to Pulumi Cloud
@@ -272,6 +277,12 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 			} else {
 				// Ensure we have the correct cloudurl type before logging in
 				if err := validateCloudBackendType(cloudURL); err != nil {
+					return err
+				}
+			}
+
+			if ephemeral {
+				if err := checkEphemeralBackend(ws, store, project, cloudURL); err != nil {
 					return err
 				}
 			}
@@ -320,8 +331,12 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 					ctx, cmdutil.Diag(), cloudURL, project, true /* setCurrent */, insecure, authContext,
 				)
 			} else {
+				loginCtx := httpstate.ContextWithoutAgentSignup(ctx)
+				if ephemeral {
+					loginCtx = httpstate.ContextWithEphemeralAccount(ctx)
+				}
 				be, err = lm.Login(
-					httpstate.ContextWithoutAgentSignup(ctx), ws, cmdutil.Diag(), cloudURL, project,
+					loginCtx, ws, cmdutil.Diag(), cloudURL, project,
 					true /* setCurrent */, insecure, displayOptions.Color,
 				)
 			}
@@ -367,6 +382,9 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 			} else {
 				fmt.Fprintf(cmd.OutOrStdout(), "Logged in to %s (%s)\n", be.Name(), be.URL())
 			}
+			if ephemeral && !httpstate.AgentCredentialsUsed(ctx, httpstate.ValueOrDefaultURL(ws, cloudURL)) {
+				fmt.Fprintln(cmd.ErrOrStderr(), "This is your user's own account, so no temporary account was created.")
+			}
 
 			return nil
 		},
@@ -402,8 +420,41 @@ func (c *loginCmd) newCommand(ws pkgWorkspace.Context, lm backend.LoginManager, 
 		"The expiration for the cloud backend access token in duration format (e.g. '15m', '24h')",
 	)
 
+	cmd.PersistentFlags().BoolVar(&ephemeral, "ephemeral", false,
+		"For coding agents: if not logged in, use a temporary Pulumi Cloud account, "+
+			"which the user can claim to keep its stacks and environments")
+
 	cmd.MarkFlagsMutuallyExclusive("oidc-token", "credential-helper")
+	for _, other := range []string{"local", "interactive", "oidc-token", "credential-helper"} {
+		cmd.MarkFlagsMutuallyExclusive("ephemeral", other)
+	}
 	return cmd
+}
+
+// checkEphemeralBackend returns an error if later commands would not use a temporary account on cloudURL. Its
+// credentials are stored apart from the user's, so logging in to it doesn't change which backend is current.
+func checkEphemeralBackend(ws pkgWorkspace.Context, store env.Env, project *workspace.Project, cloudURL string) error {
+	current, source, err := pkgWorkspace.GetCurrentCloudURLWithSource(ws, store, project)
+	if workspace.IsUndecryptableCredentials(err) {
+		return err
+	} else if err != nil {
+		// Agents that can't read the user's credentials use the backend of the temporary account.
+		current = cloudURL
+	}
+	if source == pkgWorkspace.CloudURLSourceCredentials && diy.IsDIYBackendURL(current) {
+		return fmt.Errorf("temporary accounts are only for Pulumi Cloud, but the current backend is %s; "+
+			"if your user agrees, run `pulumi logout` and try again", current)
+	}
+	if diy.IsDIYBackendURL(cloudURL) {
+		return fmt.Errorf("temporary accounts are only for Pulumi Cloud, not for the backend %s", cloudURL)
+	}
+	current, cloudURL = httpstate.ValueOrDefaultURL(ws, current), httpstate.ValueOrDefaultURL(ws, cloudURL)
+	if current != cloudURL {
+		return fmt.Errorf("later commands would use %s, not a temporary account on %s; "+
+			"to use one there, set %s=%s for this command and later ones",
+			current, cloudURL, env.BackendURL.Var().Name(), cloudURL)
+	}
+	return nil
 }
 
 // loginError describes a failed login attempt: what we tried to log in to, why it

@@ -101,7 +101,7 @@ func TestEphemeralCreatesAccountOnceAndLaterCommandsReuseIt(t *testing.T) {
 	setupEphemeral(t)
 	cloudURL, signupCalls := ephemeralServer(t, 0)
 
-	account, err := loginForCommand(ContextWithEphemeralAccount(t.Context(), true), cloudURL)
+	account, err := loginForCommand(ContextWithEphemeralAccount(t.Context()), cloudURL)
 	require.NoError(t, err)
 	assert.Equal(t, "agent-user", account.Username)
 	assert.EqualValues(t, 2, signupCalls.Load(), "one challenge and one signup")
@@ -110,7 +110,7 @@ func TestEphemeralCreatesAccountOnceAndLaterCommandsReuseIt(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "http://app.example.com/claim/claim-token", claim.ClaimURL)
 
-	for _, ctx := range []context.Context{t.Context(), ContextWithEphemeralAccount(t.Context(), true)} {
+	for _, ctx := range []context.Context{t.Context(), ContextWithEphemeralAccount(t.Context())} {
 		account, err = loginForCommand(ctx, cloudURL)
 		require.NoError(t, err)
 		assert.Equal(t, "agent-user", account.Username)
@@ -122,7 +122,7 @@ func TestEphemeralCreatesAccountOnceAndLaterCommandsReuseIt(t *testing.T) {
 func TestEphemeralParallelCommandsShareOneAccount(t *testing.T) {
 	setupEphemeral(t)
 	cloudURL, signupCalls := ephemeralServer(t, 0)
-	ctx := ContextWithEphemeralAccount(t.Context(), true)
+	ctx := ContextWithEphemeralAccount(t.Context())
 
 	var commands sync.WaitGroup
 	var errs [5]error
@@ -143,7 +143,7 @@ func TestEphemeralRefusedByService(t *testing.T) {
 		setupEphemeral(t)
 		cloudURL, _ := ephemeralServer(t, status)
 
-		_, err := loginForCommand(ContextWithEphemeralAccount(t.Context(), true), cloudURL)
+		_, err := loginForCommand(ContextWithEphemeralAccount(t.Context()), cloudURL)
 		assert.Equal(t, backenderr.EphemeralAccountUnavailableError{CloudURL: cloudURL}, err)
 		assert.True(t, backenderr.IsAuthError(err))
 
@@ -163,7 +163,7 @@ func TestEphemeralNeedsCodingAgentAndDefaultCredentialsPath(t *testing.T) {
 			t.Setenv(tc.envVar, "")
 			cloudURL, signupCalls := ephemeralServer(t, 0)
 
-			_, err := loginForCommand(ContextWithEphemeralAccount(t.Context(), true), cloudURL)
+			_, err := loginForCommand(ContextWithEphemeralAccount(t.Context()), cloudURL)
 			assert.ErrorContains(t, err, tc.wantErr)
 			assert.Zero(t, signupCalls.Load())
 		})
@@ -174,7 +174,7 @@ func TestEphemeralNeedsCodingAgentAndDefaultCredentialsPath(t *testing.T) {
 func TestEphemeralWithStoredUserLogin(t *testing.T) {
 	setupEphemeral(t)
 	cloudURL, signupCalls := ephemeralServer(t, 0)
-	ctx := ContextWithEphemeralAccount(t.Context(), true)
+	ctx := ContextWithEphemeralAccount(t.Context())
 
 	require.NoError(t, workspace.StoreAccount(cloudURL, workspace.Account{AccessToken: "user-token"}, true))
 	account, err := loginForCommand(ctx, cloudURL)
@@ -183,7 +183,8 @@ func TestEphemeralWithStoredUserLogin(t *testing.T) {
 
 	require.NoError(t, workspace.StoreAccount(cloudURL, workspace.Account{AccessToken: "revoked-token"}, true))
 	_, err = loginForCommand(ctx, cloudURL)
-	assert.Equal(t, backenderr.LoginRequiredError{}, err)
+	assert.ErrorIs(t, err, backenderr.LoginRequiredError{})
+	assert.ErrorContains(t, err, "expired or been revoked")
 
 	assert.Zero(t, signupCalls.Load())
 }

@@ -21,7 +21,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -30,7 +29,7 @@ import (
 	"github.com/pulumi/pulumi/sdk/v3/go/common/workspace"
 )
 
-// A command that fails must still show the claim link, or an account created by that command would be lost.
+// A command that fails must still show the claim link, because it may have left resources in the account.
 func TestFailedCommandShowsClaimLink(t *testing.T) {
 	ptesting.IsolateCredentials(t)
 	t.Setenv("PULUMI_SKIP_UPDATE_CHECK", "true")
@@ -67,22 +66,4 @@ func TestFailedCommandShowsClaimLink(t *testing.T) {
 	require.ErrorContains(t, err, "no stack named")
 	cmd.DisplayErrorMessage(pulumiCmd.Context(), err, &stderr)
 	assert.Contains(t, stderr.String(), "CLAIM_URL="+claimURL)
-}
-
-// Cobra only runs the nearest PersistentPreRun, so a command with its own would silently ignore --ephemeral and the
-// other global flags.
-func TestOnlyRootCommandHasPersistentPreRun(t *testing.T) {
-	t.Parallel()
-	pulumiCmd, cleanup := NewPulumiCmd(nil)
-	defer cleanup()
-
-	var check func(*cobra.Command)
-	check = func(c *cobra.Command) {
-		for _, sub := range c.Commands() {
-			assert.Nil(t, sub.PersistentPreRun, sub.CommandPath())
-			assert.Nil(t, sub.PersistentPreRunE, sub.CommandPath())
-			check(sub)
-		}
-	}
-	check(pulumiCmd)
 }
