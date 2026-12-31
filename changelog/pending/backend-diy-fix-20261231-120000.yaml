@@ -1,0 +1,4 @@
+component: backend/diy
+kind: fix
+body: Refuse to save stack state when the update's own lock was removed (e.g. by `pulumi cancel`), instead of silently overwriting a newer update's checkpoint
+time: 2026-12-31T12:00:00Z
