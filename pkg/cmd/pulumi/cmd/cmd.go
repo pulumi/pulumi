@@ -69,6 +69,8 @@ func processCmdErrors(ctx context.Context, err error, stderr io.Writer) error {
 	// it in order to effect the exit code without printing the error message
 	// again.
 	if result.IsBail(err) {
+		// A failed update is a bail, and may have left resources in the temporary account.
+		agentauth.MaybePrintClaimWarning(ctx, stderr)
 		return err
 	}
 

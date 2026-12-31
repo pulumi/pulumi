@@ -119,13 +119,15 @@ func TestProcessCmdErrorsPrintsAgentClaimWarningForNonLoginError(t *testing.T) {
 	ctx := httpstate.ContextWithAgentCredentialUse(t.Context())
 	httpstate.MarkAgentCredentialsUsed(ctx, cloudURL)
 
-	inputErr := errors.New("something failed")
-	var output bytes.Buffer
-	err = processCmdErrors(ctx, inputErr, &output)
+	// A failed update returns a bail, because the engine has already reported what went wrong.
+	for _, inputErr := range []error{errors.New("something failed"), result.BailErrorf("update failed")} {
+		var output bytes.Buffer
+		err = processCmdErrors(ctx, inputErr, &output)
 
-	assert.Same(t, inputErr, err)
-	assert.Contains(t, output.String(), "PULUMI_EPHEMERAL_AGENT_ACCOUNT")
-	assert.Contains(t, output.String(), "CLAIM_URL=https://app.pulumi.com/claim/non-login-error")
+		assert.Same(t, inputErr, err)
+		assert.Contains(t, output.String(), "PULUMI_EPHEMERAL_AGENT_ACCOUNT")
+		assert.Contains(t, output.String(), "CLAIM_URL=https://app.pulumi.com/claim/non-login-error")
+	}
 }
 
 func TestProcessCmdErrorsDoesNotPrintClaimURLForUnauthorizedClaimedAccount(t *testing.T) {

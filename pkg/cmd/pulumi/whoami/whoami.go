@@ -106,7 +106,11 @@ func NewWhoAmICmd(ws pkgWorkspace.Context, lm cmdBackend.LoginManager) *cobra.Co
 				return err
 			}
 			if b == nil {
-				return backenderr.LoginRequiredError{}
+				url, err := pkgWorkspace.GetCurrentCloudURLWithAgentFallback(ws, env.Global(), project)
+				if err != nil {
+					return err
+				}
+				return httpstate.LoginRequired(httpstate.ValueOrDefaultURL(ws, url))
 			}
 			cloudURL := ""
 			if cloud, ok := b.(interface{ CloudURL() string }); ok {
