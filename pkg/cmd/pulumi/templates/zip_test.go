@@ -223,7 +223,7 @@ func TestRetrieveZIPTemplates_DoesNotBufferTheArchiveInMemory(t *testing.T) {
 
 	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
 		_, err := rw.Write(archive.Bytes())
-		assert.NoError(t, err)
+		require.NoError(t, err)
 	}))
 	t.Cleanup(server.Close)
 	templateURL, err := url.Parse(server.URL)
