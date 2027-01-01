@@ -27,6 +27,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/pulumi/pulumi/sdk/v3/go/common/util/contract"
 )
 
 const RetryCount = 6
@@ -181,14 +183,29 @@ func RetrieveZIPTemplateFolder(templateURL *url.URL, tempDir string, opts ...Req
 	if packageResponse.StatusCode == http.StatusUnauthorized && isPulumiHostResponse(packageResponse) {
 		return "", fmt.Errorf("failed to download template from pulumi host: %w", ErrPulumiCloudUnauthorized)
 	}
-	packageResponseBody, err := io.ReadAll(packageResponse.Body)
+	if packageResponse.StatusCode != http.StatusOK {
+		body, err := io.ReadAll(packageResponse.Body)
+		if err != nil {
+			return "", err
+		}
+		return "", fmt.Errorf("failed to download template: %s\n%s", packageResponse.Status, string(body))
+	}
+
+	// A zip archive is read from its end, so it has to be stored somewhere first. Use a file
+	// rather than memory, outside tempDir so it is not copied into the new project.
+	archiveFile, err := os.CreateTemp("", "pulumi-template-*.zip")
 	if err != nil {
 		return "", err
 	}
-	if packageResponse.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("failed to download template: %s\n%s", packageResponse.Status, string(packageResponseBody))
+	defer func() {
+		contract.IgnoreClose(archiveFile)
+		contract.IgnoreError(os.Remove(archiveFile.Name()))
+	}()
+	size, err := io.Copy(archiveFile, packageResponse.Body)
+	if err != nil {
+		return "", err
 	}
-	archive, err := zip.NewReader(bytes.NewReader(packageResponseBody), int64(len(packageResponseBody)))
+	archive, err := zip.NewReader(archiveFile, size)
 	if err != nil {
 		return "", err
 	}
