@@ -1082,7 +1082,7 @@ export async function prepareResource(
     // manually setup in their constructors.
     let resolvers: OutputResolvers = {};
     if (remote || custom || opts.urn !== undefined) {
-        resolvers = transferProperties(res, label, props);
+        resolvers = transferProperties(res, label, props, custom);
     }
 
     /** IMPORTANT!  We should never await prior to this line, otherwise the Resource will be partly uninitialized. */
@@ -1110,17 +1110,22 @@ export async function prepareResource(
     // Serialize out all our props to their final values.  In doing so, we'll also collect all
     // the Resources pointed to by any Dependency objects we encounter, adding them to 'propertyDependencies'.
     pending.phase = "inputs";
-    const [serializedProps, propertyToDirectDependencies] = await serializeResourceProperties(label, props, {
-        // To initially scope the use of this new feature, we only keep output values when
-        // remote is true (for multi-lang components, i.e. MLCs).
-        keepOutputValues: remote,
-        // When remote is true, exclude resource references from 'propertyDependencies'.
-        // This way, component providers creating outputs for component inputs based
-        // on 'propertyDependencies' won't create outputs for properties that only
-        // contain resource references.
-        excludeResourceReferencesFromDependencies: remote,
-        pendingRegistration: pending,
-    });
+    const [serializedProps, propertyToDirectDependencies] = await serializeResourceProperties(
+        label,
+        props,
+        {
+            // To initially scope the use of this new feature, we only keep output values when
+            // remote is true (for multi-lang components, i.e. MLCs).
+            keepOutputValues: remote,
+            // When remote is true, exclude resource references from 'propertyDependencies'.
+            // This way, component providers creating outputs for component inputs based
+            // on 'propertyDependencies' won't create outputs for properties that only
+            // contain resource references.
+            excludeResourceReferencesFromDependencies: remote,
+            pendingRegistration: pending,
+        },
+        custom,
+    );
     pending.inputProperty = undefined;
 
     // Wait for the parent to complete.

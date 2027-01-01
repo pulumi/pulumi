@@ -161,8 +161,11 @@ func (b *binder) computeBaseResourceInputOutputTypes(
 	inputType := b.schemaTypeToType(inputObjectType)
 
 	outputProperties := map[string]model.Type{
-		"id":  model.NewOutputType(model.IDType),
 		"urn": model.NewOutputType(model.StringType),
+	}
+	// Components have no ID, so they only have an "id" when their schema declares one as an output.
+	if res := node.GetSchema(); res == nil || !res.IsComponent {
+		outputProperties["id"] = model.NewOutputType(model.IDType)
 	}
 	for _, prop := range properties {
 		outputProperties[prop.Name] = model.NewOutputType(b.schemaTypeToType(prop.Type))

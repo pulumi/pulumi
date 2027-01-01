@@ -106,9 +106,29 @@ func TestSnippetReferenceValue(t *testing.T) {
 		"output": property.New("value"),
 		"urn":    property.New(string(urn)),
 		"id":     property.New("id"),
+		"__id":   property.New("id"),
 		"__name": property.New("name"),
 		"__type": property.New("pkg:index:res"),
 	}).WithDependencies([]resource.URN{urn}), value)
+}
+
+func TestSnippetReferenceValueComponentKeepsIDOutput(t *testing.T) {
+	t.Parallel()
+
+	urn := resource.URN("urn:pulumi:stack::project::pkg:index:component::name")
+	value := snippetReferenceValue(urn, URNRegistration{
+		Outputs: property.NewMap(map[string]property.Value{
+			"id": property.New("component-output"),
+		}),
+	})
+
+	require.Equal(t, property.New(map[string]property.Value{
+		"id":     property.New("component-output"),
+		"urn":    property.New(string(urn)),
+		"__name": property.New("name"),
+		"__type": property.New("pkg:index:component"),
+	}).WithDependencies([]resource.URN{urn}), value,
+		"a component has no engine ID, so its own id output is kept and no __id is set")
 }
 
 func TestSnippetSourceRequiresObserver(t *testing.T) {

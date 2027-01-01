@@ -422,7 +422,10 @@ func (ectx *EvalContext) builtinFunctions() map[string]function.Function {
 					if urnAttr.IsNull() || !urnAttr.IsKnown() || urnAttr.Type() != cty.String {
 						return cty.NilVal, errors.New("invoke options provider must be a resource object with known urn property")
 					}
-					idAttr := provider.GetAttr("id")
+					if !provider.Type().HasAttribute("__id") {
+						return cty.NilVal, errors.New("invoke options provider must be a provider resource")
+					}
+					idAttr := provider.GetAttr("__id")
 					if idAttr.IsNull() || !idAttr.IsKnown() || idAttr.Type() != cty.String {
 						return cty.NilVal, errors.New("invoke options provider must be a resource object with known id property")
 					}
@@ -581,15 +584,13 @@ func (ectx *EvalContext) builtinFunctions() map[string]function.Function {
 			if !ok || urnVal.IsNull() || !urnVal.IsKnown() || urnVal.Type() != cty.String {
 				return cty.NilVal, errors.New("call self must have a known urn property of type string")
 			}
-			id, ok := self["id"]
-			if !ok {
-				return cty.NilVal, errors.New("call self must have an id property of type string")
-			}
-
-			// The ID is unknown when self is a resource still being created during a preview.
-			idPV := property.New(property.Computed)
-			if id.IsKnown() {
-				idPV = property.New(id.AsString())
+			// A component has no ID. A custom resource's ID is unknown while it is being created during a preview.
+			var idPV property.Value
+			if id, ok := self["__id"]; ok {
+				idPV = property.New(property.Computed)
+				if id.IsKnown() {
+					idPV = property.New(id.AsString())
+				}
 			}
 			argsPM = argsPM.Set("__self__", property.New(property.NewResourceReference(
 				resource.URN(urnVal.AsString()),
