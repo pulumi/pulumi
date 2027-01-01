@@ -90,6 +90,15 @@ environment variable set to a truthy value:
 PULUMI_ACCEPT=1 go test github.com/pulumi/pulumi/sdk/python/cmd/pulumi-language-python/v3 -count 1
 ```
 
+## Top-level test registration
+
+Language hosts can opt into [top-level conformance test registration](testmain/README.md)
+with `testmain.Register` in their `TestMain`. This exposes catalog names such as
+`l2-large-string` directly to `go test -list` and `go test -run`, without a
+`TestLanguage/` prefix. Existing hosts retain their current naming until migrated.
+The helper relies on version-checked Go testing internals; its documentation
+covers compatibility and shared-fixture lifetime requirements.
+
 ## Debugging
 
 The simplest way to debug one or more conformance tests is probably to use
