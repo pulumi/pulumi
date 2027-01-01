@@ -1094,6 +1094,114 @@ func TestDoCmdResourceStatefulDeleteConstructsSnippetDelete(t *testing.T) {
 	_ = stderr
 }
 
+// TestDoCmdResourceStatefulOutputJSON checks that stateful create, patch and delete honor
+// `--output json`: the resulting resource state is printed to stdout as JSON instead of the
+// "Created ..." text, and delete leaves stdout empty, matching stateless mode.
+//
+//nolint:paralleltest // installMockUpsertBackend calls t.Setenv.
+func TestDoCmdResourceStatefulOutputJSON(t *testing.T) {
+	existing := resource.Snippet{
+		UUID: "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+		Name: "existing", Type: "azure:index:myResource",
+		Code:       `name = "old"`,
+		Descriptor: resource.PackageDescriptor{Name: "azure"},
+	}
+	finalState := func(req StatefulUpdateRequest) *StatefulUpdateResult {
+		snippet := req.Snippets[len(req.Snippets)-1]
+		urn := resource.URN("urn:pulumi:dev::proj::azure:index:myResource::" + snippet.Name)
+		states := make([]*pkgresource.State, len(req.Snippets))
+		states[len(states)-1] = &pkgresource.State{
+			Type: urn.Type(), URN: urn, Custom: true, ID: "res-1", SnippetID: snippet.UUID,
+			Outputs: resource.PropertyMap{
+				"name": resource.NewProperty("example"),
+				"size": resource.NewProperty(2.0),
+			},
+		}
+		return &StatefulUpdateResult{SnippetUUIDs: []string{snippet.UUID}, States: states}
+	}
+
+	cases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"create", []string{"create", "myres", "--input", "pcl"}, `{"id": "res-1", "name": "example", "size": 2}`},
+		{"patch", []string{"patch", "existing", "--input", "pcl"}, `{"id": "res-1", "name": "example", "size": 2}`},
+		{"delete", []string{"delete", "existing"}, ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			mws, mlm := installMockUpsertBackend(t, &deploy.Snapshot{Snippets: []resource.Snippet{existing}})
+
+			var got StatefulUpdateRequest
+			stub := func(_ context.Context, _ *pflag.FlagSet, req StatefulUpdateRequest,
+			) (*StatefulUpdateResult, error) {
+				got = req
+				if req.Delete {
+					return &StatefulUpdateResult{SnippetUUIDs: []string{req.Snippets[0].UUID}}, nil
+				}
+				return finalState(req), nil
+			}
+			loader := func(_ context.Context, _ *plugin.Context, _, source string) (plugin.Provider, error) {
+				return &testProvider{spec: doResourceSpec(false)}, nil
+			}
+			var stdout, stderr bytes.Buffer
+			cmd := NewDoCmd(mlm, mws, loader, testHost, panicLoadConverterPlugin, stub)
+			cmd.SetOut(&stdout)
+			cmd.SetErr(&stderr)
+
+			args := append([]string{"azure:index:myResource"}, c.args...)
+			if c.name != "delete" {
+				args = append(args, "--input-file", writeHCLFile(t, "in.pcl", `name = "example"`))
+			}
+			cmd.SetArgs(append(args, "--yes", "--output", "json"))
+			require.NoError(t, cmd.Execute())
+
+			assert.True(t, got.JSONOutput, "the update should be told to keep stdout for JSON")
+			if c.want == "" {
+				assert.Empty(t, stdout.String())
+			} else {
+				assert.JSONEq(t, c.want, stdout.String())
+			}
+		})
+	}
+}
+
+// TestCollectSnippetStates checks that the final state of each snippet's resource is picked out of
+// the engine's resource output events, ignoring other resources and pending deletes.
+func TestCollectSnippetStates(t *testing.T) {
+	t.Parallel()
+
+	snippets := []resource.Snippet{
+		{UUID: "provider-uuid", Type: "pulumi:providers:azure"},
+		{UUID: "resource-uuid", Type: "azure:index:myResource"},
+	}
+	provider := &pkgresource.State{Type: "pulumi:providers:azure", SnippetID: "provider-uuid", ID: "p"}
+	res := &pkgresource.State{Type: "azure:index:myResource", SnippetID: "resource-uuid", ID: "new"}
+	old := &pkgresource.State{Type: "azure:index:myResource", SnippetID: "resource-uuid", ID: "old", Delete: true}
+	other := &pkgresource.State{Type: "azure:index:myResource", SnippetID: "other-uuid", ID: "other"}
+
+	events := make(chan engine.Event)
+	go func() {
+		defer close(events)
+		for _, s := range []*pkgresource.State{provider, other, res, old} {
+			events <- engine.NewEvent(engine.ResourceOutputsEventPayload{
+				Metadata: engine.StepEventMetadata{New: &engine.StepEventStateMetadata{State: s}},
+			})
+		}
+		events <- engine.NewEvent(engine.ResourcePreEventPayload{
+			Metadata: engine.StepEventMetadata{New: &engine.StepEventStateMetadata{State: other}},
+		})
+	}()
+
+	states := collectSnippetStates(events, snippets)
+	require.Len(t, states, 2)
+	require.NotNil(t, states[0])
+	assert.Equal(t, resource.ID("p"), states[0].ID)
+	require.NotNil(t, states[1])
+	assert.Equal(t, resource.ID("new"), states[1].ID)
+}
+
 // TestDoCmdResourceStatefulDeleteRejectsMissing checks that delete refuses to run a backend update
 // when the named snippet does not exist in the stack snapshot.
 //
