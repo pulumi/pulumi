@@ -1617,6 +1617,11 @@ func (mod *modContext) getTypeImportsForResource(t schema.Type, recurse bool, ex
 			if !strings.HasPrefix(modPath, ".") {
 				modPath = "./" + modPath
 			}
+			// TypeScript resolves a path to the package root through the "main" field of package.json,
+			// which for local SDKs points at the compiled output in "bin".
+			if path.Base(modPath) == ".." {
+				modPath = path.Join(modPath, "index")
+			}
 		}
 		if imports[modPath] == nil {
 			imports[modPath] = mapset.NewSet[string]()
