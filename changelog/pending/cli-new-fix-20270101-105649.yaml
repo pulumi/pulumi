@@ -1,0 +1,4 @@
+component: cli/new
+kind: fix
+body: Download template archives to a temporary file instead of holding them in memory
+time: 2027-01-01T10:56:49Z

@@ -21,6 +21,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -201,6 +204,45 @@ func TestRetrieveZIPTemplates_SucceedsWhenPulumiYAMLIsPresent(t *testing.T) {
 		// Assert.
 		require.NoError(t, err)
 	}
+}
+
+//nolint:paralleltest // counts the allocations of the whole process
+func TestRetrieveZIPTemplates_DoesNotBufferTheArchiveInMemory(t *testing.T) {
+	const fileSize = 32 << 20
+
+	// Arrange. Stored, not compressed, so the archive is as large as its content.
+	var archive bytes.Buffer
+	writer := zip.NewWriter(&archive)
+	for name, content := range map[string][]byte{"Pulumi.yaml": nil, "large.bin": make([]byte, fileSize)} {
+		file, err := writer.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
+		require.NoError(t, err)
+		_, err = file.Write(content)
+		require.NoError(t, err)
+	}
+	require.NoError(t, writer.Close())
+
+	server := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) {
+		_, err := rw.Write(archive.Bytes())
+		require.NoError(t, err)
+	}))
+	t.Cleanup(server.Close)
+	templateURL, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	tempDir := t.TempDir()
+
+	// Act.
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err = RetrieveZIPTemplateFolder(templateURL, tempDir)
+	runtime.ReadMemStats(&after)
+
+	// Assert.
+	require.NoError(t, err)
+	t.Logf("allocated %d KiB", (after.TotalAlloc-before.TotalAlloc)>>10)
+	assert.Less(t, after.TotalAlloc-before.TotalAlloc, uint64(fileSize/4))
+	extracted, err := os.Stat(filepath.Join(tempDir, "large.bin"))
+	require.NoError(t, err)
+	assert.Equal(t, int64(fileSize), extracted.Size())
 }
 
 func TestRetrieveZIPTemplates_ReturnsMeaningfulErrorOn5xx(t *testing.T) {
