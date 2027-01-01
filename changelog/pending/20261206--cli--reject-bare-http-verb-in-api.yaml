@@ -1,0 +1,4 @@
+component: cli
+kind: fix
+body: '`pulumi api` now reports that a path is required when given a bare HTTP method such as `GET`, instead of resolving it to an unrelated operation ID'
+time: 2026-12-06T00:00:00.000000000+00:00
