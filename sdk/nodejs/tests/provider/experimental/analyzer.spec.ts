@@ -17,6 +17,7 @@ import * as path from "node:path";
 import * as execa from "execa";
 import { Analyzer } from "../../../provider/experimental/analyzer";
 import { InputOutput } from "../../../provider/experimental/analyzer";
+import { generateSchema } from "../../../provider/experimental/schema";
 
 const packageJSON = { name: "@my-namespace/provider" };
 
@@ -979,6 +980,103 @@ describe("Analyzer", function () {
                 );
             },
         );
+    });
+
+    it("limits the program to the entry point without changing the schema", function () {
+        const dir = path.join(__dirname, "testdata", "complex-imports");
+        const analyzer = new Analyzer(dir, "provider", packageJSON, new Set(["DeepComponent"]));
+        const narrowAnalyzer = new Analyzer(
+            path.join(dir, "narrow"),
+            "provider",
+            { ...packageJSON, main: "../index.js" },
+            new Set(["DeepComponent"]),
+        );
+        const result = analyzer.analyze();
+        const narrowResult = narrowAnalyzer.analyze();
+        assert.deepStrictEqual(result, narrowResult);
+        const schema = generateSchema(
+            "provider",
+            "1.0.0",
+            "",
+            result.components,
+            result.typeDefinitions,
+            result.dependencies,
+        );
+        assert.deepStrictEqual(
+            schema,
+            generateSchema(
+                "provider",
+                "1.0.0",
+                "",
+                narrowResult.components,
+                narrowResult.typeDefinitions,
+                narrowResult.dependencies,
+            ),
+        );
+        assert.deepStrictEqual(Object.keys(schema.resources), ["provider:index:DeepComponent"]);
+        assert.deepStrictEqual(result.components.DeepComponent.inputs.name, {
+            type: "string",
+            plain: true,
+            optional: true,
+        });
+
+        const program = analyzer["program"];
+        assert.deepStrictEqual(program.getCompilerOptions(), narrowAnalyzer["program"].getCompilerOptions());
+        assert.strictEqual(program.getCompilerOptions().strictNullChecks, true);
+        assert.strictEqual(program.getCompilerOptions().skipLibCheck, true);
+        assert.deepStrictEqual(program.getRootFileNames(), [path.join(dir, "index.ts")]);
+        assert.strictEqual(program.getSourceFile(path.join(dir, "src", "broken", "broken.ts")), undefined);
+        assert.ok(program.getSourceFile(path.join(dir, "path1", "deep", "component.ts")));
+        assert.ok(program.getSourceFile(path.join(dir, "src", "nested", "deeper", "deepest", "component.ts")));
+    });
+
+    it("preserves ambient declarations included by tsconfig in the schema", function () {
+        const dir = path.join(__dirname, "testdata", "ambient-types");
+        const analyzer = new Analyzer(dir, "provider", packageJSON, new Set(["MyComponent"]));
+        const result = analyzer.analyze();
+        const schema = generateSchema(
+            "provider",
+            "1.0.0",
+            "",
+            result.components,
+            result.typeDefinitions,
+            result.dependencies,
+        );
+        assert.deepStrictEqual(schema.resources["provider:index:MyComponent"].inputProperties, {
+            settings: { $ref: "#/types/provider:index:GlobalSettings", plain: true },
+        });
+        assert.deepStrictEqual(schema.resources["provider:index:MyComponent"].requiredInputs, ["settings"]);
+        assert.deepStrictEqual(schema.types["provider:index:GlobalSettings"], {
+            type: "object",
+            properties: {
+                message: { type: "string", plain: true },
+                count: { type: "number", plain: true, optional: true },
+            },
+            required: ["message"],
+        });
+        assert.deepStrictEqual(analyzer["program"].getRootFileNames(), [
+            path.join(dir, "index.ts"),
+            path.join(dir, "globals.d.ts"),
+        ]);
+        assert.ok(analyzer["program"].getSourceFile(path.join(dir, "globals.d.ts")));
+    });
+
+    it("resolves components through import chains with noResolve enabled", function () {
+        const dir = path.join(__dirname, "testdata", "complex-imports");
+        const componentNames = new Set(["DeepComponent", "OtherDeepComponent"]);
+        const analyzer = new Analyzer(
+            path.join(dir, "no-resolve"),
+            "provider",
+            { ...packageJSON, main: "../index.js" },
+            componentNames,
+        );
+        const result = analyzer.analyze();
+        assert.deepStrictEqual(Object.keys(result.components).sort(), ["DeepComponent", "OtherDeepComponent"]);
+        assert.deepStrictEqual(result, new Analyzer(dir, "provider", packageJSON, componentNames).analyze());
+        const program = analyzer["program"];
+        assert.strictEqual(program.getCompilerOptions().noResolve, true);
+        assert.strictEqual(program.getRootFileNames()[0], path.join(dir, "index.ts"));
+        assert.ok(program.getSourceFile(path.join(dir, "src", "broken", "broken.ts")));
     });
 
     it("resolves components through complex import chains", async function () {
