@@ -1,0 +1,4 @@
+component: cli/display
+kind: fix
+body: Honor --color never for ANSI-styled diagnostic messages
+time: 2026-12-11T14:00:21.625642+01:00
