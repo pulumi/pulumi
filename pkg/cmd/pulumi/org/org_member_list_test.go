@@ -342,7 +342,7 @@ func TestOrgMemberList_Count_StopsAtServerEndEvenIfShort(t *testing.T) {
 	assert.Equal(t, 1, env.Count)
 }
 
-func TestOrgMemberList_AlwaysQueriesFrontendMembers(t *testing.T) {
+func TestOrgMemberList_QueriesFrontendMembersByDefault(t *testing.T) {
 	t.Parallel()
 
 	var captured []capturedMemberCall
@@ -355,6 +355,64 @@ func TestOrgMemberList_AlwaysQueriesFrontendMembers(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, captured, 1)
 	assert.Equal(t, "frontend", captured[0].mode)
+}
+
+func TestOrgMemberList_QueriesRequestedMemberType(t *testing.T) {
+	t.Parallel()
+
+	for _, memberType := range []string{"frontend", "backend", "service-principal"} {
+		t.Run(memberType, func(t *testing.T) {
+			t.Parallel()
+
+			var captured []capturedMemberCall
+			c := &mockOrgMemberListClient{
+				responses: []apitype.ListOrganizationMembersResponse{{}},
+				captured:  &captured,
+			}
+			var buf bytes.Buffer
+			args := defaultMemberListArgs()
+			args.memberType = memberType
+			err := runOrgMemberList(t.Context(), &buf, stubMemberFactory(c, "acme"), args)
+			require.NoError(t, err)
+			require.Len(t, captured, 1)
+			assert.Equal(t, memberType, captured[0].mode)
+		})
+	}
+}
+
+func TestOrgMemberList_MemberTypeAppliesToEveryPage(t *testing.T) {
+	t.Parallel()
+
+	var captured []capturedMemberCall
+	c := &mockOrgMemberListClient{
+		responses: []apitype.ListOrganizationMembersResponse{
+			{Members: []apitype.OrganizationMember{sampleMember("sp1", "SP 1", "member")}, ContinuationToken: "next"},
+			{Members: []apitype.OrganizationMember{sampleMember("sp2", "SP 2", "member")}},
+		},
+		captured: &captured,
+	}
+	var buf bytes.Buffer
+	args := defaultMemberListArgs()
+	args.memberType = "service-principal"
+	args.all = true
+	require.NoError(t, runOrgMemberList(t.Context(), &buf, stubMemberFactory(c, "acme"), args))
+	require.Len(t, captured, 2)
+	assert.Equal(t, "service-principal", captured[0].mode)
+	assert.Equal(t, "service-principal", captured[1].mode)
+}
+
+func TestOrgMemberList_InvalidMemberType(t *testing.T) {
+	t.Parallel()
+
+	var captured []capturedMemberCall
+	c := &mockOrgMemberListClient{captured: &captured}
+	var buf bytes.Buffer
+	args := defaultMemberListArgs()
+	args.memberType = "robot"
+	err := runOrgMemberList(t.Context(), &buf, stubMemberFactory(c, "acme"), args)
+	require.Error(t, err) //nolint:forbidigo // pre-existing
+	assert.Contains(t, err.Error(), `invalid --type "robot"`)
+	assert.Empty(t, captured)
 }
 
 func TestOrgMemberList_NegativeCount(t *testing.T) {
@@ -422,13 +480,14 @@ func TestNewOrgMemberListCmd_CobraFlagBinding(t *testing.T) {
 	cmd.SetErr(&buf)
 	cmd.SetArgs([]string{
 		"--org", "acme",
+		"--type", "service-principal",
 		"--all",
 		"--output", "json",
 	})
 	require.NoError(t, cmd.ExecuteContext(t.Context()))
 
 	require.Len(t, captured, 1)
-	assert.Equal(t, "frontend", captured[0].mode)
+	assert.Equal(t, "service-principal", captured[0].mode)
 
 	var env orgMemberListEnvelope
 	require.NoError(t, json.Unmarshal(buf.Bytes(), &env))

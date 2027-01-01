@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/spf13/cobra"
@@ -52,6 +53,16 @@ type orgMemberListClientFactory func(
 	ctx context.Context, orgFlag string,
 ) (orgMemberListClient, string, error)
 
+// The kinds of member list that `--type` accepts, matching the `type` query
+// parameter of the `ListOrganizationMembers` endpoint.
+const (
+	orgMemberTypeFrontend         = "frontend"
+	orgMemberTypeBackend          = "backend"
+	orgMemberTypeServicePrincipal = "service-principal"
+)
+
+var orgMemberTypes = []string{orgMemberTypeFrontend, orgMemberTypeBackend, orgMemberTypeServicePrincipal}
+
 // orgMemberListRenderFunc is the per-format renderer signature, parameterised
 // over the outputflag wiring so `--output` selects between the registered
 // renderers at runtime.
@@ -61,6 +72,7 @@ type orgMemberListRenderFunc func(w io.Writer, members []apitype.OrganizationMem
 // struct so Run can be driven directly from tests.
 type orgMemberListArgs struct {
 	org          string
+	memberType   string
 	count        int
 	all          bool
 	renderOutput orgMemberListRenderFunc
@@ -87,11 +99,17 @@ func newOrgMemberListCmdWith(factory orgMemberListClientFactory) *cobra.Command 
 			"role, and join date. Default output is a human-readable table; pass\n" +
 			"--output=json for the full response as a JSON envelope.\n" +
 			"\n" +
+			"Pass --type=service-principal to list the organization's service principals\n" +
+			"instead: the user-defined ones and the ones Pulumi Delivery creates for its\n" +
+			"pipelines. Service principals that act for a team are not included.\n" +
+			"\n" +
 			"Wraps the `ListOrganizationMembers` Pulumi Cloud REST endpoint.",
 		Example: "  # List members of the default organization.\n" +
 			"  pulumi org member list\n\n" +
 			"  # List members of a specific organization.\n" +
 			"  pulumi org member list --org acme\n\n" +
+			"  # List the organization's service principals.\n" +
+			"  pulumi org member list --type service-principal\n\n" +
 			"  # List up to 100 members (auto-paginating as needed).\n" +
 			"  pulumi org member list --count 100\n\n" +
 			"  # Fetch every member, paging through all results.\n" +
@@ -112,6 +130,8 @@ func newOrgMemberListCmdWith(factory orgMemberListClientFactory) *cobra.Command 
 
 	cmd.Flags().StringVar(&args.org, "org", "",
 		"The organization to list members for. Defaults to the user's default organization")
+	cmd.Flags().StringVar(&args.memberType, "type", orgMemberTypeFrontend,
+		"The kind of members to list: one of "+strings.Join(orgMemberTypes, ", "))
 	cmd.Flags().IntVar(&args.count, "count", 0,
 		"The number of members to return; if larger than the server page size, additional pages are fetched automatically. "+
 			"Defaults to the size of the first page")
@@ -181,12 +201,20 @@ func runOrgMemberList(
 		return fmt.Errorf("--count must be non-negative, got %d", args.count)
 	}
 
+	memberType := args.memberType
+	if memberType == "" {
+		memberType = orgMemberTypeFrontend
+	}
+	if !slices.Contains(orgMemberTypes, memberType) {
+		return fmt.Errorf("invalid --type %q: must be one of %s", memberType, strings.Join(orgMemberTypes, ", "))
+	}
+
 	c, orgName, err := factory(ctx, args.org)
 	if err != nil {
 		return err
 	}
 
-	members, err := fetchOrganizationMembers(ctx, c, orgName, args.count, args.all)
+	members, err := fetchOrganizationMembers(ctx, c, orgName, memberType, args.count, args.all)
 	if err != nil {
 		return fmt.Errorf("listing organization members: %w", err)
 	}
@@ -202,13 +230,14 @@ func fetchOrganizationMembers(
 	ctx context.Context,
 	c orgMemberListClient,
 	orgName string,
+	memberType string,
 	count int,
 	all bool,
 ) ([]apitype.OrganizationMember, error) {
 	var members []apitype.OrganizationMember
 	var token *string
 	for {
-		resp, err := c.ListOrganizationMembers(ctx, orgName, "frontend", token)
+		resp, err := c.ListOrganizationMembers(ctx, orgName, memberType, token)
 		if err != nil {
 			return nil, err
 		}
