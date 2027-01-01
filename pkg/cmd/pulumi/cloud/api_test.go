@@ -568,6 +568,46 @@ func TestValidateFlagCombos_SilentAndVerboseMutuallyExclusive(t *testing.T) {
 	assert.Equal(t, cmdutil.ExitConfigurationError, apiErr.ExitCode)
 }
 
+// TestValidateFlagCombos_InputStdinAndFieldStdinConflict pins the error when
+// --input - and a -F/-f field both read stdin. The field read would drain
+// stdin and leave --input with an empty body.
+func TestValidateFlagCombos_InputStdinAndFieldStdinConflict(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name      string
+		input     string
+		fields    []string
+		rawFields []string
+		wantErr   bool
+	}{
+		{name: "typed field", input: "-", fields: []string{"note=@-"}, wantErr: true},
+		{name: "raw field", input: "-", rawFields: []string{"note=@-"}, wantErr: true},
+		{name: "field reads a file", input: "-", fields: []string{"note=@notes.txt"}},
+		{name: "input is a file", input: "payload.json", fields: []string{"note=@-"}},
+		{name: "input stdin only", input: "-"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			err := validateFlagCombos(&apiCommand{
+				envelopeVersion: SchemaVersion,
+				input:           tt.input,
+				fields:          tt.fields,
+				rawFields:       tt.rawFields,
+			})
+			if !tt.wantErr {
+				require.NoError(t, err)
+				return
+			}
+			require.Error(t, err) //nolint:forbidigo // pre-existing
+			apiErr, ok := errors.AsType[*APIError](err)
+			require.True(t, ok)
+			assert.Equal(t, ErrInvalidFlags, apiErr.Envelope.Error.Code)
+			assert.Equal(t, cmdutil.ExitConfigurationError, apiErr.ExitCode)
+		})
+	}
+}
+
 // TestEncodeFields_BodyFlagPassesThroughVerbatim verifies --body is sent as-is
 // with application/json, and that any -F alongside it is routed to the query
 // string (mirroring --input behavior).

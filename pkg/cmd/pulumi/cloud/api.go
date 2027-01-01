@@ -27,6 +27,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -567,6 +568,17 @@ func validateFlagCombos(api *apiCommand) error {
 			WithSuggestions(
 				"use --body for inline JSON",
 				"use --input to read the body from a file",
+			)
+	}
+	if api.input == "-" && slices.ContainsFunc(
+		slices.Concat(api.fields, api.rawFields),
+		func(spec string) bool { _, v, _ := strings.Cut(spec, "="); return v == "@-" },
+	) {
+		return NewAPIError(cmdutil.ExitConfigurationError, ErrInvalidFlags,
+			"--input - and a -F/-f field with @- both read stdin; only one can").
+			WithSuggestions(
+				"read the body from a file with --input <file>",
+				"read the field from a file with -F key=@<file>",
 			)
 	}
 	if api.silent && api.verbose {
