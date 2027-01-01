@@ -13,6 +13,8 @@
 # limitations under the License.
 
 import asyncio
+import gc
+import warnings
 from concurrent.futures import ThreadPoolExecutor
 
 import grpc
@@ -195,3 +197,28 @@ class ImmediateExecutor(ThreadPoolExecutor):
     @staticmethod
     def _identity(x):
         return x
+
+
+def test_register_resource_does_not_leak_the_monitor_event_loop():
+    # Registering a resource runs the monitor's RPC on the loop's default executor, which
+    # needs an event loop of its own to deserialize resource references. That loop used to
+    # outlive the call and be reported as an unclosed event loop once the thread shut down.
+    loop = asyncio.new_event_loop()
+    loop.set_default_executor(ThreadPoolExecutor(max_workers=1))
+    asyncio.set_event_loop(loop)
+    old_settings = pulumi.runtime.settings.SETTINGS
+    try:
+        pulumi.runtime.mocks.set_mocks(MyMocks())
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            resource = pulumi.CustomResource("pkg:index:MyCustom", "thing", {})
+            assert loop.run_until_complete(resource.id.future()) == "thing_id"
+            loop.run_until_complete(loop.shutdown_default_executor())
+            gc.collect()
+    finally:
+        pulumi.runtime.settings.configure(old_settings)
+        asyncio.set_event_loop(None)
+        loop.close()
+
+    leaked = [str(w.message) for w in caught if issubclass(w.category, ResourceWarning)]
+    assert leaked == []
